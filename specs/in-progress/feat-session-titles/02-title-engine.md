@@ -17,17 +17,21 @@ in the decisions, proven by unit tests with no Claude Code in the loop.
 - [ ] Resolve project (primary checkout folder, via git) and spec (by
       directory, as `spec-env resolve` does) for `--dir`; read `n/total` from
       the spec's phase index
-- [ ] Add the ownership record `.spec-env/titles.json`: last title set per
+- [ ] Add the ownership record `.spec-env/titles.json`: every title set per
       session id, a hands-off flag, and a timestamp; drop entries older than
       30 days on write
-- [ ] Apply decision 5: `--current` differing from the record marks the
-      session hands-off and returns `null`; return `null` when the title is
-      unchanged
+- [ ] Apply decision 5: `--current` differing from every title the record
+      holds for the session marks it hands-off and returns `null`; `--current`
+      absent, or equal to a title the hook set, lifts hands-off
+- [ ] Apply decision 9: a session whose title is the hook's own gets the new
+      title when its spec changes or it leaves a spec; return `null` when the
+      title is unchanged
 - [ ] Add `session.title` to `config.js` (default `true`); `false` returns
       `null` and writes nothing
 - [ ] Wire `spec-env title … --json`; every cannot-tell (not a skitterspec
       project, ambiguous spec, unreadable record) returns `null` and exits 0
-- [ ] Tests: each title shape; hands-off after a manual rename; unchanged
+- [ ] Tests: each title shape; hands-off after a manual rename, held across a
+      spec change, lifted when renamed back; a spec change retitles; unchanged
       title is `null`; config off; a stays-silent test per cannot-tell
       (`.claude/rules/negative-checks.md` rule 3); run `pnpm test` — green
       before the phase is done

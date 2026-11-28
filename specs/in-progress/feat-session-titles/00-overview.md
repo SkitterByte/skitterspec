@@ -38,7 +38,10 @@ uses it.
 - A session in no spec is titled `<project> · <label>`.
 - The title shows in the Claude mobile app's session list for a session
   connected by Remote Control.
-- A session renamed by hand with `/rename` keeps that name for good.
+- A session that moves from one spec to another carries the new spec's name by
+  its next prompt.
+- A session renamed by hand with `/rename` keeps that name, across phase and
+  spec changes, until it is renamed back to the hook's title.
 - `session.title: false` in `specs/.core/env.config.json` stops all of it.
 - A project with the hook installed and no engine reachable behaves exactly as
   it does today: no title, no message, no delay a person would notice.
@@ -59,11 +62,15 @@ uses it.
    say a hook's `session_title` input carries custom titles only, so the
    expected fallback is the session's first prompt, cut to 40 characters, set
    once and then left.
-5. **A title the user set is never replaced.** The engine records the last
-   title it set per session id in `.spec-env/titles.json`. An incoming
-   `session_title` that differs from that record is the user's: the session is
-   marked hands-off and never titled again. Rejected: always overwrite, which
-   would break `/rename` in every skitterspec project.
+5. **A title the user set is left alone until it goes back to the default.**
+   The engine records the last title it set per session id in
+   `.spec-env/titles.json`. An incoming `session_title` that differs from that
+   record is the user's, and the session is hands-off: a later change of phase
+   or of spec does not touch it. Hands-off lifts when the title is back at the
+   default, meaning no custom title at all, or a title equal to one the hook
+   set for that session. Rejected: always overwrite, which would break
+   `/rename` in every skitterspec project; and never resuming, which leaves no
+   way to hand a session back.
 6. **On by default, off with `session.title: false`.** It arrives with the other
    hooks on `init` and `update`.
 7. **The hook decides nothing.** Like `run-compact.cjs` it hands the payload's
@@ -72,7 +79,10 @@ uses it.
    cannot-tell (`.claude/rules/negative-checks.md`).
 8. **It must be cheap**, since it runs on every prompt: one engine call, a short
    timeout, no network, no git fetch.
-9. **No review state in the title.** A title can change only when a prompt is
+9. **A change of spec shows in the title.** A session whose title is the
+   hook's own is retitled on its first prompt after it moves to another spec,
+   or out of one. This is why the hook runs on every prompt and not once.
+10. **No review state in the title.** A title can change only when a prompt is
    submitted, and "review owed" begins when a turn ends. That belongs to a
    hub page, not here.
 
@@ -105,7 +115,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Spike: measure what Claude Code does with a hook-set title | ⬜ | [01-spike.md](01-spike.md) |
+| 1 | Spike: measure what Claude Code does with a hook-set title | 🔄 | [01-spike.md](01-spike.md) |
 | 2 | Title engine, ownership record and config key | ⬜ | [02-title-engine.md](02-title-engine.md) |
 | 3 | The hook, its install and the docs | ⬜ | [03-hook-and-install.md](03-hook-and-install.md) |
 
@@ -118,3 +128,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-11-28 — Spec created, out of research into a machine-wide session hub.
   The hub is not in scope; this is the part that helps without one.
+- 2026-11-28 — Decision 5 amended before any build: a hand rename holds only
+  until the title is back at the default, where "never again" was first
+  agreed. Decision 9 added: a change of spec must show in the title.
