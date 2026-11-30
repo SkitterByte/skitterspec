@@ -5,8 +5,6 @@ github_issue_id: "#372"
 # Phase 1 — Record the version, and a pure version check ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
-> **Blocked on:** feat-global-install landing on main — it settles what
-> `skitterspec` resolves to and edits the same manifest code
 
 **Goal:** the manifest records the version that wrote it, and a pure function
 says whether the installed CLI is newer, older, the same, or cannot-tell.

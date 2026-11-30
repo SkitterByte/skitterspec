@@ -119,3 +119,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-11-30 — Spec created, from a follow-up raised while completing
   feat-spec-ide.
+- 2026-11-30 — Blocker cleared: feat-global-install landed on main
+  (de4e0530); the branch is rebased onto it.
