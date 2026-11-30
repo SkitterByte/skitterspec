@@ -215,3 +215,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Follow-up surfaced: in a repo with several products
   (`products.json`), every product shares the repo's square; products may
   want their own. Not in scope here.
+- 2026-11-30 — `/spec-complete` prompt titled this session `🟨✅ feat-session-title-idle` (title record), the check moved here from phase 4.
+- 2026-11-30 — Completed; all phases done, tests green.
