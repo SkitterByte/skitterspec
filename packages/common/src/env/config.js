@@ -49,7 +49,7 @@
  *               // (push + pull request; base moves when the host merges)
  *     guards:   { refuseTeardownIfDirty, refuseTeardownIfUnpushed },
  *     teardown: { deleteRemoteBranch },
- *     session:  { title, colour },  // false stops the hook / the project's square
+ *     session:  { title, code },    // false stops the hook / the project's code
  *     live:     { migrations: [ "glob", ... ],  // migration globs → `live take`
  *               // refuses a branch that changes them (code-only v1)
  *                 afterSwitch: [ "cmd" | { run, when } | { setup: true }, ... ],
@@ -367,9 +367,10 @@ const DEFAULT_CONFIG = Object.freeze({
   // session after its project, spec and phase (`env/title.js`). False stops
   // it for this project; a title somebody set by hand is never touched either
   // way.
-  // `colour` (default true): titles lead with the project's square in place of
-  // its name (`env/colour.js`); false puts the name back at the end.
-  session: Object.freeze({ title: true, colour: true }),
+  // `code` (default null, derived): the three letters titles lead with in
+  // place of the project's name (`env/code.js`); false puts the name back at
+  // the end. `session.colour` is retired: its `false` is read as `code: false`.
+  session: Object.freeze({ title: true, code: null }),
   // Live overlay (`spec-env live`). `migrations` is a list of globs marking
   // migration files; a branch that changes any of them is treated as stateful and
   // `live take` refuses it (code-only v1). Default: none (nothing is stateful).
@@ -451,8 +452,10 @@ function isObject(value) {
 //
 // `review.allowRemote` permitted publishing the review as a claude.ai page.
 // That tier is gone, and `remote` is the tailnet on `allowNetwork`'s switch
-// (feat-tailnet-remote-tier).
-const RETIRED_KEYS = new Set(['review.allowRemote'])
+// (feat-tailnet-remote-tier). `session.colour` turned the title's square off;
+// squares gave way to codes (feat-product-colours), and its `false` is read as
+// `session.code: false`.
+const RETIRED_KEYS = new Set(['review.allowRemote', 'session.colour'])
 
 // Keys RETIRED WITH A NOTICE: still never reported as unknown, for the reason
 // above, but the feature behind them went away and a reader still setting one
@@ -946,7 +949,13 @@ function mergeConfig(base, parsed) {
 
   if (isObject(parsed.session)) {
     assign(base.session, parsed.session, 'title', 'boolean')
-    assign(base.session, parsed.session, 'colour', 'boolean')
+    // A code is three letters, stored upper-case; anything else is derived.
+    const code = parsed.session.code
+    if (code === false) base.session.code = false
+    else if (typeof code === 'string' && /^[a-z]{3}$/i.test(code.trim())) base.session.code = code.trim().toUpperCase()
+    // Squares are retired (feat-product-colours): a project that turned them
+    // off read names, so it keeps reading names.
+    if (parsed.session.colour === false && code === undefined) base.session.code = false
   }
 
   if (isObject(parsed.update) && typeof parsed.update.detect === 'boolean') base.update.detect = parsed.update.detect

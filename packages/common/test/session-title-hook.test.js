@@ -7,11 +7,11 @@
 
 const { test } = require('node:test')
 
-// The square lookup reads every project Claude Code has run in on this
+// The code lookup reads every project Claude Code has run in on this
 // machine. Point it at an empty transcripts root so no test reads, or pins
 // against, the real machine.
 process.env.CLAUDE_CONFIG_DIR = require('node:fs').mkdtempSync(
-  require('node:path').join(require('node:os').tmpdir(), 'skitterspec-colour-cfg-'),
+  require('node:path').join(require('node:os').tmpdir(), 'skitterspec-code-cfg-'),
 )
 const assert = require('node:assert')
 const fs = require('node:fs')
@@ -154,9 +154,9 @@ test('a prompt in a spec worktree titles the session, then says nothing until it
     const first = fire(wt, prompt(wt))
     assert.strictEqual(first.status, 0)
     assert.deepStrictEqual(JSON.parse(first.stdout), {
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: '⬛🔄 1/2 feat-alpha' },
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'ACM 🔄 1/2 feat-alpha' },
     })
-    const again = fire(wt, prompt(wt, { session_title: '⬛🔄 1/2 feat-alpha' }))
+    const again = fire(wt, prompt(wt, { session_title: 'ACM 🔄 1/2 feat-alpha' }))
     assert.deepStrictEqual([again.status, again.stdout, again.stderr], [0, '', ''])
   } finally {
     repo.cleanup()
@@ -185,7 +185,7 @@ test('after /clear, a hand rename carried onto the new id is replaced by the nex
     assert.deepStrictEqual([start.status, start.stdout, start.stderr], [0, '', ''])
     const next = fire(dir, prompt(dir, { session_id: 's2', prompt: 'hi again', session_title: 'before clear' }))
     assert.deepStrictEqual(JSON.parse(next.stdout), {
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: '⬛ hi again' },
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'ACM hi again' },
     })
   } finally {
     repo.cleanup()

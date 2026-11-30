@@ -42,7 +42,6 @@ const SPEC_ENV_VERBS = Object.freeze([
   'hotfix',
   'live',
   'ide',
-  'colour',
   'review',
   'stage',
   'checks',
@@ -92,21 +91,24 @@ const {
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared, finishOf } = require('./env/title.js')
-const { colourFor, ensureColour, writeColour, autoColour, colourCommand, SQUARES } = require('./env/colour.js')
 const { readLocal } = require('./env/ide.js')
 
+const { ensureCode, codeFor, normaliseCode } = require('./env/code.js')
+
 /**
- * The other skitterspec projects on this machine and the square each shows:
- * `[{ name, dir, colour }]` (feat-session-title-idle decision 13).
+ * The other skitterspec projects on this machine and the code each shows:
+ * `[{ name, dir, code, pinned, product? }]` (feat-product-colours). A repo
+ * with products is one entry per product, `<project>/<key>`, each its
+ * committed `code`.
  *
  * The projects are the repos Claude Code sessions ran in (`knownDirs`, the list
  * `/spec-tada` and `update --all` read), kept only where a skitterspec manifest
  * says an install was made. WHAT WOULD FOOL THIS: a project never opened in a
- * session on this machine is not listed, so its square can be handed out
- * again; a project with colours off is left out, since it shows no square.
- * Either way the cost is a repeated colour, never a wrong write.
+ * session on this machine is not listed, so its code can be handed out again;
+ * a project with codes off is left out, since it shows none. Either way the
+ * cost is a repeated code, never a wrong write.
  */
-function otherProjectColours(dir) {
+function otherProjectCodes(dir) {
   const real = (p) => {
     try {
       return fs.realpathSync.native(p)
@@ -126,16 +128,53 @@ function otherProjectColours(dir) {
     if (!fs.existsSync(path.join(repo, 'specs', '.core', '.skitterspec-manifest.json'))) continue
     try {
       const { config } = loadEnvConfig(repo)
-      if (config.session && config.session.colour === false) continue
+      if (config.session && config.session.code === false) continue
       const name = projectName(config) || path.basename(repo)
+      const products = productsOrNull(repo)
+      if (products) {
+        for (const p of products.products) {
+          out.push({ name: `${name}/${p.key}`, dir: repo, code: normaliseCode(p.code), pinned: true, product: p.key })
+        }
+        continue
+      }
       const local = readLocal(repo, config)
-      const pinned = Boolean(local.ok && SQUARES.includes(local.data.colour))
-      out.push({ name, dir: repo, colour: colourFor(repo, config, name), pinned })
+      const pinned = Boolean(normaliseCode(config.session.code) || (local.ok && normaliseCode(local.data.code)))
+      out.push({ name, dir: repo, code: codeFor(repo, config, name), pinned })
     } catch {
-      // An unreadable config is that project's to fix; it holds no square here.
+      // An unreadable config is that project's to fix; it holds no code here.
     }
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name))
+  return out.filter((o) => o.code).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * A project's products when it configures them, else null. A malformed
+ * `products.json` is null too: cannot tell, so the title falls back to the
+ * project's own code (feat-product-colours decision 8).
+ */
+function productsOrNull(dir) {
+  try {
+    const cfg = require('./products.js').loadProducts(dir)
+    return cfg.configured ? cfg : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The code a session's title leads with: the spec's product's, else the
+ * default product's, else the project's own (feat-product-colours decision 5).
+ */
+function sessionCode(dir, config, spec) {
+  if (config.session.code === false) return null
+  const products = productsOrNull(dir)
+  if (products) {
+    const key = spec && spec.product ? spec.product : products.defaultProduct
+    const hit = products.products.find((p) => p.key === key)
+    const code = hit ? normaliseCode(hit.code) : null
+    if (code) return code
+  }
+  return ensureCode(dir, config, projectName(config), () => otherProjectCodes(dir))
 }
 const {
   primaryAnchor,
@@ -429,8 +468,6 @@ Usage:
                                                   the running dev server serves it (take |
                                                   release | abort | status; main hands it back)
                                 ide [spec]        open the spec's worktree in your IDE
-                                colour [square]   this project's square in session titles, on this
-                                                  machine (--unset back to the automatic one)
                                                   (--with <ide> this run; --set <ide> |
                                                    --unset this project on this machine)
                                 review <spec>     write an HTML page of the spec's diff
@@ -4966,11 +5003,6 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
     // so the next prompt is what retitles it.
     if (flags.cleared) markCleared({ rootDir: dir, config, sessionId: flags.session })
     else if (config.session.title !== false) {
-      // `/spec-colour <square>` is applied here, before the title is worked
-      // out, so the prompt that runs it already shows the new square. A
-      // refused value changes nothing; the command itself says why.
-      const asked = colourCommand(flags.prompt)
-      if (asked && !asked.look) writeColour(dir, config, asked.value)
       let spec = specForSession(dir, config, invokedFrom)
       // `/spec-complete` and `/spec-cancel` mark the session finished on the
       // prompt that runs them (feat-session-title-idle decisions 4 and 7).
@@ -4997,13 +5029,8 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         phases,
         sessionId: flags.session,
         current: flags.current,
-        // A colour command is not what the session is about, so it never
-        // becomes its label.
-        prompt: asked ? null : flags.prompt,
-        colour:
-          config.session.colour === false
-            ? null
-            : ensureColour(dir, config, projectName(config), () => otherProjectColours(dir)),
+        prompt: flags.prompt,
+        code: sessionCode(dir, config, spec),
         finished,
       })
     }
@@ -5011,74 +5038,6 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
     title = null
   }
   sayTitle(title, flags)
-}
-
-/**
- * `skitterspec spec-env colour [<square>] [--unset] [--json]`
- * (feat-session-title-idle) — show, set or clear this project's square in
- * session titles, on this machine. `env/colour.js` carries where it lives.
- */
-function specEnvColour(dir, config, value, flags = {}) {
-  const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
-  const name = projectName(config)
-  const changing = flags.unset || value !== undefined
-  if (changing) {
-    const w = writeColour(dir, config, flags.unset ? null : String(value).trim())
-    if (!w.ok) {
-      process.exitCode = 1
-      say({ ok: false, error: w.error }, `spec-env colour: ${w.error}.\n`)
-      return
-    }
-  }
-  let others = []
-  try {
-    others = otherProjectColours(dir)
-  } catch {
-    others = []
-  }
-  // A clear hands the square back to the picker, which pins the next free one.
-  const colour = ensureColour(dir, config, name, () => others)
-  const off = config.session.colour === false
-  const whose = name ? `${name}'s` : "this project's"
-  const shared = others.filter((o) => o.colour === colour).map((o) => o.name)
-  // A change confirms itself and says when it shows; only a bare look lists
-  // the squares, since that is the one moment someone is choosing.
-  let text
-  if (flags.unset) text = `spec-env colour: cleared — ${whose} square is now ${colour}, the next one free\n`
-  else if (changing) text = `spec-env colour: ${whose} square is now ${colour} on this machine\n`
-  else {
-    const used = new Set(others.map((o) => o.colour))
-    const free = SQUARES.filter((q) => q !== colour && !used.has(q))
-    text = `spec-env colour: ${whose} square is ${colour || 'none (no project name)'}\n`
-    if (others.length) {
-      const width = Math.max(...others.map((o) => o.name.length))
-      text += '  other projects on this machine:\n'
-      // A square another project has not kept yet is its name's, shown as a
-      // guess: that project pins it (or the next free one) on its own next
-      // title, once it runs a version that pins.
-      for (const o of others) {
-        const notes = []
-        if (!o.pinned) notes.push('not kept yet')
-        if (o.colour === colour) notes.push('same as this one')
-        const twins = others.filter((x) => x !== o && x.colour === o.colour).map((x) => x.name)
-        if (twins.length) notes.push(`same as ${twins.join(', ')}`)
-        text += `    ${o.colour} ${notes.length ? `${o.name.padEnd(width)}   ${notes.join(' · ')}` : o.name}\n`
-      }
-      if (others.some((o) => !o.pinned && others.some((x) => x !== o && x.colour === o.colour))) {
-        text += '  a square not kept yet is settled the first time that project titles a session:\n'
-        text += '  the first to do it keeps the square, the next moves to a free one\n'
-      }
-    }
-    text += `  free: ${free.length ? free.join(' ') : 'none — every square is taken'}   (spec-env colour <square>, or --unset)\n`
-  }
-  if (changing) {
-    text += flags.viaCommand
-      ? '  this session shows it now; others on their next prompt\n'
-      : '  shows from the next prompt you send a session (a ! command is not a prompt — /spec-colour is)\n'
-    if (shared.length) text += `  ${shared.join(', ')} ${shared.length === 1 ? 'has' : 'have'} it too\n`
-  }
-  if (off) text += '  session.colour is false in env.config.json, so titles show the name instead\n'
-  say({ ok: true, colour, shared, others, off, squares: SQUARES }, text)
 }
 
 /**
@@ -9043,7 +9002,6 @@ async function specEnv(rest) {
     else if (args[i] === '--current') flags.current = args[++i]
     else if (args[i] === '--prompt') flags.prompt = args[++i]
     else if (args[i] === '--cleared') flags.cleared = true
-    else if (args[i] === '--via-command') flags.viaCommand = true
     else if (args[i] === '--path') flags.path = args[++i]
     else if (args[i] === '--cwd') flags.cwd = args[++i]
     else if (args[i] === '--command') flags.command = args[++i] ?? ''
@@ -9290,9 +9248,6 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'ide':
       await specEnvIde(dir, config, positional[0], flags)
-      break
-    case 'colour':
-      specEnvColour(dir, config, positional[0], flags)
       break
     default:
       process.stdout.write(

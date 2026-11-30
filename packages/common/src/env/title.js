@@ -76,8 +76,8 @@ function finishOf(prompt) {
  *   no phases (epic, /no-spec, a legacy layout)   spec · project
  *   in no spec               label · project
  *
- * WITH A COLOUR (feat-session-title-idle decision 11) the project's square
- * replaces its name: `🟦🔄 1/4 spec`, `🟦✅ spec`, `🟦 spec`, `🟦 label`.
+ * WITH A CODE (feat-product-colours) the project's or product's three letters
+ * replace its name: `SKS 🔄 1/4 spec`, `SKS ✅ spec`, `SKS spec`, `SKS label`.
  *
  * STATE FIRST, PROJECT LAST (feat-session-title-idle decision 1). The phone's
  * session list shows about 27 characters, so the part that changes leads and
@@ -86,7 +86,7 @@ function finishOf(prompt) {
  * `null` without a project name, and without a spec or a label to put before
  * it: the project alone names nothing a session list does not already show.
  */
-function titleFor({ project, spec = null, phases = null, label = null, finished = null, colour = null } = {}) {
+function titleFor({ project, spec = null, phases = null, label = null, finished = null, code = null } = {}) {
   if (typeof project !== 'string' || !project.trim()) return null
   let head
   let state = ''
@@ -103,8 +103,8 @@ function titleFor({ project, spec = null, phases = null, label = null, finished 
     head = labelOf(label)
     if (!head) return null
   }
-  // The square sits flush against a state icon, and a space before a name.
-  if (colour) return state ? `${colour}${state} ${head}` : `${colour} ${head}`
+  // Spaced, not flush (feat-product-colours decision 2): `SKS🔄` reads badly.
+  if (code) return state ? `${code} ${state} ${head}` : `${code} ${head}`
   return [state ? `${state} ${head}` : head, project.trim()].join(SEPARATOR)
 }
 
@@ -242,7 +242,7 @@ function sessionTitle(ctx) {
     sessionId,
     current = null,
     prompt = null,
-    colour = null,
+    code = null,
     finished = null,
   } = ctx
   const now = ctx.now || new Date()
@@ -259,7 +259,7 @@ function sessionTitle(ctx) {
   // prompt outside a spec after a finish (feat-session-title-idle decision 5).
   const fresh = current === HAND_BACK || Boolean(entry && entry.finished && !spec)
   const label = (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
-  const wanted = titleFor({ project, spec, phases, label, colour, finished })
+  const wanted = titleFor({ project, spec, phases, label, code, finished })
   const decided = decideTitle({ wanted, current, spec, entry, now })
   decided.entry.label = label || null
   // Noted only when the finished title is the one shown, so a hands-off

@@ -44,7 +44,6 @@ dev servers on reserved ports — and everything below.
 | `/spec-init` | Bootstrap or repair the workflow in a project |
 | `/spec-live` | Check one spec out in the primary checkout, so your running server reloads it |
 | `/spec-ide` | Open a spec's worktree in your IDE — per run, per project, everywhere, or detected |
-| `/spec-colour` | Pick this project's coloured square in session titles, on this machine — shows on the same prompt |
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-skip` | Move on from a phase without a verdict, reason recorded — yours to run, never Claude's |

@@ -69,7 +69,7 @@ own specs and releases. Products already carry a committed three-letter
    leaves most projects nameless until someone sets one.
 4. **A derived code is unique on this machine and pinned on first use.** The
    candidates, in order: the initials of a hyphenated or underscored name
-   (padded from its first word); the first letter plus the next two
+   (padded from its last word, `jira-smoke` → JSM); the first letter plus the next two
    consonants; then the first letter plus each later pair of letters in name
    order. The first candidate no other project on this machine holds wins
    (holders as `feat-session-title-idle` decision 13 finds them, each
@@ -129,8 +129,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Titles lead with a project or product code | ⬜ | [01-product-square.md](01-product-square.md) |
-| 2 | `spec-env code`, squares retired | ⬜ | [02-colour-command.md](02-colour-command.md) |
+| 1 | Titles lead with a project or product code, squares retired | 🔄 | [01-product-square.md](01-product-square.md) |
+| 2 | `spec-env code`, `/spec-colour` removed on update | ⬜ | [02-colour-command.md](02-colour-command.md) |
 
 ## Open questions
 
@@ -146,3 +146,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   product replaces coloured squares everywhere (decisions 1–8 rewritten). The
   folder, branch and phase file names keep `colour`; renaming them costs more
   than the misnomer.
+- 2026-11-30 — Phase 1: squares retired here, not in phase 2. With titles on
+  codes, `spec-env colour` and `/spec-colour` set something nothing shows,
+  and the docs tests require the docs to match what ships. Phase 2 keeps
+  `spec-env code` and removing an installed `/spec-colour` on update.
+- 2026-11-30 — Phase 1: decision 4 pads initials from the last word
+  (`jira-smoke` → JSM, `vm-bridge` → VBR), which reads better than the first.

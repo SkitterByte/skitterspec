@@ -5,7 +5,7 @@ in-progress spec).
 Provisioning is folded into `/spec-start`, teardown into `/spec-complete` ·
 `/spec-cancel`, trying a spec on your usual ports is `/spec-live`, and reading a
 spec's diff is `/spec-diff`; the `skitterspec spec-env
-<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|ide|colour|review|stage|checks|status|resolve|resume|run|base|title>` CLI is
+<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|ide|review|stage|checks|status|resolve|resume|run|base|title>` CLI is
 the engine beneath them.
 
 **Once this file is present, isolation is the default policy:** `/spec-start` gives
@@ -450,15 +450,17 @@ through to a documented conservative default; see the field notes below.
   // Session titles. `title` (default true): each Claude Code session in this
   // project is named for what it is working on, state first, because the
   // phone's session list shows only about 27 characters:
-  //   in a spec's worktree   🟦🔄 <done>/<total> <spec>   (🔄 4/4 = built,
+  //   in a spec's worktree   SKS 🔄 <done>/<total> <spec>   (🔄 4/4 = built,
   //                          owing /spec-complete)
-  //   anywhere else          🟦 <the session's first prompt, cut to 40
+  //   anywhere else          SKS <the session's first prompt, cut to 40
   //                          characters>
-  //   after /spec-complete   🟦✅ <spec>   (🟦➖ <spec> after /spec-cancel)
-  // 🟦 is this project's square: picked from its name on first use, skipping
-  // squares the other projects on this machine hold, then kept, and changed
-  // on this machine with `/spec-colour <square>`.
-  // `colour: false` drops the square and puts `· <project>` at the end.
+  //   after /spec-complete   SKS ✅ <spec>   (SKS ➖ <spec> after /spec-cancel)
+  // SKS is this project's three-letter code. `code` sets it for everyone on
+  // the project; unset, it is derived from the project's name on first use,
+  // skipping codes the other projects on this machine hold, and kept on this
+  // machine. With products (products.json), a session in a spec shows its
+  // product's `code`, and one in no spec the default product's.
+  // `code: false` drops the code and puts `· <project>` at the end.
   // The `session-title` hook sets it on every prompt, so a new phase, or a
   // move to another spec, shows on the next one. A session you renamed
   // yourself (`/rename`) is left alone across phases, until you rename it
@@ -466,7 +468,7 @@ through to a documented conservative default; see the field notes below.
   // spec. false stops all of it for this project.
   "session": {
     "title": true,
-    "colour": true
+    "code": "SKS"
   },
 
   // Live overlay (`spec-env live` / `/spec-live`): test a spec on the already-
