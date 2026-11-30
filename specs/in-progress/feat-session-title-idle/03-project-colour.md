@@ -2,9 +2,9 @@
 github_issue_id: "#384"
 ---
 
-# Phase 3 — A colour per project 🔄
+# Phase 3 — A colour per project ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** every title starts with the project's coloured square in place of
 its name, automatic and overridable per machine, proven by engine and CLI
@@ -52,6 +52,6 @@ tests.
       title hook), and check the title now starts 🟩
 - [x] Put it back to the automatic square, send a prompt, and check 🟨 is
       back
-- [ ] In a fresh session in this worktree, send `/spec-colour 🟩` and check
+- [x] In a fresh session in this worktree, send `/spec-colour 🟩` and check
       the title starts 🟩 straight away, with no further prompt
-- [ ] Send `/spec-colour --unset` and check 🟨 is back straight away
+- [x] Send `/spec-colour --unset` and check 🟨 is back straight away

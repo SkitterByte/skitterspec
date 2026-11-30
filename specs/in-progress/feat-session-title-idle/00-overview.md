@@ -144,7 +144,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Spike: does a `Stop` hook's title apply? | ✅ | [01-spike.md](01-spike.md) |
 | 2 | State-first shape, `.` hand-back | ✅ | [02-title-shape.md](02-title-shape.md) |
-| 3 | A colour per project | 🔄 | [03-project-colour.md](03-project-colour.md) |
+| 3 | A colour per project | ✅ | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state from the completion prompt | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
 
 ## Open questions
@@ -191,3 +191,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   a prompt. Added `/spec-colour`, a person-only command: a slash command is a
   prompt, so the title hook applies the square on that same prompt and the
   title changes at once.
+- 2026-11-30 — Phase 3 checked on the phone: `/spec-colour 🟩` and
+  `--unset` each changed the title on the same prompt.
