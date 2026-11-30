@@ -115,14 +115,13 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Spike: measure what Claude Code does with a hook-set title | 🔄 | [01-spike.md](01-spike.md) |
+| 1 | Spike: measure what Claude Code does with a hook-set title | ✅ | [01-spike.md](01-spike.md) |
 | 2 | Title engine, ownership record and config key | ⬜ | [02-title-engine.md](02-title-engine.md) |
 | 3 | The hook, its install and the docs | ⬜ | [03-hook-and-install.md](03-hook-and-install.md) |
 
 ## Open questions
 
-- None. Phase 1 settles decision 4's label source and may amend decision 1;
-  both have a fallback written down.
+- None. Phase 1 confirmed decision 1 and left decision 4 on its fallback.
 
 ## Changelog
 
@@ -131,3 +130,27 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-28 — Decision 5 amended before any build: a hand rename holds only
   until the title is back at the default, where "never again" was first
   agreed. Decision 9 added: a change of spec must show in the title.
+- 2026-11-28 — Spike, measured in one session (6 prompts): a title the hook
+  returns shows on the phone and is replaced by each later one; the hook's own
+  title comes back as `session_title` on the next prompt, exactly like a
+  `/rename`, so the ownership record of decision 5 is what tells them apart;
+  after `/rename` the hook saw the user's name and its answer overwrote it,
+  so the hands-off check is required, not a nicety; `session_title` was absent
+  on the first prompt; one engine call cost about 100 ms per prompt (214 ms
+  cold).
+- 2026-11-28 — Spike, not yet measured: whether the hook's `cwd` follows a
+  `cd`. The first attempt used a folder outside the session's working
+  directories and proved nothing. Decision 1 rests on it.
+- 2026-11-28 — Spike, cannot be measured this way: whether a generated title
+  reaches the hook, because the spike titled the session before one existed.
+  Decision 4's fallback (first prompt, cut to 40 characters) stands.
+- 2026-11-30 — Spike, measured in a second session: the hook's `cwd` follows
+  a `cd` inside the session's working directories, on the first prompt after
+  the `cd`. Decision 1 stands as written, and so does "by its next prompt" in
+  the acceptance criteria.
+- 2026-11-30 — Spike, measured: `claude agents` names each row by the hook's
+  title and groups rows under the primary checkout, not the worktree. So the
+  project prefix repeats the group heading there, and is still what the phone
+  list needs. The payload also carries `agent_type`, unused here.
+- 2026-11-30 — Decision 4 unchanged: no measurement contradicted it, and the
+  fallback (first prompt, cut to 40 characters) is what phase 2 builds.

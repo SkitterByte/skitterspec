@@ -1,4 +1,8 @@
-# Phase 1 — Spike: measure what Claude Code does with a hook-set title 🔄
+---
+github_issue_id: "#358"
+---
+
+# Phase 1 — Spike: measure what Claude Code does with a hook-set title ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -14,44 +18,54 @@ recorded in the spec's Changelog, before any engine code depends on them.
       (uncommitted)
 - [x] Add a test that the spike script parses a recorded payload and emits
       valid hook JSON
-- [ ] Record each answer from the manual steps as a dated Changelog line in
+- [x] Record each answer from the manual steps as a dated Changelog line in
       `00-overview.md`, and amend decisions 1 and 4 where an answer
       contradicts them
-- [ ] Remove the spike's entry from `.claude/settings.local.json` and delete
+- [x] Remove the spike's entry from `.claude/settings.local.json` and delete
       its log
-- [ ] Run `pnpm test` — green before the phase is done
+- [x] Run `pnpm test` — green before the phase is done
 
 ## Manual steps
 
 The measurements need a fresh interactive session, because hooks load when a
 session starts. Use a new terminal tab; this one stays as it is.
 
-- [ ] Start a session in the spec's worktree with Remote Control on
+- [x] Start a session in the spec's worktree with Remote Control on
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec-wt/session-titles && claude --remote-control
   ```
 
-- [ ] Send any prompt (`say hi`), then check the session's name in the Claude
+- [x] Send any prompt (`say hi`), then check the session's name in the Claude
       mobile app: it should read `spike 1 · session-titles`
-- [ ] Send a second prompt and check the app again: does it now read
+- [x] Send a second prompt and check the app again: does it now read
       `spike 2 · session-titles`, and did it change without reconnecting?
-- [ ] Ask the session to change directory, then send one more prompt
+- [x] In that same session, change into a folder inside the worktree, then
+      send one more prompt and say what the title's last word is (`scripts`
+      means the hook's `cwd` follows a `cd`; `session-titles` means it does not)
 
   ```
-  run: cd /tmp
+  run: cd scripts
   ```
 
-- [ ] Rename the session by hand, then send one more prompt
+  - 2026-11-28: first tried with `cd /tmp`. The hook's `cwd` did not move,
+    but that measured nothing: Claude Code puts the shell back in the start
+    folder after a `cd` to anywhere outside the session's working
+    directories, and `/tmp` is outside them.
+  - 2026-11-30: measured in a fresh session with `cd scripts`. The prompt
+    after the `cd` carried `cwd` = `…/session-titles/scripts`, and the title
+    read `spike 3 · scripts`. The hook's `cwd` follows a `cd`.
+- [x] Rename the session by hand, then send one more prompt
 
   ```
   /rename my own name
   ```
 
-- [ ] Press the left arrow on an empty prompt (or `/bg`) and note how the
+- [x] Press the left arrow on an empty prompt (or `/bg`) and note how the
       session is named in `claude agents`
-- [ ] Come back to the building session and say what the phone showed at each
-      check, and what `claude agents` showed
+  - 2026-11-30: each row carries the hook's title (`spike 3 · scripts`), and
+    the rows are grouped under the primary checkout (`~/code/skitterspec`),
+    not under the worktree.
 
 ## Notes
 
