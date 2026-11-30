@@ -106,16 +106,28 @@ Add `--diff` to see those changes as a unified diff before deciding whether to
 re-apply your edits on top, or `--force` to take the package version and lose
 them. Your `specs/` content and live `.core` config are never touched.
 
-## Pick one distribution
+## The base, and a provider beside it
 
-Ticketing sync is a **separate superset you install instead of this one**:
+This package is the base: the filesystem workflow, with no tracker. Ticketing
+sync comes from a **provider installed alongside it**, never instead of it. The
+provider carries its tracker's sync, and this package answers the
+`skitterspec` command the skills run.
 
 | Install | You get |
 |---------|---------|
 | `@skitterbyte/skitterspec` | The base filesystem workflow. No tracker. |
-| `@skitterbyte/skitterspec-linear` | Everything here **plus** one-way Linear sync (`/spec-status` · `/spec-push`, the `spec-sync` CLI) — repo canonical, Linear a generated mirror. |
+| `@skitterbyte/skitterspec` + `@skitterbyte/skitterspec-github` | The base **plus** one-way GitHub Issues + Projects sync. |
+| `@skitterbyte/skitterspec` + `@skitterbyte/skitterspec-azure-boards` | The base **plus** one-way Azure Boards sync. |
 
-Install exactly one — the superset is a strict superset of this package.
+Use one provider per project, and update it together with the base. Several
+providers can be installed globally side by side:
+
+```
+npm i -g @skitterbyte/skitterspec @skitterbyte/skitterspec-github @skitterbyte/skitterspec-azure-boards
+```
+
+Moving an existing install over is step by step in `MIGRATION.md`, *Providers
+drop the `skitterspec` bin*.
 
 ## Trunk or PR?
 

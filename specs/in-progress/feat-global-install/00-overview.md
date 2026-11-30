@@ -165,7 +165,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Providers drop the alias; the base answers `skitterspec` | ✅ | [01-drop-alias.md](01-drop-alias.md) |
 | 2 | `update --all` | ✅ | [02-update-all.md](02-update-all.md) |
-| 3 | Install and conversion guide | 🔄 | [03-install-guide.md](03-install-guide.md) |
+| 3 | Install and conversion guide | ✅ | [03-install-guide.md](03-install-guide.md) |
 
 ## Open questions
 
@@ -223,3 +223,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   3.2.3, both without the alias, so decision 1 holds for all four.
   `feat/global-install` has no commits of its own and sat 224 behind
   `main` at review time.
+- 2026-11-30 — Phase 3: the base README's "Pick one distribution" section
+  now describes the base with a provider beside it. Guide walked against
+  25.0.0 / 5.0.0 on the Mac and the Windows VM; all four steps pass. The
+  one stumble was typing the provider without its `@skitterbyte/` scope in
+  the VM (E404), so step 4 now spells the line out. `update --all` found 6
+  projects, not 7: jira-smoke has aged out of Claude Code's project list,
+  which is decision 7 working as written.
