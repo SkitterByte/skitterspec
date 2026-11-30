@@ -11,6 +11,9 @@
  * called and, when the answer is a title, hands it to Claude Code as
  * `hookSpecificOutput.sessionTitle` — the same effect as `/rename`.
  *
+ * ALSO ON A `/clear`, as `SessionStart` with matcher `clear`, where it only
+ * tells the engine the session is a fresh conversation (feat-session-title-clear).
+ *
  * ON EVERY PROMPT, NOT AT SESSION START. A session starts in the primary
  * checkout and reaches its spec's worktree later, and a spec's phase moves
  * while the session is open, so a title set once is set too early.
@@ -170,21 +173,43 @@ function outputFor(stdout) {
   return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: title } }
 }
 
+/**
+ * What this payload asks of the engine: `prompt`, `cleared`, or null for
+ * nothing. Pure.
+ *
+ * A `/clear` reaches this script as `SessionStart` with `source: "clear"`
+ * (feat-session-title-clear). It only records the clear: Claude Code does not
+ * apply a title a `SessionStart` hook returns, so the next prompt retitles.
+ * Every other start — startup, resume, compact — stays inert.
+ */
+function eventOf(payload) {
+  const event = payload.hook_event_name
+  if (!event || event === 'UserPromptSubmit') return 'prompt'
+  if (event === 'SessionStart' && payload.source === 'clear') return 'cleared'
+  return null
+}
+
+/** The engine's arguments for a `/clear`. Pure. */
+function clearedArgs(payload, cwd) {
+  return ['spec-env', 'title', '--dir', cwd, '--session', payload.session_id, '--cleared', '--json']
+}
+
 function main() {
   const payload = readPayload()
   if (!payload) done()
-  // Only a prompt. A hook reached on some other event stays inert.
-  if (payload.hook_event_name && payload.hook_event_name !== 'UserPromptSubmit') done()
+  const event = eventOf(payload)
+  if (!event) done()
   // No id, no record to tell this session's titles from the user's.
   if (typeof payload.session_id !== 'string' || !payload.session_id) done()
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd()
   const engine = engineCommand(cwd)
-  const r = spawnSync(engine.file, [...engine.args, ...titleArgs(payload, cwd)], {
+  const args = event === 'cleared' ? clearedArgs(payload, cwd) : titleArgs(payload, cwd)
+  const r = spawnSync(engine.file, [...engine.args, ...args], {
     cwd,
     encoding: 'utf8',
     timeout: ENGINE_TIMEOUT_MS,
   })
-  if (r.error || r.status !== 0) done()
+  if (r.error || r.status !== 0 || event === 'cleared') done()
   const out = outputFor(r.stdout || '')
   if (out) process.stdout.write(JSON.stringify(out) + '\n')
   done()
@@ -198,4 +223,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { findEngine, locateEngine, engineCommand, titleArgs, outputFor }
+module.exports = { findEngine, locateEngine, engineCommand, titleArgs, clearedArgs, eventOf, outputFor }

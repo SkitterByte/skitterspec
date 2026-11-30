@@ -159,7 +159,12 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
     at: now.toISOString(),
   }
   const has = typeof current === 'string' && current.trim() !== ''
-  if (has && current !== wanted && !titles.includes(current)) {
+  // A `/clear` carries the old conversation's title onto a new session id,
+  // and that title is the default here, not the user's (`markCleared`). The
+  // mark is spent by the first answer that has a title to give.
+  const cleared = Boolean(entry && entry.cleared)
+  if (cleared && !wanted) next.cleared = true
+  if (has && current !== wanted && !titles.includes(current) && !cleared) {
     const wasOff = Boolean(entry && entry.handsOff)
     const known = wasOff && entry.handsOffSpec !== undefined
     const since = known ? entry.handsOffSpec : (spec || null)
@@ -210,6 +215,36 @@ function sessionTitle(ctx) {
   return decided.title
 }
 
+/**
+ * A `/clear` happened: the session starting now is a fresh conversation
+ * (feat-session-title-clear). Called from the `SessionStart` hook with the id
+ * the cleared session runs under from here on.
+ *
+ * Claude Code gives the cleared session a NEW id and carries the old title
+ * onto it (measured, phase 1 of that spec). With no record for the new id,
+ * `decideTitle` would read the carried title as a `/rename` and leave it for
+ * good. So the entry is started afresh — no titles, no label, not hands-off —
+ * and marked `cleared`, which makes the next prompt's answer take the carried
+ * title as the default. A hand rename is lifted too: a clear is a fresh start.
+ *
+ * WHAT WOULD FOOL THIS: a clear that kept the same id would land here too, and
+ * resetting that entry is still right. Returns whether it wrote; a session
+ * with no id, the feature off, or an unreadable record writes nothing.
+ */
+function markCleared({ rootDir, config, sessionId, now = new Date() } = {}) {
+  if (!config || !config.session || config.session.title === false) return false
+  if (typeof sessionId !== 'string' || !sessionId.trim()) return false
+  const read = readTitles(rootDir, config)
+  if (read.corrupt) return false
+  const entry = { titles: [], handsOff: false, label: null, cleared: true, at: now.toISOString() }
+  try {
+    writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: entry }, now))
+  } catch {
+    return false
+  }
+  return true
+}
+
 module.exports = {
   TITLES_FILE,
   titlesPath,
@@ -220,4 +255,5 @@ module.exports = {
   pruneTitles,
   decideTitle,
   sessionTitle,
+  markCleared,
 }

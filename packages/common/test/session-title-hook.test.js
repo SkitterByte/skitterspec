@@ -14,7 +14,7 @@ const { spawnSync } = require('node:child_process')
 
 const { ensureHooks, removeHooks, HOOKS } = require('../src/env/hooks.js')
 const { makeRepo } = require('./helpers/repo.js')
-const { titleArgs, outputFor } = require('../assets/hooks/session-title.cjs')
+const { titleArgs, clearedArgs, eventOf, outputFor } = require('../assets/hooks/session-title.cjs')
 
 const HOOK = path.join(__dirname, '..', 'assets', 'hooks', 'session-title.cjs')
 const BIN = path.join(__dirname, '..', 'bin', 'skitterspec.js')
@@ -32,6 +32,32 @@ test('the hook is one of ours, under UserPromptSubmit, with no matcher and a sho
   assert.strictEqual(h.event, 'UserPromptSubmit')
   assert.strictEqual(h.matcher, null)
   assert.ok(h.timeout <= 5)
+})
+
+test('the same script is registered on SessionStart for a /clear only', () => {
+  const h = HOOKS.find((k) => k.key === 'session-title-clear')
+  assert.ok(h)
+  assert.strictEqual(h.event, 'SessionStart')
+  assert.strictEqual(h.matcher, 'clear')
+  assert.strictEqual(h.stem, '.claude/hooks/session-title')
+  const dir = tmp('skitterspec-hooks-')
+  ensureHooks(dir)
+  const starts = settings(dir).hooks.SessionStart.filter((g) => /session-title\.cjs/.test(g.hooks[0].command))
+  assert.deepStrictEqual(starts.map((g) => g.matcher), ['clear'])
+  // Everything in that file was ours, the clear entry included, so removal
+  // leaves nothing to keep (the caller deletes an emptied file).
+  assert.strictEqual(removeHooks(dir, { dryRun: true }).emptied, true)
+})
+
+test('a clear start asks the engine to mark the session; other starts ask nothing', () => {
+  assert.strictEqual(eventOf({ hook_event_name: 'SessionStart', source: 'clear' }), 'cleared')
+  for (const source of ['startup', 'resume', 'compact', undefined]) {
+    assert.strictEqual(eventOf({ hook_event_name: 'SessionStart', source }), null)
+  }
+  assert.strictEqual(eventOf({ hook_event_name: 'UserPromptSubmit' }), 'prompt')
+  assert.deepStrictEqual(clearedArgs({ session_id: 'n1' }, '/w'), [
+    'spec-env', 'title', '--dir', '/w', '--session', 'n1', '--cleared', '--json',
+  ])
 })
 
 test('a fresh install registers it under UserPromptSubmit, idempotently', () => {
@@ -137,6 +163,36 @@ test('stays silent: a session renamed by hand keeps its name', () => {
     fire(wt, prompt(wt))
     const r = fire(wt, prompt(wt, { session_title: 'my own name' }))
     assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, '', ''])
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('after /clear, a hand rename carried onto the new id is replaced by the next prompt', () => {
+  const repo = project()
+  try {
+    const dir = repo.dir
+    fire(dir, prompt(dir, { prompt: 'hi' }))
+    fire(dir, prompt(dir, { prompt: 'hello', session_title: 'before clear' }))
+    const start = fire(dir, { hook_event_name: 'SessionStart', source: 'clear', session_id: 's2', cwd: dir, session_title: 'before clear' })
+    assert.deepStrictEqual([start.status, start.stdout, start.stderr], [0, '', ''])
+    const next = fire(dir, prompt(dir, { session_id: 's2', prompt: 'hi again', session_title: 'before clear' }))
+    assert.deepStrictEqual(JSON.parse(next.stdout), {
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'acme · hi again' },
+    })
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('stays silent: a start that is not a clear writes nothing', () => {
+  const repo = project()
+  try {
+    for (const source of ['startup', 'resume', 'compact']) {
+      const r = fire(repo.dir, { hook_event_name: 'SessionStart', source, session_id: 's2', cwd: repo.dir })
+      assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, '', ''], source)
+    }
+    assert.ok(!fs.existsSync(path.join(repo.dir, '.spec-env', 'titles.json')))
   } finally {
     repo.cleanup()
   }

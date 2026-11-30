@@ -28,6 +28,7 @@ const {
   sessionTitle,
   readTitles,
   titlesPath,
+  markCleared,
 } = require('../src/env/title.js')
 
 const CONFIG = { registry: '.spec-env/registry.json', session: { title: true } }
@@ -240,6 +241,70 @@ test('stays silent: an unreadable record answers null and is not written over', 
   }
 })
 
+// ── after a /clear (feat-session-title-clear) ──────────────────────────────
+
+test('a cleared session takes a carried title as the default, and the mark is spent', () => {
+  const entry = { titles: [], handsOff: false, label: null, cleared: true }
+  const d = decideTitle({ wanted: 'p · hi', current: 'before clear', entry })
+  assert.strictEqual(d.title, 'p · hi')
+  assert.strictEqual(d.entry.handsOff, false)
+  assert.strictEqual(d.entry.cleared, undefined)
+})
+
+test('stays silent about the mark: nothing wanted keeps it for the next prompt', () => {
+  const d = decideTitle({ wanted: null, current: 'before clear', entry: { titles: [], cleared: true } })
+  assert.strictEqual(d.title, null)
+  assert.strictEqual(d.entry.cleared, true)
+  assert.strictEqual(d.entry.handsOff, false)
+})
+
+test('a hand rename before /clear is replaced on the first prompt after it; a rename after is kept', () => {
+  const s = scratch()
+  try {
+    const old = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'old' }
+    assert.strictEqual(sessionTitle({ ...old, prompt: 'hi' }), 'p · hi')
+    assert.strictEqual(sessionTitle({ ...old, current: 'before clear', prompt: 'hello' }), null)
+    // /clear: a new id, the old title carried onto it.
+    assert.strictEqual(markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' }), true)
+    const neu = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new' }
+    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: 'hi again' }), 'p · hi again')
+    assert.strictEqual(sessionTitle({ ...neu, current: 'p · hi again', prompt: 'more' }), null)
+    // A /rename after the clear is the user's, exactly as before.
+    assert.strictEqual(sessionTitle({ ...neu, current: 'mine now', prompt: 'more' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.new.handsOff, true)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a cleared session in a spec regains the spec title over a carried rename', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new', spec: 'feat-x', phases: { done: 0, total: 2 } }
+    markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' })
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'before clear', prompt: 'go' }), 'p · feat-x · 1/2')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: markCleared writes nothing when off, with no id, or over an unreadable record', () => {
+  const s = scratch()
+  try {
+    const off = { ...CONFIG, session: { title: false } }
+    assert.strictEqual(markCleared({ rootDir: s.dir, config: off, sessionId: 'new' }), false)
+    assert.strictEqual(markCleared({ rootDir: s.dir, config: CONFIG }), false)
+    assert.ok(!fs.existsSync(titlesPath(s.dir, CONFIG)))
+    const file = titlesPath(s.dir, CONFIG)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, '{ not json')
+    assert.strictEqual(markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' }), false)
+    assert.strictEqual(fs.readFileSync(file, 'utf-8'), '{ not json')
+  } finally {
+    s.cleanup()
+  }
+})
+
 // ── the verb ───────────────────────────────────────────────────────────────
 
 async function title(argv) {
@@ -330,6 +395,18 @@ test('spec-env title: the primary checkout on a spec branch is that spec (checko
   try {
     repo.git('switch', '-q', '-c', 'feat/beta')
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1']), 'acme · feat-beta · 1/1')
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('spec-env title --cleared answers null and marks the session', async () => {
+  const repo = project()
+  try {
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--cleared']), null)
+    const entry = JSON.parse(fs.readFileSync(path.join(repo.dir, '.spec-env', 'titles.json'), 'utf8')).sessions.new
+    assert.strictEqual(entry.cleared, true)
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), 'acme · hi')
   } finally {
     repo.cleanup()
   }

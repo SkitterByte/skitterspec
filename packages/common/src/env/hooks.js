@@ -106,6 +106,17 @@ const HOOKS = [
     timeout: 5,
   },
   {
+    // The same script on a `/clear` (feat-session-title-clear). `/clear`
+    // starts a new session id and carries the old title onto it, which the
+    // engine would otherwise read as a hand rename; this marks the session as
+    // fresh so the next prompt retitles it. It prints nothing.
+    key: 'session-title-clear',
+    stem: '.claude/hooks/session-title',
+    event: 'SessionStart',
+    matcher: 'clear',
+    timeout: 5,
+  },
+  {
     // Tells a running session that a newer skitterspec is installed than the
     // one that last set the project up (feat-update-detect). TWO EVENTS, one
     // script: session start catches an install made between sessions, a prompt

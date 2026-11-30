@@ -90,7 +90,7 @@ const {
   readPhases,
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
-const { sessionTitle } = require('./env/title.js')
+const { sessionTitle, markCleared } = require('./env/title.js')
 const {
   primaryAnchor,
   attachProject,
@@ -398,7 +398,8 @@ Usage:
                                 resolve <spec>    print resolved slug/type/branch/paths
                                 title             what a session standing in --dir should be
                                                   called (--session <id> [--current <title>]
-                                                  [--prompt <text>] --json); null = leave it
+                                                  [--prompt <text>] --json); null = leave it;
+                                                  --cleared records a /clear
                                 resume [spec|#N]  an in-flight spec: its blockers, and the plan
                                                   to rebuild its worktree from its branch
                                                   (prints commands; creates nothing)
@@ -4898,7 +4899,7 @@ function specForSession(dir, config, cwd) {
 
 /**
  * `skitterspec spec-env title --dir <cwd> --session <id> [--current <title>]
- * [--prompt <text>] --json` (feat-session-titles)
+ * [--prompt <text>] [--cleared] --json` (feat-session-titles)
  *
  * Answers `{ "title": "…" }` when the session should be retitled and
  * `{ "title": null }` when it should be left alone. The `session-title` hook
@@ -4912,7 +4913,11 @@ function specForSession(dir, config, cwd) {
 function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
   let title = null
   try {
-    if (config.session.title !== false) {
+    // `--cleared`: the session was just cleared. Record it and answer null —
+    // a `SessionStart` hook's title is not applied (feat-session-title-clear),
+    // so the next prompt is what retitles it.
+    if (flags.cleared) markCleared({ rootDir: dir, config, sessionId: flags.session })
+    else if (config.session.title !== false) {
       const spec = specForSession(dir, config, invokedFrom)
       title = sessionTitle({
         rootDir: dir,
@@ -8892,6 +8897,7 @@ async function specEnv(rest) {
     else if (args[i] === '--session') flags.session = args[++i]
     else if (args[i] === '--current') flags.current = args[++i]
     else if (args[i] === '--prompt') flags.prompt = args[++i]
+    else if (args[i] === '--cleared') flags.cleared = true
     else if (args[i] === '--path') flags.path = args[++i]
     else if (args[i] === '--cwd') flags.cwd = args[++i]
     else if (args[i] === '--command') flags.command = args[++i] ?? ''
