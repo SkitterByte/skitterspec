@@ -244,6 +244,20 @@ function distributionPackage() {
   return '@skitterbyte/skitterspec'
 }
 
+// The version of the distribution running this, recorded in the manifest so a
+// session can tell when a newer one is installed (feat-update-detect). Null in
+// the private workspace package (its 0.0.0 is not a release) or with no
+// readable package.json: the hook reads null as cannot-tell and says nothing.
+function distributionVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'))
+    if (!pkg.private && typeof pkg.version === 'string') return pkg.version
+  } catch {
+    /* no readable package.json */
+  }
+  return null
+}
+
 // Fill `{{exec}} <bin>` placeholders — in command files, which pre-execute the
 // CLI, and in the skills, rules and setup docs that tell Claude to run it. Kept
 // a pure function of (content, dir) so `managedTargets` can compare against
@@ -546,12 +560,15 @@ function readManifest(dir) {
         // manifests written before feat-global-install: cannot tell, and the
         // caller infers it rather than this guessing.
         distribution: typeof parsed.distribution === 'string' ? parsed.distribution : null,
+        // The version that wrote it. Absent before feat-update-detect: null,
+        // which every reader treats as cannot-tell.
+        installedVersion: typeof parsed.installedVersion === 'string' ? parsed.installedVersion : null,
       }
     }
   } catch {
     /* missing or malformed → empty baseline */
   }
-  return { version: MANIFEST_VERSION, files: {}, baselined: false, scope: 'team', enabled: true, distribution: null }
+  return { version: MANIFEST_VERSION, files: {}, baselined: false, scope: 'team', enabled: true, distribution: null, installedVersion: null }
 }
 
 function writeManifest(dir, files, { local = false, enabled = true } = {}) {
@@ -559,7 +576,14 @@ function writeManifest(dir, files, { local = false, enabled = true } = {}) {
   ensureDir(path.dirname(target))
   const sorted = {}
   for (const k of Object.keys(files).sort()) sorted[k] = files[k]
-  const body = { version: MANIFEST_VERSION, distribution: distributionPackage(), ...(local ? { scope: 'local' } : {}), files: sorted }
+  const installedVersion = distributionVersion()
+  const body = {
+    version: MANIFEST_VERSION,
+    distribution: distributionPackage(),
+    ...(installedVersion ? { installedVersion } : {}),
+    ...(local ? { scope: 'local' } : {}),
+    files: sorted,
+  }
   // Written only when false, so an enabled install's manifest reads exactly as
   // every manifest written before `disable` existed.
   if (!enabled) body.enabled = false
@@ -2227,6 +2251,7 @@ async function init({ dir, force, claudeMd, mode, isolation, workspaceMode, gati
 }
 
 module.exports = {
+  distributionVersion,
   suggestIde,
   init,
   // A snapshot of the last run's report, for tests that need to assert on what a

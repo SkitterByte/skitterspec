@@ -108,7 +108,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Record the version, and a pure version check | ⬜ | [01-version-check.md](01-version-check.md) |
+| 1 | Record the version, and a pure version check | ✅ | [01-version-check.md](01-version-check.md) |
 | 2 | The hook, registration and docs | ⬜ | [02-hook.md](02-hook.md) |
 
 ## Open questions
@@ -121,3 +121,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   feat-spec-ide.
 - 2026-11-30 — Blocker cleared: feat-global-install landed on main
   (de4e0530); the branch is rebased onto it.
+- 2026-11-30 — Phase 1: the private workspace package stamps no
+  `installedVersion` (its 0.0.0 is not a release), so a dev checkout reads as
+  cannot-tell. A bin found on PATH whose package cannot be reached (pnpm or
+  Volta shims) is also cannot-tell rather than a guess.
