@@ -130,3 +130,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   it. A hook runs from the project's `.claude/hooks/` and cannot reach the
   engine's modules without a subprocess, which Decision 3 rules out, so this
   keeps one copy.
+- 2026-11-30 — Completed; all phases done, tests green.
