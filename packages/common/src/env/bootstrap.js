@@ -31,7 +31,11 @@ const { spawnSync } = require('node:child_process')
 function describeStep(step) {
   switch (step.kind) {
     case 'seed':
-      return `seed ${step.file} (${step.mode} from the primary checkout)`
+      return step.docs
+        ? `seed ${step.file} (symlink from the primary checkout — documents mode only)`
+        : `seed ${step.file} (${step.mode} from the primary checkout)`
+    case 'unlink':
+      return `unlink ${step.file} if it is a documents-mode link, before setup`
     case 'setup':
       return `setup: ${step.command}`
     default:
@@ -91,6 +95,69 @@ function runSeed(step, { cwd, mainRoot, fs, platform = process.platform }) {
   return { outcome: 'seeded', line: `seeded ${step.file} → ${src}` }
 }
 
+// realpath that answers null rather than throwing.
+function realOrNull(fs, p) {
+  try {
+    return fs.realpathSync(p)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Keep a documents-mode link out of `git status`.
+ *
+ * A linked DIRECTORY is not covered by an ignore file inside it (husky's
+ * `.husky/_/.gitignore`), nor by a trailing-slash pattern (`node_modules/`):
+ * git sees the link as a file. Left untracked, it dirties the worktree and
+ * `git worktree remove` refuses at teardown. So when git says the path is NOT
+ * ignored, it is added to the repository's shared `info/exclude`.
+ *
+ * WHAT WOULD FOOL THIS: a `git` that cannot answer (no git, not a repo) —
+ * check-ignore then exits 128, which is cannot-tell, and the exclude is left
+ * alone rather than written on a guess. Exit 1 is the one positive "not
+ * ignored". The entry is anchored, so it can only ever match this one path.
+ */
+function excludeFromStatus(file, { cwd, fs, gitSpawn: spawn }) {
+  const rel = file.split(path.sep).join('/')
+  const check = spawn('git', ['check-ignore', '-q', '--', rel], { cwd, encoding: 'utf8' })
+  if (!check || check.status !== 1) return null
+  const dir = spawn('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' })
+  const common = dir && dir.status === 0 ? String(dir.stdout).trim() : ''
+  if (!common) return null
+  const exclude = path.join(common, 'info', 'exclude')
+  const entry = `/${rel.replace(/^\/+/, '')}`
+  let text = ''
+  try {
+    text = fs.readFileSync(exclude, 'utf8')
+  } catch {
+    // no exclude file yet — written below
+  }
+  if (text.split(/\r?\n/).includes(entry)) return null
+  fs.mkdirSync(path.dirname(exclude), { recursive: true })
+  fs.writeFileSync(exclude, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${entry}\n`)
+  return entry
+}
+
+/**
+ * Remove a documents-mode link before `setup` runs.
+ *
+ * ONLY a link that resolves to the primary checkout's own copy of the path is
+ * removed — that is the positive signal that `bootstrap --docs` put it there.
+ * A real directory is somebody's install, a link elsewhere is somebody's
+ * choice, and a target that cannot be resolved is cannot-tell: all three are
+ * kept, in silence.
+ */
+function runUnlink(step, { cwd, mainRoot, fs }) {
+  const dst = path.join(cwd, step.file)
+  const st = lstatOrNull(fs, dst)
+  if (!st || !st.isSymbolicLink()) return { outcome: 'skipped', line: null }
+  const ours = realOrNull(fs, path.join(mainRoot, step.file))
+  if (!ours || realOrNull(fs, dst) !== ours) return { outcome: 'skipped', line: null }
+  fs.unlinkSync(dst)
+  return { outcome: 'unlinked', line: `unlinked ${step.file} (a documents-mode link — setup builds its own)` }
+}
+
 /**
  * Spawn a setup command, through the shell — it is the project's own command
  * line.
@@ -129,6 +196,9 @@ function runBootstrap(steps, io) {
     fs: io.fs || realFs,
     platform: io.platform || process.platform,
     spawn: io.spawn || spawnSync,
+    // git, for keeping a documents-mode link out of `git status` — apart from
+    // `spawn`, which runs the project's setup through a shell.
+    gitSpawn: io.gitSpawn || spawnSync,
     childStdout: io.childStdout || 'inherit',
   }
   const write = io.write || (() => {})
@@ -140,7 +210,13 @@ function runBootstrap(steps, io) {
     if (step.kind === 'setup') write(describeStep(step))
     let r
     try {
-      if (step.kind === 'seed') r = runSeed(step, ctx)
+      if (step.kind === 'seed') {
+        r = runSeed(step, ctx)
+        if (step.docs && r.outcome === 'seeded') {
+          const entry = excludeFromStatus(step.file, ctx)
+          if (entry) r = { ...r, line: `${r.line} (excluded from git status as ${entry})` }
+        }
+      } else if (step.kind === 'unlink') r = runUnlink(step, ctx)
       else if (step.kind === 'setup') r = runSpawned(step, ctx)
       else r = { outcome: 'failed', line: describeStep(step) }
     } catch (err) {

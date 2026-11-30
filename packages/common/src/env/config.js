@@ -184,6 +184,14 @@ const DEFAULT_CONFIG = Object.freeze({
   // `mode` is "symlink" (default, stays in sync with main) or "copy" (an
   // independent copy). `files` is a list of repo-relative paths. Default: none.
   seedFiles: Object.freeze({ mode: 'symlink', files: Object.freeze([]) }),
+  // Documents mode (`up --docs` / `bootstrap --docs`). `seedFiles` are gitignored
+  // paths linked from the primary checkout ONLY in a documents worktree — the
+  // runtime its commit hooks need when `setup` (skipped there) is what would
+  // have built it: `.husky/_`, `node_modules`. Always symlinks, kept out of
+  // `git status`, and unlinked by the flagless bootstrap before `setup` runs,
+  // so an install never writes through a link into the primary checkout.
+  // Default: none, and documents mode is exactly as before.
+  docs: Object.freeze({ seedFiles: Object.freeze([]) }),
   // Bootstrap commands run in the worktree by `spec-env up`, right after
   // `git worktree add` (before Docker/dev), on every provision. Array of shell
   // strings (e.g. "pnpm install"); {slug}/{branch}/… expand. Default: none.
@@ -488,6 +496,7 @@ function defaults() {
     worktree: { ...DEFAULT_CONFIG.worktree },
     ports: { ...DEFAULT_CONFIG.ports },
     seedFiles: { mode: DEFAULT_CONFIG.seedFiles.mode, files: [] },
+    docs: { seedFiles: [] },
     setup: [],
     setupTriggers: [],
     afterLand: [],
@@ -748,6 +757,10 @@ function mergeConfig(base, parsed) {
 
   if (Array.isArray(parsed.seedFiles) || isObject(parsed.seedFiles)) {
     base.seedFiles = normalizeSeedFiles(parsed.seedFiles)
+  }
+
+  if (isObject(parsed.docs) && Array.isArray(parsed.docs.seedFiles)) {
+    base.docs.seedFiles = normalizeFileList(parsed.docs.seedFiles)
   }
 
   if (Array.isArray(parsed.setup)) {

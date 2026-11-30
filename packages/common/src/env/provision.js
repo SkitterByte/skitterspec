@@ -215,6 +215,18 @@ function worktreeSteps(spec, config, opts = {}) {
     file,
     mode,
   }))
+  // `docs.seedFiles` is the runtime a documents worktree needs to COMMIT —
+  // husky's generated `.husky/_`, the `node_modules` a hook runs from — which
+  // `setup` would otherwise have built. Linked in documents mode, and UNLINKED
+  // first thing in the flagless run that follows, before `setup` runs: a
+  // linked `node_modules` left in place has `pnpm install` write through it
+  // into the primary checkout's.
+  const docsSeeds = ((config.docs && config.docs.seedFiles) || []).filter((f) => !seeded.has(f))
+  if (docs) {
+    for (const file of docsSeeds) steps.push({ kind: 'seed', file, mode: 'symlink', docs: true })
+  } else {
+    for (const file of docsSeeds) steps.push({ kind: 'unlink', file })
+  }
   // Documents mode drops `setup` and nothing else: seeding is cheap and a spec
   // author may well want the gitignored files present, while `setup` is the
   // expensive half that exists to make the tree run.

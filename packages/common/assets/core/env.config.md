@@ -121,6 +121,22 @@ through to a documented conservative default; see the field notes below.
     "files": [".env"]
   },
 
+  // What a DOCUMENTS worktree (`/spec`'s `up --docs`) needs to COMMIT. That
+  // mode skips `setup`, yet `core.hooksPath` is shared by every worktree, so a
+  // hook that runs installed tooling fires there without it — husky's
+  // `.husky/_/husky.sh: No such file or directory`. List what `setup` would
+  // have produced for the hooks, and `bootstrap --docs` links each from the
+  // primary checkout:
+  //   "docs": { "seedFiles": [".husky/_", "node_modules"] }
+  // Always symlinks. A link git would show as untracked (a directory ignored
+  // only from inside itself, or by a trailing-slash pattern) is added to
+  // `.git/info/exclude`, so teardown is not blocked. The flagless bootstrap —
+  // `/spec-start` over the same worktree — unlinks each one that still points at
+  // the primary checkout before `setup` runs, so `pnpm install` builds the
+  // worktree's own rather than writing into the primary's. A real directory at
+  // the path is never touched. [] (or absent) = documents mode as before.
+  "docs": { "seedFiles": [] },
+
   // Bootstrap commands `spec-env bootstrap <spec>` runs IN the worktree, after
   // the seeds, on every provision including
   // re-attach — so a fresh worktree's dependencies exist and git hooks,
