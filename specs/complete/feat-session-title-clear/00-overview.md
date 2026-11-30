@@ -124,3 +124,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   spec title on its first prompt, its mark spent, and a `/rename` after it
   held. The repo's own `.claude/` install follows a release, as for
   `feat-session-titles`.
+- 2026-11-30 — Completed; all phases done, tests green.
