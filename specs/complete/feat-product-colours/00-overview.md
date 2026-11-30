@@ -168,3 +168,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   lands), SKL, SKS, ERQ and TND. The two-product title check is deferred
   until after release, since no such repo can run this engine first; the
   engine tests cover it.
+- 2026-11-30 — Completed; all phases done, tests green. Deferred: the
+  two-product title check (phase 2), until after release.

@@ -36,7 +36,7 @@ github_issue_id: "#389"
       this machine with their codes
 - [ ] In a scratch skitterspec repo with two products, start a session in a
       spec of each and check the titles show the two product codes
-
-  2026-11-30 — Deferred until after release: no two-product repo can run
-  this engine before it ships, and releasing needs this spec landed. The
-  engine tests cover it (`env-code.test.js`, products cases).
+      - 2026-11-30 — Deferred until after release: no two-product repo can
+        run this engine before it ships, and releasing needs this spec
+        landed. The engine tests cover it (`env-code.test.js`, products
+        cases).
