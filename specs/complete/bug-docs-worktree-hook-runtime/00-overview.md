@@ -84,3 +84,4 @@ Red before the fix:
   why it did not, and a repo with no key is untouched.
 - 2026-11-30 — Fixed: `docs.seedFiles` linked in documents mode, excluded from
   status, unlinked before `setup`; test green.
+- 2026-11-30 — Completed; fix green, tests green.
