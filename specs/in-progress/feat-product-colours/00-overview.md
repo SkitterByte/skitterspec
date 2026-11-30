@@ -3,104 +3,124 @@ github_identifier: "#387"
 github_url: "https://github.com/SkitterByte/skitterspec/issues/387"
 ---
 
-# A square per product in session titles
+# A three-letter code per project and product in session titles
 
 > **Type:** Feature
 > **Name:** feat-product-colours (the spec folder name — the handle you paste into `/spec-start`)
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/387
 > **Author:** Reuben Greaves
 > **Raised:** 2026-11-30
-> **Area:** packages/common/src/env/colour.js, packages/common/src/env/title.js, packages/common/src/cli.js, packages/common/src/products.js, packages/common/assets/commands/spec-colour.md, docs/reference.html
+> **Area:** packages/common/src/env/code.js, packages/common/src/env/colour.js, packages/common/src/env/title.js, packages/common/src/env/config.js, packages/common/src/cli.js, packages/common/src/products.js, packages/common/assets/commands/spec-colour.md, docs/reference.html
 > **Docs:** reference
 
 ## Summary
 
-In a repo with several products (`specs/.core/products.json`), each product
-gets a coloured square of its own in session titles, so the phone's session
-list shows which product a session is working in, not only which repo.
+Session titles lead with a three-letter code for the project, or for the
+product in a repo with several, in place of a coloured square:
+`SKS 🔄 2/4 feat-x`. A code says which project or product a session belongs
+to without having to remember which colour is which.
 
 ## Problem
 
-Session titles lead with one square per project (`feat-session-title-idle`
-decision 11). A repo holding several products shares that one square across
-all of them, so a session in the `tendering` product and one in `ereqs` look
-the same in the session list, though each product has its own specs, backlog
-and releases. Surfaced as a follow-up when `feat-session-title-idle`
-completed.
+Titles lead with a coloured square per project (`feat-session-title-idle`
+decision 11). The square only means something to someone who remembers the
+mapping, and eight squares soon run out across a machine's projects. A repo
+holding several products shares one square across all of them, so a session
+in one product looks like a session in another, though each product has its
+own specs and releases. Products already carry a committed three-letter
+`code` that `status` and `tada` print, so titles can use the same vocabulary.
 
 ## Acceptance criteria
 
-- In a repo with two products, a session in a spec of each product shows a
-  different square, with nothing set up.
-- A session in no spec shows the default product's square.
-- A repo without `products.json` keeps exactly the square it has today, and
-  a repo that adds `products.json` keeps its pinned square for the default
-  product.
-- No product shares a square with another product or another project on this
-  machine until all eight are taken; a product's square is pinned on first
-  use and never moves.
-- `/spec-colour 🟩` sets the square of the product the session is showing;
-  `/spec-colour 🟩 --product <key>` sets another's; `--unset` works the same
-  way. The title changes on that same prompt.
-- A bare `/spec-colour` lists this repo's products and their squares, then
-  the other projects (and their products) on this machine.
-- A malformed `products.json` falls back to the repo's single square, saying
-  nothing in the title.
+- A session in a spec reads `<CODE> 🔄 <n>/<total> <spec>`, e.g.
+  `SKS 🔄 2/4 feat-x`; finished reads `SKS ✅ feat-x`; outside a spec,
+  `SKS <label>`.
+- A project with nothing set gets a code derived from its name, and no two
+  projects on this machine derive the same one. It never changes once shown.
+- `session.code: "ABC"` in `env.config.json` sets the code for everyone on
+  the project, and wins over the derived one.
+- In a repo with `products.json`, a session in a spec shows that spec's
+  product's `code`; a session in no spec shows the default product's.
+- `skitterspec spec-env code` shows this project's code (and each product's),
+  lists the other projects' codes on this machine and flags any shared code.
+  `spec-env code ABC` writes `session.code`; `--unset` removes it.
+- `session.code: false` ends titles with `· <project>`, as before squares.
+- No title shows a coloured square. `/spec-colour` and `spec-env colour` are
+  gone, and an `update` removes the installed `/spec-colour` command.
+- A malformed `products.json` or `env.config.json` code, or an unreadable
+  `local.json`, falls back to the derived project code and writes nothing
+  over.
 
 ## Decisions
 
-1. **The square follows the spec's product; outside a spec, the default
+1. **A code replaces the square everywhere.** One vocabulary for projects and
+   products, matching the product codes `status` and `tada` already print.
+   Rejected: a code only in multi-product repos, which keeps two vocabularies;
+   and square plus code, which spends about four more of the phone's ~27
+   characters.
+2. **`CODE` then a space, before the state.** `SKS 🔄 2/4 feat-x`,
+   `SKS ✅ feat-x`, `SKS <label>`. Rejected: flush (`SKS🔄`), one character
+   shorter and harder to read.
+3. **A project's code is committed as `session.code` in `env.config.json`;
+   unset, it is derived.** A code is shared vocabulary, like a product's
+   `code`, so the team sees the same one. Three letters, case-insensitive,
+   shown upper-case (`CODE_RE` from `products.js`). Rejected: per machine like
+   colours, where each person reads different codes; and no derivation, which
+   leaves most projects nameless until someone sets one.
+4. **A derived code is unique on this machine and pinned on first use.** The
+   candidates, in order: the initials of a hyphenated or underscored name
+   (padded from its first word); the first letter plus the next two
+   consonants; then the first letter plus each later pair of letters in name
+   order. The first candidate no other project on this machine holds wins
+   (holders as `feat-session-title-idle` decision 13 finds them, each
+   product counted), and is pinned in `.spec-env/local.json` `code` so a new
+   project never moves it. When every candidate is held, the first one is
+   taken. Rejected: a pure hash of the name, unreadable; deriving afresh on
+   every prompt, which moves a code when a project appears.
+5. **The square follows the spec's product; outside a spec, the default
    product's.** A spec's product is the folder it sits in (`productOf`), and
-   `defaultProduct` is required with two or more products, so there is always
-   an answer. Rejected: the product by the session's working folder, which
-   most sessions (started at the repo root) never set; and a separate repo
-   square, which spends one more of eight squares on no product.
-2. **Every product is a holder in the machine-wide picker.** The picker of
-   `feat-session-title-idle` decision 13 counts each product of every repo as
-   its own holder, so a repo with three products uses three squares and none
-   clashes with another project. Rejected: distinct only within the repo,
-   which brings back the cross-project clash decision 13 removed.
-3. **`/spec-colour` acts on the session's product; `--product <key>` names
-   another.** Same for `spec-env colour`. An unknown key is refused, naming
-   the products. Rejected: always requiring `--product`, which makes the
-   common case (fix the square I am looking at) longer.
-4. **The default product keeps `local.json` `colour`; the others go under
-   `colours: { "<key>": "<square>" }`.** A repo that adopts products keeps the
-   square it already pinned, and a repo without products reads and writes
-   exactly what it does today. Rejected: moving everything under `colours`,
-   which would need a migration and re-pick a square that was pinned.
-5. **A non-default product's automatic square hashes `<project>/<key>`.** The
-   default product hashes the project name, as today, so its square does not
-   move. The picker then steps past squares already held, as before.
-6. **Other repos are listed per product.** `otherProjectColours` expands a
-   repo with products into one `<project>/<key>` entry per product, each
-   with its own pinned or automatic square.
-7. **Cannot tell routes to today's square.** A malformed `products.json`, a
-   spec whose product cannot be matched, or an unreadable `local.json` gives
-   the repo's single square (`.claude/rules/negative-checks.md` rule 4), and
-   nothing is written over.
-8. **`session.colour: false` is unchanged.** A title still ends
-   `· <project>`; naming the product there is out of scope.
+   `defaultProduct` is required with two or more. A product's code is its
+   committed `code`, never derived; a clash with another project is only
+   flagged by the listing. Rejected: the product by working folder, which a
+   session started at the repo root never sets.
+6. **`spec-env code` reads and writes the committed setting.** Bare, it
+   lists; `spec-env code ABC` writes `session.code` and `--unset` removes it,
+   leaving the change to commit. Product codes are edited in
+   `products.json` by hand. No slash command: the setting is committed, so the
+   next prompt shows it, and a same-prompt command (`/spec-colour`'s reason)
+   is not needed.
+7. **Squares are retired.** `env/colour.js`, `spec-env colour` and the
+   `/spec-colour` command are removed. A `colour` key left in `local.json` is
+   ignored, never deleted. `session.colour: false` is still read as
+   `session.code: false`, so a project that turned squares off keeps its name.
+8. **Cannot tell routes to the derived project code.** A malformed
+   `products.json`, an unmatched product, or a `session.code` that is not
+   three letters gives the derived code; an unreadable `local.json` gives the
+   first candidate unpinned and writes nothing
+   (`.claude/rules/negative-checks.md` rule 4).
 
 ## Solution overview
 
-`env/colour.js` takes an optional product: `colourFor`/`ensureColour`/
-`writeColour` read and write `colour` for the default product (or no
-products) and `colours.<key>` otherwise, and `autoColour` hashes
-`<project>/<key>` for a non-default product. `specEnvTitle` resolves the
-session spec's product (else the default product) and passes it through.
-`otherProjectColours` yields one entry per product. `spec-env colour` and
-`/spec-colour` gain `--product <key>`; the title hook's `colourCommand`
-parses it too, so the change still shows on the same prompt.
+`env/code.js` replaces `env/colour.js`: `deriveCandidates(name)`,
+`pickCode(name, taken)`, `ensureCode(rootDir, config, project, others)` (the
+committed `session.code`, else the pinned `local.json` `code`, else pick and
+pin), and `codeFor(product)` for products. `specEnvTitle` resolves the
+session spec's product (else the default) and passes the code to `titleFor`,
+which builds `CODE <state> <spec>`. `otherProjectCodes` (was
+`otherProjectColours`) yields one entry per project, or per product.
+`spec-env code` replaces `spec-env colour`.
 
 ## Impact
 
 | Surface | Change | Detail |
 |---------|--------|--------|
-| State file | update | `.spec-env/local.json` gains `colours: { <key>: <square> }` |
-| CLI command | update | `spec-env colour [square] [--unset] [--product <key>]`; bare lists products |
-| Command | update | `/spec-colour … --product <key>` |
-| Service | update | `spec-env title` picks the square by the spec's product |
+| Config key | add | `env.config.json` `session.code`: `"ABC"` or `false` |
+| Config key | update | `session.colour: false` read as `session.code: false` |
+| State file | update | `.spec-env/local.json` gains `code`; `colour` ignored |
+| CLI command | add | `spec-env code [ABC] [--unset] [--json]` |
+| CLI command | remove | `spec-env colour` |
+| Command | remove | `/spec-colour` |
+| Service | update | `spec-env title`: `CODE <state> <spec>`, product-aware |
 
 ## Phases
 
@@ -109,8 +129,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Titles show the product's square | ⬜ | [01-product-square.md](01-product-square.md) |
-| 2 | `/spec-colour` per product | ⬜ | [02-colour-command.md](02-colour-command.md) |
+| 1 | Titles lead with a project or product code | ⬜ | [01-product-square.md](01-product-square.md) |
+| 2 | `spec-env code`, squares retired | ⬜ | [02-colour-command.md](02-colour-command.md) |
 
 ## Open questions
 
@@ -122,3 +142,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   recorded at completion.
 - 2026-11-30 — Linked to GitHub at /spec-start (#387); /spec had skipped its
   linking step.
+- 2026-11-30 — Redesigned before phase 1: a three-letter code per project and
+  product replaces coloured squares everywhere (decisions 1–8 rewritten). The
+  folder, branch and phase file names keep `colour`; renaming them costs more
+  than the misnomer.
