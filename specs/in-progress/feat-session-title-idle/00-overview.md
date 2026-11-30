@@ -140,7 +140,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Spike: does a `Stop` hook's title apply? | ⬜ | [01-spike.md](01-spike.md) |
+| 1 | Spike: does a `Stop` hook's title apply? | 🔄 | [01-spike.md](01-spike.md) |
 | 2 | State-first shape, finished state, `.` hand-back | ⬜ | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ⬜ | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state at the end of the turn | ⬜ | [04-finish-timing.md](04-finish-timing.md) |

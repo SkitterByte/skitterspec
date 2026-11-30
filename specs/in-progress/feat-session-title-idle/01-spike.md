@@ -2,21 +2,21 @@
 github_issue_id: "#381"
 ---
 
-# Phase 1 — Spike: does a `Stop` hook's title apply? ⬜
+# Phase 1 — Spike: does a `Stop` hook's title apply? 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
 
 **Goal:** know whether a `Stop` hook's `sessionTitle` is applied, and what its
 payload carries, recorded in the Changelog before phase 3 is shaped.
 
 ## Tasks
 
-- [ ] Add `scripts/spikes/session-stop-hook.cjs`: on `Stop` it logs the
+- [x] Add `scripts/spikes/session-stop-hook.cjs`: on `Stop` it logs the
       payload (`session_id`, `cwd`, `session_title`, keys) and answers
       `sessionTitle: "spike stop <n>"`; on `UserPromptSubmit` it only logs
-- [ ] Register it by hand in this worktree's `.claude/settings.local.json`
+- [x] Register it by hand in this worktree's `.claude/settings.local.json`
       under `Stop` and `UserPromptSubmit` (gitignored)
-- [ ] Add a test that it parses a recorded `Stop` payload and emits valid hook
+- [x] Add a test that it parses a recorded `Stop` payload and emits valid hook
       JSON
 - [ ] Record the answers as dated Changelog lines and amend decision 7 to the
       shape that holds
