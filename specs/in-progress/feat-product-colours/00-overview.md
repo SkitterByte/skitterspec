@@ -133,7 +133,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Titles lead with a project or product code, squares retired | ✅ | [01-product-square.md](01-product-square.md) |
-| 2 | `spec-env code`, `/spec-colour` removed on update | 🔄 | [02-colour-command.md](02-colour-command.md) |
+| 2 | `spec-env code`, `/spec-colour` removed on update | ✅ | [02-colour-command.md](02-colour-command.md) |
 
 ## Open questions
 
@@ -164,3 +164,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   letters that tell them apart come after what they share. They now lead with
   those letters: skitterspec SKS, skitterload SKL, skittership SKH once SKS
   is held. A project alone on a machine keeps the consonant rule.
+- 2026-11-30 — Phase 2 checked: `spec-env code` listed SKR (kept, until SKS
+  lands), SKL, SKS, ERQ and TND. The two-product title check is deferred
+  until after release, since no such repo can run this engine first; the
+  engine tests cover it.
