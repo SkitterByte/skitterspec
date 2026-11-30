@@ -157,7 +157,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Products config and the one resolver | ⬜ | [01-products-resolver.md](01-products-resolver.md) |
+| 1 | Products config and the one resolver | ✅ | [01-products-resolver.md](01-products-resolver.md) |
 | 2 | Engine lifecycle commands across roots | ⬜ | [02-engine-commands.md](02-engine-commands.md) |
 | 3 | Providers and sync | ⬜ | [03-providers-sync.md](03-providers-sync.md) |
 | 4 | Per-product placement in GitHub, Linear and Jira | ⬜ | [04-tracker-placement.md](04-tracker-placement.md) |
@@ -177,3 +177,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Added phase 4: per-product placement in GitHub, Linear and Jira
   through the existing `remote.placement` hook, re-filed on move. The old
   phases 4 and 5 are now 5 and 6.
+- 2026-11-30 — Phase 1: `skitterspec products` got its `docs/reference.html`
+  row here rather than in phase 6, because `docs-claims.test.js` requires
+  every top-level command on the site. The page is not stamped until phase
+  6 re-reads it in full. A malformed `products.json` makes `allSpecs` skip
+  that checkout, so a listing over every checkout still works.

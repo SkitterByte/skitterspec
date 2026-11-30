@@ -1,0 +1,7 @@
+{
+  "products": {
+    "app": { "specsDir": "specs", "code": "APP" },
+    "service": { "specsDir": "services/service/specs", "code": "SVC" }
+  },
+  "defaultProduct": "app"
+}

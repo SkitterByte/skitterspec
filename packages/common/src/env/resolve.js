@@ -17,8 +17,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { primaryAnchor, repoRootOf, prefixOf, projectIn } = require('./project.js')
-
-const BUCKETS = ['backlog', 'in-progress', 'complete', 'cancelled']
+const { BUCKETS, findInRoots, listSpecFolders } = require('../products.js')
 
 // Find the spec folder under specs/<bucket>/<name>. `specArg` may be a bare
 // folder name or a path — only its basename is matched against the buckets.
@@ -32,15 +31,30 @@ const BUCKETS = ['backlog', 'in-progress', 'complete', 'cancelled']
 //     source of repo identity — see `resolveSpec`).
 //   - `extraDirs` lets a caller (e.g. `spec-env integrate`) reach a spec that
 //     was authored on a branch and never committed to the primary checkout.
+//
+// Each checkout is searched across every specs root its products declare
+// (`products.js`; one `specs` root without products.json). The same name in
+// two products of ONE checkout is refused, naming both: names are unique
+// across products, and guessing between them would build the wrong spec. The
+// same name across two CHECKOUTS is the ordinary case — a spec's own branch and
+// the primary checkout — and the search order above picks.
 function findSpecFolder(specArg, dir, extraDirs = [], preferDirs = []) {
   const name = path.basename(specArg)
   for (const root of [...preferDirs, dir, ...extraDirs]) {
-    for (const bucket of BUCKETS) {
-      const abs = path.join(root, 'specs', bucket, name)
-      if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) {
-        return { folder: name, bucket, path: abs }
-      }
+    const hits = findInRoots(root, name)
+    if (!hits.length) continue
+    const products = [...new Set(hits.map((h) => h.product))]
+    if (products.length > 1) {
+      const err = new Error(
+        `spec name ${name} is in more than one product: ` +
+          hits.map((h) => `${h.specsDir}/${h.bucket}/${name} (${h.product})`).join(', '),
+      )
+      err.code = 'SPEC_AMBIGUOUS'
+      err.candidates = hits.map((h) => ({ product: h.product, bucket: h.bucket, path: h.path }))
+      throw err
     }
+    const h = hits[0]
+    return { folder: name, bucket: h.bucket, path: h.path, product: h.product, specsDir: h.specsDir }
   }
   return null
 }
@@ -783,6 +797,12 @@ function resolveSpec(specArg, dir, config, opts = {}) {
     baseVersion,
     specless: false,
   }
+  // Only a project with products.json gains these, so a single-root project's
+  // resolution (and its --json) is unchanged.
+  if (found.product) {
+    spec.product = found.product
+    spec.specsDir = found.specsDir
+  }
   const branch = branchFor(spec, config)
 
   const worktreeRoot = expandTokens(config.worktree.root, tokens)
@@ -832,15 +852,15 @@ function liveWorktreePaths(git) {
 function collectSpecFolders(roots) {
   const folders = new Set()
   for (const root of roots) {
-    for (const bucket of BUCKETS) {
-      let entries
-      try {
-        entries = fs.readdirSync(path.join(root, 'specs', bucket), { withFileTypes: true })
-      } catch {
-        continue
-      }
-      for (const entry of entries) if (entry.isDirectory()) folders.add(entry.name)
+    let found
+    try {
+      found = listSpecFolders(root)
+    } catch {
+      // A malformed products.json in ONE checkout (a branch mid-edit) must not
+      // take down a listing over every checkout; that checkout adds nothing.
+      continue
     }
+    for (const f of found) folders.add(f.folder)
   }
   return folders
 }

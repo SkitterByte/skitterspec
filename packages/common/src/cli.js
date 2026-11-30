@@ -429,6 +429,11 @@ Usage:
   skitterspec epic bypass <spec> [--phase N]
                               Build past an unmet wait, recorded as a dated
                               line in the member's Changelog.
+  skitterspec products        Where this project's specs live: each product's
+                              key, three-letter code and specs folder, from
+                              specs/.core/products.json, and the default one
+                              (--json). Without the file: one folder, specs/.
+                              Exits 1 only for a malformed file.
   skitterspec project         This project's name and category, and where each
                               comes from. --name <n> / --category <c> set them
                               in specs/.core/env.config.json ("" clears),
@@ -9154,6 +9159,12 @@ async function run(argv) {
 
   if (cmd === 'report-issue') {
     process.exitCode = await require('./report-issue.js').reportIssueCommand(rest)
+    return
+  }
+
+  if (cmd === 'products') {
+    const { opts: pOpts } = parse(rest)
+    process.exitCode = require('./products.js').productsCommand(path.resolve(pOpts.dir || process.cwd()), { json: Boolean(pOpts.json) })
     return
   }
 
