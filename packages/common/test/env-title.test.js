@@ -101,15 +101,48 @@ test('a change of spec retitles, and so does leaving one', () => {
   assert.strictEqual(decideTitle({ wanted: 'p · hello', current: 'p · feat-x · 1/3', entry }).title, 'p · hello')
 })
 
-test('stays silent: a session renamed by hand is hands-off, across a spec change', () => {
+test('stays silent: a session renamed by hand is hands-off, across a phase change', () => {
   const entry = { titles: ['p · feat-x · 1/3'] }
-  const renamed = decideTitle({ wanted: 'p · feat-x · 1/3', current: 'my own name', entry })
+  const renamed = decideTitle({ wanted: 'p · feat-x · 1/3', current: 'my own name', spec: 'feat-x', entry })
   assert.strictEqual(renamed.title, null)
   assert.strictEqual(renamed.entry.handsOff, true)
-  const moved = decideTitle({ wanted: 'p · feat-y · 1/2', current: 'my own name', entry: renamed.entry })
+  assert.strictEqual(renamed.entry.handsOffSpec, 'feat-x')
+  const moved = decideTitle({ wanted: 'p · feat-x · 2/3', current: 'my own name', spec: 'feat-x', entry: renamed.entry })
   assert.strictEqual(moved.title, null)
   assert.strictEqual(moved.entry.handsOff, true)
   assert.deepStrictEqual(moved.entry.titles, ['p · feat-x · 1/3'], 'a title never set is never recorded')
+})
+
+test('hands-off lifts when the session moves to another spec, or into or out of one', () => {
+  const off = (handsOffSpec) => ({ titles: ['p · feat-x · 1/3'], handsOff: true, handsOffSpec })
+  const other = decideTitle({ wanted: 'p · feat-y · 1/2', current: 'my own name', spec: 'feat-y', entry: off('feat-x') })
+  assert.strictEqual(other.title, 'p · feat-y · 1/2')
+  assert.strictEqual(other.entry.handsOff, false)
+  assert.strictEqual(other.entry.handsOffSpec, undefined)
+  assert.strictEqual(
+    decideTitle({ wanted: 'p · hello', current: 'my own name', spec: null, entry: off('feat-x') }).title,
+    'p · hello',
+  )
+  assert.strictEqual(
+    decideTitle({ wanted: 'p · feat-x · 1/3', current: 'my own name', spec: 'feat-x', entry: off(null) }).title,
+    'p · feat-x · 1/3',
+  )
+})
+
+test('stays silent: a hands-off record that never saw where it began adopts the spec it is in', () => {
+  const legacy = { titles: ['p · feat-x · 1/3'], handsOff: true }
+  const d = decideTitle({ wanted: 'p · feat-y · 1/2', current: 'my own name', spec: 'feat-y', entry: legacy })
+  assert.strictEqual(d.title, null)
+  assert.strictEqual(d.entry.handsOff, true)
+  assert.strictEqual(d.entry.handsOffSpec, 'feat-y')
+})
+
+test('stays silent: a spec change with nothing to title it keeps hands-off and where it began', () => {
+  const entry = { titles: ['p · feat-x · 1/3'], handsOff: true, handsOffSpec: 'feat-x' }
+  const d = decideTitle({ wanted: null, current: 'my own name', spec: 'feat-y', entry })
+  assert.strictEqual(d.title, null)
+  assert.strictEqual(d.entry.handsOff, true)
+  assert.strictEqual(d.entry.handsOffSpec, 'feat-x')
 })
 
 test('hands-off lifts when the session is renamed back to a title the hook set', () => {
@@ -259,7 +292,7 @@ test('spec-env title: a session in a spec worktree is named for its spec and pha
   }
 })
 
-test('spec-env title: moving to another spec retitles; a hand rename holds across the move', async () => {
+test('spec-env title: moving to another spec retitles, a hand-renamed session too', async () => {
   const repo = project()
   try {
     const alpha = repo.addWorktree('feat-alpha')
@@ -270,9 +303,10 @@ test('spec-env title: moving to another spec retitles; a hand rename holds acros
       'acme · feat-beta · 1/1',
     )
     assert.strictEqual(await title(['--dir', alpha, '--session', 's2']), 'acme · feat-alpha · 2/3')
-    assert.strictEqual(await title(['--dir', beta, '--session', 's2', '--current', 'my own name']), null)
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
     assert.strictEqual(
-      await title(['--dir', beta, '--session', 's2', '--current', 'acme · feat-alpha · 2/3']),
+      await title(['--dir', beta, '--session', 's2', '--current', 'my own name']),
       'acme · feat-beta · 1/1',
     )
   } finally {

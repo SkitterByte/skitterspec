@@ -40,8 +40,9 @@ uses it.
   connected by Remote Control.
 - A session that moves from one spec to another carries the new spec's name by
   its next prompt.
-- A session renamed by hand with `/rename` keeps that name, across phase and
-  spec changes, until it is renamed back to the hook's title.
+- A session renamed by hand with `/rename` keeps that name across phase
+  changes, until it is renamed back to the hook's title or moves to another
+  spec (or into or out of one), which retitles it.
 - `session.title: false` in `specs/.core/env.config.json` stops all of it.
 - A project with the hook installed and no engine reachable behaves exactly as
   it does today: no title, no message, no delay a person would notice.
@@ -66,9 +67,10 @@ uses it.
    The engine records the last title it set per session id in
    `.spec-env/titles.json`. An incoming `session_title` that differs from that
    record is the user's, and the session is hands-off: a later change of phase
-   or of spec does not touch it. Hands-off lifts when the title is back at the
-   default, meaning no custom title at all, or a title equal to one the hook
-   set for that session. Rejected: always overwrite, which would break
+   does not touch it. Hands-off lifts when the title is back at the default,
+   meaning no custom title at all, or a title equal to one the hook set for
+   that session, and when the session moves to another spec, or into or out
+   of one (the record keeps the spec it went hands-off in). Rejected: always overwrite, which would break
    `/rename` in every skitterspec project; and never resuming, which leaves no
    way to hand a session back.
 6. **On by default, off with `session.title: false`.** It arrives with the other
@@ -117,7 +119,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Spike: measure what Claude Code does with a hook-set title | ✅ | [01-spike.md](01-spike.md) |
 | 2 | Title engine, ownership record and config key | ✅ | [02-title-engine.md](02-title-engine.md) |
-| 3 | The hook, its install and the docs | ⬜ | [03-hook-and-install.md](03-hook-and-install.md) |
+| 3 | The hook, its install and the docs | 🔄 | [03-hook-and-install.md](03-hook-and-install.md) |
 
 ## Open questions
 
@@ -154,6 +156,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   list needs. The payload also carries `agent_type`, unused here.
 - 2026-11-30 — Decision 4 unchanged: no measurement contradicted it, and the
   fallback (first prompt, cut to 40 characters) is what phase 2 builds.
+- 2026-11-30 — Decision 5 amended: a hand rename now lifts on a change of
+  spec. Testing phase 3 showed a bare `/rename` (a generated name) is
+  indistinguishable from a typed one, and a name chosen for one spec is stale
+  on the next. A phase change still leaves it alone.
 - 2026-11-30 — Phase 2: the record keeps every title the hook set for a
   session, not only the last, so renaming back to any of them hands the
   session back. A title equal to the one wanted now is adopted as the hook's
@@ -164,3 +170,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Phase 2: `spec-env title` and `session.title` are documented in
   `docs/reference.html` and `env.config.md` here, not in phase 3, because the
   docs tests refuse an undocumented verb. Phase 3 documents the hook.
+- 2026-11-30 — Phase 3: the hook cuts the prompt to 200 characters before
+  handing it over, and gives the engine 4 seconds inside its own 5-second
+  timeout. `uninstall` refuses a team install by design, so removal is
+  covered through `removeHooks` and a local install.
+- 2026-11-30 — Phase 3's manual steps run against the worktree's build, with
+  the hook registered by hand, because `skitterspec update` in a second
+  project needs a release this spec has not had. That check moves to after
+  the release.

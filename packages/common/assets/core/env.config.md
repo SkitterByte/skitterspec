@@ -433,10 +433,11 @@ through to a documented conservative default; see the field notes below.
   //                          every phase is)
   //   anywhere else          <project> · <the session's first prompt, cut to
   //                          40 characters>
-  // The title follows the session: a new phase, or a move to another spec,
-  // shows on the next prompt. A session you renamed yourself (`/rename`) is
-  // left alone until you rename it back to a title it was given. false stops
-  // all of it for this project.
+  // The `session-title` hook sets it on every prompt, so a new phase, or a
+  // move to another spec, shows on the next one. A session you renamed
+  // yourself (`/rename`) is left alone across phases, until you rename it
+  // back to a title it was given or the session moves to another spec.
+  // false stops all of it for this project.
   "session": {
     "title": true
   },

@@ -1,0 +1,171 @@
+'use strict'
+
+/**
+ * The session-title hook (feat-session-titles, phase 3): registered under
+ * UserPromptSubmit, removed with the rest, and silent on every cannot-tell.
+ */
+
+const { test } = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+const { ensureHooks, removeHooks, HOOKS } = require('../src/env/hooks.js')
+const { makeRepo } = require('./helpers/repo.js')
+const { titleArgs, outputFor } = require('../assets/hooks/session-title.cjs')
+
+const HOOK = path.join(__dirname, '..', 'assets', 'hooks', 'session-title.cjs')
+const BIN = path.join(__dirname, '..', 'bin', 'skitterspec.js')
+
+function tmp(prefix) {
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+}
+const settings = (dir, file = 'settings.json') => JSON.parse(fs.readFileSync(path.join(dir, '.claude', file), 'utf8'))
+
+/* ---- the registration ------------------------------------------------------ */
+
+test('the hook is one of ours, under UserPromptSubmit, with no matcher and a short timeout', () => {
+  const h = HOOKS.find((k) => k.key === 'session-title')
+  assert.ok(h)
+  assert.strictEqual(h.event, 'UserPromptSubmit')
+  assert.strictEqual(h.matcher, null)
+  assert.ok(h.timeout <= 5)
+})
+
+test('a fresh install registers it under UserPromptSubmit, idempotently', () => {
+  const dir = tmp('skitterspec-hooks-')
+  assert.strictEqual(ensureHooks(dir).reason, 'created')
+  const entries = settings(dir).hooks.UserPromptSubmit
+  assert.strictEqual(entries.length, 1)
+  assert.strictEqual(entries[0].matcher, undefined)
+  assert.match(entries[0].hooks[0].command, /session-title\.cjs/)
+  assert.strictEqual(ensureHooks(dir).reason, 'present')
+  assert.strictEqual(settings(dir).hooks.UserPromptSubmit.length, 1)
+})
+
+test('a local install registers it in settings.local.json and not the shared file', () => {
+  const dir = tmp('skitterspec-hooks-')
+  ensureHooks(dir, { local: true })
+  assert.match(settings(dir, 'settings.local.json').hooks.UserPromptSubmit[0].hooks[0].command, /session-title\.cjs/)
+  assert.ok(!fs.existsSync(path.join(dir, '.claude', 'settings.json')))
+})
+
+test("an existing settings file gains it beside the project's own UserPromptSubmit hook", () => {
+  const dir = tmp('skitterspec-hooks-')
+  fs.mkdirSync(path.join(dir, '.claude'))
+  const theirs = { hooks: [{ type: 'command', command: 'echo theirs' }] }
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [theirs] } }))
+  assert.strictEqual(ensureHooks(dir).reason, 'added')
+  assert.deepStrictEqual(settings(dir).hooks.UserPromptSubmit[0], theirs)
+  assert.strictEqual(settings(dir).hooks.UserPromptSubmit.length, 2)
+  // And removing ours leaves theirs exactly as it was.
+  removeHooks(dir)
+  assert.deepStrictEqual(settings(dir).hooks.UserPromptSubmit, [theirs])
+})
+
+/* ---- the script ------------------------------------------------------------ */
+
+test('the engine is handed the directory, the session and what the payload carries', () => {
+  const base = { session_id: 's1' }
+  assert.deepStrictEqual(titleArgs(base, '/w'), ['spec-env', 'title', '--dir', '/w', '--session', 's1', '--json'])
+  assert.deepStrictEqual(titleArgs({ ...base, session_title: 'mine', prompt: '  hello  ' }, '/w').slice(7), [
+    '--current',
+    'mine',
+    '--prompt',
+    'hello',
+  ])
+  const long = titleArgs({ ...base, prompt: 'x'.repeat(5000) }, '/w')
+  assert.strictEqual(long[long.length - 1].length, 200)
+})
+
+test('a title becomes the hook output; anything else becomes nothing', () => {
+  assert.deepStrictEqual(outputFor('{"title":"p · feat-x · 1/2"}'), {
+    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'p · feat-x · 1/2' },
+  })
+  for (const stdout of ['{"title":null}', '{"title":""}', '{"title":3}', '{}', 'null', '', 'spec-env: isolation not enabled']) {
+    assert.strictEqual(outputFor(stdout), null, stdout)
+  }
+})
+
+function project(extra = {}) {
+  return makeRepo({
+    name: 'skitterspec-titlehook-',
+    config: { baseBranch: 'main', project: { name: 'acme' }, ...extra },
+    files: {
+      'specs/in-progress/feat-alpha/00-overview.md': '# Alpha\n',
+      'specs/in-progress/feat-alpha/01-one.md': '# Phase — one ✅\n',
+      'specs/in-progress/feat-alpha/02-two.md': '# Phase — two 🔄\n',
+    },
+  })
+}
+
+function fire(cwd, payload, bin = BIN) {
+  return spawnSync(process.execPath, [HOOK], {
+    input: typeof payload === 'string' ? payload : JSON.stringify(payload),
+    encoding: 'utf8',
+    env: { ...process.env, SKITTERSPEC_BIN: bin },
+    cwd,
+  })
+}
+
+const prompt = (cwd, more = {}) => ({ hook_event_name: 'UserPromptSubmit', session_id: 's1', cwd, prompt: 'go', ...more })
+
+test('a prompt in a spec worktree titles the session, then says nothing until it changes', () => {
+  const repo = project()
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    const first = fire(wt, prompt(wt))
+    assert.strictEqual(first.status, 0)
+    assert.deepStrictEqual(JSON.parse(first.stdout), {
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'acme · feat-alpha · 2/2' },
+    })
+    const again = fire(wt, prompt(wt, { session_title: 'acme · feat-alpha · 2/2' }))
+    assert.deepStrictEqual([again.status, again.stdout, again.stderr], [0, '', ''])
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('stays silent: a session renamed by hand keeps its name', () => {
+  const repo = project()
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    fire(wt, prompt(wt))
+    const r = fire(wt, prompt(wt, { session_title: 'my own name' }))
+    assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, '', ''])
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('stays silent: garbage stdin, another event, no session id, switched off, no engine', () => {
+  const repo = project()
+  const off = project({ session: { title: false } })
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    const cases = [
+      [wt, 'not json'],
+      [wt, { hook_event_name: 'PreToolUse', session_id: 's1', cwd: wt }],
+      [wt, { hook_event_name: 'UserPromptSubmit', cwd: wt, prompt: 'go' }],
+      [off.dir, prompt(off.dir)],
+    ]
+    for (const [cwd, payload] of cases) {
+      const r = fire(cwd, payload)
+      assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, '', ''], JSON.stringify(payload))
+    }
+    assert.ok(!fs.existsSync(path.join(repo.dir, '.spec-env', 'titles.json')))
+    const none = fire(wt, prompt(wt), path.join(wt, 'no-such-engine'))
+    assert.deepStrictEqual([none.status, none.stdout, none.stderr], [0, '', ''])
+  } finally {
+    repo.cleanup()
+    off.cleanup()
+  }
+})
+
+test('stays silent: a directory that is no skitterspec project', () => {
+  const dir = tmp('skitterspec-titlehook-plain-')
+  const r = fire(dir, prompt(dir))
+  assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, '', ''])
+})

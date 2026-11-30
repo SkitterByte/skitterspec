@@ -5,7 +5,7 @@ stack + host dev servers + a front-door proxy per in-progress spec).
 Provisioning is folded into `/spec-start`, teardown into `/spec-complete` ·
 `/spec-cancel`, traffic diversion is `/spec-connect`, and reading a spec's diff
 is `/spec-diff`; the `skitterspec spec-env
-<up|bootstrap|nospec|main|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|review|stage|status|resolve|resume|base>` CLI is
+<up|bootstrap|nospec|main|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|review|stage|status|resolve|resume|base|title>` CLI is
 the engine beneath them.
 
 **Once this file is present, isolation is the default policy:** `/spec-start` gives
@@ -350,6 +350,23 @@ through to a documented conservative default; see the field notes below.
   "guards": {
     "refuseTeardownIfDirty": true,
     "refuseTeardownIfUnpushed": true
+  },
+
+  // Session titles. `title` (default true): each Claude Code session in this
+  // project is named for what it is working on, so session lists (the mobile
+  // app, claude.ai/code, `claude agents`) say which project and spec a session
+  // belongs to:
+  //   in a spec's worktree   <project> · <spec> · <n>/<total>   ("done" when
+  //                          every phase is)
+  //   anywhere else          <project> · <the session's first prompt, cut to
+  //                          40 characters>
+  // The `session-title` hook sets it on every prompt, so a new phase, or a
+  // move to another spec, shows on the next one. A session you renamed
+  // yourself (`/rename`) is left alone across phases, until you rename it
+  // back to a title it was given or the session moves to another spec.
+  // false stops all of it for this project.
+  "session": {
+    "title": true
   },
 
   // What teardown cleans up beyond this machine. Nothing publishes a spec

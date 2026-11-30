@@ -26,7 +26,7 @@ test('the hook is one of ours, under PreCompact, with no matcher', () => {
   const h = HOOKS.find((k) => k.key === 'run-compact')
   assert.ok(h)
   assert.strictEqual(h.event, 'PreCompact')
-  assert.ok(HOOKS.filter((k) => k.key !== 'run-compact').every((k) => k.event === 'PreToolUse'))
+  assert.ok(HOOKS.filter((k) => k.event === 'PreCompact').every((k) => k.key === 'run-compact'))
 })
 
 test('a fresh install registers it under PreCompact, idempotently', () => {

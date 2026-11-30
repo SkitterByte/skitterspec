@@ -93,6 +93,18 @@ const HOOKS = [
     matcher: null,
     timeout: HOOK_TIMEOUT,
   },
+  {
+    // Names the session after its project, spec and phase
+    // (feat-session-titles). On every prompt, because a session reaches its
+    // worktree after it starts and a phase moves while it is open. It decides
+    // nothing and never holds a prompt up, so its timeout is short: a slow
+    // engine costs a title, never a wait anyone would notice.
+    key: 'session-title',
+    stem: '.claude/hooks/session-title',
+    event: 'UserPromptSubmit',
+    matcher: null,
+    timeout: 5,
+  },
 ].map((h) => ({ event: 'PreToolUse', ...h, script: `${h.stem}.cjs`, re: hookStemRe(h.stem) }))
 
 function isObject(value) {

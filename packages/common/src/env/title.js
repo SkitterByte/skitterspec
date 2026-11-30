@@ -122,7 +122,9 @@ function pruneTitles(sessions, now) {
  *   wanted   the title the session's work calls for, or null
  *   current  the session's custom title as the hook was handed it; absent when
  *            the session has none
- *   entry    this session's record: `{ titles, handsOff, label, at }`, or null
+ *   spec     the spec the session is working in now (its folder), or null
+ *   entry    this session's record: `{ titles, handsOff, handsOffSpec, label,
+ *            at }`, or null
  *
  * Returns `{ title, entry }`: `title` is what to set (null = leave it), and
  * `entry` is the record to keep for the session.
@@ -130,9 +132,16 @@ function pruneTitles(sessions, now) {
  * WHOSE TITLE IS IT. Claude Code hands a hook's own title back exactly as it
  * hands back a `/rename`, so the record is what tells them apart: a current
  * title this session was never given by the hook is the user's, and the
- * session is hands-off from then on — a later change of phase or of spec does
- * not touch it. Hands-off lifts when the title is back at the default: no
- * custom title at all, or one the hook set.
+ * session is hands-off from then on — a later change of phase does not touch
+ * it. Hands-off lifts when the title is back at the default (no custom title
+ * at all, or one the hook set), or when the session moves to another spec, or
+ * into or out of one: a name chosen for one piece of work is stale on the
+ * next. The record keeps the spec the session went hands-off in
+ * (`handsOffSpec`) to tell.
+ *
+ * A HANDS-OFF RECORD WITH NO `handsOffSpec` cannot say where it began (one
+ * written before the field existed), so it adopts the spec it is in now and
+ * stays hands-off: a reset needs a move the record actually saw.
  *
  * WHAT WOULD FOOL THIS: a record that lost this session's entry (pruned, or
  * one of two simultaneous writes) makes the hook's own title look like the
@@ -141,7 +150,7 @@ function pruneTitles(sessions, now) {
  * not, and that session stays as it is until it is renamed. Quiet, and the
  * safe way round.
  */
-function decideTitle({ wanted = null, current = null, entry = null, now = new Date() } = {}) {
+function decideTitle({ wanted = null, current = null, spec = null, entry = null, now = new Date() } = {}) {
   const titles = entry && Array.isArray(entry.titles) ? entry.titles.filter((t) => typeof t === 'string') : []
   const next = {
     titles,
@@ -151,7 +160,13 @@ function decideTitle({ wanted = null, current = null, entry = null, now = new Da
   }
   const has = typeof current === 'string' && current.trim() !== ''
   if (has && current !== wanted && !titles.includes(current)) {
-    return { title: null, entry: { ...next, handsOff: true } }
+    const wasOff = Boolean(entry && entry.handsOff)
+    const known = wasOff && entry.handsOffSpec !== undefined
+    const since = known ? entry.handsOffSpec : (spec || null)
+    // Moved since the user named it, and there is a title to move to.
+    if (!(known && since !== (spec || null) && wanted)) {
+      return { title: null, entry: { ...next, handsOff: true, handsOffSpec: since } }
+    }
   }
   if (!wanted) return { title: null, entry: next }
   if (!titles.includes(wanted)) next.titles = [...titles, wanted].slice(-KEEP_TITLES)
@@ -183,7 +198,7 @@ function sessionTitle(ctx) {
   // session that leaves a spec goes back to the name it started with.
   const label = (entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
   const wanted = titleFor({ project, spec, phases, label })
-  const decided = decideTitle({ wanted, current, entry, now })
+  const decided = decideTitle({ wanted, current, spec, entry, now })
   decided.entry.label = label || null
   try {
     writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: decided.entry }, now))
