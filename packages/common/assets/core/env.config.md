@@ -454,6 +454,7 @@ through to a documented conservative default; see the field notes below.
   //                          owing /spec-complete)
   //   anywhere else          🟦 <the session's first prompt, cut to 40
   //                          characters>
+  //   after /spec-complete   🟦✅ <spec>   (🟦➖ <spec> after /spec-cancel)
   // 🟦 is this project's square: picked from its name, the same in every
   // session, and changed on this machine with `spec-env colour <square>`.
   // `colour: false` drops the square and puts `· <project>` at the end.

@@ -91,7 +91,7 @@ const {
   readPhases,
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
-const { sessionTitle, markCleared } = require('./env/title.js')
+const { sessionTitle, markCleared, finishOf } = require('./env/title.js')
 const { colourFor, writeColour, autoColour, colourCommand, SQUARES } = require('./env/colour.js')
 const {
   primaryAnchor,
@@ -4927,19 +4927,37 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
       // refused value changes nothing; the command itself says why.
       const asked = colourCommand(flags.prompt)
       if (asked && !asked.look) writeColour(dir, config, asked.value)
-      const spec = specForSession(dir, config, invokedFrom)
+      let spec = specForSession(dir, config, invokedFrom)
+      // `/spec-complete` and `/spec-cancel` mark the session finished on the
+      // prompt that runs them (feat-session-title-idle decisions 4 and 7).
+      const finish = finishOf(flags.prompt)
+      // A name that will not resolve is the completion's problem to report;
+      // here it falls back to the session's own spec.
+      if (finish && finish.name) {
+        try {
+          spec = resolveSpecWithWorktree(dir, config, finish.name)
+        } catch {
+          // keep the session's spec
+        }
+      }
+      const phases = spec && !spec.specless ? readPhases(spec.path) : null
+      let finished = finish && spec ? finish.finished : null
+      // A completion about to refuse must not read as done: ✅ only when every
+      // phase is, and a spec whose phases cannot be read is not marked.
+      if (finished === 'complete' && !(phases && phases.total > 0 && phases.done >= phases.total)) finished = null
       title = sessionTitle({
         rootDir: dir,
         config,
         project: projectName(config),
         spec: spec ? spec.folder : null,
-        phases: spec && !spec.specless ? readPhases(spec.path) : null,
+        phases,
         sessionId: flags.session,
         current: flags.current,
         // A colour command is not what the session is about, so it never
         // becomes its label.
         prompt: asked ? null : flags.prompt,
         colour: config.session.colour === false ? null : colourFor(dir, config, projectName(config)),
+        finished,
       })
     }
   } catch {

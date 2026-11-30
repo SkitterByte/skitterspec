@@ -50,6 +50,25 @@ const BUILDING = '🔄'
 const FINISHED = { complete: '✅', cancelled: '➖' }
 
 /**
+ * What a prompt says about finishing a spec: `{ finished, name }` for a prompt
+ * that starts with `/spec-complete` or `/spec-cancel` (`name` the spec it
+ * names, or null), else null. Pure.
+ *
+ * WHY THE PROMPT. A title changes only when a prompt is submitted, and a
+ * `Stop` hook's title is ignored (feat-session-title-idle phase 1), so the
+ * prompt that runs the completion is the last chance to say the session is
+ * done. Only a prompt that STARTS with the command counts: one that mentions it
+ * mid-sentence is a question about it, not the run.
+ */
+function finishOf(prompt) {
+  if (typeof prompt !== 'string') return null
+  const m = prompt.trim().match(/^\/spec-(complete|cancel)(?=\s|$)(.*)$/s)
+  if (!m) return null
+  const name = (m[2].trim().split(/\s+/).find((w) => w && !w.startsWith('-')) || null)
+  return { finished: m[1] === 'complete' ? 'complete' : 'cancelled', name }
+}
+
+/**
  * The title for a session, from what it is working on. Pure.
  *
  *   in a spec with phases    🔄 n/total spec · project   (n = phases DONE)
@@ -214,7 +233,18 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
  * unreadable.
  */
 function sessionTitle(ctx) {
-  const { rootDir, config, project, spec = null, phases = null, sessionId, current = null, prompt = null, colour = null } = ctx
+  const {
+    rootDir,
+    config,
+    project,
+    spec = null,
+    phases = null,
+    sessionId,
+    current = null,
+    prompt = null,
+    colour = null,
+    finished = null,
+  } = ctx
   const now = ctx.now || new Date()
   if (!config || !config.session || config.session.title === false) return null
   // No id means no way to tell this session's titles from the user's, and
@@ -225,12 +255,17 @@ function sessionTitle(ctx) {
   const entry = read.sessions[sessionId] || null
   // The label is the session's first prompt, set once and then left, so a
   // session that leaves a spec goes back to the name it started with. A hand
-  // back (`/rename .`) starts it afresh from this prompt.
-  const fresh = current === HAND_BACK
+  // back (`/rename .`) starts it afresh from this prompt, and so does the first
+  // prompt outside a spec after a finish (feat-session-title-idle decision 5).
+  const fresh = current === HAND_BACK || Boolean(entry && entry.finished && !spec)
   const label = (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
-  const wanted = titleFor({ project, spec, phases, label, colour })
+  const wanted = titleFor({ project, spec, phases, label, colour, finished })
   const decided = decideTitle({ wanted, current, spec, entry, now })
   decided.entry.label = label || null
+  // Noted only when the finished title is the one shown, so a hands-off
+  // session's next prompt does not lose its label to a finish it never showed.
+  if (finished && spec && decided.entry.titles.includes(wanted)) decided.entry.finished = true
+  else delete decided.entry.finished
   try {
     writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: decided.entry }, now))
   } catch {
@@ -282,4 +317,5 @@ module.exports = {
   decideTitle,
   sessionTitle,
   markCleared,
+  finishOf,
 }

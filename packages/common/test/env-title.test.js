@@ -29,6 +29,7 @@ const {
   readTitles,
   titlesPath,
   markCleared,
+  finishOf,
 } = require('../src/env/title.js')
 
 const CONFIG = { registry: '.spec-env/registry.json', session: { title: true } }
@@ -353,6 +354,51 @@ test('stays silent: a title that merely contains a dot is still a hand rename', 
   assert.strictEqual(d.entry.handsOff, true)
 })
 
+// ── finishing from the prompt (feat-session-title-idle phase 4) ───────────
+
+test('a prompt that starts with /spec-complete or /spec-cancel is a finish', () => {
+  assert.deepStrictEqual(finishOf('/spec-complete'), { finished: 'complete', name: null })
+  assert.deepStrictEqual(finishOf('/spec-complete feat-x --keep-env'), { finished: 'complete', name: 'feat-x' })
+  assert.deepStrictEqual(finishOf('/spec-cancel --why feat-y'), { finished: 'cancelled', name: 'feat-y' })
+  for (const p of ['/spec-completed', 'should I /spec-complete now?', '/spec-cancelled', '', null]) {
+    assert.strictEqual(finishOf(p), null, String(p))
+  }
+})
+
+test('a finish shows ✅, and the next prompt outside a spec starts a fresh label', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    const inSpec = { ...ctx, spec: 'feat-x', phases: { done: 2, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'morning' }), 'morning · p')
+    assert.strictEqual(sessionTitle({ ...inSpec, current: 'morning · p', prompt: 'go' }), '🔄 2/2 feat-x · p')
+    assert.strictEqual(
+      sessionTitle({ ...inSpec, current: '🔄 2/2 feat-x · p', prompt: '/spec-complete', finished: 'complete' }),
+      '✅ feat-x · p',
+    )
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.finished, true)
+    assert.strictEqual(sessionTitle({ ...ctx, current: '✅ feat-x · p', prompt: 'deploy the docs' }), 'deploy the docs · p')
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.finished, undefined)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a hands-off session shows no finish and keeps its label', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    const inSpec = { ...ctx, spec: 'feat-x', phases: { done: 2, total: 2 } }
+    sessionTitle({ ...ctx, prompt: 'morning' })
+    sessionTitle({ ...inSpec, current: 'morning · p', prompt: 'go' })
+    assert.strictEqual(sessionTitle({ ...inSpec, current: 'mine', prompt: 'x' }), null)
+    assert.strictEqual(sessionTitle({ ...inSpec, current: 'mine', prompt: '/spec-complete', finished: 'complete' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.finished, undefined)
+  } finally {
+    s.cleanup()
+  }
+})
+
 // ── the verb ───────────────────────────────────────────────────────────────
 
 async function title(argv) {
@@ -455,6 +501,26 @@ test('spec-env title --cleared answers null and marks the session', async () => 
     const entry = JSON.parse(fs.readFileSync(path.join(repo.dir, '.spec-env', 'titles.json'), 'utf8')).sessions.new
     assert.strictEqual(entry.cleared, true)
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), '⬛ hi')
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('spec-env title: /spec-complete marks ✅ only when every phase is done; /spec-cancel marks ➖', async () => {
+  const repo = project()
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    const t = (prompt, current) =>
+      title(['--dir', wt, '--session', 's1', ...(current ? ['--current', current] : []), '--prompt', prompt])
+    assert.strictEqual(await t('go'), '⬛🔄 1/3 feat-alpha')
+    // Phases still open: the completion will refuse, so no ✅.
+    assert.strictEqual(await t('/spec-complete', '⬛🔄 1/3 feat-alpha'), null)
+    assert.strictEqual(await t('/spec-cancel', '⬛🔄 1/3 feat-alpha'), '⬛➖ feat-alpha')
+    for (const f of ['02-two.md', '03-three.md']) fs.writeFileSync(path.join(wt, 'specs/in-progress/feat-alpha', f), phase('✅'))
+    assert.strictEqual(await t('/spec-complete', '⬛➖ feat-alpha'), '⬛✅ feat-alpha')
+    assert.strictEqual(await t('/spec-complete feat-alpha', '⬛✅ feat-alpha'), null)
+    // A mention mid-sentence is not the run.
+    assert.strictEqual(await t('is it time to /spec-complete?', '⬛✅ feat-alpha'), '⬛🔄 3/3 feat-alpha')
   } finally {
     repo.cleanup()
   }

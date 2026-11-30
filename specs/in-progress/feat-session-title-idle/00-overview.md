@@ -110,6 +110,16 @@ each one.
     which would leave most projects nameless on the phone.
 12. **`session.colour: false` puts the name back.** Off, a title ends
     `· <project>` as before, for anyone who would rather read names.
+13. **No two projects on a machine share a square, until all eight are
+    taken.** The first time a project is titled with no square set, it takes
+    its name's square, or the next free one after it, skipping the squares the
+    other skitterspec projects on this machine already hold, and pins it in
+    `.spec-env/local.json` so it never moves. The projects are the ones
+    `update --all` and `/spec-tada` already find (`knownDirs`). A bare
+    `/spec-colour` lists the other projects' squares. Rejected: only warning
+    of a clash, which leaves the fix to the reader; and sharing the squares
+    afresh on every prompt, which moves a project's square when a new
+    project appears.
 
 ## Solution overview
 
@@ -145,7 +155,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Spike: does a `Stop` hook's title apply? | ✅ | [01-spike.md](01-spike.md) |
 | 2 | State-first shape, `.` hand-back | ✅ | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ✅ | [03-project-colour.md](03-project-colour.md) |
-| 4 | Show the finished state from the completion prompt | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
+| 4 | Show the finished state from the completion prompt | ✅ | [04-finish-timing.md](04-finish-timing.md) |
+| 5 | No two projects share a square | ⬜ | [05-distinct-colours.md](05-distinct-colours.md) |
 
 ## Open questions
 
@@ -193,3 +204,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   title changes at once.
 - 2026-11-30 — Phase 3 checked on the phone: `/spec-colour 🟩` and
   `--unset` each changed the title on the same prompt.
+- 2026-11-30 — Phase 4: the phone check of `✅` moves to this spec's own
+  `/spec-complete`, because a completion with a phase open shows no ✅.
+- 2026-11-30 — Decision 13 and phase 5 added: projects on one machine get
+  distinct squares, pinned on first use.
