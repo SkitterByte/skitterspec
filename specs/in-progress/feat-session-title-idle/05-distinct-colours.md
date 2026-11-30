@@ -2,9 +2,9 @@
 github_issue_id: "#385"
 ---
 
-# Phase 5 — No two projects share a square 🔄
+# Phase 5 — No two projects share a square ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** each skitterspec project on this machine gets a square no other
 holds, pinned on first use, proven by engine tests over a fake set of
@@ -34,7 +34,7 @@ projects.
 
 ## Manual steps
 
-- [ ] In a session in this worktree, send `/spec-colour` and check it shows
+- [x] In a session in this worktree, send `/spec-colour` and check it shows
       skitterspec's square (🟨, pinned on first use), lists the other
       projects on this machine (ereqs, skitterload, skittership, tendering)
       with their squares, and names the free ones

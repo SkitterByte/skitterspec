@@ -156,7 +156,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | State-first shape, `.` hand-back | ✅ | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ✅ | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state from the completion prompt | ✅ | [04-finish-timing.md](04-finish-timing.md) |
-| 5 | No two projects share a square | 🔄 | [05-distinct-colours.md](05-distinct-colours.md) |
+| 5 | No two projects share a square | ✅ | [05-distinct-colours.md](05-distinct-colours.md) |
 
 ## Open questions
 
@@ -208,3 +208,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `/spec-complete`, because a completion with a phase open shows no ✅.
 - 2026-11-30 — Decision 13 and phase 5 added: projects on one machine get
   distinct squares, pinned on first use.
+- 2026-11-30 — Phase 5 checked: `/spec-colour` listed the four other
+  projects. ereqs and tendering both showed 🟧, neither kept yet, since they
+  run the released engine; the listing now marks a square not kept yet and
+  names a share, which settles when each first titles on this version.
+- 2026-11-30 — Follow-up surfaced: in a repo with several products
+  (`products.json`), every product shares the repo's square; products may
+  want their own. Not in scope here.
