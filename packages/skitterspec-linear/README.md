@@ -114,10 +114,11 @@ them. Your `specs/` content and live `.core` config are never touched.
 | `/spec-linear-setup` | Connect this repo to a Linear team |
 <!-- commands:end -->
 
-**The whole base is here**, because this is a strict superset — install this
-*instead of* `@skitterbyte/skitterspec`, never alongside it. The base README
-documents the review loop, the gate and the `review.*` keys; everything below is
-what the Linear half adds on top.
+**The whole base workflow is here**: every base skill, rule and command is
+installed by this package. The `skitterspec` command they run comes from
+`@skitterbyte/skitterspec`, so install that **alongside** this provider, never
+this provider alone. The base README documents the review loop, the gate and
+the `review.*` keys; everything below is what the Linear half adds on top.
 
 ## What the superset adds
 
