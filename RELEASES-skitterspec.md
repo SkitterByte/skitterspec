@@ -5,6 +5,37 @@ What's new for users of skitterspec. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 25.1.0 — 30 Nov 2026
+
+**Highlights:**
+- After installing a new skitterspec, an open session notices on your next prompt: a local install updates itself, and a team install offers the update on its own branch.
+- A repo holding several products can give each its own specs folder in specs/.core/products.json. Every lifecycle skill, command and tracker then works per product, and spec move moves a spec between them.
+- Claude Code sessions now name themselves after their project, spec and phase, so the session list on your phone and on claude.ai/code shows what each one is working on. A name you set with /rename is kept until you move to another spec.
+
+### Commands
+- **New** — /spec-colour picks your project's square in session titles, and the title changes straight away, with no further prompt needed.
+- **New** — /spec-ide opens the spec you are working on in your IDE, and remembers which IDE each project uses on your machine.
+
+### Env
+- **New** — Projects whose names share a beginning, like skitterspec and skitterload, now get codes that tell them apart (SKS, SKL) instead of the same letters.
+- **New** — skitterspec spec-env code shows the three-letter code each of your projects and products uses in session titles, and sets this project's code for the whole team.
+- **New** — Session titles now start with a three-letter code for the project, or for the product in a repo with several, such as "SKS 🔄 2/4 feat-x", in place of a coloured square. Set the code with session.code in env.config.json.
+- **New** — Each project on your machine now gets its own colour in session titles, kept for good, and /spec-colour shows which squares the other projects use.
+- **New** — A session that runs /spec-complete or /spec-cancel now reads as finished in the session list, so idle sessions stand out.
+- **New** — Session titles now start with a coloured square for the project instead of its name, so the phone shows more of the spec. Pick a different square with skitterspec spec-env colour.
+- **New** — Session titles now start with where the session is up to, such as 🔄 2/4 feat-x, so the phone's session list shows progress before the name is cut off. Rename a session to . to hand it back.
+- **New** — After /clear, a session's title (and its terminal tab) goes back to naming its project and spec, instead of keeping the name of the conversation you cleared.
+- **New** — After installing a new skitterspec, an open session notices on your next prompt: a local install updates itself, and a team install offers the update on its own branch.
+- **New** — skitterspec spec-env ide opens a spec's worktree in your IDE, chosen per run, per project, everywhere, or detected from the terminal you work in.
+- **New** — Claude Code sessions now name themselves after their project, spec and phase, so the session list on your phone and on claude.ai/code shows what each one is working on. A name you set with /rename is kept until you move to another spec.
+- **Fixed** — Writing a spec no longer fails at commit in repos whose git hooks need installed tooling, such as husky: list what the hooks need under docs.seedFiles and it is linked into the spec's worktree.
+
+### Install
+- **New** — After updating, skitterspec tells you about /spec-ide and how to pick your IDE, and /spec-init now asks which one to use.
+
+### Products
+- **New** — A repo holding several products can give each its own specs folder in specs/.core/products.json. Every lifecycle skill, command and tracker then works per product, and spec move moves a spec between them.
+
 ## 25.0.0 — 27 Nov 2026
 
 **Highlights:** Per-spec Docker stacks are gone: every spec now gets a plain worktree, and an old docker config key or Stack: worktree + docker header is ignored with a notice instead of starting a stack.
