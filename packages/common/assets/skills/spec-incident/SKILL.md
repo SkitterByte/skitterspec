@@ -69,6 +69,12 @@ before writing, exactly as `/spec` Phase B does: run
 the worktree, and confirm with a bare `skitterspec spec-env resolve` naming
 this spec. Without isolation, write where you stand.
 
+**With two or more products** (`skitterspec products --json`), ask which product
+this belongs to, as `/spec` Phase A item 12 does, pass `--product <key>` to
+`spec-env up`, and write the folder under that product's specs folder — the
+`<specsDir>` of the `write to:` line `up` prints — with a matching
+`> **Product:** <key>` header. With one product or none, `specs/` as below.
+
 The spec is a folder in **`specs/in-progress/`** — never backlog — with
 `00-overview.md` and one phase file:
 

@@ -156,6 +156,12 @@ installs `.claude/hooks/main-guard.cjs` that first write is refused outright,
 and a step whose documented opening the repo will not perform is not a step. The
 spec is written in the worktree at §5, on the branch it belongs to.
 
+**With two or more products** (`skitterspec products --json`), ask which product
+this belongs to, as `/spec` Phase A item 12 does, pass `--product <key>` to
+`spec-env up`, and write the folder under that product's specs folder — the
+`<specsDir>` of the `write to:` line `up` prints — with a matching
+`> **Product:** <key>` header. With one product or none, `specs/` as below.
+
 **Branch-based (`hotfix.releaseBranch`):** run the same command **without**
 `--from` — the engine picks the release branch's head and prints the
 `record:` line §5 copies. An explicit `--from` still wins over it.

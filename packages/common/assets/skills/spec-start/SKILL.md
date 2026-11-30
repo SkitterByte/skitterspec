@@ -265,8 +265,9 @@ worktree and a spec still reading `Ready` in `specs/backlog/`. In `worktree` mod
 run it against the worktree with `git -C <worktreePath>`; in `checkout` mode the
 branch is already here.
 
-- `git mv "specs/backlog/<name>" "specs/in-progress/<name>"` if it isn't there
-  already (`mkdir -p specs/in-progress` first). Use `git mv` to keep history.
+- `git mv "<specsDir>/backlog/<name>" "<specsDir>/in-progress/<name>"` if it
+  isn't there already (`mkdir -p <specsDir>/in-progress` first). Use `git mv`
+  to keep history. `<specsDir>` is the spec's own specs folder: the `specs dir:` line `skitterspec spec-env resolve <name>` prints, or `specs` when it prints none (a project without `specs/.core/products.json`).
 
 <!-- seam:spec-status-owner -->
 

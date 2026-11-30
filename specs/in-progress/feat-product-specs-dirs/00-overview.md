@@ -161,7 +161,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Engine lifecycle commands across roots | ✅ | [02-engine-commands.md](02-engine-commands.md) |
 | 3 | Providers and sync | ✅ | [03-providers-sync.md](03-providers-sync.md) |
 | 4 | Per-product placement in GitHub, Linear and Jira | ✅ | [04-tracker-placement.md](04-tracker-placement.md) |
-| 5 | Skills, init and per-product ideas | ⬜ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
+| 5 | Skills, init and per-product ideas | ✅ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
 | 6 | `spec move`, docs and migration note | ⬜ | [06-move-docs.md](06-move-docs.md) |
 
 ## Open questions
@@ -207,3 +207,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   requires every dispatched verb on the site. The pages stay unstamped
   until phase 6. Jira's issue read now carries `components`, so a move
   never overwrites components it didn't read.
+- 2026-11-30 — Phase 5: skills don't spell out each product's path.
+  `spec-env resolve` prints `specs dir:` (and `--json` carries
+  `specsDir`/`product`) for a product spec. The bucket moves in
+  start/complete/cancel use `<specsDir>`, and `spec-format.md` says that
+  any `specs/<bucket>/` a skill names means the spec's own folder. `/spec`
+  (Phase A item 12, then `up --product`) and bug/hotfix/incident ask for
+  the product. tada, todo, resume and epic-next needed no text change,
+  because they read engine output. `idea` keeps `<specsDir>/ideas.md` per
+  product; a single product on `specs/` stays the one file.

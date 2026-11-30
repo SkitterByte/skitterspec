@@ -886,9 +886,30 @@ function installHooks(dir, opts) {
   registerReviewGateHook(dir)
 }
 
+// Every product's buckets as well as `specs/` (feat-product-specs-dirs):
+// `specs/.core` stays the one config folder, and each product declared in
+// products.json gets its four buckets under its own specsDir. A malformed
+// products.json lays out `specs/` only — `skitterspec products` names the
+// problem, and init never guesses a folder from a file it cannot read.
+function specFolderTargets(dir) {
+  const targets = SPEC_FOLDERS.map((folder) => path.join(dir, 'specs', folder))
+  let roots = []
+  try {
+    roots = require('./products.js').specRoots(dir)
+  } catch {
+    roots = []
+  }
+  for (const root of roots) {
+    if (!root.key || root.dir === 'specs') continue
+    for (const folder of SPEC_FOLDERS.filter((f) => f !== '.core')) {
+      targets.push(path.join(dir, ...root.dir.split('/'), folder))
+    }
+  }
+  return targets
+}
+
 function installFolders(dir) {
-  for (const folder of SPEC_FOLDERS) {
-    const abs = path.join(dir, 'specs', folder)
+  for (const abs of specFolderTargets(dir)) {
     if (!fs.existsSync(abs)) {
       ensureDir(abs)
       report.created.push(rel(dir, abs) + '/')

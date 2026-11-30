@@ -169,10 +169,12 @@ feature was designed not to disturb.
 
 ## 4. Move to complete — and commit it
 
-`mkdir -p specs/complete` then **`git mv`** the file or folder:
-`git mv "specs/in-progress/<name>" "specs/complete/<name>"` (preserve history;
-move the whole folder). The `specs/complete/` folder is the record of finished
-specs — `git log`/the per-spec State log give the completion order.
+`mkdir -p <specsDir>/complete` then **`git mv`** the file or folder:
+`git mv "<specsDir>/in-progress/<name>" "<specsDir>/complete/<name>"` (preserve
+history; move the whole folder). `<specsDir>` is the spec's own specs folder: the `specs dir:` line `skitterspec spec-env resolve <name>` prints, or `specs` when it prints none (a project without `specs/.core/products.json`). A spec never changes product on
+completion: it moves between buckets of the folder it is in. The `complete/`
+folder is the record of finished specs — `git log`/the per-spec State log give
+the completion order.
 
 <!-- seam:spec-tracker-sync -->
 

@@ -156,6 +156,12 @@ Write the spec's entry point `00-overview.md`. **When isolated**, you are alread
 standing in this spec's own worktree — §2 provisioned it and moved you there, so
 create the folder and write it here, on the bug's branch. Nothing was seeded
 ahead of it and nothing is moved across.
+**With two or more products** (`skitterspec products --json`), ask which product
+this belongs to, as `/spec` Phase A item 12 does, pass `--product <key>` to
+`spec-env up`, and write the folder under that product's specs folder — the
+`<specsDir>` of the `write to:` line `up` prints — with a matching
+`> **Product:** <key>` header. With one product or none, `specs/` as below.
+
 **When not isolated**, create the spec **folder**
 `specs/in-progress/bug-<kebab-name>/` with its entry point `00-overview.md` now
 (every spec is a folder — never a bare file). A bug is

@@ -40,6 +40,27 @@ Inside it:
 Keep the index and the phase files in sync. Legacy specs (a bare `<name>.md`,
 or inline phases) are still read, but new specs always use folders.
 
+### A specs folder per product
+
+A repo holding several products may declare them in
+`specs/.core/products.json`, each with its own specs folder (`specsDir`) and a
+three-letter `code` (`specs/.core/products.config.md`). Each product's folder
+has the same four buckets, so `<specsDir>/backlog/` is that product's backlog.
+`specs/.core/` stays where it is for every product.
+
+- **A spec's product is the folder it sits in.** Wherever a skill or rule
+  names `specs/<bucket>/<name>/`, read it as that spec's
+  `<specsDir>/<bucket>/<name>/`. `skitterspec spec-env resolve <name>` prints
+  the folder as `specs dir:`, and a project without products.json has no such
+  line: its folder is `specs/`.
+- **Names are unique across products.** `spec-env up <name> --product <key>`
+  refuses a name another product holds, and a bare name resolves from any
+  product.
+- **A spec moves between buckets of its own folder**, never between products,
+  except by `skitterspec spec move <name> --product <key>`.
+- `skitterspec products` lists the products. A product whose folder does not
+  exist yet is empty, not an error.
+
 ## Kinds
 
 Each spec has one of seven kinds, recorded twice: in the header
@@ -81,10 +102,12 @@ Each spec has one of seven kinds, recorded twice: in the header
   the base branch.
 - `> **Lanes:**`: on an epic, optional: how many members may be in flight at
   once.
-- `> **Product:**`: optional: the product the spec belongs to, where one
-  tracker project holds several. A key from the provider's config, which
-  decides what it means there (Azure Boards: `azure.products` maps it to an
-  area path).
+- `> **Product:**`: optional: the product the spec belongs to. With
+  `specs/.core/products.json` it is a key from there, written by `/spec`
+  together with the folder, and only a cross-check: the folder decides, and a
+  header that disagrees is reported by `status` and `spec-sync plan`, never
+  fixed. Without products.json, it is a key from the provider's config
+  (Azure Boards: `azure.products` maps it to an area path).
 - `> **Run:**`: optional: `auto` or `supervised`, only where the spec differs
   from `auto.default` in `env.config.json`. A flag on the command overrides it.
 - `> **Blocked on:**`: on a spec or a phase file: a wait outside the repo, in
@@ -137,7 +160,8 @@ State moves go here. Decisions and course corrections go in the **Changelog**.
 
 ## Finding specs
 
-The bucket folders are the source of truth for status. Under
+The bucket folders are the source of truth for status, in every product's
+specs folder. Under
 `land.specDocs: "branch"` a spec is not on the base branch until it lands, so
 `gating check` and `epic status` also read the spec branches (local, then
 remote-tracking, never fetching). There are no index files.

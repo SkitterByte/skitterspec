@@ -106,7 +106,13 @@ not write the spec until this is resolved.
       Matching the default writes no line, so the config keeps deciding.
       Recommend `supervised` for anything that touches data, auth or a public
       surface.
-  12. **Open questions** — anything still undecided.
+  12. **Product** *(only when `skitterspec products --json` lists two or more
+      products)*: which product this spec belongs to. Recommend one from the
+      `Area:` paths (the product whose code or folder they sit in) and let the
+      user confirm. The answer decides the folder the spec is written in and
+      its `> **Product:**` header, together, so the two cannot disagree. With
+      one product or none, skip this in silence.
+  13. **Open questions** — anything still undecided.
 
 Stop grilling when there are no unresolved branches that would change the spec.
 Briefly play back the agreed understanding before writing.
@@ -209,6 +215,13 @@ a worktree costs nothing to obtain and everything is still ahead of it:
 skitterspec spec-env up <name> --docs
 ```
 
+With a product chosen (Phase A item 12), pass it: `spec-env up <name> --docs
+--product <key>`. The engine refuses a name another product already holds
+(spec names are unique across products), and prints `write to:
+<specsDir>/backlog/<name>/` — the folder to create below, in place of
+`specs/backlog/<name>/`. Relay a refusal and go back to naming; never write a
+second folder of the same name in another product.
+
 Run the commands it prints under `to provision, run:`, and the
 `skitterspec spec-env bootstrap <name> --docs` under `then, run:` where there is
 one (it seeds the gitignored files, nothing more). Then move this session into
@@ -249,7 +262,10 @@ move to, **warn, don't refuse**, and say the trailer for that commit wants
 `spec-sync ref <new-spec-name>` rather than the bare form.
 
 - **Every spec is a folder** — never a bare file, even for a one-line change:
-  `specs/backlog/feat-<kebab-name>/`. Create it with `mkdir -p`.
+  `specs/backlog/feat-<kebab-name>/`. Create it with `mkdir -p`. With a product
+  chosen, it is the `write to:` folder `up` printed
+  (`<specsDir>/backlog/<name>/`), and the folder may not exist yet — `mkdir -p`
+  creates it.
 - The entry point is **always `00-overview.md`** — the index/dashboard for the
   spec. It holds the header block, Problem, Decisions, Solution overview, the
   **phase index** (a table linking to each phase file), Open questions, State
@@ -279,6 +295,9 @@ the codebase, link rather than duplicate):
 > **Developer:** —
 > **Raised:** <YYYY-MM-DD (today)>
 > **Area:** <comma-separated files/modules this touches>
+> **Product:** <the product key — only when Phase A item 12 asked (two or more
+> products). It matches the folder the spec is written in. Omit the line
+> entirely otherwise>
 > **Run:** <auto or supervised — only when it differs from the project's
 > `auto.default` (Phase A item 11). Omit the line entirely otherwise>
 > **Incident:** <incident-<name> — only when this spec is a fix for an open

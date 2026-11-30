@@ -4824,6 +4824,9 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
           slug: r.slug,
           branch: r.branch,
           worktree: r.projectPath,
+          // Only with products.json: the product, and the specs folder the
+          // spec's buckets are in — what a skill's `git mv` uses.
+          ...(r.product ? { product: r.product, specsDir: r.specsDir } : {}),
         },
         null,
         2,
@@ -4839,6 +4842,7 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
       `type/slug:  ${r.type} / ${r.slug}\n` +
       `branch:     ${r.branch}\n` +
       `worktree:   ${r.projectPath}\n` +
+      (r.product ? `specs dir:  ${r.specsDir}/  (product ${r.product})\n` : '') +
       projectLine(config.checkout),
   )
 }

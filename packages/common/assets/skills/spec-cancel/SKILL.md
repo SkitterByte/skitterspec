@@ -54,9 +54,9 @@ Add a **Changelog** entry:
 
 ## 5. Move to cancelled — and commit it
 
-`mkdir -p specs/cancelled` then **`git mv`** the file or folder:
-`git mv "specs/<bucket>/<name>" "specs/cancelled/<name>"` (preserve history;
-move the whole folder).
+`mkdir -p <specsDir>/cancelled` then **`git mv`** the file or folder:
+`git mv "<specsDir>/<bucket>/<name>" "<specsDir>/cancelled/<name>"` (preserve
+history; move the whole folder). `<specsDir>` is the spec's own specs folder: the `specs dir:` line `skitterspec spec-env resolve <name>` prints, or `specs` when it prints none (a project without `specs/.core/products.json`).
 
 <!-- seam:spec-tracker-sync -->
 

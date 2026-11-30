@@ -246,8 +246,8 @@ test('/spec-land keeps the no-auto-commit rule — it edits nothing itself', () 
 // the test then failed for a reason that had nothing to do with the seam it
 // guards. The subject line is the stable half.
 for (const [skill, moveMarker, commitMarker] of [
-  ['spec-complete', 'specs/complete/<name>', 'git commit -m "chore(spec): complete'],
-  ['spec-cancel', 'specs/cancelled/<name>', 'git commit -m "chore(spec): cancel'],
+  ['spec-complete', '<specsDir>/complete/<name>', 'git commit -m "chore(spec): complete'],
+  ['spec-cancel', '<specsDir>/cancelled/<name>', 'git commit -m "chore(spec): cancel'],
 ]) {
   test(`${skill} syncs the tracker after the move and before the commit`, () => {
     const text = fs.readFileSync(path.join(ASSETS, 'skills', skill, 'SKILL.md'), 'utf8')
@@ -407,8 +407,8 @@ const SEAM_PLACEMENT = {
   'spec-bug': ['spec-tracker-progress', 'Tick the Fix tasks'],
   'spec-hotfix': ['spec-tracker-progress', 'Tick the Fix tasks'],
   'spec-next': ['spec-tracker-progress', 'flip the matching phase-index row to `✅`'],
-  'spec-complete': ['spec-tracker-sync', 'specs/complete/<name>'],
-  'spec-cancel': ['spec-tracker-sync', 'specs/cancelled/<name>'],
+  'spec-complete': ['spec-tracker-sync', '<specsDir>/complete/<name>'],
+  'spec-cancel': ['spec-tracker-sync', '<specsDir>/cancelled/<name>'],
   'spec-review': ['spec-tracker-sync', '## 4. Update the spec'],
 }
 
@@ -711,7 +711,7 @@ test('/spec-start mirrors its own state change, via its own seam and no other', 
 test('/spec-start syncs the tracker after the move and before the commit', () => {
   const text = skillText('spec-start')
   const seam = text.indexOf('<!-- seam:spec-tracker-start -->')
-  const move = text.indexOf('git mv "specs/backlog/<name>"')
+  const move = text.indexOf('git mv "<specsDir>/backlog/<name>"')
   const commit = text.indexOf('**Commit it.**')
 
   assert.ok(seam !== -1, 'the seam is present')

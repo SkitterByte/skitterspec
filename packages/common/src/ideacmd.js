@@ -21,6 +21,27 @@ const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 
 const { IDEAS_FILE, parseIdeas, planAdd, planDrop, selectStore, getProviderIdeaStore } = require('./idea.js')
+const { CONFIG_REL, rootsFromText } = require('./products.js')
+
+// The roots the base branch's products.json declares, each marked
+// `isDefault`; null for a malformed file. `prefix` is the project's folder.
+function rootsAtRef(read, ref, prefix) {
+  const rel = prefix ? `${prefix}/${CONFIG_REL}` : CONFIG_REL
+  const text = read(['show', `${ref}:${rel}`])
+  let roots
+  try {
+    roots = rootsFromText(text)
+  } catch {
+    return null
+  }
+  let def = null
+  try {
+    def = text ? JSON.parse(text).defaultProduct || (roots.length === 1 ? roots[0].key : null) : null
+  } catch {
+    def = null
+  }
+  return roots.map((r) => ({ ...r, isDefault: r.key === def }))
+}
 const { loadEnvConfig, providerConfigured } = require('./env/config.js')
 const { describeBaseBranch, baseRemote } = require('./env/resolve.js')
 const { primaryAnchor } = require('./env/project.js')
@@ -115,7 +136,8 @@ function checkedOutAt(ctx, branch) {
 }
 
 /** Commit `content` at `rel` on top of `tip`, then fast-forward the base to it. */
-function landOnBase(ctx, tip, content, message) {
+function landOnBase(ctx, tip, content, message, rel = ctx.rel) {
+  ctx = { ...ctx, rel }
   const root = ctx.anchor.root
   const index = path.join(os.tmpdir(), `skitterspec-idea-${process.pid}-${Date.now()}.index`)
   const env = { ...process.env, GIT_INDEX_FILE: index }
@@ -166,6 +188,15 @@ async function fileStore(sub, positional, flags, { cwd, now, out }) {
     ])
     return 1
   }
+  // PER PRODUCT (feat-product-specs-dirs): with products on the base
+  // branch's products.json, each keeps `<specsDir>/ideas.md`. No products —
+  // or one product on `specs/` — is the single `specs/ideas.md`, as before.
+  const tipOnly = readOnBase(ctx).tip
+  const roots = tipOnly ? rootsAtRef(ctx.read, tipOnly, ctx.anchor.prefix || '') : null
+  if (tipOnly && roots === null) return refuse(out, flags, `${CONFIG_REL} on ${ctx.base} is malformed — run skitterspec products`)
+  const perProduct = roots && roots[0] && roots[0].key && !(roots.length === 1 && roots[0].dir === 'specs')
+  if (perProduct) return productStores(sub, positional, flags, { ctx, tip: tipOnly, roots, now, out })
+
   const { tip, text } = readOnBase(ctx)
 
   if (sub === 'list') {
@@ -211,6 +242,89 @@ async function fileStore(sub, positional, flags, { cwd, now, out }) {
       `  pushed:  no — ${push} publishes it`,
       // The file has no products; say so rather than drop the flag in silence.
       ...(sub === 'add' && flags.product ? [`  product: ${flags.product} not recorded — specs/ideas.md has no products`] : []),
+    ],
+  )
+  return 0
+}
+
+/**
+ * The file store across products: one `<specsDir>/ideas.md` per product, read
+ * off the base branch and landed on it. `add` writes the named product's file
+ * (`--product <key|code>`, else the default product's); `list` reads every
+ * file and groups by code; `drop` finds the id in whichever file holds it.
+ * A product whose file is not there yet reads as no ideas, and `add` creates
+ * it (`.claude/rules/negative-checks.md` rule 4).
+ */
+async function productStores(sub, positional, flags, { ctx, tip, roots, now, out }) {
+  const prefix = ctx.anchor.prefix || ''
+  const relOf = (root) => (prefix ? `${prefix}/${root.dir}/ideas.md` : `${root.dir}/ideas.md`)
+  const textOf = (root) => ctx.read(['show', `${tip}:${relOf(root)}`]) || ''
+  const byCode = [...roots].sort((a, b) => a.code.localeCompare(b.code))
+
+  if (sub === 'list') {
+    const groups = byCode.map((root) => ({ product: root.key, code: root.code, file: relOf(root), ideas: parseIdeas(textOf(root)).entries }))
+    const ideas = groups.flatMap((g) => g.ideas.map((e) => ({ ...e, product: g.product, code: g.code })))
+    if (flags.count) {
+      write(out, flags, { store: 'file', count: ideas.length }, [String(ideas.length)])
+      return 0
+    }
+    const lines = ideas.length ? [`ideas on ${ctx.base}:`] : [`idea: nothing waiting on ${ctx.base}`]
+    for (const g of groups) {
+      if (!g.ideas.length) continue
+      lines.push(`  ${g.code} · ${g.product} (${g.file})`)
+      for (const e of g.ideas) lines.push(`    ${e.id.padEnd(30)}  ${e.date}  ${e.title}`)
+    }
+    write(out, flags, { store: 'file', base: ctx.base, products: groups.map(({ ideas: _i, ...g }) => g), ideas }, lines)
+    return 0
+  }
+
+  let root
+  if (sub === 'add') {
+    const want = flags.product
+    const cfgDefault = roots.find((r) => r.isDefault) || null
+    root = want
+      ? roots.find((r) => r.key === want || r.code === String(want).toUpperCase())
+      : cfgDefault
+    if (!root) {
+      return refuse(
+        out,
+        flags,
+        want ? `unknown product "${want}" — products are: ${byCode.map((r) => r.key).join(', ')}` : 'no default product — pass --product <key>',
+        { text: positional.join(' ') },
+      )
+    }
+  } else {
+    const id = positional[0]
+    const holders = roots.filter((r) => parseIdeas(textOf(r)).entries.some((e) => e.id === id))
+    if (holders.length > 1) return refuse(out, flags, `idea ${id} is in more than one product: ${holders.map((h) => relOf(h)).join(', ')}`)
+    root = holders[0] || byCode[0]
+  }
+
+  const rel = relOf(root)
+  const text = textOf(root)
+  const plan =
+    sub === 'add'
+      ? planAdd(text, { text: positional.join(' '), author: ctx.read(['config', 'user.name']), date: localDay(now) })
+      : planDrop(text, { id: positional[0], reason: flags.reason })
+  if (plan.refused) return refuse(out, flags, plan.refused, sub === 'add' ? { text: positional.join(' ') } : {})
+
+  let commit
+  try {
+    commit = landOnBase(ctx, tip, plan.content, plan.message, rel)
+  } catch (error) {
+    return refuse(out, flags, `nothing landed — ${error.message}`, sub === 'add' ? { text: positional.join(' ') } : {})
+  }
+  const push = `git push ${ctx.remote} ${ctx.base}`
+  const verb = sub === 'add' ? 'added' : 'dropped'
+  write(
+    out,
+    flags,
+    { ok: true, store: 'file', action: sub, id: plan.id, title: plan.entry.title, base: ctx.base, commit, file: rel, product: root.key, push },
+    [
+      `idea: ${verb} "${plan.id}" ${sub === 'add' ? 'to' : 'from'} ${rel} on ${ctx.base} (${commit.slice(0, 7)})`,
+      `  title:   ${plan.entry.title}`,
+      `  product: ${root.key} (${root.code})`,
+      `  pushed:  no — ${push} publishes it`,
     ],
   )
   return 0

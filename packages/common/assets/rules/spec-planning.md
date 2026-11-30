@@ -26,6 +26,10 @@ writing specs by hand, so structure and lifecycle stay consistent.
 | `/spec-tada` · `/spec-todo` | Evening recap and morning pick-up across projects. Read-only | — |
 | `/spec-init` | Bootstraps or repairs this workflow (idempotent) | — |
 
+A repo with several products can give each its own specs folder
+(`specs/.core/products.json`); the folders above are then per product, and
+`.claude/rules/spec-format.md` says how to read them.
+
 Status flow: `Ready → In Progress → Complete`, or `Cancelled` from any state.
 `/spec` writes `Draft` only when open questions are deliberately left.
 `/spec-bug`, `/spec-hotfix` and `/spec-incident` start straight in
