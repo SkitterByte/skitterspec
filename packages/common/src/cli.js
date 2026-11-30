@@ -92,7 +92,7 @@ const {
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared } = require('./env/title.js')
-const { colourFor, writeColour, autoColour, SQUARES } = require('./env/colour.js')
+const { colourFor, writeColour, autoColour, colourCommand, SQUARES } = require('./env/colour.js')
 const {
   primaryAnchor,
   attachProject,
@@ -4922,6 +4922,11 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
     // so the next prompt is what retitles it.
     if (flags.cleared) markCleared({ rootDir: dir, config, sessionId: flags.session })
     else if (config.session.title !== false) {
+      // `/spec-colour <square>` is applied here, before the title is worked
+      // out, so the prompt that runs it already shows the new square. A
+      // refused value changes nothing; the command itself says why.
+      const asked = colourCommand(flags.prompt)
+      if (asked && !asked.look) writeColour(dir, config, asked.value)
       const spec = specForSession(dir, config, invokedFrom)
       title = sessionTitle({
         rootDir: dir,
@@ -4931,7 +4936,9 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         phases: spec && !spec.specless ? readPhases(spec.path) : null,
         sessionId: flags.session,
         current: flags.current,
-        prompt: flags.prompt,
+        // A colour command is not what the session is about, so it never
+        // becomes its label.
+        prompt: asked ? null : flags.prompt,
         colour: config.session.colour === false ? null : colourFor(dir, config, projectName(config)),
       })
     }
@@ -4973,7 +4980,13 @@ function specEnvColour(dir, config, value, flags = {}) {
       `${colour && colour === auto ? ' (automatic)' : ''}\n` +
       `  choose from: ${SQUARES.join(' ')}   (spec-env colour <square>, or --unset)\n`
   }
-  if (changing) text += '  shows from the next prompt you send a session (a ! command is not a prompt)\n'
+  // Through `/spec-colour` the title hook has already applied it on that very
+  // prompt; from a shell it waits for the next one.
+  if (changing) {
+    text += flags.viaCommand
+      ? '  this session shows it now; others on their next prompt\n'
+      : '  shows from the next prompt you send a session (a ! command is not a prompt — /spec-colour is)\n'
+  }
   if (off) text += '  session.colour is false in env.config.json, so titles show the name instead\n'
   say({ ok: true, colour, automatic: colour === auto, off, squares: SQUARES }, text)
 }
@@ -8940,6 +8953,7 @@ async function specEnv(rest) {
     else if (args[i] === '--current') flags.current = args[++i]
     else if (args[i] === '--prompt') flags.prompt = args[++i]
     else if (args[i] === '--cleared') flags.cleared = true
+    else if (args[i] === '--via-command') flags.viaCommand = true
     else if (args[i] === '--path') flags.path = args[++i]
     else if (args[i] === '--cwd') flags.cwd = args[++i]
     else if (args[i] === '--command') flags.command = args[++i] ?? ''

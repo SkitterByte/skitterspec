@@ -12,7 +12,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const { SQUARES, autoColour, colourFor, writeColour } = require('../src/env/colour.js')
+const { SQUARES, autoColour, colourFor, writeColour, colourCommand } = require('../src/env/colour.js')
 const { titleFor } = require('../src/env/title.js')
 const { run } = require('../src/cli.js')
 const { makeRepo } = require('./helpers/repo.js')
@@ -148,5 +148,43 @@ test('spec-env colour sets, shows and clears the square; title uses it; session.
   } finally {
     repo.cleanup()
     off.cleanup()
+  }
+})
+
+test('a /spec-colour prompt is read as the command; anything else is not', () => {
+  assert.deepStrictEqual(colourCommand('/spec-colour 🟩'), { value: '🟩' })
+  assert.deepStrictEqual(colourCommand('  /spec-colour --unset '), { value: null })
+  assert.deepStrictEqual(colourCommand('/spec-colour'), { look: true })
+  for (const p of ['/spec-colours 🟩', 'please /spec-colour 🟩', '/spec-colour 🟩 🟦', null, '']) {
+    assert.strictEqual(colourCommand(p), null, String(p))
+  }
+})
+
+test('the /spec-colour prompt applies the square to its own title, and is never the label', async () => {
+  const repo = makeRepo({ name: 'skitterspec-colour-cmd-', config: { baseBranch: 'main', project: { name: 'acme' } } })
+  try {
+    const title = (prompt, current) =>
+      quiet(['spec-env', 'title', '--dir', repo.dir, '--session', 's1', ...(current ? ['--current', current] : []), '--prompt', prompt, '--json']).then(
+        (o) => JSON.parse(o).title,
+      )
+    assert.strictEqual(await title('hello'), `${autoColour('acme')} hello`)
+    assert.strictEqual(await title('/spec-colour 🟪', `${autoColour('acme')} hello`), '🟪 hello')
+    // A refused value changes nothing, and a look changes nothing either.
+    assert.strictEqual(await title('/spec-colour blue', '🟪 hello'), null)
+    assert.strictEqual(await title('/spec-colour', '🟪 hello'), null)
+    assert.strictEqual(colourFor(repo.dir, { registry: '.spec-env/registry.json' }, 'acme'), '🟪')
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('stays silent: a first prompt that is /spec-colour sets the square but no label', async () => {
+  const repo = makeRepo({ name: 'skitterspec-colour-first-', config: { baseBranch: 'main', project: { name: 'acme' } } })
+  try {
+    const out = JSON.parse(await quiet(['spec-env', 'title', '--dir', repo.dir, '--session', 's1', '--prompt', '/spec-colour 🟦', '--json']))
+    assert.strictEqual(out.title, null)
+    assert.strictEqual(colourFor(repo.dir, { registry: '.spec-env/registry.json' }, 'acme'), '🟦')
+  } finally {
+    repo.cleanup()
   }
 })

@@ -186,3 +186,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `spec-env colour`, following `spec-env ide --set`. Same per-machine,
   per-project scope with no path keying. Eight squares collide often (two of
   four test names shared 🟧), which is what the override is for.
+- 2026-11-30 — Phase 3, at the manual check: `spec-env colour` from a `!`
+  command shows only from the next real prompt, because a `!` command is not
+  a prompt. Added `/spec-colour`, a person-only command: a slash command is a
+  prompt, so the title hook applies the square on that same prompt and the
+  title changes at once.

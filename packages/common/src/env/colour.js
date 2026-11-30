@@ -68,4 +68,23 @@ function writeColour(rootDir, config, value) {
   return { ok: true, file: cur.file }
 }
 
-module.exports = { SQUARES, autoColour, colourFor, writeColour }
+/**
+ * What a `/spec-colour` prompt asks for: `{ value }` (a square or null to
+ * clear), or null when the prompt is not that command. Pure.
+ *
+ * WHY THE PROMPT, NOT THE COMMAND. A title changes only when a prompt is
+ * submitted (feat-session-title-idle phase 1), and the title hook runs before
+ * the command does. So the hook applies the change itself, and the title that
+ * prompt sets already carries the new square. A `!` shell command is no
+ * prompt, which is why `spec-env colour` alone shows only from the next one.
+ */
+function colourCommand(prompt) {
+  if (typeof prompt !== 'string') return null
+  const m = prompt.trim().match(/^\/spec-colour(?:\s+(\S+))?\s*$/)
+  if (!m) return null
+  if (!m[1]) return { look: true }
+  if (m[1] === '--unset') return { value: null }
+  return { value: m[1] }
+}
+
+module.exports = { SQUARES, autoColour, colourFor, writeColour, colourCommand }
