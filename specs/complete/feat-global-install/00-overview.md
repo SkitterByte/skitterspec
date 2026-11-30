@@ -230,3 +230,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the VM (E404), so step 4 now spells the line out. `update --all` found 6
   projects, not 7: jira-smoke has aged out of Claude Code's project list,
   which is decision 7 working as written.
+- 2026-11-30 — Completed; all phases done, tests green.
