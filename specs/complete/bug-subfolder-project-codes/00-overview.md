@@ -70,3 +70,4 @@ _No external surface changes — internal refactor only._
 - 2026-11-30 — Fixed: the lookup anchors on each project folder; test green,
   `pnpm test` and `pnpm test:nested` green. Release follows as 25.1.1 /
   5.1.1 / 5.1.1; the unstaged 25.1.0 / 5.1.0 tags stay as history.
+- 2026-11-30 — Completed; fix done, tests green.
