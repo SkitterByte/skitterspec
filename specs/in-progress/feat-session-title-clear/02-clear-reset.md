@@ -6,8 +6,8 @@ github_issue_id: "#379"
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 
-**Goal:** a cleared session is retitled by the hook on its next prompt (or at
-the clear, per decision 4), proven by engine and hook tests.
+**Goal:** a cleared session is retitled by the hook on its next prompt,
+proven by engine and hook tests.
 
 ## Tasks
 
@@ -17,7 +17,7 @@ the clear, per decision 4), proven by engine and hook tests.
 - [ ] `spec-env title --cleared` in the CLI, documented in
       `docs/reference.html`
 - [ ] Hook: handle `SessionStart` with `source: clear` (call the engine with
-      `--cleared`; relay `sessionTitle` only if phase 1 showed it works);
+      `--cleared`, print nothing, per decision 4);
       every other event and source stays inert
 - [ ] `hooks.js`: add the `SessionStart` entry with matcher `clear`, so
       `init`/`update` register it and `removeHooks` removes it
