@@ -93,6 +93,7 @@ const {
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared, finishOf } = require('./env/title.js')
 const { colourFor, ensureColour, writeColour, autoColour, colourCommand, SQUARES } = require('./env/colour.js')
+const { readLocal } = require('./env/ide.js')
 
 /**
  * The other skitterspec projects on this machine and the square each shows:
@@ -127,7 +128,9 @@ function otherProjectColours(dir) {
       const { config } = loadEnvConfig(repo)
       if (config.session && config.session.colour === false) continue
       const name = projectName(config) || path.basename(repo)
-      out.push({ name, dir: repo, colour: colourFor(repo, config, name) })
+      const local = readLocal(repo, config)
+      const pinned = Boolean(local.ok && SQUARES.includes(local.data.colour))
+      out.push({ name, dir: repo, colour: colourFor(repo, config, name), pinned })
     } catch {
       // An unreadable config is that project's to fix; it holds no square here.
     }
@@ -5050,8 +5053,20 @@ function specEnvColour(dir, config, value, flags = {}) {
     if (others.length) {
       const width = Math.max(...others.map((o) => o.name.length))
       text += '  other projects on this machine:\n'
+      // A square another project has not kept yet is its name's, shown as a
+      // guess: that project pins it (or the next free one) on its own next
+      // title, once it runs a version that pins.
       for (const o of others) {
-        text += `    ${o.colour} ${o.colour === colour ? `${o.name.padEnd(width)}   same as this one` : o.name}\n`
+        const notes = []
+        if (!o.pinned) notes.push('not kept yet')
+        if (o.colour === colour) notes.push('same as this one')
+        const twins = others.filter((x) => x !== o && x.colour === o.colour).map((x) => x.name)
+        if (twins.length) notes.push(`same as ${twins.join(', ')}`)
+        text += `    ${o.colour} ${notes.length ? `${o.name.padEnd(width)}   ${notes.join(' · ')}` : o.name}\n`
+      }
+      if (others.some((o) => !o.pinned && others.some((x) => x !== o && x.colour === o.colour))) {
+        text += '  a square not kept yet is settled the first time that project titles a session:\n'
+        text += '  the first to do it keeps the square, the next moves to a free one\n'
       }
     }
     text += `  free: ${free.length ? free.join(' ') : 'none — every square is taken'}   (spec-env colour <square>, or --unset)\n`

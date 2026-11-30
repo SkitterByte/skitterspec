@@ -254,7 +254,7 @@ test('the machine-wide lookup finds another project from the transcripts and ski
     await quiet(['spec-env', 'colour', autoColour('acme-two'), '--dir', other.dir])
     process.exitCode = 0
     const out = JSON.parse(await quiet(['spec-env', 'colour', '--dir', mine.dir, '--json']))
-    assert.deepStrictEqual(out.others.map((o) => [o.name, o.colour]), [['acme', autoColour('acme-two')]])
+    assert.deepStrictEqual(out.others.map((o) => [o.name, o.colour, o.pinned]), [['acme', autoColour('acme-two'), true]])
     assert.notStrictEqual(out.colour, autoColour('acme-two'))
     assert.deepStrictEqual(out.shared, [])
   } finally {
