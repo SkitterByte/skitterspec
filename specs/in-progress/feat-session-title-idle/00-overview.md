@@ -38,8 +38,8 @@ each one.
   `🟦🔄 2/4 feat-x`, and the phone list shows the colour, the count and most
   of the spec name.
 - Every project gets a coloured square with nothing set up, the same one in
-  every session of that project on this machine. `skitterspec colour 🟩`
-  changes it for this project on this machine only.
+  every session of that project on this machine. `skitterspec spec-env
+  colour 🟩` changes it for this project on this machine only.
 - A spec with every phase ✅ but not yet completed reads `🟦🔄 4/4 feat-x`.
 - After `/spec-complete` the session reads `🟦✅ feat-x`; after
   `/spec-cancel`, `🟦➖ feat-x`. Phase 1 decides whether this shows when the
@@ -102,9 +102,9 @@ each one.
     The colour comes from a hash of the project name, from eight squares:
     🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛. Squares, because circles read like a status
     light, and ⬜ already means "not started". Colours only need to differ
-    between the projects on one machine, so an override lives in the user's
-    config (`~/.config/skitterspec/`), keyed by the primary checkout's path,
-    and is set with `skitterspec colour <square>` (`--unset` goes back to the
+    between the projects on one machine, so an override lives in the
+    gitignored `.spec-env/local.json` beside `ide`, and is set with
+    `skitterspec spec-env colour <square>` (`--unset` goes back to the
     automatic one). Rejected: a colour committed in `env.config.json`, which
     one teammate's set of projects could clash with; and no colour until set,
     which would leave most projects nameless on the phone.
@@ -127,9 +127,9 @@ the engine early. Phase 1 settled it: the prompt text.
 | Surface | Change | Detail |
 |---------|--------|--------|
 | Business rule | update | title shape: colour, state, spec; no project name |
-| CLI command | add | `skitterspec colour [<square>\|--unset]` |
+| CLI command | add | `spec-env colour [<square>\|--unset]` |
 | Config key | add | `session.colour` (default `true`) |
-| User config | add | `~/.config/skitterspec/colours.json`, per primary checkout |
+| Local state | update | `.spec-env/local.json` gains `colour` |
 | State file | update | `.spec-env/titles.json` entry gains `finished` |
 | CLI command | update | `spec-env title`: finished state, `.` hand-back |
 | Hook | update | `session-title.cjs` reads a `/spec-complete`/`/spec-cancel` prompt |
@@ -144,7 +144,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Spike: does a `Stop` hook's title apply? | ✅ | [01-spike.md](01-spike.md) |
 | 2 | State-first shape, `.` hand-back | ✅ | [02-title-shape.md](02-title-shape.md) |
-| 3 | A colour per project | ⬜ | [03-project-colour.md](03-project-colour.md) |
+| 3 | A colour per project | 🔄 | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state from the completion prompt | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
 
 ## Open questions
@@ -181,3 +181,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   and `/rename .` left the session hook-owned (`handsOff: false`). Inside a
   spec the hand-back retitles to the same spec title, so the record cannot
   show the fresh label; the engine tests cover that.
+- 2026-11-30 — Phase 3: the override lives in `.spec-env/local.json` beside
+  `ide` (`env/ide.js`), not in `~/.config`, and the verb is
+  `spec-env colour`, following `spec-env ide --set`. Same per-machine,
+  per-project scope with no path keying. Eight squares collide often (two of
+  four test names shared 🟧), which is what the override is for.

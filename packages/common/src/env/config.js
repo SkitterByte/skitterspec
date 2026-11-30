@@ -49,7 +49,7 @@
  *               // (push + pull request; base moves when the host merges)
  *     guards:   { refuseTeardownIfDirty, refuseTeardownIfUnpushed },
  *     teardown: { deleteRemoteBranch },
- *     session:  { title },  // false stops the session-title hook
+ *     session:  { title, colour },  // false stops the hook / the project's square
  *     live:     { migrations: [ "glob", ... ],  // migration globs → `live take`
  *               // refuses a branch that changes them (code-only v1)
  *                 afterSwitch: [ "cmd" | { run, when } | { setup: true }, ... ],
@@ -367,7 +367,9 @@ const DEFAULT_CONFIG = Object.freeze({
   // session after its project, spec and phase (`env/title.js`). False stops
   // it for this project; a title somebody set by hand is never touched either
   // way.
-  session: Object.freeze({ title: true }),
+  // `colour` (default true): titles lead with the project's square in place of
+  // its name (`env/colour.js`); false puts the name back at the end.
+  session: Object.freeze({ title: true, colour: true }),
   // Live overlay (`spec-env live`). `migrations` is a list of globs marking
   // migration files; a branch that changes any of them is treated as stateful and
   // `live take` refuses it (code-only v1). Default: none (nothing is stateful).
@@ -942,7 +944,10 @@ function mergeConfig(base, parsed) {
     }
   }
 
-  if (isObject(parsed.session)) assign(base.session, parsed.session, 'title', 'boolean')
+  if (isObject(parsed.session)) {
+    assign(base.session, parsed.session, 'title', 'boolean')
+    assign(base.session, parsed.session, 'colour', 'boolean')
+  }
 
   if (isObject(parsed.update) && typeof parsed.update.detect === 'boolean') base.update.detect = parsed.update.detect
   if (isObject(parsed.auto)) {

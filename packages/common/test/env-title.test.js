@@ -393,12 +393,12 @@ test('spec-env title: a session in a spec worktree is named for its spec and pha
     const wt = repo.addWorktree('feat-alpha')
     const deep = path.join(wt, 'src')
     fs.mkdirSync(deep, { recursive: true })
-    assert.strictEqual(await title(['--dir', deep, '--session', 's1', '--prompt', 'go']), '🔄 1/3 feat-alpha · acme')
+    assert.strictEqual(await title(['--dir', deep, '--session', 's1', '--prompt', 'go']), '⬛🔄 1/3 feat-alpha')
     // The phase is ticked off in the worktree, and the next prompt carries it.
     fs.writeFileSync(path.join(wt, 'specs/in-progress/feat-alpha/02-two.md'), phase('✅'))
     assert.strictEqual(
-      await title(['--dir', wt, '--session', 's1', '--current', '🔄 1/3 feat-alpha · acme']),
-      '🔄 2/3 feat-alpha · acme',
+      await title(['--dir', wt, '--session', 's1', '--current', '⬛🔄 1/3 feat-alpha']),
+      '⬛🔄 2/3 feat-alpha',
     )
   } finally {
     repo.cleanup()
@@ -410,17 +410,17 @@ test('spec-env title: moving to another spec retitles, a hand-renamed session to
   try {
     const alpha = repo.addWorktree('feat-alpha')
     const beta = repo.addWorktree('feat-beta')
-    assert.strictEqual(await title(['--dir', alpha, '--session', 's1']), '🔄 1/3 feat-alpha · acme')
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's1']), '⬛🔄 1/3 feat-alpha')
     assert.strictEqual(
-      await title(['--dir', beta, '--session', 's1', '--current', '🔄 1/3 feat-alpha · acme']),
-      '🔄 0/1 feat-beta · acme',
+      await title(['--dir', beta, '--session', 's1', '--current', '⬛🔄 1/3 feat-alpha']),
+      '⬛🔄 0/1 feat-beta',
     )
-    assert.strictEqual(await title(['--dir', alpha, '--session', 's2']), '🔄 1/3 feat-alpha · acme')
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's2']), '⬛🔄 1/3 feat-alpha')
     assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
     assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
     assert.strictEqual(
       await title(['--dir', beta, '--session', 's2', '--current', 'my own name']),
-      '🔄 0/1 feat-beta · acme',
+      '⬛🔄 0/1 feat-beta',
     )
   } finally {
     repo.cleanup()
@@ -431,7 +431,7 @@ test('stays silent about the spec: the primary checkout is not named after the o
   const repo = project()
   try {
     repo.addWorktree('feat-alpha')
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'look around']), 'look around · acme')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'look around']), '⬛ look around')
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 's3']), null, 'no spec and no prompt names nothing')
   } finally {
     repo.cleanup()
@@ -442,7 +442,7 @@ test('spec-env title: the primary checkout on a spec branch is that spec (checko
   const repo = project({ mode: 'checkout' })
   try {
     repo.git('switch', '-q', '-c', 'feat/beta')
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1']), '🔄 0/1 feat-beta · acme')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1']), '⬛🔄 0/1 feat-beta')
   } finally {
     repo.cleanup()
   }
@@ -454,7 +454,7 @@ test('spec-env title --cleared answers null and marks the session', async () => 
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--cleared']), null)
     const entry = JSON.parse(fs.readFileSync(path.join(repo.dir, '.spec-env', 'titles.json'), 'utf8')).sessions.new
     assert.strictEqual(entry.cleared, true)
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), 'hi · acme')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), '⬛ hi')
   } finally {
     repo.cleanup()
   }

@@ -2,9 +2,9 @@
 github_issue_id: "#384"
 ---
 
-# Phase 3 — A colour per project ⬜
+# Phase 3 — A colour per project 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
 
 **Goal:** every title starts with the project's coloured square in place of
 its name, automatic and overridable per machine, proven by engine and CLI
@@ -12,29 +12,45 @@ tests.
 
 ## Tasks
 
-- [ ] `env/colour.js`: the automatic colour from a hash of the project name
+- [x] `env/colour.js`: the automatic colour from a hash of the project name
       over 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛; the override read from
-      `~/.config/skitterspec/colours.json`, keyed by the primary checkout's
-      path (decision 11)
-- [ ] `titleFor`: `<colour><state> <spec>` and `<colour> <label>`; with
+      `.spec-env/local.json` `colour` (decision 11)
+- [x] `titleFor`: `<colour><state> <spec>` and `<colour> <label>`; with
       `session.colour: false`, the phase 2 shape with `· <project>` at the end
       (decision 12)
-- [ ] `skitterspec colour [<square>|--unset]`: shows, sets or clears this
+- [x] `spec-env colour [<square>|--unset]`: shows, sets or clears this
       project's colour on this machine; refuses anything but the eight
       squares
-- [ ] Config: `session.colour` (default `true`) in `config.js` and
+- [x] Config: `session.colour` (default `true`) in `config.js` and
       `env.config.md`
-- [ ] Tests: the same project gets the same colour every time; an override
+- [x] Tests: the same project gets the same colour every time; an override
       wins and `--unset` reverts it; a bad square is refused and writes
       nothing; an unreadable `colours.json` falls back to the automatic colour
       and is not written over; `session.colour: false` restores the name
-- [ ] Update `docs/reference.html` (the verb, the key, the shape) and run
+- [x] Update `docs/reference.html` (the verb, the key, the shape) and run
       `node scripts/docs-freshness.js verify reference`
-- [ ] Run `pnpm build`, `pnpm relink` and `pnpm test` — green before the phase
+- [x] Run `pnpm build`, `pnpm relink` and `pnpm test` — green before the phase
       is done
 
 ## Manual steps
 
-- [ ] With sessions open in two projects, check the phone list shows a
-      different square for each, then `skitterspec colour 🟩` in one and
-      check its next prompt shows 🟩
+- [ ] In a fresh session in this worktree, send a prompt and check the phone
+      list shows `🟨🔄 2/4 feat-session-title-idle` (🟨 is skitterspec's
+      automatic square)
+
+  ```sh
+  cd /Users/reubengreaves/code/skitterspec-wt/session-title-idle && claude --remote-control
+  ```
+
+- [ ] In that session, change the square, send another prompt, and check the
+      title now starts 🟩
+
+  ```sh
+  ! node_modules/.bin/skitterspec spec-env colour 🟩
+  ```
+
+- [ ] Put it back to the automatic square
+
+  ```sh
+  ! node_modules/.bin/skitterspec spec-env colour --unset
+  ```

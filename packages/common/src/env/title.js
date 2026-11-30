@@ -57,6 +57,9 @@ const FINISHED = { complete: '✅', cancelled: '➖' }
  *   no phases (epic, /no-spec, a legacy layout)   spec · project
  *   in no spec               label · project
  *
+ * WITH A COLOUR (feat-session-title-idle decision 11) the project's square
+ * replaces its name: `🟦🔄 1/4 spec`, `🟦✅ spec`, `🟦 spec`, `🟦 label`.
+ *
  * STATE FIRST, PROJECT LAST (feat-session-title-idle decision 1). The phone's
  * session list shows about 27 characters, so the part that changes leads and
  * the part that never does goes where it is cut.
@@ -64,23 +67,26 @@ const FINISHED = { complete: '✅', cancelled: '➖' }
  * `null` without a project name, and without a spec or a label to put before
  * it: the project alone names nothing a session list does not already show.
  */
-function titleFor({ project, spec = null, phases = null, label = null, finished = null } = {}) {
+function titleFor({ project, spec = null, phases = null, label = null, finished = null, colour = null } = {}) {
   if (typeof project !== 'string' || !project.trim()) return null
   let head
+  let state = ''
   if (spec) {
     const total = phases && Number.isInteger(phases.total) ? phases.total : 0
     const done = phases && Number.isInteger(phases.done) ? phases.done : 0
-    if (FINISHED[finished]) head = `${FINISHED[finished]} ${spec}`
     // n counts phases done, not the phase being built: with the latter, a spec
     // building its last phase and a spec with every phase built would both
     // read total/total, and only the second owes a /spec-complete.
-    else if (total > 0) head = `${BUILDING} ${Math.min(done, total)}/${total} ${spec}`
-    else head = spec
+    if (FINISHED[finished]) state = FINISHED[finished]
+    else if (total > 0) state = `${BUILDING} ${Math.min(done, total)}/${total}`
+    head = spec
   } else {
     head = labelOf(label)
     if (!head) return null
   }
-  return [head, project.trim()].join(SEPARATOR)
+  // The square sits flush against a state icon, and a space before a name.
+  if (colour) return state ? `${colour}${state} ${head}` : `${colour} ${head}`
+  return [state ? `${state} ${head}` : head, project.trim()].join(SEPARATOR)
 }
 
 /**
@@ -208,7 +214,7 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
  * unreadable.
  */
 function sessionTitle(ctx) {
-  const { rootDir, config, project, spec = null, phases = null, sessionId, current = null, prompt = null } = ctx
+  const { rootDir, config, project, spec = null, phases = null, sessionId, current = null, prompt = null, colour = null } = ctx
   const now = ctx.now || new Date()
   if (!config || !config.session || config.session.title === false) return null
   // No id means no way to tell this session's titles from the user's, and
@@ -222,7 +228,7 @@ function sessionTitle(ctx) {
   // back (`/rename .`) starts it afresh from this prompt.
   const fresh = current === HAND_BACK
   const label = (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
-  const wanted = titleFor({ project, spec, phases, label })
+  const wanted = titleFor({ project, spec, phases, label, colour })
   const decided = decideTitle({ wanted, current, spec, entry, now })
   decided.entry.label = label || null
   try {

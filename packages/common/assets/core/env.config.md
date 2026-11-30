@@ -5,7 +5,7 @@ in-progress spec).
 Provisioning is folded into `/spec-start`, teardown into `/spec-complete` ·
 `/spec-cancel`, trying a spec on your usual ports is `/spec-live`, and reading a
 spec's diff is `/spec-diff`; the `skitterspec spec-env
-<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|ide|review|stage|checks|status|resolve|resume|run|base|title>` CLI is
+<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|ide|colour|review|stage|checks|status|resolve|resume|run|base|title>` CLI is
 the engine beneath them.
 
 **Once this file is present, isolation is the default policy:** `/spec-start` gives
@@ -448,20 +448,23 @@ through to a documented conservative default; see the field notes below.
   },
 
   // Session titles. `title` (default true): each Claude Code session in this
-  // project is named for what it is working on, so session lists (the mobile
-  // app, claude.ai/code, `claude agents`) say which project and spec a session
-  // belongs to:
-  //   in a spec's worktree   <project> · <spec> · <n>/<total>   ("done" when
-  //                          every phase is)
-  //   anywhere else          <project> · <the session's first prompt, cut to
-  //                          40 characters>
+  // project is named for what it is working on, state first, because the
+  // phone's session list shows only about 27 characters:
+  //   in a spec's worktree   🟦🔄 <done>/<total> <spec>   (🔄 4/4 = built,
+  //                          owing /spec-complete)
+  //   anywhere else          🟦 <the session's first prompt, cut to 40
+  //                          characters>
+  // 🟦 is this project's square: picked from its name, the same in every
+  // session, and changed on this machine with `spec-env colour <square>`.
+  // `colour: false` drops the square and puts `· <project>` at the end.
   // The `session-title` hook sets it on every prompt, so a new phase, or a
   // move to another spec, shows on the next one. A session you renamed
   // yourself (`/rename`) is left alone across phases, until you rename it
-  // back to a title it was given or the session moves to another spec.
-  // false stops all of it for this project.
+  // back to a title it was given, rename it to `.`, or it moves to another
+  // spec. false stops all of it for this project.
   "session": {
-    "title": true
+    "title": true,
+    "colour": true
   },
 
   // Live overlay (`spec-env live` / `/spec-live`): test a spec on the already-

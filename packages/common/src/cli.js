@@ -42,6 +42,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'hotfix',
   'live',
   'ide',
+  'colour',
   'review',
   'stage',
   'checks',
@@ -91,6 +92,7 @@ const {
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared } = require('./env/title.js')
+const { colourFor, writeColour, SQUARES } = require('./env/colour.js')
 const {
   primaryAnchor,
   attachProject,
@@ -383,6 +385,8 @@ Usage:
                                                   the running dev server serves it (take |
                                                   release | abort | status; main hands it back)
                                 ide [spec]        open the spec's worktree in your IDE
+                                colour [square]   this project's square in session titles, on this
+                                                  machine (--unset back to the automatic one)
                                                   (--with <ide> this run; --set <ide> |
                                                    --unset this project on this machine)
                                 review <spec>     write an HTML page of the spec's diff
@@ -4928,12 +4932,37 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         sessionId: flags.session,
         current: flags.current,
         prompt: flags.prompt,
+        colour: config.session.colour === false ? null : colourFor(dir, config, projectName(config)),
       })
     }
   } catch {
     title = null
   }
   sayTitle(title, flags)
+}
+
+/**
+ * `skitterspec spec-env colour [<square>] [--unset] [--json]`
+ * (feat-session-title-idle) — show, set or clear this project's square in
+ * session titles, on this machine. `env/colour.js` carries where it lives.
+ */
+function specEnvColour(dir, config, value, flags = {}) {
+  const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
+  if (flags.unset || value !== undefined) {
+    const w = writeColour(dir, config, flags.unset ? null : String(value).trim())
+    if (!w.ok) {
+      process.exitCode = 1
+      say({ ok: false, error: w.error }, `spec-env colour: ${w.error}.\n`)
+      return
+    }
+  }
+  const colour = colourFor(dir, config, projectName(config))
+  const off = config.session.colour === false
+  say(
+    { ok: true, colour, off, squares: SQUARES },
+    `spec-env colour: ${colour || 'none (no project name)'}${off ? ' — session.colour is false, so titles show the name instead' : ''}\n` +
+      `  choose from: ${SQUARES.join(' ')}\n`,
+  )
 }
 
 /**
@@ -9144,6 +9173,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'ide':
       await specEnvIde(dir, config, positional[0], flags)
+      break
+    case 'colour':
+      specEnvColour(dir, config, positional[0], flags)
       break
     default:
       process.stdout.write(
