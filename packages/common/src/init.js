@@ -1243,6 +1243,7 @@ function resync(dir, { force = false, claudeMd = true, diff = false, local = fal
     if (claudeMd) installClaudeMd(dir, { mode: 'update' })
   }
   suggestReleaseWith(dir)
+  suggestIde(dir)
   flushManifest(dir)
   if (scope === 'local') writeLocalExcludes(dir)
   printReport(dir, 'resync', { diff })
@@ -1433,6 +1434,38 @@ function suggestReleaseWith(dir) {
       '"hotfix": { "releaseWith": "node scripts/release-hotfix.cjs --json" } in ' +
       'specs/.core/env.config.json',
   )
+}
+
+// `/spec-ide` (feat-spec-ide) reaches an existing project as a command file on
+// `update`, which on its own tells nobody it is there or how to choose an IDE.
+// So the update says so, once per run, until an IDE is set in any of the three
+// places a person or the project sets one.
+//
+// WHAT WOULD FOOL THIS: a person who relies on detection alone (their terminal
+// or PATH) has set nothing, so they keep seeing the line. That costs one line
+// per update, and the line names what detection would pick, so it reads as
+// confirmation rather than accusation. Any setting at all silences it.
+function suggestIde(dir, env = process.env) {
+  let loaded
+  try {
+    loaded = require('./env/config.js').loadEnvConfig(dir)
+  } catch {
+    return null
+  }
+  if (!loaded || !loaded.present) return null
+  const ide = require('./env/ide.js')
+  const local = ide.readLocal(dir, loaded.config)
+  // An unreadable local file is cannot-tell: someone may have set an IDE in it,
+  // so say nothing rather than suggest setting what may already be set.
+  if (!local.ok || local.data.ide || (env.SKITTERSPEC_IDE || '').trim() || loaded.config.ide) return null
+  const pick = ide.pickIde({ target: '{path}', env, onPath: (n) => ide.onPathSync(n, env) })
+  const found = pick.refused ? 'none detected here' : `it would open ${pick.command} (${pick.source.replace(/^detected — /, '')})`
+  const line =
+    `/spec-ide opens a spec's worktree in your IDE — ${found}. Choose one for this project on this ` +
+      'machine with `skitterspec spec-env ide --set <ide>` (or SKITTERSPEC_IDE everywhere, or "ide" ' +
+      'in specs/.core/env.config.json for the whole team)'
+  report.suggestions.push(line)
+  return line
 }
 
 // Decide this run's scope. A local manifest stays local whether or not the
@@ -2173,6 +2206,7 @@ async function init({ dir, force, claudeMd, mode, isolation, workspaceMode, gati
 }
 
 module.exports = {
+  suggestIde,
   init,
   // A snapshot of the last run's report, for tests that need to assert on what a
   // run DECIDED rather than only on what it left on disk. Copied, so a caller

@@ -10,7 +10,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/367"
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/367
 > **Author:** Reuben Greaves
 > **Raised:** 2026-11-30
-> **Area:** packages/common/src/env/ide.js (new), packages/common/src/cli.js, packages/common/src/env/config.js, packages/common/assets/commands/spec-ide.md (new), packages/common/assets/core/env.config.md, docs/reference.html
+> **Area:** packages/common/src/env/ide.js (new), packages/common/src/cli.js, packages/common/src/env/config.js, packages/common/assets/commands/spec-ide.md (new), packages/common/assets/core/env.config.md, packages/common/src/init.js, packages/common/assets/skills/spec-init/SKILL.md, docs/reference.html
 > **Docs:** reference
 
 ## Summary
@@ -39,6 +39,8 @@ knows the path, so a single command can do it.
 - From a remote session, it still opens the IDE, and says the window opened on
   the host machine.
 - Claude can run it when asked ("open it in my editor").
+- `skitterspec update` on an existing project with no IDE set suggests
+  `/spec-ide` and how to set one, and `/spec-init` asks which IDE to use.
 
 ## Decisions
 
@@ -115,6 +117,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | `spec-env ide` verb: picker, launch, `--set` | ✅ | [01-engine-verb.md](01-engine-verb.md) |
 | 2 | `/spec-ide` command and docs | ✅ | [02-command-and-docs.md](02-command-and-docs.md) |
+| 3 | Prompt existing projects to set it up | ✅ | [03-adoption.md](03-adoption.md) |
 
 ## Open questions
 
@@ -129,3 +132,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Phase 2: `init-commands.test.js` asserted that every command
   is user-only. `/spec-ide` gets a named exemption there rather than the
   assertion being dropped, so the guard-lifting commands stay pinned.
+- 2026-11-30 — Phase 3 added at completion, at the operator's request:
+  existing projects should be prompted to set up and configure `/spec-ide`
+  (an update suggestion, a `/spec-init` step, docs), not merely receive the
+  command file.

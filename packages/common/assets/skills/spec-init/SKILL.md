@@ -97,6 +97,27 @@ comes from — read it first on a re-run, and skip the question when both are
 already what the operator wants. Without isolation there is no
 `env.config.json` and the command refuses to create one, so skip this step.
 
+## 0d. Which IDE `/spec-ide` opens (only with isolation)
+
+`/spec-ide` opens a spec's worktree in an IDE. Ask which one, unless one is
+already set. No command reports the current setting, so check the three
+places directly. They are `ide` in
+`.spec-env/local.json`, `SKITTERSPEC_IDE`, and `ide` in `env.config.json`.
+**Skip the step when any of them is set.** Two scopes, asked together:
+
+- **Yours, on this machine.** Offer `code`, `cursor`, `zed`, `idea`,
+  `webstorm` and `rider`, recommending the one this session's terminal belongs
+  to where that is obvious. Also offer typing a command with `{path}`, and
+  leaving it to detection. Write it with
+  `skitterspec spec-env ide --set <ide>`. That file is gitignored and local to
+  this machine, so it needs no branch and no commit.
+- **A default for the whole team** (optional, usually skipped). It is the
+  `ide` key in `env.config.json`, a committed file, so set it as 0c does: on a
+  `/no-spec` branch, landed on its verdict, never in the primary checkout on
+  the base branch. A person's own setting always beats it.
+
+Without isolation there is no worktree to open, so skip this step.
+
 ## 1. Folders
 
 Create any that are missing; drop a `.gitkeep` into ones that would otherwise be

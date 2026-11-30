@@ -190,3 +190,42 @@ test('spec-env ide --set / --unset write .spec-env/local.json and open nothing',
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {})
   process.exitCode = 0
 })
+
+// --- phase 3: `skitterspec update` tells an existing project it is there ----
+
+const { suggestIde } = require('../src/init.js')
+
+function isolatedRepo(config = {}) {
+  return makeRepo({ name: 'skitterspec-ide-suggest-', config: { baseBranch: 'main', ...config } }).dir
+}
+const noPath = { PATH: '' }
+
+test('update suggests /spec-ide when no IDE is set anywhere, naming the --set command', () => {
+  const line = suggestIde(isolatedRepo(), noPath)
+  assert.match(line, /\/spec-ide/)
+  assert.match(line, /none detected here/)
+  assert.match(line, /spec-env ide --set <ide>/)
+})
+
+test('the suggestion names what detection would pick', () => {
+  assert.match(suggestIde(isolatedRepo(), { ...noPath, TERM_PROGRAM: 'vscode' }), /would open code \(VS Code terminal\)/)
+})
+
+test('stays silent: an IDE set in any one place', () => {
+  assert.strictEqual(suggestIde(isolatedRepo({ ide: 'zed' }), noPath), null)
+  assert.strictEqual(suggestIde(isolatedRepo(), { ...noPath, SKITTERSPEC_IDE: 'cursor' }), null)
+  const dir = isolatedRepo()
+  const { config } = loadEnvConfig(dir)
+  ide.writeLocal(dir, config, 'idea')
+  assert.strictEqual(suggestIde(dir, noPath), null)
+})
+
+test('stays silent: an unreadable local file (cannot tell) and a project without isolation', () => {
+  const dir = isolatedRepo()
+  const file = ide.localPath(dir, loadEnvConfig(dir).config)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, 'nope')
+  assert.strictEqual(suggestIde(dir, noPath), null)
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-ide-bare-'))
+  assert.strictEqual(suggestIde(bare, noPath), null)
+})

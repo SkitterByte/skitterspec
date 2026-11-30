@@ -4,7 +4,7 @@ Spec-driven development runs through the lifecycle **skills**. The everyday
 loop is **`spec → start → next → commit → complete`**; under PR landing
 (`land.strategy: "pr"`) it ends **`… → pr → merge on the host → complete`**.
 Use **`/spec-diff`** to read what a phase changed, and `/spec-live` to try it in a
-browser. `/spec-resume` goes back into a spec that was waiting, and
+browser. `/spec-ide` opens a spec's worktree in your IDE. `/spec-resume` goes back into a spec that was waiting, and
 `/spec-park` records what it is waiting on. `/spec-tada` and `/spec-todo` recap
 the day and plan the next one across projects. `/spec-report-issue` sends a
 skitterspec bug or feature request upstream, through a form you submit.

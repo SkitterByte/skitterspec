@@ -46,6 +46,10 @@ are **slash commands that only a person can run**:
 - `/allow-base`, `/allow-project` and `/spec-skip` lift guards aimed at Claude.
   **Claude must never be able to lift a guard aimed at Claude.**
 
+`/spec-ide` is the one command Claude may run too. It opens a spec's worktree
+in the reader's IDE, which changes nothing, so run it when asked and never offer
+it unasked.
+
 `/spec-reviewed`, `/spec-land`, `/spec-status` and `/spec-sync` are skills,
 but user-only. When a skill wants one of these, it tells the user to type it and
 never runs it itself. Every other skill is model-invocable.
