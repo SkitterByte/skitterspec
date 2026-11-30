@@ -68,7 +68,10 @@ own specs and releases. Products already carry a committed three-letter
    colours, where each person reads different codes; and no derivation, which
    leaves most projects nameless until someone sets one.
 4. **A derived code is unique on this machine and pinned on first use.** The
-   candidates, in order: the initials of a hyphenated or underscored name
+   candidates, in order: where the name shares a prefix of three letters or
+   more with another project on this machine, its first two letters plus each
+   letter after the family's (shortest) shared prefix (`skitterspec` → SKS,
+   `skitterload` → SKL); the initials of a hyphenated or underscored name
    (padded from its last word, `jira-smoke` → JSM); the first letter plus the next two
    consonants; then the first letter plus each later pair of letters in name
    order. The first candidate no other project on this machine holds wins
@@ -156,3 +159,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   landing, the primary checkout's engine reads no `session.code`, so it shows
   a derived, pinned code (SKR on this machine); the committed SKS wins once
   `env.config.json` lands.
+- 2026-11-30 — Phase 2: decision 4 gains a prefix rule, asked for at the
+  manual check. Names in a family (`skitter*`) all derived SKT, because the
+  letters that tell them apart come after what they share. They now lead with
+  those letters: skitterspec SKS, skitterload SKL, skittership SKH once SKS
+  is held. A project alone on a machine keeps the consonant rule.

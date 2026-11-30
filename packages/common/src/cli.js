@@ -140,10 +140,23 @@ function otherProjectCodes(dir) {
       }
       const local = readLocal(repo, config)
       const pinned = Boolean(normaliseCode(config.session.code) || (local.ok && normaliseCode(local.data.code)))
-      out.push({ name, dir: repo, code: codeFor(repo, config, name), pinned })
+      out.push({ name, dir: repo, config, code: codeFor(repo, config, name), pinned })
     } catch {
       // An unreadable config is that project's to fix; it holds no code here.
     }
+  }
+  // A project not kept yet shows the code it would take, which leads with the
+  // letters after a prefix it shares with another project (skitterload → SKL).
+  let myName = null
+  try {
+    myName = projectName(loadEnvConfig(dir).config)
+  } catch {
+    myName = null
+  }
+  const names = [myName, ...out.map((o) => o.name.split('/')[0])].filter(Boolean)
+  for (const o of out) {
+    if (!o.pinned && !o.product) o.code = codeFor(o.dir, o.config, o.name, names)
+    delete o.config
   }
   return out.filter((o) => o.code).sort((a, b) => a.name.localeCompare(b.name))
 }

@@ -24,6 +24,11 @@ github_issue_id: "#389"
       `node scripts/docs-freshness.js verify reference`, `pnpm build`,
       `pnpm relink` and `pnpm test` — green before the phase is done
 
+- [x] Prefix rule (decision 4): a name sharing a prefix of three letters or
+      more with another project leads with its first two letters plus each
+      letter after the family's shortest shared prefix; tests for the
+      family, a clash, a lone name and a too-short prefix
+
 ## Manual steps
 
 - [ ] Run `skitterspec spec-env code` and check it lists skitterspec's code

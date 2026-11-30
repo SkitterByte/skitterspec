@@ -20,7 +20,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const { normaliseCode, deriveCandidates, pickCode, codeFor, ensureCode } = require('../src/env/code.js')
+const { normaliseCode, sharedPrefix, deriveCandidates, pickCode, codeFor, ensureCode } = require('../src/env/code.js')
 const { titleFor } = require('../src/env/title.js')
 const { loadEnvConfig } = require('../src/env/config.js')
 const { run } = require('../src/cli.js')
@@ -68,6 +68,37 @@ test('a code is derived from the name: initials, then consonants, then letters',
   assert.ok(all.every((c) => /^[A-Z]{3}$/.test(c)))
 })
 
+test('a family of names leads with the letters after the prefix they share', () => {
+  const fam = ['skitterspec', 'skitterload', 'skittership', 'skitternest', 'ereqs']
+  assert.strictEqual(deriveCandidates('skitterspec', fam)[0], 'SKS')
+  assert.strictEqual(deriveCandidates('skitterload', fam)[0], 'SKL')
+  assert.strictEqual(deriveCandidates('skitternest', fam)[0], 'SKN')
+  // The family's prefix is the shortest shared one: skitter, not skitters.
+  assert.strictEqual(sharedPrefix('skitterspec', fam), 7)
+  // SKS taken by skitterspec, so skittership moves to the next letter after it.
+  assert.strictEqual(pickCode('skittership', ['SKS', 'SKL'], fam), 'SKH')
+  // A name with no family keeps the consonant rule.
+  assert.strictEqual(deriveCandidates('ereqs', fam)[0], 'ERQ')
+})
+
+test('stays silent: no sibling, itself, or a prefix under three letters changes nothing', () => {
+  assert.strictEqual(deriveCandidates('skitterload', [])[0], 'SKT')
+  assert.strictEqual(deriveCandidates('skitterload', ['skitterload'])[0], 'SKT')
+  assert.strictEqual(deriveCandidates('tendering', ['trendering'])[0], 'TND')
+  assert.strictEqual(deriveCandidates('skitter', ['skitterload'])[0], 'SKT', 'nothing left after the prefix')
+  assert.strictEqual(sharedPrefix('acme', ['acorn']), 0)
+})
+
+test('ensureCode reads siblings from the other projects, products by their project name', () => {
+  const s = scratch()
+  try {
+    const others = [{ name: 'skitterspec', code: 'SKS' }, { name: 'skittership/app', code: 'APP' }]
+    assert.strictEqual(ensureCode(s.dir, CONFIG, 'skitterload', () => others), 'SKL')
+  } finally {
+    s.cleanup()
+  }
+})
+
 test('stays silent: a name with no letters has no code', () => {
   assert.deepStrictEqual(deriveCandidates('1234'), [])
   assert.deepStrictEqual(deriveCandidates(null), [])
@@ -93,10 +124,13 @@ test('two projects that derive alike get different codes, each pinned for good',
     const first = ensureCode(a.dir, CONFIG, 'skitterload', () => [])
     assert.strictEqual(first, 'SKT')
     const second = ensureCode(b.dir, CONFIG, 'skittership', () => [{ name: 'skitterload', code: first }])
-    assert.strictEqual(second, 'SKR')
-    assert.strictEqual(JSON.parse(fs.readFileSync(local(b.dir), 'utf8')).code, 'SKR')
+    // The first was alone, so it took the consonant rule; the second has a
+    // sibling and leads with the letter after their shared prefix.
+    assert.strictEqual(second, 'SKS')
+    assert.strictEqual(JSON.parse(fs.readFileSync(local(b.dir), 'utf8')).code, 'SKS')
     // Another project appearing later never moves a pinned code.
-    assert.strictEqual(ensureCode(b.dir, CONFIG, 'skittership', () => [{ code: 'SKR' }]), 'SKR')
+    assert.strictEqual(ensureCode(b.dir, CONFIG, 'skittership', () => [{ name: 'skitterspec', code: 'SKS' }]), 'SKS')
+    assert.strictEqual(ensureCode(a.dir, CONFIG, 'skitterload', () => [{ name: 'skittership', code: 'SKS' }]), 'SKT')
   } finally {
     a.cleanup()
     b.cleanup()

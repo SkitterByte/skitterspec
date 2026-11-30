@@ -18,7 +18,9 @@
  *   4. derived from the project's name               picked on first use
  *
  * PINNED ON FIRST USE. A project with nothing set takes the first candidate
- * from its name that no other skitterspec project on this machine holds, and
+ * from its name that no other skitterspec project on this machine holds (a
+ * name sharing a prefix with another, like `skitterspec` and `skitterload`,
+ * leads with the letters after it: SKS, SKL), and
  * writes it to `local.json` so it never moves when another project appears.
  * Only once every candidate is held does a code repeat.
  */
@@ -35,9 +37,34 @@ function normaliseCode(value) {
   return typeof value === 'string' && CODE_RE.test(value.trim()) ? value.trim().toUpperCase() : null
 }
 
+const lettersOf = (name) => (typeof name === 'string' ? name.toLowerCase().replace(/[^a-z]+/g, '') : '')
+
+/**
+ * The prefix (three letters or more) `name` shares with its siblings, as a
+ * letter count, or 0. The SHORTEST one wins: it is the family's prefix, so
+ * `skitterspec` beside `skitterload` and `skittership` reads `skitter` +
+ * `s`, not `skitters` + `p`. A sibling equal to the name, or one that is a
+ * prefix of it, leaves nothing after the prefix to tell them apart. Pure.
+ */
+function sharedPrefix(name, siblings = []) {
+  const mine = lettersOf(name)
+  let best = 0
+  for (const other of siblings) {
+    const theirs = lettersOf(other)
+    if (!theirs || theirs === mine) continue
+    let n = 0
+    while (n < mine.length && n < theirs.length && mine[n] === theirs[n]) n++
+    if (n >= 3 && n < mine.length && (!best || n < best)) best = n
+  }
+  return best
+}
+
 /**
  * The codes a name could take, best first, de-duplicated. Pure.
  *
+ *   a prefix shared with a sibling (`skitterspec`, `skitterload`)
+ *                                  its first two letters + each letter after
+ *                                  the shared prefix: SKS, SKL
  *   several words (`jira-smoke`)   their initials, padded from the last word: JSM
  *   then, for any name             first letter + each later pair of consonants
  *                                  in name order (ereqs → ERQ, tendering → TND)
@@ -46,7 +73,7 @@ function normaliseCode(value) {
  * Letters only: digits and punctuation split words and are otherwise dropped.
  * A name with no letters has no candidates.
  */
-function deriveCandidates(name) {
+function deriveCandidates(name, siblings = []) {
   if (typeof name !== 'string') return []
   const words = name.toLowerCase().split(/[^a-z]+/).filter(Boolean)
   if (!words.length) return []
@@ -54,6 +81,12 @@ function deriveCandidates(name) {
   const add = (s) => {
     const c = s.toUpperCase()
     if (CODE_RE.test(c) && !out.includes(c)) out.push(c)
+  }
+  // The letters that tell a family of names apart come after what they share.
+  const shared = sharedPrefix(name, siblings)
+  if (shared) {
+    const all = lettersOf(name)
+    for (const ch of all.slice(shared)) add(all.slice(0, 2) + ch)
   }
   if (words.length > 1) {
     let initials = words.map((w) => w[0]).join('').slice(0, 3)
@@ -79,8 +112,8 @@ function deriveCandidates(name) {
  * The code a project should take: its first candidate no other project holds.
  * When every one is held it keeps its first. Pure.
  */
-function pickCode(name, taken = []) {
-  const candidates = deriveCandidates(name)
+function pickCode(name, taken = [], siblings = []) {
+  const candidates = deriveCandidates(name, siblings)
   if (!candidates.length) return null
   const busy = new Set(taken.map(normaliseCode).filter(Boolean))
   return candidates.find((c) => !busy.has(c)) || candidates[0]
@@ -91,7 +124,7 @@ function pickCode(name, taken = []) {
  * the committed one, else the pinned one, else its first candidate. `null` when
  * codes are off for it.
  */
-function codeFor(rootDir, config, project) {
+function codeFor(rootDir, config, project, siblings = []) {
   const set = config && config.session ? config.session.code : null
   if (set === false) return null
   const committed = normaliseCode(set)
@@ -99,7 +132,7 @@ function codeFor(rootDir, config, project) {
   const local = readLocal(rootDir, config)
   const pinned = local.ok ? normaliseCode(local.data.code) : null
   if (pinned) return pinned
-  return deriveCandidates(project)[0] || null
+  return deriveCandidates(project, siblings)[0] || null
 }
 
 /**
@@ -123,13 +156,16 @@ function ensureCode(rootDir, config, project, others = () => []) {
   } else {
     return deriveCandidates(project)[0] || null
   }
-  let taken = []
+  let list = []
   try {
-    taken = (others() || []).map((o) => o && o.code).filter(Boolean)
+    list = (others() || []).filter(Boolean)
   } catch {
-    taken = []
+    list = []
   }
-  const pick = pickCode(project, taken)
+  const taken = list.map((o) => o.code).filter(Boolean)
+  // A product is listed as `<project>/<key>`; its project's name is the sibling.
+  const siblings = list.map((o) => (typeof o.name === 'string' ? o.name.split('/')[0] : null)).filter(Boolean)
+  const pick = pickCode(project, taken, siblings)
   if (pick) writePinned(local, pick)
   return pick
 }
@@ -144,4 +180,4 @@ function writePinned(local, code) {
   }
 }
 
-module.exports = { CODE_RE, normaliseCode, deriveCandidates, pickCode, codeFor, ensureCode }
+module.exports = { CODE_RE, normaliseCode, sharedPrefix, deriveCandidates, pickCode, codeFor, ensureCode }
