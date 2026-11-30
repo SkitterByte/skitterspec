@@ -2,9 +2,9 @@
 github_issue_id: "#381"
 ---
 
-# Phase 1 — Spike: does a `Stop` hook's title apply? 🔄
+# Phase 1 — Spike: does a `Stop` hook's title apply? ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** know whether a `Stop` hook's `sessionTitle` is applied, and what its
 payload carries, recorded in the Changelog before phase 3 is shaped.
@@ -18,22 +18,22 @@ payload carries, recorded in the Changelog before phase 3 is shaped.
       under `Stop` and `UserPromptSubmit` (gitignored)
 - [x] Add a test that it parses a recorded `Stop` payload and emits valid hook
       JSON
-- [ ] Record the answers as dated Changelog lines and amend decision 7 to the
+- [x] Record the answers as dated Changelog lines and amend decision 7 to the
       shape that holds
-- [ ] Remove the registration and delete the log
-- [ ] Run `pnpm test` — green before the phase is done
+- [x] Remove the registration and delete the log
+- [x] Run `pnpm test` — green before the phase is done
 
 ## Manual steps
 
-- [ ] Start a session in this worktree in a new terminal tab
+- [x] Start a session in this worktree in a new terminal tab
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec-wt/session-title-idle && claude --remote-control
   ```
 
-- [ ] Send `say hi`, wait for the answer, and note the tab title on the phone:
+- [x] Send `say hi`, wait for the answer, and note the tab title on the phone:
       does it read `spike stop 1` once the turn ends?
-- [ ] Send one more prompt and note the title again
+- [x] Send one more prompt and note the title again
 
 ## Notes
 

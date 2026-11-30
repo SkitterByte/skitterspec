@@ -78,12 +78,12 @@ each one.
 6. **`/rename .` means "hand back".** `.` is shown as typed, which is itself a
    visible idle mark. The engine treats it as the default, not a hand rename,
    and the next prompt retitles from a fresh label.
-7. **Phase 1 decides when the finished state appears.** If a `Stop` hook's
-   `sessionTitle` is applied, the hook also runs when a turn ends, and `✅`
-   shows the moment `/spec-complete` finishes. If not, the prompt that runs
-   `/spec-complete` or `/spec-cancel` titles the session `✅`/`➖` straight
-   away. That is slightly early, and a failed completion corrects itself on
-   the next prompt. Bare `/rename` stays out of scope: its generated name
+7. **The prompt that runs `/spec-complete` or `/spec-cancel` sets `✅`/`➖`.**
+   Phase 1 showed a `Stop` hook's `sessionTitle` is not applied, so nothing
+   can retitle a session when a turn ends. The title is set at the start of
+   the run instead, which is slightly early, and a failed completion corrects
+   itself on the next prompt. Rejected: a `Stop` hook, which Claude Code
+   ignores. Bare `/rename` stays out of scope: its generated name
    cannot be told from a typed one (`feat-session-titles` Changelog).
 8. **No migration.** An old-shape title is in the session's record as the
    hook's own, so the next prompt replaces it.
@@ -118,7 +118,7 @@ whether its worktree still exists) and answers `✅`/`➖`. The first prompt aft
 that resets the label. A current title of `.` counts as the default. How the
 title appears at the end of a turn is phase 1's answer: either the hook is also
 registered on `Stop`, or the prompt text `/spec-complete`/`/spec-cancel` tells
-the engine early.
+the engine early. Phase 1 settled it: the prompt text.
 
 ## Impact
 
@@ -130,7 +130,7 @@ the engine early.
 | User config | add | `~/.config/skitterspec/colours.json`, per primary checkout |
 | State file | update | `.spec-env/titles.json` entry gains `lastSpec` |
 | CLI command | update | `spec-env title`: finished state, `.` hand-back |
-| Hook | update | `session-title.cjs` on `Stop`, or reads the prompt (phase 1) |
+| Hook | update | `session-title.cjs` reads a `/spec-complete`/`/spec-cancel` prompt |
 | Settings | update | repo `.claude/` relinked with the change |
 
 ## Phases
@@ -140,14 +140,14 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Spike: does a `Stop` hook's title apply? | 🔄 | [01-spike.md](01-spike.md) |
+| 1 | Spike: does a `Stop` hook's title apply? | ✅ | [01-spike.md](01-spike.md) |
 | 2 | State-first shape, finished state, `.` hand-back | ⬜ | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ⬜ | [03-project-colour.md](03-project-colour.md) |
-| 4 | Show the finished state at the end of the turn | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
+| 4 | Show the finished state from the completion prompt | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
 
 ## Open questions
 
-- None. Phase 1 picks between the two shapes of decision 7.
+- None.
 
 ## Changelog
 
@@ -159,3 +159,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Decisions 11 and 12 added at review: a coloured square per
   project replaces the project name, picked automatically and overridable
   per machine. Phase 3 builds it; the end-of-turn phase moves to 4.
+- 2026-11-30 — Spike, measured (one session, two turns): a `Stop` hook's
+  `sessionTitle` is not applied. The hook answered `spike stop 1` and `2`,
+  and the next prompt still carried the prompt hook's own title. Decision 7
+  amended: the completion prompt sets `✅`/`➖`, and phase 4 builds that.
+- 2026-11-30 — Spike: the `Stop` payload carries `cwd`,
+  `last_assistant_message`, `background_tasks` and `session_crons`, but no
+  `session_title`. Unused here.
