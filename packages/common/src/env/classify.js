@@ -19,6 +19,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { BUCKETS, expandTokens, readFrontmatterField, isEpic } = require('./resolve.js')
 const { fromRepoPath, toRepoPath, prefixOf } = require('./project.js')
+const { rootsOf, folderRels, matchSpecPath, specRel } = require('../products.js')
 
 // The `> **Epic:**` header off an overview, unquoted, or null. The same reading
 // as `epicHeaders` in env/epic.js, kept here so the classifier stays a leaf.
@@ -108,7 +109,10 @@ function classifyDirtyTree(spec, dirtyPaths, config, { readFile = null } = {}) {
   const foreign = []
   if (!spec) return { owned, foreign: (dirtyPaths || []).map(normalize).filter(Boolean) }
 
-  const folders = BUCKETS.map((bucket) => `specs/${bucket}/${spec.folder}`)
+  // Every product root, not only the spec's own: a `spec move` mid-flight has
+  // the folder dirty under both its old product and its new one.
+  const roots = rootsOf(config)
+  const folders = folderRels(roots, spec.folder)
   const companions = new Set()
   for (const pattern of (config && config.spec && config.spec.companionPaths) || []) {
     const expanded = expandCompanion(pattern, spec, config)
@@ -120,13 +124,14 @@ function classifyDirtyTree(spec, dirtyPaths, config, { readFile = null } = {}) {
   const memberFolders = new Map()
   const memberOf = (rel) => {
     if (!readFile || !isEpic(spec.folder) || rel === null) return false
-    const m = /^specs\/([^/]+)\/([^/]+)\//.exec(rel)
-    if (!m || !BUCKETS.includes(m[1])) return false
-    const key = `${m[1]}/${m[2]}`
+    const m = matchSpecPath(rel, roots)
+    if (!m || !m.rest) return false
+    const folderRel = specRel({ dir: m.specsDir }, m.bucket, m.name)
+    const key = folderRel
     if (!memberFolders.has(key)) {
       let text = null
       try {
-        text = readFile(toRepoPath(`specs/${key}/00-overview.md`, prefix))
+        text = readFile(toRepoPath(`${folderRel}/00-overview.md`, prefix))
       } catch {
         // unreadable: cannot tell, so not a member
       }

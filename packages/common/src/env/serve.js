@@ -364,7 +364,8 @@ function viewFor(dir, config, spec, git, { fallback = false } = {}) {
  */
 function committedDocsFor(root, config, spec) {
   const git = trimmedGitReader(root)
-  const out = git(['ls-files', '--', toRepoPath(`specs/*/${spec.folder}/*`, prefixOf(config))])
+  const specs = require('../products.js').rootsOf(config).map((r) => toRepoPath(`${r.dir}/*/${spec.folder}/*`, prefixOf(config)))
+  const out = git(['ls-files', '--', ...specs])
   if (out == null) return null
   const paths = String(out)
     .split('\n')

@@ -111,21 +111,34 @@ function readGatingText(raw) {
 // Active specs on disk, as `{ folder, bucket, path }`. A bucket that does not
 // exist is simply empty — git does not store empty directories, so a missing
 // `specs/backlog/` is the ordinary state of a project with nothing queued.
+//
+// Every product's specs root (`products.js`). A malformed products.json reads
+// as the one `specs/` root: this check is advisory, and a missed spec is a
+// silence, never an accusation.
 function activeSpecs(dir) {
-  const out = []
-  for (const bucket of ACTIVE_BUCKETS) {
-    const root = path.join(dir, 'specs', bucket)
-    let entries
-    try {
-      entries = fs.readdirSync(root, { withFileTypes: true })
-    } catch {
-      continue
-    }
-    for (const e of entries) {
-      if (e.isDirectory()) out.push({ folder: e.name, bucket, path: path.join(root, e.name) })
+  const { listSpecFolders, IMPLICIT_ROOT } = require('./products.js')
+  let found
+  try {
+    found = listSpecFolders(dir)
+  } catch {
+    found = null
+  }
+  if (found === null) {
+    found = []
+    for (const bucket of ACTIVE_BUCKETS) {
+      const root = path.join(dir, IMPLICIT_ROOT.dir, bucket)
+      let entries
+      try {
+        entries = fs.readdirSync(root, { withFileTypes: true })
+      } catch {
+        continue
+      }
+      for (const e of entries) if (e.isDirectory()) found.push({ folder: e.name, bucket, path: path.join(root, e.name) })
     }
   }
-  return out
+  return found
+    .filter((f) => ACTIVE_BUCKETS.includes(f.bucket))
+    .map(({ folder, bucket, path: p }) => ({ folder, bucket, path: p }))
 }
 
 /**

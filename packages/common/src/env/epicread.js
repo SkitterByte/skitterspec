@@ -18,22 +18,28 @@ const { isEpic } = require('./resolve.js')
 const { epicStatus, epicHeaders, indexSpecTree } = require('./epic.js')
 const { epicRows, epicPlan, readNextInputs } = require('./nextaction.js')
 const { reviewOutPath } = require('./review.js')
+const { IMPLICIT_ROOT, rootsAtRef, specRoots, rootDirs } = require('../products.js')
 
 /**
  * The base branch's spec tree: `{ index, readFile, candidates }`, or null when
  * the branch cannot be read — cannot-tell, never an empty plan.
  */
 function epicTree(git, base) {
-  const listing = git(['ls-tree', '-r', '--name-only', base, '--', 'specs'])
+  // Every product's specs folder on that branch, so an epic's members may sit
+  // in different products. A malformed products.json there is cannot-tell.
+  const roots = rootsAtRef(git, base)
+  if (roots === null) return null
+  const dirs = rootDirs(roots)
+  const listing = git(['ls-tree', '-r', '--name-only', base, '--', ...dirs])
   if (listing === null) return null
   // `git grep` exits 1 on no match, which the reader returns as null. The tree
   // above was readable, so here null is "no spec names an epic".
-  const grep = git(['grep', '-l', '-E', '^>[[:space:]]*\\*\\*Epic:\\*\\*', base, '--', 'specs'])
+  const grep = git(['grep', '-l', '-E', '^>[[:space:]]*\\*\\*Epic:\\*\\*', base, '--', ...dirs])
   const candidates = (grep || '')
     .split('\n')
     .filter(Boolean)
     .map((l) => l.slice(base.length + 1))
-  return { index: indexSpecTree(listing), readFile: (p) => git(['show', `${base}:${p}`]), candidates }
+  return { index: indexSpecTree(listing, roots), readFile: (p) => git(['show', `${base}:${p}`]), candidates, roots }
 }
 
 /**
@@ -48,7 +54,14 @@ function epicTree(git, base) {
  * backup named `*.md`, read as one more phase file.
  */
 function workingTree(root) {
+  let roots
+  try {
+    roots = specRoots(root)
+  } catch {
+    roots = [IMPLICIT_ROOT]
+  }
   const files = []
+  const seen = new Set()
   const walk = (rel) => {
     let entries
     try {
@@ -59,10 +72,13 @@ function workingTree(root) {
     for (const e of entries) {
       const p = `${rel}/${e.name}`
       if (e.isDirectory()) walk(p)
-      else if (e.isFile()) files.push(p)
+      else if (e.isFile() && !seen.has(p)) {
+        seen.add(p)
+        files.push(p)
+      }
     }
   }
-  walk('specs')
+  for (const dir of rootDirs(roots)) walk(dir)
   const readFile = (p) => {
     try {
       return fs.readFileSync(path.join(root, p), 'utf8')
@@ -71,15 +87,22 @@ function workingTree(root) {
     }
   }
   const candidates = files.filter((p) => p.endsWith('/00-overview.md') && /^>\s*\*\*Epic:\*\*/m.test(readFile(p) || ''))
-  return { index: indexSpecTree(files.join('\n')), readFile, candidates }
+  return { index: indexSpecTree(files.join('\n'), roots), readFile, candidates, roots }
 }
 
 // A provisioned spec's own overview and bucket, read in its worktree — the
 // copy where an in-flight spec's bucket and headers are true. null when the
 // worktree holds no readable copy.
 function worktreeOverview(root, folder) {
+  let roots
+  try {
+    roots = specRoots(root)
+  } catch {
+    roots = [IMPLICIT_ROOT]
+  }
+  for (const { dir: specsDir } of roots)
   for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const dir = path.join(root, 'specs', bucket, folder)
+    const dir = path.join(root, ...specsDir.split('/'), bucket, folder)
     let overview
     try {
       overview = fs.readFileSync(path.join(dir, '00-overview.md'), 'utf8')
@@ -98,7 +121,7 @@ function worktreeOverview(root, folder) {
         }
         return { n: Number(f.slice(0, 2)), text }
       })
-    return { folder, bucket, overview, phases, root }
+    return { folder, bucket, overview, phases, root, specsDir }
   }
   return null
 }

@@ -53,6 +53,17 @@ function inlineProgress(text) {
   return phaseProgress(headings.map((h) => ({ content: h.replace(/^#+/, '#') })))
 }
 
+// Every specs root of a checkout (`products.js`); a malformed products.json
+// reads as the one `specs/` root, so a state report is never taken down by it.
+function rootsOfTree(root) {
+  const products = require('../products.js')
+  try {
+    return products.specRoots(root)
+  } catch {
+    return [products.IMPLICIT_ROOT]
+  }
+}
+
 function tryRead(io, fn) {
   try {
     return fn()
@@ -69,8 +80,10 @@ function tryRead(io, fn) {
  *         | { found: false, reason }}
  */
 function readSpecState(root, folder, io = defaultIo) {
+  for (const specRoot of rootsOfTree(root))
   for (const bucket of SEARCH) {
-    const dir = path.join(root, 'specs', bucket, folder)
+    const specsDir = specRoot.dir
+    const dir = path.join(root, ...specsDir.split('/'), bucket, folder)
     const files = tryRead(io, () => io.readdir(dir))
     if (files) {
       const overview = tryRead(io, () => io.readFile(path.join(dir, '00-overview.md')))
@@ -81,12 +94,23 @@ function readSpecState(root, folder, io = defaultIo) {
       // an answer for it — where any other folder without phase files is a
       // legacy overview to read inline.
       const progress = phases.length || isEpic(folder) ? phaseProgress(phases) : inlineProgress(overview)
-      return state(bucket, false, overview, progress)
+      return withProduct(state(bucket, false, overview, progress), specRoot, overview)
     }
-    const bare = tryRead(io, () => io.readFile(path.join(root, 'specs', bucket, `${folder}.md`)))
-    if (bare !== null) return state(bucket, true, bare, inlineProgress(bare))
+    const bare = tryRead(io, () => io.readFile(path.join(root, ...specsDir.split('/'), bucket, `${folder}.md`)))
+    if (bare !== null) return withProduct(state(bucket, true, bare, inlineProgress(bare)), specRoot, bare)
   }
   return { found: false, reason: `no spec named ${folder} under specs/` }
+}
+
+// The product a spec's folder puts it in — only in a project with
+// products.json, so a single-root project's state is unchanged. The
+// `Product:` header is a cross-check: a header naming another product is
+// reported as `productMismatch`, never acted on (the folder decides).
+function withProduct(st, specRoot, text) {
+  if (!specRoot.key) return st
+  const named = (header(text, 'Product') || '').replace(/^`(.*)`$/, '$1').trim() || null
+  const mismatch = named !== null && named !== specRoot.key && named.toUpperCase() !== specRoot.code
+  return { ...st, product: specRoot.key, code: specRoot.code, ...(mismatch ? { productMismatch: named } : {}) }
 }
 
 function state(bucket, legacy, text, progress) {

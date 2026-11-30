@@ -9,6 +9,7 @@
 
 const { readTicket } = require('../env/resolve.js')
 const { BUCKETS } = require('./specs.js')
+const { IMPLICIT_ROOT, matchSpecPath, folderRels } = require('../products.js')
 
 const RS = '\x1e'
 const US = '\x1f'
@@ -98,24 +99,24 @@ function branchesContaining(git, sha) {
  * spec branches, since under `land.specDocs: "branch"` a spec exists only on
  * its own. One `ls-tree` per ref; nothing is read until it is asked for.
  */
-function knownSpecs(git, refs) {
+function knownSpecs(git, refs, roots = [IMPLICIT_ROOT]) {
   const known = new Set()
   for (const ref of refs) {
-    const listing = git(['ls-tree', '-r', '--name-only', ref, '--', ...BUCKETS.map((b) => `specs/${b}`)])
+    const listing = git(['ls-tree', '-r', '--name-only', ref, '--', ...roots.flatMap((r) => BUCKETS.map((b) => `${r.dir}/${b}`))])
     if (!listing) continue
     for (const p of listing.split('\n')) {
-      const m = /^specs\/[^/]+\/([^/]+)\/00-overview\.md$/.exec(p)
-      if (m) known.add(m[1])
+      const m = matchSpecPath(p, roots)
+      if (m && m.rest === '00-overview.md') known.add(m.name)
     }
   }
   return [...known]
 }
 
 /** A spec's ticket, read off the first of `refs` that holds its overview. */
-function ticketFor(git, refs, spec, identifierField = null) {
+function ticketFor(git, refs, spec, identifierField = null, roots = [IMPLICIT_ROOT]) {
   for (const ref of refs) {
-    for (const bucket of BUCKETS) {
-      const text = git(['show', `${ref}:specs/${bucket}/${spec}/00-overview.md`])
+    for (const rel of folderRels(roots, spec)) {
+      const text = git(['show', `${ref}:${rel}/00-overview.md`])
       if (text === null) continue
       return readTicket(text, identifierField)
     }
@@ -128,15 +129,17 @@ function ticketFor(git, refs, spec, identifierField = null) {
  * overview. Exactly one match or null — two specs claiming one ticket is a
  * question, not an answer.
  */
-function specForTicket(git, refs, id) {
+function specForTicket(git, refs, id, roots = [IMPLICIT_ROOT]) {
   const value = escapeRegex(id)
   const names = new Set()
   for (const ref of refs) {
-    const out = git(['grep', '-l', '-E', `^[A-Za-z][A-Za-z0-9]*_identifier:[[:space:]]*["']?${value}["']?[[:space:]]*$`, ref, '--', 'specs/*/*/00-overview.md'])
+    const specs = roots.map((r) => `${r.dir}/*/*/00-overview.md`)
+    const out = git(['grep', '-l', '-E', `^[A-Za-z][A-Za-z0-9]*_identifier:[[:space:]]*["']?${value}["']?[[:space:]]*$`, ref, '--', ...specs])
     if (!out) continue
     for (const line of out.split('\n')) {
-      const m = /specs\/[^/]+\/([^/]+)\/00-overview\.md$/.exec(line)
-      if (m) names.add(m[1])
+      // `git grep` prefixes each hit with `<ref>:`.
+      const m = matchSpecPath(line.slice(line.indexOf(':') + 1), roots)
+      if (m && m.rest === '00-overview.md') names.add(m.name)
     }
   }
   return names.size === 1 ? [...names][0] : null

@@ -264,6 +264,91 @@ function listSpecFolders(projectDir) {
   return out
 }
 
+/**
+ * Roots from the TEXT of a products.json — what a reader of a git ref (no
+ * working tree) has. `null` (the file is not in that tree) is the implicit
+ * single root; malformed text throws, as `loadProducts` does.
+ */
+function rootsFromText(text) {
+  if (text === null || text === undefined || text === '') return [IMPLICIT_ROOT]
+  let parsed
+  try {
+    parsed = JSON.parse(text)
+  } catch (error) {
+    throw new ProductsConfigError(`not valid JSON — ${error.message}`)
+  }
+  return validate(parsed).products
+}
+
+/**
+ * The roots a git REF declares, read through `git` (argv → stdout, or null
+ * when the command failed — a ref with no products.json among them). Returns
+ * null when the ref's products.json is malformed: cannot tell, so a caller
+ * answers as it does for an unreadable tree rather than guessing one root.
+ * `prefix` is the project's folder within the repo ('' at the root).
+ */
+function rootsAtRef(git, ref, prefix = '') {
+  const rel = prefix ? `${prefix}/${CONFIG_REL}` : CONFIG_REL
+  const text = git(['show', `${ref}:${rel}`])
+  try {
+    return rootsFromText(text)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The roots a loaded env config was anchored to (`env/project.js`
+ * `attachProject` hangs them on it, read lazily), else the implicit root — so
+ * a caller holding only a config, as the pure modules do, needs no directory.
+ */
+function rootsOf(config) {
+  const roots = config && config.specRoots
+  return Array.isArray(roots) && roots.length ? roots : [IMPLICIT_ROOT]
+}
+
+/** Each root's dir — the git pathspecs that cover every spec. */
+function rootDirs(roots = [IMPLICIT_ROOT]) {
+  return roots.map((r) => r.dir)
+}
+
+/** `<dir>/<bucket>/<name>` for one root (project-relative, posix). */
+function specRel(root, bucket, name) {
+  return name ? `${root.dir}/${bucket}/${name}` : `${root.dir}/${bucket}`
+}
+
+/** Every place a spec of this name could sit: each root × each bucket. */
+function folderRels(roots, name) {
+  const out = []
+  for (const root of roots || [IMPLICIT_ROOT]) for (const bucket of BUCKETS) out.push(specRel(root, bucket, name))
+  return out
+}
+
+/** The root a resolved spec sits in (its `specsDir`), else the implicit one. */
+function rootOfSpec(spec, roots) {
+  const dir = spec && spec.specsDir
+  if (!dir) return IMPLICIT_ROOT
+  return (roots || []).find((r) => r.dir === dir) || { key: spec.product || null, code: null, dir }
+}
+
+/**
+ * Expand the `{product}` token of a `branch.pattern`. With a code it is the
+ * lower-cased code; with none (a project without products) the token goes,
+ * and one separator (`/` or `-`) beside it with it, so `{type}/{product}/{slug}`
+ * stays `{type}/{slug}` for a spec in no product. A pattern without the token
+ * is returned unchanged.
+ */
+function expandProductToken(pattern, code) {
+  const p = String(pattern)
+  if (!p.includes('{product}')) return p
+  if (code) return p.split('{product}').join(String(code).toLowerCase())
+  return p
+    .replace(/\{product\}[/-]/g, '')
+    .replace(/[/-]\{product\}/g, '')
+    .split('{product}')
+    .join('')
+}
+
 /** The product a spec path (OS or project-relative) belongs to, or null. */
 function productOf(projectDir, specPath) {
   const rel = path.isAbsolute(specPath) ? path.relative(projectDir, specPath) : specPath
@@ -286,6 +371,14 @@ module.exports = {
   findInRoots,
   listSpecFolders,
   productOf,
+  rootsFromText,
+  rootsAtRef,
+  expandProductToken,
+  rootsOf,
+  rootDirs,
+  specRel,
+  folderRels,
+  rootOfSpec,
 }
 
 /**

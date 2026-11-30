@@ -17,7 +17,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { primaryAnchor, repoRootOf, prefixOf, projectIn } = require('./project.js')
-const { BUCKETS, findInRoots, listSpecFolders } = require('../products.js')
+const { BUCKETS, findInRoots, listSpecFolders, expandProductToken } = require('../products.js')
 
 // Find the spec folder under specs/<bucket>/<name>. `specArg` may be a bare
 // folder name or a path — only its basename is matched against the buckets.
@@ -54,7 +54,7 @@ function findSpecFolder(specArg, dir, extraDirs = [], preferDirs = []) {
       throw err
     }
     const h = hits[0]
-    return { folder: name, bucket: h.bucket, path: h.path, product: h.product, specsDir: h.specsDir }
+    return { folder: name, bucket: h.bucket, path: h.path, product: h.product, code: h.code, specsDir: h.specsDir }
   }
   return null
 }
@@ -459,7 +459,9 @@ function parseBaseVersion(value) {
  * emit a half-expanded name. No knowledge of any specific tracker lives here.
  */
 function branchFor(spec, config) {
-  const branch = (config.branch && config.branch.pattern) || '{type}/{slug}'
+  // `{product}` first: the spec's product code, or gone with its separator for
+  // a spec in no product (products.js). Absent from the pattern, a no-op.
+  const branch = expandProductToken((config.branch && config.branch.pattern) || '{type}/{slug}', spec.code)
   const tokens = { type: spec.type, slug: spec.slug }
   if (/\{identifier\}/.test(branch)) {
     const field = config.branch && config.branch.identifierField
@@ -801,6 +803,7 @@ function resolveSpec(specArg, dir, config, opts = {}) {
   // resolution (and its --json) is unchanged.
   if (found.product) {
     spec.product = found.product
+    spec.code = found.code
     spec.specsDir = found.specsDir
   }
   const branch = branchFor(spec, config)

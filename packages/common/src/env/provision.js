@@ -134,7 +134,7 @@ function planSpecCommit(spec, ctx, config, { carriesChanges = false } = {}) {
     const isNew =
       typeof c.specUntracked === 'boolean'
         ? c.specUntracked
-        : owned.includes(`specs/${spec.bucket}/${spec.folder}`)
+        : owned.includes(`${spec.specsDir || 'specs'}/${spec.bucket}/${spec.folder}`)
     const verb = isNew ? 'add' : 'update'
     // BOTH HALVES ARE PATHSPEC-LIMITED, and they answer different failures.
     // `add` is what makes a path git has never seen committable at all — every

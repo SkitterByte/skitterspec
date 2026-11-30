@@ -18,7 +18,7 @@ function formatTada(digest) {
   for (const p of digest.projects) {
     out.push('', `${p.name}${p.here ? ' (here)' : ''}${p.repo ? `  (${p.repo})` : '  (not a git repo)'}`)
     for (const g of p.groups) {
-      const head = g.spec ? `${g.spec}${g.ticket ? ` [${g.ticket.id}]` : ''}` : `${g.branch || '(no branch)'} — no spec`
+      const head = g.spec ? `${g.product ? `${g.product} · ` : ''}${g.spec}${g.ticket ? ` [${g.ticket.id}]` : ''}` : `${g.branch || '(no branch)'} — no spec`
       out.push(`  ${head}`)
       for (const w of g.wins || []) out.push(`    ★ ${w.kind === 'saved-bacon' ? 'saved bacon' : 'win'}: ${w.what}`)
       for (const e of g.events) out.push(`    * ${e.kind === 'phase-done' ? `phase ${e.phase} done` : e.kind}`)

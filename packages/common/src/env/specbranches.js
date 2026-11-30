@@ -23,15 +23,27 @@
  * unreadable git call reads as nothing found.
  */
 
-const { BUCKETS } = require('./resolve.js')
+const { IMPLICIT_ROOT, rootsAtRef, rootDirs, matchSpecPath, specRel, expandProductToken } = require('../products.js')
 
-const OVERVIEW_RE = /^specs\/([^/]+)\/([^/]+)\/00-overview\.md$/
-const SPEC_PATH_RE = /^specs\/([^/]+)\/([^/]+)\//
+// A spec's overview under any specs root of `roots`: the match, or null.
+function overviewMatch(p, roots) {
+  const m = matchSpecPath(p, roots)
+  return m && m.rest === '00-overview.md' ? m : null
+}
 
 // `branch.pattern` as a for-each-ref glob: every `{token}` becomes `*`.
 function refGlob(config) {
+  return refGlobs(config)[0]
+}
+
+// Every glob a spec branch can match. `{product}` is dropped with a separator
+// for a spec in no product, so a pattern carrying it has a second shape.
+function refGlobs(config) {
   const pattern = (config && config.branch && config.branch.pattern) || '{type}/{slug}'
-  return pattern.replace(/\{[^}]+\}/g, '*')
+  const star = (p) => p.replace(/\{[^}]+\}/g, '*')
+  const shapes = [star(pattern)]
+  if (pattern.includes('{product}')) shapes.push(star(expandProductToken(pattern, null)))
+  return [...new Set(shapes)]
 }
 
 function lines(out) {
@@ -43,14 +55,15 @@ function lines(out) {
  * `{ ref, name, local }`. The base branch itself is never a spec branch.
  */
 function specRefs(git, config, base) {
-  const glob = refGlob(config)
+  const globs = refGlobs(config)
   const remote = (config && config.land && config.land.remote) || 'origin'
-  const local = lines(git(['for-each-ref', '--format=%(refname)', `refs/heads/${glob}`]))
+  const local = lines(git(['for-each-ref', '--format=%(refname)', ...globs.map((g) => `refs/heads/${g}`)]))
     .map((ref) => ({ ref, name: ref.slice('refs/heads/'.length), local: true }))
   const prefix = `refs/remotes/${remote}/`
-  const tracking = lines(git(['for-each-ref', '--format=%(refname)', `${prefix}${glob}`]))
+  const tracking = lines(git(['for-each-ref', '--format=%(refname)', ...globs.map((g) => `${prefix}${g}`)]))
     .map((ref) => ({ ref, name: ref.slice(prefix.length), local: false }))
-  return [...local, ...tracking].filter((r) => r.name !== base && r.name !== 'HEAD')
+  const seen = new Set()
+  return [...local, ...tracking].filter((r) => r.name !== base && r.name !== 'HEAD' && !seen.has(r.ref) && seen.add(r.ref))
 }
 
 /**
@@ -65,36 +78,45 @@ function specRefs(git, config, base) {
  */
 function specBranchDocs(git, config, base) {
   if (!base) return []
+  // Every product's specs folder (`products.js`). Base's roots read base; each
+  // branch is read with its own products.json, falling back to base's. A
+  // malformed file on either side reads as the one `specs/` root, which is a
+  // missed spec at worst, never an accusation.
+  const baseRoots = rootsAtRef(git, base) || [IMPLICIT_ROOT]
   const finished = new Set()
-  for (const p of lines(git(['ls-tree', '-r', '--name-only', base, '--', 'specs/complete', 'specs/cancelled']))) {
-    const m = OVERVIEW_RE.exec(p)
-    if (m) finished.add(m[2])
+  const finishedPaths = baseRoots.flatMap((r) => [specRel(r, 'complete'), specRel(r, 'cancelled')])
+  for (const p of lines(git(['ls-tree', '-r', '--name-only', base, '--', ...finishedPaths]))) {
+    const m = overviewMatch(p, baseRoots)
+    if (m) finished.add(m.name)
   }
   const found = new Map()
   for (const { ref, local } of specRefs(git, config, base)) {
+    const roots = rootsAtRef(git, ref) || baseRoots
+    const dirs = [...new Set([...rootDirs(roots), ...rootDirs(baseRoots)])]
     const changed = new Set()
-    for (const p of lines(git(['diff', '--name-only', `${base}...${ref}`, '--', 'specs']))) {
-      const m = SPEC_PATH_RE.exec(p)
-      if (m && BUCKETS.includes(m[1])) changed.add(m[2])
+    for (const p of lines(git(['diff', '--name-only', `${base}...${ref}`, '--', ...dirs]))) {
+      const m = matchSpecPath(p, roots) || matchSpecPath(p, baseRoots)
+      if (m && m.rest) changed.add(m.name)
     }
     if (!changed.size) continue
-    const tree = lines(git(['ls-tree', '-r', '--name-only', ref, '--', 'specs']))
+    const tree = lines(git(['ls-tree', '-r', '--name-only', ref, '--', ...rootDirs(roots)]))
     for (const folder of changed) {
       if (finished.has(folder)) continue
       if (found.has(folder) && (found.get(folder).local || !local)) continue
       const overviewPath = tree.find((p) => {
-        const m = OVERVIEW_RE.exec(p)
-        return m && m[2] === folder
+        const m = overviewMatch(p, roots)
+        return m && m.name === folder
       })
-      if (!overviewPath) continue // the branch deleted it, or moved it out of specs/
+      if (!overviewPath) continue // the branch deleted it, or moved it out of every specs root
       const overview = git(['show', `${ref}:${overviewPath}`])
       if (overview === null) continue
-      const bucket = OVERVIEW_RE.exec(overviewPath)[1]
-      const dirPrefix = `specs/${bucket}/${folder}/`
+      const om = overviewMatch(overviewPath, roots)
+      const bucket = om.bucket
+      const dirPrefix = `${om.specsDir}/${bucket}/${folder}/`
       const phases = tree
         .filter((p) => p.startsWith(dirPrefix) && /^\d\d-.+\.md$/.test(p.slice(dirPrefix.length)) && !p.endsWith('/00-overview.md'))
         .map((p) => ({ n: Number(p.slice(dirPrefix.length, dirPrefix.length + 2)), text: git(['show', `${ref}:${p}`]) }))
-      found.set(folder, { folder, bucket, ref, local, overview, phases })
+      found.set(folder, { folder, bucket, ref, local, overview, phases, ...(om.specsDir !== 'specs' ? { specsDir: om.specsDir } : {}) })
     }
   }
   return [...found.values()].sort((a, b) => a.folder.localeCompare(b.folder))
@@ -117,4 +139,4 @@ function branchLabel(entry) {
   return entry.local ? `on ${entry.ref.replace(/^refs\/heads\//, '')}` : `on ${entry.ref.replace(/^refs\/remotes\//, '')}, as of last fetch`
 }
 
-module.exports = { specBranchDocs, specRefs, preferBranches, branchLabel, refGlob }
+module.exports = { specBranchDocs, specRefs, preferBranches, branchLabel, refGlob, refGlobs }

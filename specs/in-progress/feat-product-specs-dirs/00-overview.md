@@ -158,7 +158,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Products config and the one resolver | ✅ | [01-products-resolver.md](01-products-resolver.md) |
-| 2 | Engine lifecycle commands across roots | ⬜ | [02-engine-commands.md](02-engine-commands.md) |
+| 2 | Engine lifecycle commands across roots | ✅ | [02-engine-commands.md](02-engine-commands.md) |
 | 3 | Providers and sync | ⬜ | [03-providers-sync.md](03-providers-sync.md) |
 | 4 | Per-product placement in GitHub, Linear and Jira | ⬜ | [04-tracker-placement.md](04-tracker-placement.md) |
 | 5 | Skills, init and per-product ideas | ⬜ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
@@ -182,3 +182,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   every top-level command on the site. The page is not stamped until phase
   6 re-reads it in full. A malformed `products.json` makes `allSpecs` skip
   that checkout, so a listing over every checkout still works.
+- 2026-11-30 — Phase 2: the name-clash refusal is `spec-env up <name>
+  --docs --product <key>`. The engine can't otherwise tell a new name from
+  an existing spec in another product, because resolution finds the
+  existing one. The authoring plan also prints `write to:
+  <specsDir>/backlog/<name>/`, so `/spec` (phase 5) writes where the
+  engine says. Configs carry their roots lazily (`attachProject` →
+  `config.specRoots`), so pure modules need no directory. Readers of a git
+  ref use that ref's `products.json`; a malformed one is cannot-tell.

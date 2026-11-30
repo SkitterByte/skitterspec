@@ -235,8 +235,11 @@ function groupsOf(p, f, open, { chat = false } = {}) {
       g.events.sort(byTime)
       const ticket = g.spec && f ? f.ticket(g.spec) || refTicket(g.commits) : null
       const wins = winsOf(g)
+      // A product's code, only in a project with two or more products.
+      const product = g.spec && f && f.productCode ? f.productCode.get(g.spec) || null : null
       return {
         spec: g.spec,
+        ...(product ? { product } : {}),
         branch: g.branch,
         ...(ticket ? { ticket } : {}),
         sessions: g.sessions,
@@ -247,6 +250,13 @@ function groupsOf(p, f, open, { chat = false } = {}) {
       }
     })
     .sort((a, b) => {
+      // Grouped by product first where a project has several (no product —
+      // a branch with no spec — goes last), then by activity within each.
+      if (a.product !== b.product) {
+        if (!a.product) return 1
+        if (!b.product) return -1
+        return a.product < b.product ? -1 : 1
+      }
       // Activity first, in the order it happened; a spec that is only open —
       // in flight, untouched in this window — goes last.
       const ta = firstAt(a)

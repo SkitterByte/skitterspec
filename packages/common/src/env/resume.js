@@ -313,7 +313,7 @@ function planReopen(target, env) {
     base: env.base,
     worktree: { path: env.worktreePath, present: false },
     commands: [`git branch -f ${env.branch} ${env.base}`, `skitterspec spec-env up ${spec}`],
-    move: [`git -C ${shellPath(env.worktreePath)} mv specs/complete/${spec} specs/in-progress/${spec}`],
+    move: [`git -C ${shellPath(env.worktreePath)} mv ${target.specsDir || 'specs'}/complete/${spec} ${target.specsDir || 'specs'}/in-progress/${spec}`],
   }
 }
 

@@ -28,6 +28,7 @@
 
 const { phaseIsDone, phaseIsCancelled } = require('./resolve.js')
 const { epicRows, epicPlan, actionText } = require('./nextaction.js')
+const { IMPLICIT_ROOT, matchSpecPath } = require('../products.js')
 
 const BUCKETS = ['backlog', 'in-progress', 'complete', 'cancelled']
 
@@ -182,20 +183,24 @@ function clashes(members) {
  * folder → `{ bucket, phases: Map<n, path> }`. A folder in two buckets (a
  * `git mv` landed half-way) is filed where it is going, the later bucket.
  */
-function indexSpecTree(listing) {
+//
+// `roots` are the specs roots (`products.js`) the listing covers — every
+// product's folder, so members of one epic may sit in different products.
+// Each entry records its `dir`, which is where its files are read from.
+function indexSpecTree(listing, roots = [IMPLICIT_ROOT]) {
   const index = new Map()
   for (const line of String(listing || '').split('\n')) {
-    const m = /^specs\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(line.trim())
-    if (!m || !BUCKETS.includes(m[1])) continue
-    const [, bucket, folder, file] = m
+    const m = matchSpecPath(line.trim(), roots)
+    if (!m || !m.rest || m.rest.includes('/')) continue
+    const { bucket, name: folder, rest: file, specsDir: dir } = m
     let entry = index.get(folder)
     if (!entry || BUCKETS.indexOf(bucket) > BUCKETS.indexOf(entry.bucket)) {
-      entry = { bucket, phases: new Map() }
+      entry = { bucket, dir, phases: new Map() }
       index.set(folder, entry)
     }
-    if (entry.bucket !== bucket) continue
+    if (entry.bucket !== bucket || entry.dir !== dir) continue
     const phase = /^(\d\d)-.+\.md$/.exec(file)
-    if (phase && file !== '00-overview.md') entry.phases.set(Number(phase[1]), `specs/${bucket}/${folder}/${file}`)
+    if (phase && file !== '00-overview.md') entry.phases.set(Number(phase[1]), `${dir}/${bucket}/${folder}/${file}`)
   }
   return index
 }
@@ -304,21 +309,21 @@ function layer(members) {
  *                  VISIBLE and give it a bucket; it never meets a wait, which
  *                  is still read only off the base branch.
  */
-function epicStatus({ epic, index, readFile, candidates = [], worktrees = [], branches = [], waitIndex = index, waitRead = readFile }) {
+function epicStatus({ epic, index, readFile, candidates = [], worktrees = [], branches = [], waitIndex = index, waitRead = readFile, roots = [IMPLICIT_ROOT] }) {
   const own = new Map(worktrees.map((w) => [w.folder, w]))
   const onBranch = new Map(branches.filter((b) => !own.has(b.folder)).map((b) => [b.folder, b]))
   const members = new Map()
 
   for (const file of candidates) {
-    const m = /^specs\/([^/]+)\/([^/]+)\/00-overview\.md$/.exec(file)
-    if (!m || m[2] === epic) continue
+    const hit = matchSpecPath(file, roots)
+    if (!hit || hit.rest !== '00-overview.md' || hit.name === epic) continue
     const text = readFile(file)
     if (text === null) continue
     const h = epicHeaders(text)
     if (h.epic !== epic) continue
-    const entry = index.get(m[2])
+    const entry = index.get(hit.name)
     const phases = entry ? [...entry.phases].map(([n, p]) => ({ n, text: readFile(p) })) : []
-    members.set(m[2], { spec: m[2], waits: h.waitsOn, area: h.area, phases })
+    members.set(hit.name, { spec: hit.name, waits: h.waitsOn, area: h.area, phases })
   }
   // A member authored on its own branch and not landed yet is invisible on the
   // base branch; its worktree copy is what knows it belongs here — or, with no
@@ -360,7 +365,7 @@ function epicStatus({ epic, index, readFile, candidates = [], worktrees = [], br
   }
 
   const epicEntry = index.get(epic)
-  const epicOverview = epicEntry ? readFile(`specs/${epicEntry.bucket}/${epic}/00-overview.md`) : null
+  const epicOverview = epicEntry ? readFile(`${epicEntry.dir || 'specs'}/${epicEntry.bucket}/${epic}/00-overview.md`) : null
   const lanes = epicHeaders(epicOverview || (own.get(epic) || {}).overview || '').lanes
 
   const of = (bucket) => list.filter((m) => m.bucket === bucket)

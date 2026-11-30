@@ -11,16 +11,27 @@ const { splitPrefix, phaseIsDone } = require('../env/resolve.js')
 const TYPES = 'feat|bug|hotfix|chore|issue|incident|epic'
 const BUCKETS = ['backlog', 'in-progress', 'complete', 'cancelled']
 
-// A spec document's path, anywhere in the repo — a project may sit in a
-// subfolder, so the `specs/` segment is matched rather than anchored.
-const SPEC_PATH = new RegExp(`(?:^|/)specs/(${BUCKETS.join('|')})/([^/]+)/([^/]+)$`)
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-function specPath(p) {
-  const m = SPEC_PATH.exec(p)
-  return m ? { bucket: m[1], name: m[2], file: m[3] } : null
+// A spec document's path, anywhere in the repo — a project may sit in a
+// subfolder, so the root's segment is matched rather than anchored. `roots`
+// are the project's specs roots (`products.js`); omitted, the one `specs/`.
+const patterns = new Map()
+function patternFor(dir) {
+  if (!patterns.has(dir)) {
+    patterns.set(dir, new RegExp(`(?:^|/)${escape(dir)}/(${BUCKETS.join('|')})/([^/]+)/([^/]+)$`))
+  }
+  return patterns.get(dir)
 }
 
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function specPath(p, roots = null) {
+  const dirs = roots && roots.length ? [...roots].map((r) => r.dir).sort((a, b) => b.length - a.length) : ['specs']
+  for (const dir of dirs) {
+    const m = patternFor(dir).exec(p)
+    if (m) return { bucket: m[1], name: m[2], file: m[3] }
+  }
+  return null
+}
 
 /**
  * A branch name → the spec it was provisioned for, read back through the
@@ -37,7 +48,13 @@ function branchToSpec(pattern, known = []) {
   if (!p.includes('{slug}')) return () => null
   const shape = (slug) =>
     new RegExp(
-      `^${escape(p).replace(/\\\{(type|slug|identifier)\\\}/g, (_, token) => {
+      `^${escape(p)
+        // `{product}` is a three-letter code, or absent with one separator
+        // beside it for a spec in no product (products.js expandProductToken).
+        .replace(/\\\{product\\\}([/-])/g, '(?:[a-z]{3}$1)?')
+        .replace(/([/-])\\\{product\\\}/g, '(?:$1[a-z]{3})?')
+        .replace(/\\\{product\\\}/g, '(?:[a-z]{3})?')
+        .replace(/\\\{(type|slug|identifier)\\\}/g, (_, token) => {
         if (token === 'type') return `(?<type>${TYPES})`
         if (token === 'identifier') return '[^/]+'
         return slug === null ? '(?<slug>.+)' : escape(slug)
@@ -69,7 +86,7 @@ function branchToSpec(pattern, known = []) {
  * @returns {Array<{ spec, kind, phase? }>}
  *   kind: written · started · completed · cancelled · phase-done
  */
-function lifecycleEvents(commit, show) {
+function lifecycleEvents(commit, show, roots = null) {
   const events = []
   const seen = new Set()
   const add = (spec, kind, extra = {}) => {
@@ -79,10 +96,10 @@ function lifecycleEvents(commit, show) {
     events.push({ spec, kind, ...extra })
   }
   for (const f of commit.files) {
-    const to = specPath(f.path)
+    const to = specPath(f.path, roots)
     if (!to) continue
     if (f.status === 'R' && f.from) {
-      const from = specPath(f.from)
+      const from = specPath(f.from, roots)
       if (from && from.name === to.name && from.bucket !== to.bucket) {
         if (to.bucket === 'in-progress') add(to.name, 'started')
         else if (to.bucket === 'complete') add(to.name, 'completed')
@@ -111,8 +128,8 @@ function lifecycleEvents(commit, show) {
 }
 
 /** The one spec a commit's documents belong to, or null when none or several. */
-function specTouched(commit) {
-  const names = new Set(commit.files.map((f) => specPath(f.path)).filter(Boolean).map((s) => s.name))
+function specTouched(commit, roots = null) {
+  const names = new Set(commit.files.map((f) => specPath(f.path, roots)).filter(Boolean).map((s) => s.name))
   return names.size === 1 ? [...names][0] : null
 }
 
@@ -132,8 +149,8 @@ function specTouched(commit) {
  * @param {(id: string) => string|null} specOfTicket  ticket id → spec, asked
  *   only when nothing else answered, since it is the one lookup that searches
  */
-function attributeCommit(commit, toSpec, specOfTicket) {
-  const touched = specTouched(commit)
+function attributeCommit(commit, toSpec, specOfTicket, roots = null) {
+  const touched = specTouched(commit, roots)
   if (!commit.onBase) {
     const fromBranch = commit.branches.map(toSpec).filter(Boolean)
     if (fromBranch.length) return touched && fromBranch.includes(touched) ? touched : fromBranch[0]

@@ -161,6 +161,18 @@ function attachProject(config, anchor) {
     enumerable: false,
     configurable: true,
   })
+  // The specs roots of the PRIMARY checkout's products.json (`products.js`),
+  // read on first use and kept. Lazy, so a malformed file refuses only the
+  // commands that look for specs — and non-enumerable, like `checkout`.
+  let roots = null
+  Object.defineProperty(config, 'specRoots', {
+    get() {
+      if (!roots) roots = require('../products.js').specRoots(projectIn(anchor.root, anchor.prefix || ''))
+      return roots
+    },
+    enumerable: false,
+    configurable: true,
+  })
   return config
 }
 

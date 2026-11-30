@@ -94,7 +94,7 @@ function ticketHtml(t) {
 
 function groupHtml(g) {
   const head = g.spec
-    ? `<span class="spec">${escapeHtml(g.spec)}</span>${ticketHtml(g.ticket)}`
+    ? `${g.product ? `<span class="product">${escapeHtml(g.product)}</span> ` : ''}<span class="spec">${escapeHtml(g.spec)}</span>${ticketHtml(g.ticket)}`
     : `<span class="branch">${escapeHtml(g.branch || '(no branch)')}</span> <span class="muted">no spec</span>`
   const parts = [`<h4>${head}</h4>`]
   if (g.wins && g.wins.length) {

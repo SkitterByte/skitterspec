@@ -106,6 +106,7 @@ const {
   projectLine,
   shellPath,
 } = require('./env/project.js')
+const { IMPLICIT_ROOT, matchSpecPath, rootsOf, rootsAtRef, rootDirs, specRoots, folderRels, listSpecFolders } = require('./products.js')
 const building = require('./env/building.js')
 const {
   readReceipt,
@@ -1408,12 +1409,12 @@ function memberContext(argv, json, spec) {
   if (!inputs) return null
   const own = inputs.worktrees.find((w) => w.folder === spec)
   const entry = inputs.index.get(spec)
-  const text = own ? own.overview : entry ? inputs.readFile(`specs/${entry.bucket}/${spec}/00-overview.md`) : null
+  const text = own ? own.overview : entry ? inputs.readFile(`${entry.dir || 'specs'}/${entry.bucket}/${spec}/00-overview.md`) : null
   const epic = text ? epicHeaders(text).epic : null
   const recordFile = path.join(inputs.dir, '.spec-env', 'epics', `${spec}.json`)
   const record = readEpicRecord(recordFile)
   return {
-    worktreeFile: own ? path.join(own.root, 'specs', own.bucket, spec, '00-overview.md') : null,
+    worktreeFile: own ? path.join(own.root, ...(own.specsDir || 'specs').split('/'), own.bucket, spec, '00-overview.md') : null,
     check: (phase) => ({
       recordFile,
       record,
@@ -1549,7 +1550,7 @@ function specOnForkPoint(dir, git, spec, config) {
   // `<ref>:<path>` names a path from the REPO ROOT, while the `log` pathspec
   // below is relative to `dir`, the project folder — so the first needs the
   // project's prefix and the second must not have it (feat-subfolder-project).
-  const rels = BUCKETS.map((bucket) => `specs/${bucket}/${spec.folder}`)
+  const rels = folderRels(rootsOf(config), spec.folder)
   const prefix = prefixOf(config)
   for (const rel of rels) {
     if (git(['cat-file', '-e', `${spec.forkFrom || 'HEAD'}:${toRepoPath(rel, prefix)}/00-overview.md`]) !== null) {
@@ -2023,6 +2024,28 @@ function specEnvNospec(dir, config, name, flags = {}) {
   process.stdout.write(out.join('\n') + '\n')
 }
 
+// Why `up --product <key>` cannot go ahead, or null. `spec` is the resolved
+// spec when the name already exists, null in the authoring lane.
+function productRefusal(dir, config, specArg, product, spec) {
+  let roots
+  try {
+    roots = specRoots(dir)
+  } catch (error) {
+    return error.message
+  }
+  const root = roots.find((r) => r.key === product || (r.code && r.code === String(product).toUpperCase()))
+  if (!root || !root.key) {
+    const keys = roots.map((r) => r.key).filter(Boolean)
+    return keys.length
+      ? `unknown product "${product}" — products are: ${keys.join(', ')}`
+      : `--product ${product}: no products are configured (specs/.core/products.json)`
+  }
+  if (spec && spec.product && spec.product !== root.key) {
+    return `${specArg} already exists in product ${spec.product} (${spec.specsDir}/${spec.bucket}/${specArg}) — spec names are unique across products; pick another name`
+  }
+  return null
+}
+
 function specEnvUp(dir, config, specArg, flags = {}) {
   // An epic holds no code — its work is its members' — so its tree is always a
   // documents-only one, with or without the flag (spec feat-epics).
@@ -2099,6 +2122,19 @@ function specEnvUp(dir, config, specArg, flags = {}) {
       spec.baseVersion = fork
     }
     authoring = true
+  }
+
+  // `--product <key>`: the product a new spec is being written into. Names are
+  // unique across products, so a name another product already holds is
+  // refused here — before /spec writes a second folder of the same name — and
+  // an unknown key is refused rather than filed under the default.
+  if (flags.product !== undefined) {
+    const refusal = productRefusal(dir, config, specArg, flags.product, authoring ? null : spec)
+    if (refusal) {
+      process.stdout.write(`spec-env up: ${refusal}\n`)
+      process.exitCode = 1
+      return
+    }
   }
 
   // A flag that cannot be honoured is refused, never ignored. The operator
@@ -2317,6 +2353,12 @@ function specEnvUp(dir, config, specArg, flags = {}) {
   // the lane working rather than something the engine failed to find.
   if (authoring) {
     out.push('  authoring: no spec document yet — the skill writes it in the worktree')
+    // Where, when a product was named: its folder, so the skill writes there
+    // and the Product: header and the folder cannot disagree.
+    if (flags.product !== undefined) {
+      const root = specRoots(dir).find((r) => r.key === flags.product || r.code === String(flags.product).toUpperCase())
+      if (root) out.push(`  write to:  ${root.dir}/backlog/${specArg}/  (product ${root.key})`)
+    }
     out.push(`  recorded:  ${flags.plan ? 'would add to' : 'added to'} ${config.registry} until the spec is written`)
   }
   // Only where one was NAMED. The fork point is otherwise base HEAD, which is
@@ -3421,8 +3463,9 @@ function foreignCommits(dir, config, spec, baseRef, retarget) {
   for (const c of rest) {
     const folders = new Set()
     for (const p of touched.get(c.sha) || []) {
-      const m = /(?:^|\/)specs\/(?:backlog|in-progress|complete|cancelled)\/([^/]+)\//.exec(p)
-      if (m) folders.add(m[1])
+      const rel = fromRepoPath(p, prefixOf(config))
+      const m = rel === null ? null : matchSpecPath(rel, rootsOf(config))
+      if (m && m.rest) folders.add(m.name)
     }
     if (folders.size && !folders.has(spec.folder)) {
       warnings.push(`  warning:   ${c.short} ${c.subject} — touches ${[...folders].join(', ')}, not ${spec.folder}`)
@@ -3450,12 +3493,13 @@ function reverifyLines(dir, spec, baseRef, tree) {
   if (!own) return []
   const git = gitReader(dir)
   const read = (ref) => {
-    const listing = ref ? git(['ls-tree', '-r', '--name-only', ref, '--', 'specs']) : null
+    const roots = ref ? rootsAtRef(git, ref) : null
+    const listing = roots ? git(['ls-tree', '-r', '--name-only', ref, '--', ...rootDirs(roots)]) : null
     // An unreadable side reads as nothing at all, so every wait on it is a
     // cannot-tell — never a "met by this rebase" that nobody could check.
     return listing === null
       ? { index: new Map(), readFile: () => null }
-      : { index: indexSpecTree(listing), readFile: (p) => git(['show', `${ref}:${p}`]) }
+      : { index: indexSpecTree(listing, roots), readFile: (p) => git(['show', `${ref}:${p}`]) }
   }
   const fork = git(['merge-base', baseRef, spec.branch])
   const { met, cannotTell } = waitsMetByRebase({
@@ -3729,8 +3773,7 @@ function specEnvHandoff(dir, config, specArg, flags = {}) {
   const lsRemote = remoteConfigured ? wtGit(['ls-remote', '--heads', remote, `refs/heads/${spec.branch}`]) : null
   let phases = []
   if (worktree) {
-    for (const bucket of BUCKETS) {
-      const folder = path.join(spec.projectPath, 'specs', bucket, spec.folder)
+    for (const folder of folderRels(rootsOf(config), spec.folder).map((rel) => path.join(spec.projectPath, ...rel.split('/')))) {
       if (!fs.existsSync(path.join(folder, '00-overview.md'))) continue
       phases = fs
         .readdirSync(folder)
@@ -3790,11 +3833,13 @@ function specEnvDisposition(dir, config, specArg, flags = {}) {
   const spec = resolveSpecWithWorktree(dir, config, specArg)
   const tree = spec.projectPath && fs.existsSync(spec.projectPath) ? spec.projectPath : dir
   let folder = null
-  for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const p = path.join(tree, 'specs', bucket, spec.folder)
-    if (fs.existsSync(path.join(p, '00-overview.md'))) {
-      folder = p
-      break
+  outer: for (const root of rootsOf(config)) {
+    for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
+      const p = path.join(tree, ...root.dir.split('/'), bucket, spec.folder)
+      if (fs.existsSync(path.join(p, '00-overview.md'))) {
+        folder = p
+        break outer
+      }
     }
   }
   if (!folder) {
@@ -4007,6 +4052,13 @@ function hotfixShipped(spec, wtGit, existingTags) {
   const shown = gitReader(spec.projectPath || spec.worktreePath)(['rev-parse', '--show-prefix'])
   if (shown === null) return null
   const prefix = shown.replace(/\/$/, '')
+  let roots = [IMPLICIT_ROOT]
+  try {
+    roots = specRoots(spec.projectPath || spec.worktreePath)
+  } catch {
+    // malformed products.json: only specs/ counts as documents, as before
+  }
+  const isDoc = (rel) => rel.startsWith('specs/') || Boolean(matchSpecPath(rel, roots))
   const fixCommits = listed
     .split('\n')
     .map((x) => x.trim())
@@ -4015,7 +4067,7 @@ function hotfixShipped(spec, wtGit, existingTags) {
       const out = wtGit(['diff-tree', '--no-commit-id', '--name-only', '-r', sha])
       const files = out ? out.split('\n').map((f) => f.trim()).filter(Boolean) : []
       // Unreadable or empty (a merge) counts as a fix: it must be contained.
-      return !files.length || !files.every((f) => (fromRepoPath(f, prefix) || '').startsWith('specs/'))
+      return !files.length || !files.every((f) => isDoc(fromRepoPath(f, prefix) || ''))
     })
   if (!fixCommits.length) return null
   const tag = candidates.find((t) => missingOn(wtGit, t, fixCommits).length === 0)
@@ -5160,23 +5212,20 @@ function specEnvResume(dir, config, arg, flags = {}) {
   const roots = [dir, ...[...liveWorktreePaths(git)].filter((p) => !sameDir(p, dir))]
   for (const root of roots) {
     const project = sameDir(root, dir) ? dir : projectIn(root, prefix)
-    for (const bucket of BUCKETS) {
-      let folders
-      try {
-        folders = fs.readdirSync(path.join(project, 'specs', bucket), { withFileTypes: true })
-      } catch {
-        continue
-      }
-      for (const entry of folders) {
-        if (!entry.isDirectory()) continue
-        const folder = entry.name
-        // Another spec's worktree carries every base spec too; only a spec's
-        // OWN tree speaks for it, and the checkout this ran from speaks last.
-        const own = sameDir(ownTree(folder), root)
-        if (!own && !sameDir(root, dir)) continue
-        const copy = readSpecCopy(path.join(project, 'specs', bucket, folder))
-        if (copy) copies.push({ folder, bucket, origin: own ? 'worktree' : 'here', ...copy })
-      }
+    let found
+    try {
+      found = listSpecFolders(project)
+    } catch {
+      // A malformed products.json in that tree: it adds no copies.
+      continue
+    }
+    for (const { folder, bucket, path: folderPath, specsDir } of found) {
+      // Another spec's worktree carries every base spec too; only a spec's
+      // OWN tree speaks for it, and the checkout this ran from speaks last.
+      const own = sameDir(ownTree(folder), root)
+      if (!own && !sameDir(root, dir)) continue
+      const copy = readSpecCopy(folderPath)
+      if (copy) copies.push({ folder, bucket, origin: own ? 'worktree' : 'here', ...(specsDir !== 'specs' ? { specsDir } : {}), ...copy })
     }
   }
   let base = null
@@ -8829,6 +8878,7 @@ async function specEnv(rest) {
     else if (args[i] === '--draft') flags.draft = true
     else if (args[i] === '--strategy') flags.strategy = args[++i]
     else if (args[i] === '--from') flags.from = args[++i]
+    else if (args[i] === '--product') flags.product = args[++i]
     else if (args[i] === '--session') flags.session = args[++i]
     else if (args[i] === '--current') flags.current = args[++i]
     else if (args[i] === '--prompt') flags.prompt = args[++i]

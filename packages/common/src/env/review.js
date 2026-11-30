@@ -20,6 +20,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { readPhases, readOverview } = require('./resolve.js')
 const { fromRepoPath, projectIn } = require('./project.js')
+const { IMPLICIT_ROOT, matchSpecPath, specRoots } = require('../products.js')
 const { execFileSync } = require('node:child_process')
 
 // `-U` large enough that a file's patch IS the file. Reviewing a changed line
@@ -45,9 +46,15 @@ const REVIEW_DIR = path.join('.spec-env', 'reviews')
 // `relPath` is a REPO path, and only the project's own `specs/` and `.spec-env/`
 // are bookkeeping: a project in a subfolder of its repo (`prefix`) owns neither
 // folder at the root, and a change beside it — `Sql/` — is code.
-function isNoise(relPath, prefix = '') {
+//
+// `roots` are the project's specs roots (`products.js`): a product's specs
+// folder outside `specs/` is bookkeeping just the same. Omitted, it is the one
+// `specs/` root, as before.
+function isNoise(relPath, prefix = '', roots = null) {
   const rel = fromRepoPath(relPath, prefix)
-  return rel !== null && (rel.startsWith('specs/') || rel.startsWith('.spec-env/'))
+  if (rel === null) return false
+  if (rel.startsWith('specs/') || rel.startsWith('.spec-env/')) return true
+  return Boolean(roots && matchSpecPath(rel, roots))
 }
 
 /**
@@ -63,11 +70,11 @@ function isNoise(relPath, prefix = '') {
  * On a page whose SUBJECT is the spec, applying it folds away every file and
  * renders a page with nothing open on it.
  */
-function isSpecDocOf(relPath, folder, prefix = '') {
+function isSpecDocOf(relPath, folder, prefix = '', roots = [IMPLICIT_ROOT]) {
   const rel = fromRepoPath(String(relPath), prefix)
   if (rel === null) return false
-  const parts = rel.split('/')
-  return parts.length > 3 && parts[0] === 'specs' && parts[2] === folder
+  const m = matchSpecPath(rel, roots)
+  return Boolean(m && m.name === folder && m.rest)
 }
 
 /**
@@ -339,7 +346,16 @@ function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap 
   // docs page they are the code, and the companions the project declared (a
   // tracker snapshot, say) are what belongs folded away.
   const prefix = spec.prefix || ''
-  const noiseOf = (p) => (mode === 'docs' ? !isSpecDocOf(p, spec.folder, prefix) : isNoise(p, prefix))
+  // The roots of the tree being rendered. A render never fails over them: a
+  // products.json it cannot read leaves the single `specs/` root, which is the
+  // page every render drew before products existed.
+  let roots = [IMPLICIT_ROOT]
+  try {
+    if (root) roots = specRoots(root)
+  } catch {
+    // malformed products.json: render as a single-root project
+  }
+  const noiseOf = (p) => (mode === 'docs' ? !isSpecDocOf(p, spec.folder, prefix, roots) : isNoise(p, prefix, roots))
 
   // THE SURFACES BLOCK, built here so the page never has to know which tiers
   // exist or which of them can be turned on. `null` when the caller passed
@@ -389,7 +405,7 @@ function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap 
   // Every bucket, because a page is rendered for specs in `in-progress/` and for
   // finished ones in `complete/` — and the finished one is the case this exists
   // for. `null` when it cannot tell, and the page leaves its button alone.
-  const specDir = root ? findSpecDirIn(root, spec.folder) : null
+  const specDir = root ? findSpecDirIn(root, spec.folder, roots) : null
   const phases = specDir ? readPhases(specDir) : null
   // The PR description this page never had: why the change exists, what it
   // touches, and what this phase set out to do.
@@ -513,10 +529,12 @@ function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap 
  * tree to look in — the spec's own worktree — and looking anywhere else would
  * answer about a branch that is not the one being reviewed.
  */
-function findSpecDirIn(worktreePath, folder) {
-  for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const dir = path.join(worktreePath, 'specs', bucket, folder)
-    if (fs.existsSync(dir)) return dir
+function findSpecDirIn(worktreePath, folder, roots = [IMPLICIT_ROOT]) {
+  for (const root of roots) {
+    for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
+      const dir = path.join(worktreePath, ...root.dir.split('/'), bucket, folder)
+      if (fs.existsSync(dir)) return dir
+    }
   }
   return null
 }
@@ -2706,6 +2724,7 @@ module.exports = {
   REVIEW_DIR,
   rawGitReader,
   isNoise,
+  isSpecDocOf,
   lines,
   parseNumstat,
   trackedFiles,

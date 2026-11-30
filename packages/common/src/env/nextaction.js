@@ -165,8 +165,20 @@ function tryRead(fn) {
  * is true for a spec being built; the base branch still files it in backlog.
  */
 function readPhases(root, bucket, folder, io = defaultIo) {
-  const dir = path.join(root, 'specs', bucket, folder)
-  const files = tryRead(() => io.readdir(dir))
+  // The first specs root (`products.js`) that holds this bucket/folder.
+  let dirs = ['specs']
+  try {
+    dirs = require('../products.js').rootDirs(require('../products.js').specRoots(root))
+  } catch {
+    // malformed products.json: the one `specs/` root
+  }
+  let dir = null
+  let files = null
+  for (const d of dirs) {
+    dir = path.join(root, ...d.split('/'), bucket, folder)
+    files = tryRead(() => io.readdir(dir))
+    if (files) break
+  }
   if (!files) return null
   const out = []
   for (const f of files.filter((x) => /^(?!00-)\d{2}-.*\.md$/.test(x)).sort()) {

@@ -59,6 +59,7 @@ function detailOf(row) {
   }
   if (row.status) parts.push(row.status)
   if (row.developer) parts.push(row.developer)
+  if (row.productMismatch) parts.push(`Product: header says ${row.productMismatch}, folder says ${row.product}`)
   return parts.join(' · ')
 }
 
@@ -79,17 +80,22 @@ const isInFlight = (r) => !r.specless && !(r.found && FINISHED.has(r.bucket))
 
 function formatInFlight(rows, { dir }) {
   if (!rows.length) return 'no specs in flight\n'
+  // A product's code leads each row only when the rows span two or more
+  // products; a single-product (or unconfigured) project prints as before.
+  const codes = new Set(rows.map((r) => r.code).filter(Boolean))
+  const tag = (r) => (codes.size > 1 ? `${(r.code || '---').padEnd(3)}  ` : '')
   const width = Math.max(...rows.map((r) => r.spec.length))
   const live = rows.filter(isInFlight).length
   const out = [live ? `${live} spec${live === 1 ? '' : 's'} in flight` : 'no specs in flight']
   const row = (r, indent) => {
-    out.push(`${indent}${r.spec.padEnd(width)}  ${detailOf(r)}`)
+    out.push(`${indent}${tag(r)}${r.spec.padEnd(width)}  ${detailOf(r)}`)
     out.push(`${indent}  ${path.relative(dir, r.worktree) || r.worktree}`)
     if (r.next) out.push(`${indent}  next: ${actionText(r.next)}`)
   }
   // Members are listed under their epic, read off each spec's own copy; a spec
   // in no epic — the common case — prints exactly as it always has.
-  for (const r of rows.filter((x) => !x.epic)) row(r, '  ')
+  const byProduct = (a, b) => (codes.size > 1 ? String(a.code || '~').localeCompare(String(b.code || '~')) : 0)
+  for (const r of rows.filter((x) => !x.epic).sort(byProduct)) row(r, '  ')
   const epics = [...new Set(rows.map((r) => r.epic).filter(Boolean))].sort()
   for (const epic of epics) {
     out.push(`  ${epic}`)
