@@ -1,7 +1,13 @@
+---
+github_identifier: "#387"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/387"
+---
+
 # A square per product in session titles
 
 > **Type:** Feature
 > **Name:** feat-product-colours (the spec folder name — the handle you paste into `/spec-start`)
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/387
 > **Author:** Reuben Greaves
 > **Raised:** 2026-11-30
 > **Area:** packages/common/src/env/colour.js, packages/common/src/env/title.js, packages/common/src/cli.js, packages/common/src/products.js, packages/common/assets/commands/spec-colour.md, docs/reference.html
@@ -114,3 +120,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-11-30 — Spec created, from the follow-up `feat-session-title-idle`
   recorded at completion.
+- 2026-11-30 — Linked to GitHub at /spec-start (#387); /spec had skipped its
+  linking step.

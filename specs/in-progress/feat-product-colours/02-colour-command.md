@@ -1,3 +1,7 @@
+---
+github_issue_id: "#389"
+---
+
 # Phase 2 — `/spec-colour` per product ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started

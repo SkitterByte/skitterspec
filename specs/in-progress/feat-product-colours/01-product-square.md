@@ -1,3 +1,7 @@
+---
+github_issue_id: "#388"
+---
+
 # Phase 1 — Titles show the product's square ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
