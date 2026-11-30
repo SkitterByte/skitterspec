@@ -359,6 +359,10 @@ const DEFAULT_CONFIG = Object.freeze({
   // tries at a red phase before the run stops. An unrecognised value falls back
   // to its default — never to "auto": a typo must not make a run unattended.
   auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3 }),
+  // `detect: false` silences the update-check hook (feat-update-detect), which
+  // otherwise tells a session when a newer skitterspec is installed than the
+  // one that last set this project up. The hook reads this file directly.
+  update: Object.freeze({ detect: true }),
   // `title` (default true): the `session-title` hook names each Claude Code
   // session after its project, spec and phase (`env/title.js`). False stops
   // it for this project; a title somebody set by hand is never touched either
@@ -524,6 +528,7 @@ function defaults() {
     teardown: { ...DEFAULT_CONFIG.teardown },
     review: { ...DEFAULT_CONFIG.review, reviewers: [] },
     auto: { ...DEFAULT_CONFIG.auto },
+    update: { ...DEFAULT_CONFIG.update },
     session: { ...DEFAULT_CONFIG.session },
     live: { migrations: [], afterSwitch: [], refusedReach: null, snapshot: null, restore: null, host: '127.0.0.1' },
     hotfix: { ...DEFAULT_CONFIG.hotfix, targets: [] },
@@ -939,6 +944,7 @@ function mergeConfig(base, parsed) {
 
   if (isObject(parsed.session)) assign(base.session, parsed.session, 'title', 'boolean')
 
+  if (isObject(parsed.update) && typeof parsed.update.detect === 'boolean') base.update.detect = parsed.update.detect
   if (isObject(parsed.auto)) {
     if (parsed.auto.default === 'auto' || parsed.auto.default === 'supervised') base.auto.default = parsed.auto.default
     if (['pause', 'push', 'pr'].includes(parsed.auto.then)) base.auto.then = parsed.auto.then

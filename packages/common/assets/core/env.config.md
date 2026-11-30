@@ -344,6 +344,15 @@ through to a documented conservative default; see the field notes below.
   // Empty (the default) leaves it to the rungs above and detection.
   "ide": "",
 
+  // Whether a running session is told when a newer skitterspec is installed
+  // than the one that last set this project up (the update-check hook, on
+  // session start and every prompt). It compares the manifest's
+  // `installedVersion` with the version this project's commands would run:
+  // `node_modules` first, else the first bin on PATH. A local install then
+  // updates itself; a team install is offered the update through /no-spec.
+  // Once per version per session, file reads only. `false` silences it.
+  "update": { "detect": true },
+
   // How a finished branch reaches the base branch.
   //   strategy: "ff" (default) — trunk-based: rebase + local `merge --ff-only`,
   //             exactly as always; nothing below applies.

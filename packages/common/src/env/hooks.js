@@ -105,6 +105,26 @@ const HOOKS = [
     matcher: null,
     timeout: 5,
   },
+  {
+    // Tells a running session that a newer skitterspec is installed than the
+    // one that last set the project up (feat-update-detect). TWO EVENTS, one
+    // script: session start catches an install made between sessions, a prompt
+    // catches one made mid-session. Entries are matched per event, so the
+    // shared script is not read as a duplicate. File reads only, so its
+    // timeout is short.
+    key: 'update-check-start',
+    stem: '.claude/hooks/update-check',
+    event: 'SessionStart',
+    matcher: null,
+    timeout: 5,
+  },
+  {
+    key: 'update-check',
+    stem: '.claude/hooks/update-check',
+    event: 'UserPromptSubmit',
+    matcher: null,
+    timeout: 5,
+  },
 ].map((h) => ({ event: 'PreToolUse', ...h, script: `${h.stem}.cjs`, re: hookStemRe(h.stem) }))
 
 function isObject(value) {

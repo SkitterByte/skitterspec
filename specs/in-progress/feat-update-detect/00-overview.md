@@ -109,7 +109,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Record the version, and a pure version check | ✅ | [01-version-check.md](01-version-check.md) |
-| 2 | The hook, registration and docs | ⬜ | [02-hook.md](02-hook.md) |
+| 2 | The hook, registration and docs | ✅ | [02-hook.md](02-hook.md) |
 
 ## Open questions
 
@@ -125,3 +125,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `installedVersion` (its 0.0.0 is not a release), so a dev checkout reads as
   cannot-tell. A bin found on PATH whose package cannot be reached (pnpm or
   Volta shims) is also cannot-tell rather than a guess.
+- 2026-11-30 — Phase 2: the version logic moved into the hook itself
+  (`assets/hooks/update-check.cjs`), and `env/updatecheck.js` now re-exports
+  it. A hook runs from the project's `.claude/hooks/` and cannot reach the
+  engine's modules without a subprocess, which Decision 3 rules out, so this
+  keeps one copy.

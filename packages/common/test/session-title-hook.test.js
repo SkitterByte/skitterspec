@@ -37,12 +37,14 @@ test('the hook is one of ours, under UserPromptSubmit, with no matcher and a sho
 test('a fresh install registers it under UserPromptSubmit, idempotently', () => {
   const dir = tmp('skitterspec-hooks-')
   assert.strictEqual(ensureHooks(dir).reason, 'created')
-  const entries = settings(dir).hooks.UserPromptSubmit
+  // UserPromptSubmit also carries the update-check hook (feat-update-detect),
+  // so this asserts on session-title's own entry rather than on the count.
+  const ours = (s) => s.hooks.UserPromptSubmit.filter((g) => /session-title\.cjs/.test(g.hooks[0].command))
+  const entries = ours(settings(dir))
   assert.strictEqual(entries.length, 1)
   assert.strictEqual(entries[0].matcher, undefined)
-  assert.match(entries[0].hooks[0].command, /session-title\.cjs/)
   assert.strictEqual(ensureHooks(dir).reason, 'present')
-  assert.strictEqual(settings(dir).hooks.UserPromptSubmit.length, 1)
+  assert.strictEqual(ours(settings(dir)).length, 1)
 })
 
 test('a local install registers it in settings.local.json and not the shared file', () => {
@@ -59,7 +61,7 @@ test("an existing settings file gains it beside the project's own UserPromptSubm
   fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [theirs] } }))
   assert.strictEqual(ensureHooks(dir).reason, 'added')
   assert.deepStrictEqual(settings(dir).hooks.UserPromptSubmit[0], theirs)
-  assert.strictEqual(settings(dir).hooks.UserPromptSubmit.length, 2)
+  assert.ok(settings(dir).hooks.UserPromptSubmit.some((g) => /session-title\.cjs/.test(g.hooks[0].command)))
   // And removing ours leaves theirs exactly as it was.
   removeHooks(dir)
   assert.deepStrictEqual(settings(dir).hooks.UserPromptSubmit, [theirs])

@@ -50,6 +50,13 @@ are **slash commands that only a person can run**:
 - `/allow-base`, `/allow-project` and `/spec-skip` lift guards aimed at Claude.
   **Claude must never be able to lift a guard aimed at Claude.**
 
+**When the update-check hook says a newer skitterspec is installed**, act on it
+as it says, once. A **local** install (nothing committed) is updated on the
+spot: run the update it names and report in one line what changed, including
+any suggestions it printed. A **team** install is the team's change: ask, and on
+a yes run it through `/no-spec`, never on the base branch. An **older** install
+is mentioned and never updated, since that would downgrade the project's files.
+
 `/spec-ide` is the one command Claude may run too. It opens a spec's worktree
 in the reader's IDE, which changes nothing, so run it when asked and never offer
 it unasked.
