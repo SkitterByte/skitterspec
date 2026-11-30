@@ -41,6 +41,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'handoff',
   'hotfix',
   'live',
+  'ide',
   'review',
   'stage',
   'checks',
@@ -380,6 +381,9 @@ Usage:
                                 live <spec>       check a spec out in the primary checkout so
                                                   the running dev server serves it (take |
                                                   release | abort | status; main hands it back)
+                                ide [spec]        open the spec's worktree in your IDE
+                                                  (--with <ide> this run; --set <ide> |
+                                                   --unset this project on this machine)
                                 review <spec>     write an HTML page of the spec's diff
                                                   (--branch for the whole spec; --out, --json)
                                                   (--notes <json> merges a review pass back;
@@ -4861,6 +4865,91 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
 }
 
 /**
+ * `skitterspec spec-env ide [spec] [--with <ide>] [--set <ide> | --unset] [--json]`
+ * (feat-spec-ide) — open a spec's worktree in the reader's IDE.
+ *
+ * Bare, the spec is the one `resolve` would name: the worktree you are
+ * standing in, else the only provisioned spec, else a refusal listing them.
+ * `--set`/`--unset` record this project's IDE on this machine and open
+ * nothing. Which IDE wins is `env/ide.js`'s business, and its header carries
+ * the order.
+ */
+async function specEnvIde(dir, config, specArg, flags = {}) {
+  const ide = require('./env/ide.js')
+  const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
+
+  if (flags.unset || flags.set !== undefined) {
+    const value = flags.unset ? null : String(flags.set || '').trim()
+    if (value === '') {
+      process.exitCode = 1
+      say({ ok: false, error: '--set needs a value' }, 'spec-env ide: --set needs a value — `--set cursor`, or --unset to clear it.\n')
+      return
+    }
+    const w = ide.writeLocal(dir, config, value)
+    if (!w.ok) {
+      process.exitCode = 1
+      say({ ok: false, error: w.error }, `spec-env ide: ${w.error}.\n`)
+      return
+    }
+    say(
+      { ok: true, ide: value, file: w.file },
+      value
+        ? `spec-env ide: this project opens in ${value} on this machine\n  saved: ${w.file}\n`
+        : `spec-env ide: cleared this project's IDE on this machine\n  saved: ${w.file}\n`,
+    )
+    return
+  }
+
+  if (!specArg) specArg = provisionedSpecChoiceOrThrow(dir, config).folder
+  const r = resolveSpecWithWorktree(dir, config, specArg)
+  const target = r.projectPath
+  if (!target || !fs.existsSync(target)) {
+    process.exitCode = 1
+    say(
+      { ok: false, spec: r.folder, error: 'no worktree on this machine', path: target || null },
+      `spec-env ide: ${r.folder} has no worktree on this machine — /spec-resume ${r.folder} rebuilds it.\n`,
+    )
+    return
+  }
+
+  const local = ide.readLocal(dir, config)
+  const pick = ide.pickIde({
+    target,
+    flag: flags.with,
+    local: local.data.ide,
+    env: process.env,
+    config,
+    onPath: (name) => ide.onPathSync(name),
+  })
+  if (pick.refused) {
+    process.exitCode = 1
+    say({ ok: false, spec: r.folder, path: target, error: pick.refused }, `spec-env ide: ${pick.refused}\n`)
+    return
+  }
+
+  const result = await ide.launch(pick.argv)
+  if (!result.ok) {
+    process.exitCode = 1
+    say(
+      { ok: false, spec: r.folder, path: target, argv: pick.argv, source: pick.source, error: result.error },
+      `spec-env ide: could not start ${pick.command} (from ${pick.source}) — ${result.error}\n` +
+        `  set another with: spec-env ide --set <ide>\n`,
+    )
+    return
+  }
+
+  const reader = resolveReader(config, process.env, process.platform)
+  const note = ide.remoteNote(reader)
+  say(
+    { ok: true, spec: r.folder, path: target, argv: pick.argv, source: pick.source, reader: reader.reader, note },
+    `spec-env ide: ${r.folder}\n` +
+      `  opened:  ${target}\n` +
+      `  with:    ${pick.command}  (from ${pick.source})\n` +
+      (note ? `  note:    ${note}\n` : ''),
+  )
+}
+
+/**
  * `skitterspec spec-env run <resolve|phase|stop|compacted|end|status> [spec]`
  * (feat-autonomous-run)
  *
@@ -8753,6 +8842,8 @@ async function specEnv(rest) {
     else if (args[i] === '--final') flags.final = true
     else if (args[i] === '--reason') flags.reason = args[++i]
     else if (args[i] === '--report') flags.report = args[++i]
+    else if (args[i] === '--with') flags.with = args[++i] ?? ''
+    else if (args[i] === '--unset') flags.unset = true
     else positional.push(args[i])
   }
   dir = path.resolve(dir)
@@ -8979,6 +9070,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'live':
       await specEnvLive(dir, config, positional, flags)
+      break
+    case 'ide':
+      await specEnvIde(dir, config, positional[0], flags)
       break
     default:
       process.stdout.write(

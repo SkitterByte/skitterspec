@@ -242,6 +242,10 @@ const DEFAULT_CONFIG = Object.freeze({
   // which writes a local pin (`env/basepin.js`); never consulted without a
   // pattern.
   baseBranchFallback: '',
+  // The project's default IDE for `spec-env ide` — a launcher (`cursor`) or a
+  // command with `{path}` (`code -n {path}`). Lowest of the settings: a
+  // person's own `--set` and `SKITTERSPEC_IDE` both outrank it (env/ide.js).
+  ide: '',
   // How a finished branch reaches the base branch. `strategy: "ff"` (the
   // default) is trunk-based landing exactly as it has always been: rebase, then
   // a local `merge --ff-only` — nothing changes for an installed repo on
@@ -514,6 +518,7 @@ function defaults() {
     baseBranch: DEFAULT_CONFIG.baseBranch,
     baseBranchPattern: DEFAULT_CONFIG.baseBranchPattern,
     baseBranchFallback: DEFAULT_CONFIG.baseBranchFallback,
+    ide: DEFAULT_CONFIG.ide,
     land: { ...DEFAULT_CONFIG.land },
     guards: { ...DEFAULT_CONFIG.guards },
     teardown: { ...DEFAULT_CONFIG.teardown },
@@ -821,6 +826,7 @@ function mergeConfig(base, parsed) {
     const fallback = parsed.baseBranchFallback.trim()
     if (fallback && !/\s/.test(fallback) && !fallback.includes('..')) base.baseBranchFallback = fallback
   }
+  if (typeof parsed.ide === 'string') base.ide = parsed.ide.trim()
 
   // Same treatment as `teardown.deleteRemoteBranch` below, for the same reason:
   // an unrecognised value falls through to the default rather than erroring or

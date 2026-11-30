@@ -17,7 +17,8 @@ the built distributions carry it.
       `disable-model-invocation`.
 - [ ] Document the `ide` key, `.spec-env/local.json` and `SKITTERSPEC_IDE` in
       `packages/common/assets/core/env.config.md`, with the precedence order.
-- [ ] Add a `/spec-ide` row and a `spec-env ide` row to `docs/reference.html`,
+- [ ] Add a `/spec-ide` row to `docs/reference.html` (the `spec-env ide` row
+      landed in phase 1),
       then run `node scripts/docs-freshness.js verify reference`.
 - [ ] Add an asset test that the command exists in the built distribution and
       is model-invocable.
