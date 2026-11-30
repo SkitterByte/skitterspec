@@ -100,7 +100,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Fixer and guard cover hooks, commands and registrations | ⬜ | [01-fixer-and-guard.md](01-fixer-and-guard.md) |
+| 1 | Fixer and guard cover hooks, commands and registrations | ✅ | [01-fixer-and-guard.md](01-fixer-and-guard.md) |
 | 2 | Refresh this repo with the fixer | ⬜ | [02-refresh.md](02-refresh.md) |
 
 ## Open questions
@@ -110,3 +110,8 @@ None.
 ## Changelog
 
 - 2026-11-30 — Spec created.
+- 2026-11-30 — Phase 1: the fixer's tests went in `claude-relink.test.js`
+  beside its existing ones, and the guard's check functions with their fires
+  and stays-silent cases in `claude-links.test.js`. An unparseable
+  `settings.json` is a third answer: the guard lists nothing, the fixer
+  refuses and exits 1.

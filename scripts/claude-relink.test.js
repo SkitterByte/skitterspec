@@ -15,7 +15,20 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const { planRelink, linkTargetFor, sameTree, applyRelink } = require('./claude-relink.js')
+const {
+  planRelink,
+  linkTargetFor,
+  sameTree,
+  applyRelink,
+  shippedHooks,
+  shippedCommands,
+  planCopies,
+  applyCopies,
+  planRegistrations,
+  applyRegistrations,
+  run,
+} = require('./claude-relink.js')
+const { HOOKS, hookEntry } = require('../packages/common/src/env/hooks.js')
 
 // A fixture shaped like the real install: an asset tree, and an install dir whose
 // entries point into it. `seed` names what each install entry should be —
@@ -207,5 +220,169 @@ test('sameTree separates identical trees from every way one can differ', () => {
     assert.ok(!sameTree(base, path.join(tmp, 'missing')), 'target absent')
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+// --- The copy lanes and the settings step (chore-relink-hooks-commands) ------
+//
+// A repo-shaped fixture: source packages that ship hooks and commands, and a
+// `.claude/` beside them. Real paths, because `renderExec` detects the runner
+// from the root it is given.
+function repoFixture() {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'relink-copies-')))
+  const assets = path.join(root, 'packages', 'common', 'assets')
+  for (const d of ['hooks', 'commands']) {
+    fs.mkdirSync(path.join(assets, d), { recursive: true })
+    fs.mkdirSync(path.join(root, '.claude', d), { recursive: true })
+  }
+  fs.writeFileSync(path.join(assets, 'hooks', 'main-guard.cjs'), "'use strict'\n// v2\n")
+  fs.writeFileSync(path.join(assets, 'hooks', 'session-title.cjs'), "'use strict'\n")
+  fs.writeFileSync(path.join(assets, 'commands', 'spec-live.md'), '!`{{exec}} skitterspec spec-env live $ARGUMENTS`\n')
+  return { root, assets, hooks: path.join(root, '.claude', 'hooks'), commands: path.join(root, '.claude', 'commands') }
+}
+
+const snapshot = (dir) =>
+  fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.join(e.parentPath, e.name))
+    .sort()
+    .map((p) => [p, fs.readFileSync(p, 'utf8'), fs.statSync(p).mtimeMs])
+
+test('a stale, missing or linked hook is rewritten as a copy of its asset', () => {
+  const f = repoFixture()
+  try {
+    // Stale: the copy this repo carried for months. Missing: never installed.
+    fs.writeFileSync(path.join(f.hooks, 'main-guard.cjs'), "'use strict'\n// v1\n")
+    const plan = planCopies(shippedHooks(f.root), f.hooks, f.root)
+    assert.deepStrictEqual(plan.map((i) => [i.name, i.state]), [
+      ['main-guard.cjs', 'copy'],
+      ['session-title.cjs', 'copy'],
+    ])
+    assert.deepStrictEqual(applyCopies(plan, f.hooks, f.root), ['main-guard.cjs', 'session-title.cjs'])
+    assert.strictEqual(fs.readFileSync(path.join(f.hooks, 'main-guard.cjs'), 'utf8'), "'use strict'\n// v2\n")
+    assert.ok(planCopies(shippedHooks(f.root), f.hooks, f.root).every((i) => i.state === 'current'))
+
+    // A link is live against the asset — which is the fault for a guard, not
+    // the fix. It becomes a copy too.
+    fs.rmSync(path.join(f.hooks, 'main-guard.cjs'))
+    fs.symlinkSync(path.join(f.assets, 'hooks', 'main-guard.cjs'), path.join(f.hooks, 'main-guard.cjs'))
+    const again = planCopies(shippedHooks(f.root), f.hooks, f.root)
+    assert.strictEqual(again.find((i) => i.name === 'main-guard.cjs').state, 'copy')
+    applyCopies(again, f.hooks, f.root)
+    assert.ok(!fs.lstatSync(path.join(f.hooks, 'main-guard.cjs')).isSymbolicLink())
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('a command is copied with its runner token filled, and re-rendered when its asset moves', () => {
+  const f = repoFixture()
+  try {
+    const target = path.join(f.commands, 'spec-live.md')
+    applyCopies(planCopies(shippedCommands(f.root), f.commands, f.root), f.commands, f.root)
+    assert.doesNotMatch(fs.readFileSync(target, 'utf8'), /\{\{exec\}\}/, 'token filled')
+    assert.match(fs.readFileSync(target, 'utf8'), /skitterspec spec-env live \$ARGUMENTS/)
+    assert.strictEqual(planCopies(shippedCommands(f.root), f.commands, f.root)[0].state, 'current')
+
+    fs.writeFileSync(path.join(f.assets, 'commands', 'spec-live.md'), '!`{{exec}} skitterspec spec-env live --new $ARGUMENTS`\n')
+    assert.strictEqual(planCopies(shippedCommands(f.root), f.commands, f.root)[0].state, 'copy')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+// STAYS SILENT, and stays untouched: a hook or command no package ships can be
+// in `.claude/` on purpose. It is not in the shipped set, so no plan names it
+// and no run removes it.
+test('a hook or command that no package ships is neither planned nor removed', () => {
+  const f = repoFixture()
+  try {
+    fs.writeFileSync(path.join(f.hooks, 'secrets-guard.cjs'), '// ours\n')
+    fs.writeFileSync(path.join(f.commands, 'deploy.md'), 'local\n')
+    const names = [
+      ...planCopies(shippedHooks(f.root), f.hooks, f.root),
+      ...planCopies(shippedCommands(f.root), f.commands, f.root),
+    ].map((i) => i.name)
+    assert.ok(!names.includes('secrets-guard.cjs') && !names.includes('deploy.md'))
+
+    run({ root: f.root, log: () => {} })
+    assert.strictEqual(fs.readFileSync(path.join(f.hooks, 'secrets-guard.cjs'), 'utf8'), '// ours\n')
+    assert.strictEqual(fs.readFileSync(path.join(f.commands, 'deploy.md'), 'utf8'), 'local\n')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('missing hook registrations are planned by key and written by the engine', () => {
+  const f = repoFixture()
+  try {
+    const settings = path.join(f.root, '.claude', 'settings.json')
+    const mine = { permissions: { allow: ['Bash(ls:*)'] }, hooks: { PreToolUse: [hookEntry(HOOKS[0])] } }
+    fs.writeFileSync(settings, JSON.stringify(mine, null, 2) + '\n')
+
+    const before = planRegistrations(f.root)
+    assert.strictEqual(before.reason, 'ok')
+    assert.deepStrictEqual(before.missing, HOOKS.slice(1).map((h) => h.key), 'every hook but the one registered')
+
+    applyRegistrations(f.root)
+    assert.deepStrictEqual(planRegistrations(f.root), { reason: 'ok', missing: [] })
+    const after = JSON.parse(fs.readFileSync(settings, 'utf8'))
+    assert.deepStrictEqual(after.permissions, mine.permissions, 'the rest of the file survives')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+// STAYS SILENT on the two shapes that are not "unregistered": a registration
+// someone wrapped their own way, and a settings file that cannot be read at all.
+test('a wrapped registration counts, and an unparseable settings file accuses nothing', () => {
+  const f = repoFixture()
+  try {
+    const settings = path.join(f.root, '.claude', 'settings.json')
+    const wrapped = { hooks: {} }
+    for (const h of HOOKS) {
+      const entry = hookEntry(h)
+      entry.hooks[0].command = `time ${entry.hooks[0].command} --verbose`
+      entry.hooks[0].timeout = 99
+      ;(wrapped.hooks[h.event] = wrapped.hooks[h.event] || []).push(entry)
+    }
+    fs.writeFileSync(settings, JSON.stringify(wrapped))
+    assert.deepStrictEqual(planRegistrations(f.root), { reason: 'ok', missing: [] })
+
+    fs.writeFileSync(settings, '{ not json')
+    assert.deepStrictEqual(planRegistrations(f.root), { reason: 'malformed', missing: [] })
+    const lines = []
+    const result = run({ root: f.root, log: (l) => lines.push(l) })
+    assert.strictEqual(result.registered, 0)
+    assert.strictEqual(result.refused, 1, 'a person has to look')
+    assert.strictEqual(fs.readFileSync(settings, 'utf8'), '{ not json', 'and the file is left exactly as it was')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('a dry run names every fix and writes nothing; a second real run does nothing', () => {
+  const f = repoFixture()
+  try {
+    const claude = path.join(f.root, '.claude')
+    const before = snapshot(claude)
+    const lines = []
+    const dry = run({ dryRun: true, root: f.root, log: (l) => lines.push(l) })
+    assert.deepStrictEqual(snapshot(claude), before, 'a dry run writes nothing')
+    assert.strictEqual(dry.copied, 3)
+    assert.strictEqual(dry.registered, HOOKS.length)
+    assert.match(lines.join('\n'), /hooks: would copy 2[\s\S]*commands: would copy 1[\s\S]*settings: would register/)
+
+    const first = run({ root: f.root, log: () => {} })
+    assert.deepStrictEqual([first.copied, first.registered, first.refused], [3, HOOKS.length, 0])
+
+    const settled = snapshot(claude)
+    const said = []
+    const second = run({ root: f.root, log: (l) => said.push(l) })
+    assert.deepStrictEqual(second, { relinked: 0, refused: 0, copied: 0, registered: 0 })
+    assert.deepStrictEqual(snapshot(claude), settled, 'no file rewritten, not even with the same bytes')
+    assert.match(said.join('\n'), /^claude-relink: nothing to do/)
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
   }
 })

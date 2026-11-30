@@ -2,6 +2,9 @@
 
 // Restore this repo's dogfood convention: `.claude/skills/*` and `.claude/rules/*`
 // are symlinks into the shipped assets, so editing an asset is immediately live.
+// `.claude/hooks/*` and `.claude/commands/*` are COPIES kept equal to their
+// assets, and `.claude/settings.json` registers every hook the engine lists
+// (chore-relink-hooks-commands) — see "The copy lanes" below.
 // `skitterspec update` knows nothing about that and should not — skills are
 // COPIES in a consumer by design — so a newly shipped skill lands here as a real
 // file, works perfectly, and is silently frozen against further asset edits.
@@ -45,6 +48,8 @@ function shipped(kind, isEntry, root = ROOT) {
 
 const shippedSkills = (root) => shipped('skills', (p) => fs.existsSync(path.join(p, 'SKILL.md')), root)
 const shippedRules = (root) => shipped('rules', (_p, name) => name.endsWith('.md'), root)
+const shippedHooks = (root) => shipped('hooks', (_p, name) => name.endsWith('.cjs'), root)
+const shippedCommands = (root) => shipped('commands', (_p, name) => name.endsWith('.md'), root)
 
 // The install convention, LEARNED from the links already in place rather than
 // hardcoded — the two trees genuinely differ. Skills point at the built
@@ -302,10 +307,121 @@ function applyRelink(plan, installDir, root = ROOT) {
   return done
 }
 
-// The two lanes this repo installs, and the ONLY two this touches.
-// `.claude/commands/` is deliberately absent: a command carries an `{{exec}}`
-// placeholder filled at install time, so linking one ships a command that tries
-// to run a program called `{{exec}}`. It is a copy on purpose.
+// --- The copy lanes: hooks and commands (chore-relink-hooks-commands) --------
+//
+// Neither is ever a link. A command carries an `{{exec}}` placeholder filled at
+// install time, so linking one ships a command that tries to run a program
+// called `{{exec}}`. A hook is a GUARD: linked, a branch editing one would run
+// its half-finished version, and a broken guard fails open. So both are real
+// files, and what keeps them honest is a byte comparison against the asset — a
+// hook as shipped, a command as `renderExec` fills it for this checkout.
+//
+// Nothing kept them current before this. `main-guard.cjs` and `review-gate.cjs`
+// sat a hundred lines behind what shipped, without the worktree engine lookup,
+// so this repo's own guards failed open in a `--docs` worktree; three hooks
+// were never installed; and nothing was red.
+
+// What the installed file must hold, as bytes.
+function wantedCopy(asset, root) {
+  if (!asset.endsWith('.md')) return fs.readFileSync(asset)
+  const { renderExec } = require(path.join(__dirname, '..', 'packages', 'common', 'src', 'init.js'))
+  return Buffer.from(renderExec(fs.readFileSync(asset, 'utf8'), root))
+}
+
+// Classify every shipped name against the copy installed. Two states:
+//
+//   current   a real file holding exactly what the asset renders to
+//   copy      missing, a link, or different — actionable: write it
+//
+// `names` is a shipped map (name -> package), so the asset is looked up where
+// it ships rather than learned from a sibling.
+//
+// THERE IS NO `edited` STATE, deliberately. The link lanes refuse a copy that
+// differs, because there it may be someone's work. Here the copy is generated:
+// the place to edit a hook or a command is its asset, and a difference means
+// the asset moved on.
+//
+// WHAT THIS NEVER SEES: a file in the install dir that no package ships. It is
+// not in `names`, so it is neither reported nor removed — a repo-local hook or
+// command can be there on purpose (`.claude/rules/negative-checks.md` rule 4).
+function planCopies(names, installDir, root = ROOT) {
+  const kind = path.basename(installDir)
+  const out = []
+  for (const [name, pkg] of names) {
+    const asset = path.join(root, 'packages', pkg, 'assets', kind, name)
+    const p = path.join(installDir, name)
+    let current = false
+    try {
+      current = fs.lstatSync(p).isFile() && fs.readFileSync(p).equals(wantedCopy(asset, root))
+    } catch {
+      /* not installed */
+    }
+    out.push({ name, asset, state: current ? 'current' : 'copy' })
+  }
+  return out
+}
+
+function applyCopies(plan, installDir, root = ROOT) {
+  const done = []
+  for (const item of plan) {
+    if (item.state !== 'copy') continue
+    const p = path.join(installDir, item.name)
+    const want = wantedCopy(item.asset, root)
+    fs.mkdirSync(installDir, { recursive: true })
+    fs.rmSync(p, { recursive: true, force: true })
+    fs.writeFileSync(p, want)
+    done.push(item.name)
+  }
+  return done
+}
+
+// The hooks the engine lists that `.claude/settings.json` does not register,
+// by key. A hook file nothing registers never fires, so the copy lane alone
+// would leave a guard installed and off.
+//
+// The test for "registered" is the engine's own (`registeredHooks`, matched on
+// the script path), so an entry someone wrapped or re-timed counts as present,
+// exactly as `ensureHooks` treats it.
+//
+// THREE ANSWERS, not two. A settings file that is there but cannot be parsed
+// says nothing about what it registers, so it is `malformed` with nothing
+// listed — and `ensureHooks` leaves such a file alone for the same reason.
+function planRegistrations(root = ROOT) {
+  const { HOOKS, registeredHooks, settingsPath } = require(
+    path.join(__dirname, '..', 'packages', 'common', 'src', 'env', 'hooks.js'),
+  )
+  const all = HOOKS.map((h) => h.key)
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(settingsPath(root), 'utf8'))
+  } catch (error) {
+    return error.code === 'ENOENT' ? { reason: 'absent', missing: all } : { reason: 'malformed', missing: [] }
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { reason: 'malformed', missing: [] }
+  const hooks = parsed.hooks && typeof parsed.hooks === 'object' ? parsed.hooks : {}
+  const missing = HOOKS.filter((h) => {
+    const registered = registeredHooks(hooks[h.event], h)
+    return !registered.length || registered.some((r) => !r.command.includes(h.script))
+  }).map((h) => h.key)
+  return { reason: 'ok', missing }
+}
+
+// Register what is missing, through the engine's own merge — never a second
+// copy of it.
+function applyRegistrations(root = ROOT) {
+  const { ensureHooks } = require(path.join(__dirname, '..', 'packages', 'common', 'src', 'env', 'hooks.js'))
+  return ensureHooks(root)
+}
+
+function copyLanes(root = ROOT) {
+  const claude = path.join(root, '.claude')
+  return [
+    { label: 'hooks', dir: path.join(claude, 'hooks'), names: () => shippedHooks(root) },
+    { label: 'commands', dir: path.join(claude, 'commands'), names: () => shippedCommands(root) },
+  ]
+}
+
+// The two LINK lanes. Hooks and commands are the copy lanes above.
 function lanes(root = ROOT) {
   const claude = path.join(root, '.claude')
   return [
@@ -342,21 +458,65 @@ function run({ dryRun = false, root = ROOT, log = console.log } = {}) {
       )
     }
   }
-  if (!relinked && !refused) log('claude-relink: nothing to do — every shipped skill and rule is linked.')
-  else if (!dryRun && relinked) log(`\nclaude-relink: relinked ${relinked}.`)
-  return { relinked, refused }
+  let copied = 0
+  for (const lane of copyLanes(root)) {
+    const todo = planCopies(lane.names(), lane.dir, root).filter((i) => i.state === 'copy')
+    if (!todo.length) continue
+    log(`\n${lane.label}: ${dryRun ? 'would copy' : 'copying'} ${todo.length}`)
+    for (const i of todo) log(`  ${i.name} <= ${path.relative(root, i.asset)}`)
+    if (!dryRun) applyCopies(todo, lane.dir, root)
+    copied += todo.length
+  }
+
+  let registered = 0
+  const settings = planRegistrations(root)
+  if (settings.reason === 'malformed') {
+    refused += 1
+    log(
+      '\nsettings: REFUSED .claude/settings.json — it is not parseable JSON.\n' +
+        '  Which hooks it registers cannot be told, and rewriting it would lose the rest of it.\n' +
+        '  Fix the file, then re-run.',
+    )
+  } else if (settings.missing.length) {
+    log(`\nsettings: ${dryRun ? 'would register' : 'registering'} ${settings.missing.length}`)
+    for (const key of settings.missing) log(`  ${key}`)
+    if (!dryRun) applyRegistrations(root)
+    registered = settings.missing.length
+  }
+
+  if (!relinked && !refused && !copied && !registered) {
+    log(
+      'claude-relink: nothing to do — every shipped skill and rule is linked, ' +
+        'every hook and command is current, every hook is registered.',
+    )
+  } else if (!dryRun) {
+    const did = [
+      relinked && `relinked ${relinked}`,
+      copied && `copied ${copied}`,
+      registered && `registered ${registered}`,
+    ].filter(Boolean)
+    if (did.length) log(`\nclaude-relink: ${did.join(', ')}.`)
+  }
+  return { relinked, refused, copied, registered }
 }
 
 module.exports = {
   BUILT,
   shippedSkills,
   shippedRules,
+  shippedHooks,
+  shippedCommands,
   linkTargetFor,
   sameTree,
   planRelink,
   ACTIONABLE,
   applyRelink,
   holdsExec,
+  planCopies,
+  applyCopies,
+  planRegistrations,
+  applyRegistrations,
+  copyLanes,
   lanes,
   run,
 }
@@ -366,8 +526,9 @@ module.exports = {
 // Applies by DEFAULT rather than making `--dry-run` the default and an
 // `--apply` flag the way to mean it. The usual argument for a preview-first
 // default is that a mistake is expensive; here it cannot be, because the only
-// thing this replaces is a file already byte-identical to what it links to.
-// Everything with anything to lose is refused. A repair command that repairs
+// things this replaces are a file already byte-identical to what it links to,
+// and a generated copy of a hook or command. Everything with anything to lose
+// is refused. A repair command that repairs
 // nothing until you find the second flag is the worse trade.
 if (require.main === module) {
   const dryRun = process.argv.includes('--dry-run')

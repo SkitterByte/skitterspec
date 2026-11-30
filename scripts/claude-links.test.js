@@ -441,3 +441,91 @@ test('a token-bearing entry must be a current rendered copy', () => {
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+// ---------------------------------------------------------------------------
+// Hooks and commands are COPIES, and until chore-relink-hooks-commands nothing
+// compared a copy with what ships. `main-guard.cjs` and `review-gate.cjs` sat a
+// hundred lines behind their assets, three hooks were never installed, and this
+// suite was green throughout.
+//
+// The checks, as functions of (names, install dir) like the ones above, so the
+// fires and stays-silent cases run on a fixture. They are thin on purpose: the
+// classification is `claude-relink.js`'s, shared with the fixer.
+//
+// WHAT WOULD MAKE THESE LIE: nothing in `names` covers a file no package ships,
+// so a repo-local hook or command is never reported — deliberately. And a
+// settings file that cannot be parsed lists nothing as unregistered: it is
+// cannot-tell, and the fixer is what refuses it.
+const { planCopies, planRegistrations, applyCopies, applyRegistrations } = require('./claude-relink.js')
+
+function staleCopies(names, installDir, root) {
+  return planCopies(names, installDir, root)
+    .filter((i) => i.state === 'copy')
+    .map((i) => i.name)
+}
+
+const unregisteredHooks = (root) => planRegistrations(root).missing
+
+function copyFixture() {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'links-copies-')))
+  const assets = path.join(root, 'packages', 'common', 'assets')
+  const dirs = { hooks: path.join(root, '.claude', 'hooks'), commands: path.join(root, '.claude', 'commands') }
+  for (const d of ['hooks', 'commands']) {
+    fs.mkdirSync(path.join(assets, d), { recursive: true })
+    fs.mkdirSync(dirs[d], { recursive: true })
+  }
+  fs.writeFileSync(path.join(assets, 'hooks', 'guard.cjs'), '// shipped\n')
+  fs.writeFileSync(path.join(assets, 'hooks', 'title.cjs'), '// shipped\n')
+  fs.writeFileSync(path.join(assets, 'commands', 'live.md'), '!`{{exec}} skitterspec spec-env live`\n')
+  const names = { hooks: new Map([['guard.cjs', 'common'], ['title.cjs', 'common']]), commands: new Map([['live.md', 'common']]) }
+  return { root, assets, dirs, names }
+}
+
+test('a stale hook, a missing hook and a stale command are each reported', () => {
+  const f = copyFixture()
+  try {
+    fs.writeFileSync(path.join(f.dirs.hooks, 'guard.cjs'), '// an older copy\n')
+    fs.writeFileSync(path.join(f.dirs.commands, 'live.md'), '!`pnpm exec skitterspec spec-env connect`\n')
+    assert.deepStrictEqual(staleCopies(f.names.hooks, f.dirs.hooks, f.root), ['guard.cjs', 'title.cjs'])
+    assert.deepStrictEqual(staleCopies(f.names.commands, f.dirs.commands, f.root), ['live.md'])
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('a hook the engine lists and settings.json does not register is reported', () => {
+  const f = copyFixture()
+  try {
+    const { HOOKS, hookEntry } = require('../packages/common/src/env/hooks.js')
+    fs.writeFileSync(
+      path.join(f.root, '.claude', 'settings.json'),
+      JSON.stringify({ hooks: { PreToolUse: [hookEntry(HOOKS[0])] } }),
+    )
+    assert.deepStrictEqual(unregisteredHooks(f.root), HOOKS.slice(1).map((h) => h.key))
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+// STAYS SILENT (`negative-checks.md` rule 3) on the healthy shapes: an install
+// the fixer just wrote, a hook and a command this repo keeps that nothing
+// ships, and a settings file nobody can read.
+test('stays silent: a current install, unshipped local files, unreadable settings', () => {
+  const f = copyFixture()
+  try {
+    applyCopies(planCopies(f.names.hooks, f.dirs.hooks, f.root), f.dirs.hooks, f.root)
+    applyCopies(planCopies(f.names.commands, f.dirs.commands, f.root), f.dirs.commands, f.root)
+    applyRegistrations(f.root)
+    fs.writeFileSync(path.join(f.dirs.hooks, 'secrets-guard.cjs'), '// local, on purpose\n')
+    fs.writeFileSync(path.join(f.dirs.commands, 'deploy.md'), 'local, on purpose\n')
+
+    assert.deepStrictEqual(staleCopies(f.names.hooks, f.dirs.hooks, f.root), [])
+    assert.deepStrictEqual(staleCopies(f.names.commands, f.dirs.commands, f.root), [])
+    assert.deepStrictEqual(unregisteredHooks(f.root), [])
+
+    fs.writeFileSync(path.join(f.root, '.claude', 'settings.json'), '{ not json')
+    assert.deepStrictEqual(unregisteredHooks(f.root), [], 'cannot tell is not an accusation')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
