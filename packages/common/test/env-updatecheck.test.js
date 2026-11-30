@@ -79,6 +79,32 @@ test('a Windows .cmd shim is read through the node_modules beside it', () => {
   assert.strictEqual(installedVersion({ projectDir: project, distribution: DIST, env, platform: 'win32' }), '26.3.0')
 })
 
+// bug-updatecheck-cmd-case: PATHEXT says `.CMD` and npm writes `x.cmd`. Windows
+// matches them whatever the case, but the test above ran this branch on a
+// case-sensitive Linux filesystem and found nothing. A filesystem that matches
+// names exactly shows it on any machine.
+test('a lower-case .cmd shim is found when PATHEXT names it in upper case, on a case-sensitive filesystem', () => {
+  const prefix = path.join(path.sep, 'prefix')
+  const files = new Map([
+    [path.join(prefix, 'skitterspec.cmd'), ''],
+    [path.join(prefix, 'node_modules', DIST, 'package.json'), JSON.stringify({ name: DIST, version: '26.4.0' })],
+  ])
+  const exact = {
+    statSync(p) {
+      if (!files.has(p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      return { isFile: () => true }
+    },
+    realpathSync: (p) => p,
+    readFileSync(p) {
+      if (!files.has(p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      return files.get(p)
+    },
+  }
+  const env = { PATH: prefix, PATHEXT: '.CMD;.EXE' }
+  const project = path.join(path.sep, 'nowhere', 'project')
+  assert.strictEqual(installedVersion({ projectDir: project, distribution: DIST, env, platform: 'win32', fs: exact }), '26.4.0')
+})
+
 test('stays silent: a bin whose package cannot be reached, or no bin at all, is null', () => {
   const binDir = tmp('skitterspec-ud-shim-')
   fs.writeFileSync(path.join(binDir, 'skitterspec'), '#!/bin/sh\n')

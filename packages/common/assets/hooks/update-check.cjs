@@ -77,7 +77,13 @@ function installedVersion({ projectDir, distribution, env = process.env, platfor
   }
 
   const bin = binFor(distribution)
-  const exts = platform === 'win32' ? String(env.PATHEXT || '.CMD;.EXE').split(';').concat(['']) : ['']
+  // PATHEXT names extensions in upper case and npm writes `x.cmd`. Windows
+  // matches the two whatever the case; a case-sensitive filesystem does not,
+  // so each is tried as written and lower-cased (bug-updatecheck-cmd-case).
+  const exts =
+    platform === 'win32'
+      ? [...new Set(String(env.PATHEXT || '.CMD;.EXE').split(';').flatMap((e) => [e, e.toLowerCase()]).concat(['']))]
+      : ['']
   const dirs = String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean)
   for (const binDir of dirs) {
     for (const ext of exts) {
