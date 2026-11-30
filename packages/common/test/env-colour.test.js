@@ -7,12 +7,19 @@
  */
 
 const { test } = require('node:test')
+
+// The square lookup reads every project Claude Code has run in on this
+// machine. Point it at an empty transcripts root so no test reads, or pins
+// against, the real machine.
+process.env.CLAUDE_CONFIG_DIR = require('node:fs').mkdtempSync(
+  require('node:path').join(require('node:os').tmpdir(), 'skitterspec-colour-cfg-'),
+)
 const assert = require('node:assert')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const { SQUARES, autoColour, colourFor, writeColour, colourCommand } = require('../src/env/colour.js')
+const { SQUARES, autoColour, colourFor, pickColour, ensureColour, writeColour, colourCommand } = require('../src/env/colour.js')
 const { titleFor } = require('../src/env/title.js')
 const { run } = require('../src/cli.js')
 const { makeRepo } = require('./helpers/repo.js')
@@ -186,5 +193,73 @@ test('stays silent: a first prompt that is /spec-colour sets the square but no l
     assert.strictEqual(colourFor(repo.dir, { registry: '.spec-env/registry.json' }, 'acme'), '🟦')
   } finally {
     repo.cleanup()
+  }
+})
+
+test('a pick skips the squares other projects hold, starting from the name\'s own', () => {
+  const own = autoColour('p')
+  const next = SQUARES[(SQUARES.indexOf(own) + 1) % SQUARES.length]
+  assert.strictEqual(pickColour('p', []), own)
+  assert.strictEqual(pickColour('p', [own]), next)
+  // A full house repeats the name's own rather than failing.
+  assert.strictEqual(pickColour('p', SQUARES), own)
+  assert.strictEqual(pickColour(null, []), null)
+})
+
+test('two projects whose names share a square get different ones, pinned for good', () => {
+  const a = scratch()
+  const b = scratch()
+  try {
+    // Two names with the same automatic square.
+    const names = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa']
+    let pair = null
+    for (const x of names) for (const y of names) if (!pair && x !== y && autoColour(x) === autoColour(y)) pair = [x, y]
+    assert.ok(pair, 'two names share a square')
+    const first = ensureColour(a.dir, CONFIG, pair[0], () => [])
+    const second = ensureColour(b.dir, CONFIG, pair[1], () => [{ name: pair[0], colour: first }])
+    assert.notStrictEqual(first, second)
+    // Pinned: a new project holding the square later does not move it.
+    assert.strictEqual(ensureColour(b.dir, CONFIG, pair[1], () => [{ name: 'new', colour: second }]), second)
+  } finally {
+    a.cleanup()
+    b.cleanup()
+  }
+})
+
+test('stays silent: a lookup that throws counts as no other projects; a broken local.json is not written', () => {
+  const s = scratch()
+  try {
+    assert.strictEqual(ensureColour(s.dir, CONFIG, 'p', () => { throw new Error('no root') }), autoColour('p'))
+    fs.writeFileSync(local(s.dir), '{ not json')
+    assert.strictEqual(ensureColour(s.dir, CONFIG, 'q', () => []), autoColour('q'))
+    assert.strictEqual(fs.readFileSync(local(s.dir), 'utf8'), '{ not json')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('the machine-wide lookup finds another project from the transcripts and skips its square', async () => {
+  const other = makeRepo({ name: 'skitterspec-colour-other-', config: { baseBranch: 'main', project: { name: 'acme' } } })
+  const mine = makeRepo({ name: 'skitterspec-colour-mine-', config: { baseBranch: 'main', project: { name: 'acme-two' } } })
+  const saved = process.env.CLAUDE_CONFIG_DIR
+  try {
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-colour-root-'))
+    const proj = path.join(cfg, 'projects', 'other')
+    fs.mkdirSync(proj, { recursive: true })
+    fs.writeFileSync(path.join(proj, 's.jsonl'), JSON.stringify({ cwd: other.dir }) + '\n')
+    fs.mkdirSync(path.join(other.dir, 'specs', '.core'), { recursive: true })
+    fs.writeFileSync(path.join(other.dir, 'specs', '.core', '.skitterspec-manifest.json'), '{}')
+    process.env.CLAUDE_CONFIG_DIR = cfg
+    // The other project holds this one's own square, so this one moves on.
+    await quiet(['spec-env', 'colour', autoColour('acme-two'), '--dir', other.dir])
+    process.exitCode = 0
+    const out = JSON.parse(await quiet(['spec-env', 'colour', '--dir', mine.dir, '--json']))
+    assert.deepStrictEqual(out.others.map((o) => [o.name, o.colour]), [['acme', autoColour('acme-two')]])
+    assert.notStrictEqual(out.colour, autoColour('acme-two'))
+    assert.deepStrictEqual(out.shared, [])
+  } finally {
+    process.env.CLAUDE_CONFIG_DIR = saved
+    other.cleanup()
+    mine.cleanup()
   }
 })

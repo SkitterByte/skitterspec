@@ -455,8 +455,9 @@ through to a documented conservative default; see the field notes below.
   //   anywhere else          🟦 <the session's first prompt, cut to 40
   //                          characters>
   //   after /spec-complete   🟦✅ <spec>   (🟦➖ <spec> after /spec-cancel)
-  // 🟦 is this project's square: picked from its name, the same in every
-  // session, and changed on this machine with `spec-env colour <square>`.
+  // 🟦 is this project's square: picked from its name on first use, skipping
+  // squares the other projects on this machine hold, then kept, and changed
+  // on this machine with `/spec-colour <square>`.
   // `colour: false` drops the square and puts `· <project>` at the end.
   // The `session-title` hook sets it on every prompt, so a new phase, or a
   // move to another spec, shows on the next one. A session you renamed

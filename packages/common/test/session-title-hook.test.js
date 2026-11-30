@@ -6,6 +6,13 @@
  */
 
 const { test } = require('node:test')
+
+// The square lookup reads every project Claude Code has run in on this
+// machine. Point it at an empty transcripts root so no test reads, or pins
+// against, the real machine.
+process.env.CLAUDE_CONFIG_DIR = require('node:fs').mkdtempSync(
+  require('node:path').join(require('node:os').tmpdir(), 'skitterspec-colour-cfg-'),
+)
 const assert = require('node:assert')
 const fs = require('node:fs')
 const os = require('node:os')

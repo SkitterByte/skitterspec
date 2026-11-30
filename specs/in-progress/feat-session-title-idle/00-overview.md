@@ -156,7 +156,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | State-first shape, `.` hand-back | ✅ | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ✅ | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state from the completion prompt | ✅ | [04-finish-timing.md](04-finish-timing.md) |
-| 5 | No two projects share a square | ⬜ | [05-distinct-colours.md](05-distinct-colours.md) |
+| 5 | No two projects share a square | 🔄 | [05-distinct-colours.md](05-distinct-colours.md) |
 
 ## Open questions
 

@@ -92,7 +92,48 @@ const {
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared, finishOf } = require('./env/title.js')
-const { colourFor, writeColour, autoColour, colourCommand, SQUARES } = require('./env/colour.js')
+const { colourFor, ensureColour, writeColour, autoColour, colourCommand, SQUARES } = require('./env/colour.js')
+
+/**
+ * The other skitterspec projects on this machine and the square each shows:
+ * `[{ name, dir, colour }]` (feat-session-title-idle decision 13).
+ *
+ * The projects are the repos Claude Code sessions ran in (`knownDirs`, the list
+ * `/spec-tada` and `update --all` read), kept only where a skitterspec manifest
+ * says an install was made. WHAT WOULD FOOL THIS: a project never opened in a
+ * session on this machine is not listed, so its square can be handed out
+ * again; a project with colours off is left out, since it shows no square.
+ * Either way the cost is a repeated colour, never a wrong write.
+ */
+function otherProjectColours(dir) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p)
+    } catch {
+      return path.resolve(p)
+    }
+  }
+  const me = real(gitRepoOf(dir).repo || dir)
+  const repos = new Map()
+  for (const d of knownDirs(defaultRoot())) {
+    const r = gitRepoOf(d)
+    if (r.repo && !repos.has(real(r.repo))) repos.set(real(r.repo), r.repo)
+  }
+  const out = []
+  for (const [key, repo] of repos) {
+    if (key === me) continue
+    if (!fs.existsSync(path.join(repo, 'specs', '.core', '.skitterspec-manifest.json'))) continue
+    try {
+      const { config } = loadEnvConfig(repo)
+      if (config.session && config.session.colour === false) continue
+      const name = projectName(config) || path.basename(repo)
+      out.push({ name, dir: repo, colour: colourFor(repo, config, name) })
+    } catch {
+      // An unreadable config is that project's to fix; it holds no square here.
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name))
+}
 const {
   primaryAnchor,
   attachProject,
@@ -4956,7 +4997,10 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         // A colour command is not what the session is about, so it never
         // becomes its label.
         prompt: asked ? null : flags.prompt,
-        colour: config.session.colour === false ? null : colourFor(dir, config, projectName(config)),
+        colour:
+          config.session.colour === false
+            ? null
+            : ensureColour(dir, config, projectName(config), () => otherProjectColours(dir)),
         finished,
       })
     }
@@ -4974,7 +5018,6 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
 function specEnvColour(dir, config, value, flags = {}) {
   const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
   const name = projectName(config)
-  const auto = autoColour(name)
   const changing = flags.unset || value !== undefined
   if (changing) {
     const w = writeColour(dir, config, flags.unset ? null : String(value).trim())
@@ -4984,29 +5027,43 @@ function specEnvColour(dir, config, value, flags = {}) {
       return
     }
   }
-  const colour = colourFor(dir, config, name)
+  let others = []
+  try {
+    others = otherProjectColours(dir)
+  } catch {
+    others = []
+  }
+  // A clear hands the square back to the picker, which pins the next free one.
+  const colour = ensureColour(dir, config, name, () => others)
   const off = config.session.colour === false
   const whose = name ? `${name}'s` : "this project's"
+  const shared = others.filter((o) => o.colour === colour).map((o) => o.name)
   // A change confirms itself and says when it shows; only a bare look lists
   // the squares, since that is the one moment someone is choosing.
   let text
-  if (flags.unset) text = `spec-env colour: cleared — ${whose} square is back to ${auto} (automatic)\n`
+  if (flags.unset) text = `spec-env colour: cleared — ${whose} square is now ${colour}, the next one free\n`
   else if (changing) text = `spec-env colour: ${whose} square is now ${colour} on this machine\n`
   else {
-    text =
-      `spec-env colour: ${whose} square is ${colour || 'none (no project name)'}` +
-      `${colour && colour === auto ? ' (automatic)' : ''}\n` +
-      `  choose from: ${SQUARES.join(' ')}   (spec-env colour <square>, or --unset)\n`
+    const used = new Set(others.map((o) => o.colour))
+    const free = SQUARES.filter((q) => q !== colour && !used.has(q))
+    text = `spec-env colour: ${whose} square is ${colour || 'none (no project name)'}\n`
+    if (others.length) {
+      const width = Math.max(...others.map((o) => o.name.length))
+      text += '  other projects on this machine:\n'
+      for (const o of others) {
+        text += `    ${o.colour} ${o.colour === colour ? `${o.name.padEnd(width)}   same as this one` : o.name}\n`
+      }
+    }
+    text += `  free: ${free.length ? free.join(' ') : 'none — every square is taken'}   (spec-env colour <square>, or --unset)\n`
   }
-  // Through `/spec-colour` the title hook has already applied it on that very
-  // prompt; from a shell it waits for the next one.
   if (changing) {
     text += flags.viaCommand
       ? '  this session shows it now; others on their next prompt\n'
       : '  shows from the next prompt you send a session (a ! command is not a prompt — /spec-colour is)\n'
+    if (shared.length) text += `  ${shared.join(', ')} ${shared.length === 1 ? 'has' : 'have'} it too\n`
   }
   if (off) text += '  session.colour is false in env.config.json, so titles show the name instead\n'
-  say({ ok: true, colour, automatic: colour === auto, off, squares: SQUARES }, text)
+  say({ ok: true, colour, shared, others, off, squares: SQUARES }, text)
 }
 
 /**

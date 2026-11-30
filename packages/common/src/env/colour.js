@@ -10,8 +10,14 @@
  *
  * Two places, most specific first:
  *
- *   1. `.spec-env/local.json` `colour`   this person, this project (`spec-env colour`)
+ *   1. `.spec-env/local.json` `colour`   this person, this project
  *   2. a hash of the project's name      everyone, with nothing set up
+ *
+ * PINNED ON FIRST USE (decision 13). A project with nothing set takes its
+ * name's square, or the next one free after it, skipping the squares the
+ * other skitterspec projects on this machine already hold, and writes it to
+ * `local.json` so it never moves when another project appears. Only once all
+ * eight are taken does a square repeat.
  *
  * PER MACHINE, NOT COMMITTED. Colours only need to differ between the projects
  * on one machine, and one teammate's set of projects is not another's, so the
@@ -47,6 +53,47 @@ function colourFor(rootDir, config, project) {
   const set = local.ok ? local.data.colour : null
   if (SQUARES.includes(set)) return set
   return autoColour(project)
+}
+
+/**
+ * The square a project should take: its name's square, or the next free one
+ * after it in `SQUARES`, given the squares other projects hold. When none is
+ * free it keeps its name's square. Pure.
+ */
+function pickColour(name, taken = []) {
+  const own = autoColour(name)
+  if (!own) return null
+  const busy = new Set(taken)
+  const start = SQUARES.indexOf(own)
+  for (let i = 0; i < SQUARES.length; i++) {
+    const q = SQUARES[(start + i) % SQUARES.length]
+    if (!busy.has(q)) return q
+  }
+  return own
+}
+
+/**
+ * This project's square, pinning one on first use. `others()` lists the other
+ * projects on this machine as `{ name, colour }`; it is called only when
+ * nothing is pinned, so a prompt in a pinned project pays nothing for it.
+ *
+ * CANNOT TELL ROUTES TO THE AUTOMATIC SQUARE. A lookup that throws counts as no
+ * other projects, and a `local.json` that cannot be read is never written:
+ * the square is then the name's, as before this existed.
+ */
+function ensureColour(rootDir, config, project, others = () => []) {
+  const local = readLocal(rootDir, config)
+  if (local.ok && SQUARES.includes(local.data.colour)) return local.data.colour
+  if (!local.ok) return autoColour(project)
+  let taken = []
+  try {
+    taken = (others() || []).map((o) => o && o.colour).filter((q) => SQUARES.includes(q))
+  } catch {
+    taken = []
+  }
+  const pick = pickColour(project, taken)
+  if (pick) writeColour(rootDir, config, pick)
+  return pick
 }
 
 /**
@@ -87,4 +134,4 @@ function colourCommand(prompt) {
   return { value: m[1] }
 }
 
-module.exports = { SQUARES, autoColour, colourFor, writeColour, colourCommand }
+module.exports = { SQUARES, autoColour, colourFor, pickColour, ensureColour, writeColour, colourCommand }
