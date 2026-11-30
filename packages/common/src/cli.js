@@ -92,7 +92,7 @@ const {
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared } = require('./env/title.js')
-const { colourFor, writeColour, SQUARES } = require('./env/colour.js')
+const { colourFor, writeColour, autoColour, SQUARES } = require('./env/colour.js')
 const {
   primaryAnchor,
   attachProject,
@@ -4948,7 +4948,10 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
  */
 function specEnvColour(dir, config, value, flags = {}) {
   const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
-  if (flags.unset || value !== undefined) {
+  const name = projectName(config)
+  const auto = autoColour(name)
+  const changing = flags.unset || value !== undefined
+  if (changing) {
     const w = writeColour(dir, config, flags.unset ? null : String(value).trim())
     if (!w.ok) {
       process.exitCode = 1
@@ -4956,13 +4959,23 @@ function specEnvColour(dir, config, value, flags = {}) {
       return
     }
   }
-  const colour = colourFor(dir, config, projectName(config))
+  const colour = colourFor(dir, config, name)
   const off = config.session.colour === false
-  say(
-    { ok: true, colour, off, squares: SQUARES },
-    `spec-env colour: ${colour || 'none (no project name)'}${off ? ' — session.colour is false, so titles show the name instead' : ''}\n` +
-      `  choose from: ${SQUARES.join(' ')}\n`,
-  )
+  const whose = name ? `${name}'s` : "this project's"
+  // A change confirms itself and says when it shows; only a bare look lists
+  // the squares, since that is the one moment someone is choosing.
+  let text
+  if (flags.unset) text = `spec-env colour: cleared — ${whose} square is back to ${auto} (automatic)\n`
+  else if (changing) text = `spec-env colour: ${whose} square is now ${colour} on this machine\n`
+  else {
+    text =
+      `spec-env colour: ${whose} square is ${colour || 'none (no project name)'}` +
+      `${colour && colour === auto ? ' (automatic)' : ''}\n` +
+      `  choose from: ${SQUARES.join(' ')}   (spec-env colour <square>, or --unset)\n`
+  }
+  if (changing) text += '  shows from the next prompt you send a session (a ! command is not a prompt)\n'
+  if (off) text += '  session.colour is false in env.config.json, so titles show the name instead\n'
+  say({ ok: true, colour, automatic: colour === auto, off, squares: SQUARES }, text)
 }
 
 /**

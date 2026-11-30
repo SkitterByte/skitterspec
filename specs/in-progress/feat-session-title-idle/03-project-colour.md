@@ -31,6 +31,8 @@ tests.
       `node scripts/docs-freshness.js verify reference`
 - [x] Run `pnpm build`, `pnpm relink` and `pnpm test` — green before the phase
       is done
+- [x] Tidy `spec-env colour`'s output: a set or clear confirms itself and says
+      it shows from the next prompt; only a bare look lists the squares
 
 ## Manual steps
 
@@ -42,14 +44,16 @@ tests.
   cd /Users/reubengreaves/code/skitterspec-wt/session-title-idle && claude --remote-control
   ```
 
-- [ ] In that session, change the square, send another prompt, and check the
+- [ ] In that session, change the square, then send a real prompt (a `!`
+      command is not one, so it never fires the title hook), and check the
       title now starts 🟩
 
   ```sh
   ! node_modules/.bin/skitterspec spec-env colour 🟩
   ```
 
-- [ ] Put it back to the automatic square
+- [ ] Put it back to the automatic square, send a prompt, and check 🟨 is
+      back
 
   ```sh
   ! node_modules/.bin/skitterspec spec-env colour --unset
