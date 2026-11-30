@@ -143,7 +143,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Spike: does a `Stop` hook's title apply? | ✅ | [01-spike.md](01-spike.md) |
-| 2 | State-first shape, `.` hand-back | 🔄 | [02-title-shape.md](02-title-shape.md) |
+| 2 | State-first shape, `.` hand-back | ✅ | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ⬜ | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state from the completion prompt | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
 
@@ -176,3 +176,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `feat-session-titles` showed the phase being built. Otherwise a spec
   building its last phase and one with every phase built both read
   `total/total`, and only the second owes `/spec-complete` (decision 3).
+- 2026-11-30 — Phase 2, checked on the phone in a fresh session
+  (`3ce2e6e7`): the title read `🔄 1/4 feat-session-title-idle · skitterspec`,
+  and `/rename .` left the session hook-owned (`handsOff: false`). Inside a
+  spec the hand-back retitles to the same spec title, so the record cannot
+  show the fresh label; the engine tests cover that.

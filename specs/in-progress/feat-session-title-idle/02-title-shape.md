@@ -2,9 +2,9 @@
 github_issue_id: "#382"
 ---
 
-# Phase 2 — State-first shape, `.` hand-back 🔄
+# Phase 2 — State-first shape, `.` hand-back ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** the engine answers the state-first shapes on a prompt and `.`
 hands a session back, proven by engine and hook tests. The colour is phase 3;
@@ -29,12 +29,12 @@ hands a session back, proven by engine and hook tests. The colour is phase 3;
 
 ## Manual steps
 
-- [ ] In a fresh session in this worktree, check the phone list shows
+- [x] In a fresh session in this worktree, check the phone list shows
       `🔄 1/4 feat-session-title-idle…` after one prompt
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec-wt/session-title-idle && claude --remote-control
   ```
 
-- [ ] `/rename .`, check the list shows `.`, send a prompt, and check it is
+- [x] `/rename .`, check the list shows `.`, send a prompt, and check it is
       retitled from that prompt
