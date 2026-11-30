@@ -49,6 +49,7 @@
  *               // (push + pull request; base moves when the host merges)
  *     guards:   { refuseTeardownIfDirty, refuseTeardownIfUnpushed },
  *     teardown: { deleteRemoteBranch },
+ *     session:  { title },  // false stops the session-title hook
  *     live:     { migrations: [ "glob", ... ],  // migration globs → `live take`
  *               // refuses a branch that changes them (code-only v1)
  *                 afterSwitch: [ "cmd" | { run, when } | { setup: true }, ... ],
@@ -354,6 +355,11 @@ const DEFAULT_CONFIG = Object.freeze({
   // tries at a red phase before the run stops. An unrecognised value falls back
   // to its default — never to "auto": a typo must not make a run unattended.
   auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3 }),
+  // `title` (default true): the `session-title` hook names each Claude Code
+  // session after its project, spec and phase (`env/title.js`). False stops
+  // it for this project; a title somebody set by hand is never touched either
+  // way.
+  session: Object.freeze({ title: true }),
   // Live overlay (`spec-env live`). `migrations` is a list of globs marking
   // migration files; a branch that changes any of them is treated as stateful and
   // `live take` refuses it (code-only v1). Default: none (nothing is stateful).
@@ -513,6 +519,7 @@ function defaults() {
     teardown: { ...DEFAULT_CONFIG.teardown },
     review: { ...DEFAULT_CONFIG.review, reviewers: [] },
     auto: { ...DEFAULT_CONFIG.auto },
+    session: { ...DEFAULT_CONFIG.session },
     live: { migrations: [], afterSwitch: [], refusedReach: null, snapshot: null, restore: null, host: '127.0.0.1' },
     hotfix: { ...DEFAULT_CONFIG.hotfix, targets: [] },
   }
@@ -923,6 +930,8 @@ function mergeConfig(base, parsed) {
       base.review.reviewers = normalizeReviewers(parsed.review.reviewers)
     }
   }
+
+  if (isObject(parsed.session)) assign(base.session, parsed.session, 'title', 'boolean')
 
   if (isObject(parsed.auto)) {
     if (parsed.auto.default === 'auto' || parsed.auto.default === 'supervised') base.auto.default = parsed.auto.default

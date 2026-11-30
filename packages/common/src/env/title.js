@@ -1,0 +1,208 @@
+'use strict'
+
+/**
+ * The session title — what a Claude Code session in this project is called.
+ *
+ * A session list is unreadable with several specs in flight: the generated
+ * titles summarise a first prompt and carry neither the project nor the spec.
+ * A hook may set the title on every prompt, so the engine answers one
+ * question here: what should this session be called now, or `null` for
+ * "leave it alone".
+ *
+ * `null` IS THE ANSWER TO EVERY CANNOT-TELL (`.claude/rules/negative-checks.md`
+ * rule 4). The hook runs on every prompt of every session, so anything this
+ * cannot establish — no project name, no session id, an unreadable record —
+ * must cost nothing and say nothing. Being wrong the quiet way leaves a title
+ * as it was; being wrong the other way overwrites a name somebody chose.
+ */
+
+const fs = require('node:fs')
+const path = require('node:path')
+
+// Where the ownership record lives: beside `main-allow.json`, in the primary
+// checkout's state dir, so every worktree of a project shares one.
+const TITLES_FILE = 'titles.json'
+const SEPARATOR = ' · '
+const LABEL_LENGTH = 40
+// How many of its own titles the record keeps per session, and for how long.
+// A session moves through a handful of specs and phases, not hundreds.
+const KEEP_TITLES = 50
+const KEEP_DAYS = 30
+
+function titlesPath(rootDir, config) {
+  return path.resolve(rootDir, path.dirname(config.registry), TITLES_FILE)
+}
+
+/** A prompt as a one-line label: whitespace collapsed, cut to 40 characters. */
+function labelOf(prompt) {
+  if (typeof prompt !== 'string') return null
+  const flat = prompt.replace(/\s+/g, ' ').trim()
+  if (!flat) return null
+  return flat.length > LABEL_LENGTH ? flat.slice(0, LABEL_LENGTH - 1).trimEnd() + '…' : flat
+}
+
+/**
+ * The title for a session, from what it is working on. Pure.
+ *
+ *   in a spec with phases    project · spec · n/total   (n = first unfinished)
+ *   every phase done         project · spec · done
+ *   no phases (epic, /no-spec, a legacy layout)   project · name
+ *   in no spec               project · label
+ *
+ * `null` without a project name, and without a spec or a label to put after
+ * it: the project alone names nothing a session list does not already show.
+ */
+function titleFor({ project, spec = null, phases = null, label = null } = {}) {
+  if (typeof project !== 'string' || !project.trim()) return null
+  const parts = [project.trim()]
+  if (spec) {
+    parts.push(spec)
+    const total = phases && Number.isInteger(phases.total) ? phases.total : 0
+    const done = phases && Number.isInteger(phases.done) ? phases.done : 0
+    if (total > 0) parts.push(done >= total ? 'done' : `${done + 1}/${total}`)
+  } else {
+    const cut = labelOf(label)
+    if (!cut) return null
+    parts.push(cut)
+  }
+  return parts.join(SEPARATOR)
+}
+
+/**
+ * Read the ownership record. Three states, kept apart on purpose: a missing
+ * file is an empty record, a readable one is itself, and a file that is there
+ * but is not the expected JSON is `corrupt` — which the caller treats as
+ * cannot-tell and never writes over.
+ */
+function readTitles(rootDir, config) {
+  let text
+  try {
+    text = fs.readFileSync(titlesPath(rootDir, config), 'utf-8')
+  } catch (error) {
+    return error && error.code === 'ENOENT' ? { sessions: {} } : { corrupt: true }
+  }
+  try {
+    const parsed = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { corrupt: true }
+    const sessions = parsed.sessions
+    if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions)) return { corrupt: true }
+    return { sessions }
+  } catch {
+    return { corrupt: true }
+  }
+}
+
+// Written to a sibling and renamed, so a reader never sees half a file. Two
+// sessions prompting in the same instant can still lose one of the two
+// updates; `decideTitle` re-adopts a title that matches the one it wants, so
+// the cost of that is a title left alone until its phase next moves.
+function writeTitles(rootDir, config, sessions) {
+  const file = titlesPath(rootDir, config)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, sessions }, null, 2) + '\n')
+  fs.renameSync(tmp, file)
+}
+
+/** Drop sessions not seen for 30 days. Pure. An undated entry is kept. */
+function pruneTitles(sessions, now) {
+  const cutoff = now.getTime() - KEEP_DAYS * 24 * 60 * 60 * 1000
+  const out = {}
+  for (const [id, entry] of Object.entries(sessions || {})) {
+    const at = entry && entry.at ? Date.parse(entry.at) : NaN
+    if (Number.isFinite(at) && at < cutoff) continue
+    out[id] = entry
+  }
+  return out
+}
+
+/**
+ * Should the session be retitled, and to what? Pure.
+ *
+ *   wanted   the title the session's work calls for, or null
+ *   current  the session's custom title as the hook was handed it; absent when
+ *            the session has none
+ *   entry    this session's record: `{ titles, handsOff, label, at }`, or null
+ *
+ * Returns `{ title, entry }`: `title` is what to set (null = leave it), and
+ * `entry` is the record to keep for the session.
+ *
+ * WHOSE TITLE IS IT. Claude Code hands a hook's own title back exactly as it
+ * hands back a `/rename`, so the record is what tells them apart: a current
+ * title this session was never given by the hook is the user's, and the
+ * session is hands-off from then on — a later change of phase or of spec does
+ * not touch it. Hands-off lifts when the title is back at the default: no
+ * custom title at all, or one the hook set.
+ *
+ * WHAT WOULD FOOL THIS: a record that lost this session's entry (pruned, or
+ * one of two simultaneous writes) makes the hook's own title look like the
+ * user's. A current title equal to the one wanted now is therefore adopted as
+ * the hook's, which heals the common case; a title from an earlier phase is
+ * not, and that session stays as it is until it is renamed. Quiet, and the
+ * safe way round.
+ */
+function decideTitle({ wanted = null, current = null, entry = null, now = new Date() } = {}) {
+  const titles = entry && Array.isArray(entry.titles) ? entry.titles.filter((t) => typeof t === 'string') : []
+  const next = {
+    titles,
+    handsOff: false,
+    label: entry && typeof entry.label === 'string' ? entry.label : null,
+    at: now.toISOString(),
+  }
+  const has = typeof current === 'string' && current.trim() !== ''
+  if (has && current !== wanted && !titles.includes(current)) {
+    return { title: null, entry: { ...next, handsOff: true } }
+  }
+  if (!wanted) return { title: null, entry: next }
+  if (!titles.includes(wanted)) next.titles = [...titles, wanted].slice(-KEEP_TITLES)
+  // Unchanged: the session already carries it, so there is nothing to print.
+  if (has && current === wanted) return { title: null, entry: next }
+  return { title: wanted, entry: next }
+}
+
+/**
+ * The whole answer for one prompt: read the record, decide, write it back.
+ *
+ * ctx: { rootDir, config, project, spec, phases, sessionId, current, prompt, now }
+ *
+ * Returns the title to set, or null. Writes nothing when the feature is off,
+ * when there is no session id to keep a record under, and when the record is
+ * unreadable.
+ */
+function sessionTitle(ctx) {
+  const { rootDir, config, project, spec = null, phases = null, sessionId, current = null, prompt = null } = ctx
+  const now = ctx.now || new Date()
+  if (!config || !config.session || config.session.title === false) return null
+  // No id means no way to tell this session's titles from the user's, and
+  // answering anyway is how a `/rename` gets overwritten.
+  if (typeof sessionId !== 'string' || !sessionId.trim()) return null
+  const read = readTitles(rootDir, config)
+  if (read.corrupt) return null
+  const entry = read.sessions[sessionId] || null
+  // The label is the session's first prompt, set once and then left, so a
+  // session that leaves a spec goes back to the name it started with.
+  const label = (entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
+  const wanted = titleFor({ project, spec, phases, label })
+  const decided = decideTitle({ wanted, current, entry, now })
+  decided.entry.label = label || null
+  try {
+    writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: decided.entry }, now))
+  } catch {
+    // A title the record could not keep would come back next prompt looking
+    // like the user's, so it is not set at all.
+    return null
+  }
+  return decided.title
+}
+
+module.exports = {
+  TITLES_FILE,
+  titlesPath,
+  labelOf,
+  titleFor,
+  readTitles,
+  writeTitles,
+  pruneTitles,
+  decideTitle,
+  sessionTitle,
+}

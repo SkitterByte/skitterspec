@@ -116,7 +116,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Spike: measure what Claude Code does with a hook-set title | ✅ | [01-spike.md](01-spike.md) |
-| 2 | Title engine, ownership record and config key | ⬜ | [02-title-engine.md](02-title-engine.md) |
+| 2 | Title engine, ownership record and config key | ✅ | [02-title-engine.md](02-title-engine.md) |
 | 3 | The hook, its install and the docs | ⬜ | [03-hook-and-install.md](03-hook-and-install.md) |
 
 ## Open questions
@@ -154,3 +154,13 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   list needs. The payload also carries `agent_type`, unused here.
 - 2026-11-30 — Decision 4 unchanged: no measurement contradicted it, and the
   fallback (first prompt, cut to 40 characters) is what phase 2 builds.
+- 2026-11-30 — Phase 2: the record keeps every title the hook set for a
+  session, not only the last, so renaming back to any of them hands the
+  session back. A title equal to the one wanted now is adopted as the hook's
+  even when the record has no entry, which heals a lost record.
+- 2026-11-30 — Phase 2: the label outside a spec is the first prompt the
+  engine sees for the session, kept in the record, so a session that leaves a
+  spec goes back to the name it started with.
+- 2026-11-30 — Phase 2: `spec-env title` and `session.title` are documented in
+  `docs/reference.html` and `env.config.md` here, not in phase 3, because the
+  docs tests refuse an undocumented verb. Phase 3 documents the hook.

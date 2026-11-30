@@ -52,6 +52,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'nospec',
   'main',
   'project',
+  'title',
 ])
 const { forkMatch, planBaseReport } = require('./env/base.js')
 const { readBasePin, writeBasePin, clearBasePin } = require('./env/basepin.js')
@@ -85,8 +86,10 @@ const {
   parseBaseVersion,
   BUCKETS,
   readTicket,
+  readPhases,
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
+const { sessionTitle } = require('./env/title.js')
 const {
   primaryAnchor,
   attachProject,
@@ -388,6 +391,9 @@ Usage:
                                                   (advisory — always exits 0)
                                 status            list provisioned specs + port blocks
                                 resolve <spec>    print resolved slug/type/branch/paths
+                                title             what a session standing in --dir should be
+                                                  called (--session <id> [--current <title>]
+                                                  [--prompt <text>] --json); null = leave it
                                 resume [spec|#N]  an in-flight spec: its blockers, and the plan
                                                   to rebuild its worktree from its branch
                                                   (prints commands; creates nothing)
@@ -4776,6 +4782,84 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
   )
 }
 
+function sayTitle(title, flags = {}) {
+  if (flags.json) process.stdout.write(JSON.stringify({ title: title || null }) + '\n')
+  else process.stdout.write(`spec-env title: ${title || 'unchanged'}\n`)
+}
+
+/**
+ * The spec a session standing in `cwd` is working on, or null.
+ *
+ * STRICTER THAN A BARE VERB, on purpose. `provisionedSpecChoice` also answers
+ * "the only spec provisioned" and "the one last live", which suit a person who
+ * typed a command and can read which spec it picked. A title is set with
+ * nobody looking, on every session in the project, so a session in the primary
+ * checkout must not be named after a spec merely because that spec is the only
+ * one in flight. Two positive signals, and nothing else:
+ *
+ *   1. `cwd` is inside a spec's worktree;
+ *   2. `cwd` is inside the primary checkout and its branch is a spec's branch
+ *      (`checkout` mode, or a spec taken live).
+ */
+function specForSession(dir, config, cwd) {
+  const here = provisionedSpecChoice(dir, config, cwd, { lastLive: false })
+  if (here.via === 'here') return resolveSpecWithWorktree(dir, config, here.folder)
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(path.resolve(p))
+    } catch {
+      return path.resolve(p)
+    }
+  }
+  const at = real(cwd)
+  const primary = real(dir)
+  if (at !== primary && !at.startsWith(primary + path.sep)) return null
+  const git = gitReader(dir)
+  const branch = currentBranch(git)
+  if (!branch || branch === resolveBaseBranch(config, git)) return null
+  const worktreePaths = liveWorktreePaths(git)
+  for (const s of allSpecs(dir, config, worktreePaths, speclessMap(dir, config))) {
+    const spec = resolveSpecWithWorktree(dir, config, s.folder)
+    if (spec.branch === branch) return spec
+  }
+  return null
+}
+
+/**
+ * `skitterspec spec-env title --dir <cwd> --session <id> [--current <title>]
+ * [--prompt <text>] --json` (feat-session-titles)
+ *
+ * Answers `{ "title": "…" }` when the session should be retitled and
+ * `{ "title": null }` when it should be left alone. The `session-title` hook
+ * relays the first and stays silent on the second.
+ *
+ * EXIT 0 AND `null` ON EVERY CANNOT-TELL. This runs on every prompt of every
+ * session, so anything that throws on the way — a spec that will not resolve,
+ * a base branch that will not either — is a session left as it was, never a
+ * failed prompt.
+ */
+function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
+  let title = null
+  try {
+    if (config.session.title !== false) {
+      const spec = specForSession(dir, config, invokedFrom)
+      title = sessionTitle({
+        rootDir: dir,
+        config,
+        project: projectName(config),
+        spec: spec ? spec.folder : null,
+        phases: spec && !spec.specless ? readPhases(spec.path) : null,
+        sessionId: flags.session,
+        current: flags.current,
+        prompt: flags.prompt,
+      })
+    }
+  } catch {
+    title = null
+  }
+  sayTitle(title, flags)
+}
+
 /**
  * `skitterspec spec-env run <resolve|phase|stop|compacted|end|status> [spec]`
  * (feat-autonomous-run)
@@ -8652,6 +8736,8 @@ async function specEnv(rest) {
     else if (args[i] === '--strategy') flags.strategy = args[++i]
     else if (args[i] === '--from') flags.from = args[++i]
     else if (args[i] === '--session') flags.session = args[++i]
+    else if (args[i] === '--current') flags.current = args[++i]
+    else if (args[i] === '--prompt') flags.prompt = args[++i]
     else if (args[i] === '--path') flags.path = args[++i]
     else if (args[i] === '--cwd') flags.cwd = args[++i]
     else if (args[i] === '--command') flags.command = args[++i] ?? ''
@@ -8684,6 +8770,12 @@ async function specEnv(rest) {
 
   const { config, present, unknown, deprecated, badReviewers } = loadEnvConfig(dir)
   attachProject(config, anchor)
+  // `title` is asked by a hook on every prompt, so "not configured" is an
+  // answer in its own shape and never a paragraph of advice.
+  if (!present && sub === 'title') {
+    sayTitle(null, flags)
+    return
+  }
   if (!present) {
     process.stdout.write(
       'spec-env: isolation not enabled (no specs/.core/env.config.json).\n' +
@@ -8826,6 +8918,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'resolve':
       specEnvResolve(dir, config, positional[0], flags)
+      break
+    case 'title':
+      specEnvTitle(dir, config, flags, invokedFrom)
       break
     case 'resume':
       specEnvResume(dir, config, positional[0], flags)

@@ -5,7 +5,7 @@ in-progress spec).
 Provisioning is folded into `/spec-start`, teardown into `/spec-complete` ·
 `/spec-cancel`, trying a spec on your usual ports is `/spec-live`, and reading a
 spec's diff is `/spec-diff`; the `skitterspec spec-env
-<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|review|stage|checks|status|resolve|resume|run|base>` CLI is
+<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|review|stage|checks|status|resolve|resume|run|base|title>` CLI is
 the engine beneath them.
 
 **Once this file is present, isolation is the default policy:** `/spec-start` gives
@@ -423,6 +423,22 @@ through to a documented conservative default; see the field notes below.
     "default": "supervised",
     "then": "pause",
     "maxFixAttempts": 3
+  },
+
+  // Session titles. `title` (default true): each Claude Code session in this
+  // project is named for what it is working on, so session lists (the mobile
+  // app, claude.ai/code, `claude agents`) say which project and spec a session
+  // belongs to:
+  //   in a spec's worktree   <project> · <spec> · <n>/<total>   ("done" when
+  //                          every phase is)
+  //   anywhere else          <project> · <the session's first prompt, cut to
+  //                          40 characters>
+  // The title follows the session: a new phase, or a move to another spec,
+  // shows on the next prompt. A session you renamed yourself (`/rename`) is
+  // left alone until you rename it back to a title it was given. false stops
+  // all of it for this project.
+  "session": {
+    "title": true
   },
 
   // Live overlay (`spec-env live` / `/spec-live`): test a spec on the already-
