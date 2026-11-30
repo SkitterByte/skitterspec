@@ -10,7 +10,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/278"
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/278
 > **Author:** Reuben Greaves
 > **Raised:** 2026-11-20
-> **Area:** packages/{github,linear,jira,azure-boards}/package.json, packages/skitterspec-*/package.json, packages/common/src/init.js, packages/common/src/cli.js, packages/common/src/tada/transcripts.js, packages/common/assets/rules/spec-planning.md, packages/*/MIGRATION.md, docs
+> **Area:** packages/{github,linear,jira,azure-boards}/package.json, packages/skitterspec-*/package.json, packages/common/src/init.js, packages/common/src/cli.js, packages/common/src/updateall.js, packages/common/src/tada/transcripts.js, packages/common/assets/rules/spec-planning.md, packages/*/MIGRATION.md, packages/skitterspec/README.md, docs
 > **Stack:** worktree
 > **Docs:** index, reference, github, linear, jira, azure-boards
 
@@ -151,9 +151,10 @@ Conversions the guide walks through:
 | CLI command | add | `skitterspec update --all` |
 | Config key | add | manifest `distribution` |
 | Service | update | `renderCommand` launcher maps bin → package; PATH rung checks the named bin |
-| Service | update | `init`/`update` warn on a missing base and on a base/provider version mismatch |
-| Skill/rule | update | `spec-planning.md` binary-name contract |
+| Service | update | `init`/`update` warn on a missing base (the version-mismatch warning was dropped with decision 3) |
+| Skill/rule | update | `spec-planning.md` binary-name contract (rewritten in phase 1; the paragraph has since been cut from the rule) |
 | Docs | update | `MIGRATION.md` (base + four providers), index, reference, provider pages |
+| Docs | update | `packages/skitterspec/README.md` "Pick one distribution": still says install exactly one |
 
 ## Phases
 
@@ -206,3 +207,19 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   its tests; the docs now say to install the latest of both and update them
   together. A real pairing check (each provider recording the base it
   shipped with) is a possible follow-up.
+- 2026-11-30 — Reviewed vs codebase (base 25.0.0, GitHub and Azure Boards
+  5.0.0). Phases 1 and 2 hold: no provider package exposes `skitterspec`,
+  the launcher maps bin to package, the manifest records `distribution`,
+  and `update --all` is in `updateall.js`. Refreshed the Impact map: the
+  version-mismatch warning is gone (decision 3), and the binary-name
+  paragraph has since been cut from `spec-planning.md`. Found the base
+  README's "Pick one distribution" section still saying "install exactly
+  one", which phase 3 claimed to have replaced; added it as a phase 3
+  task. Ticked manual step 1 for the Mac: all three are installed globally
+  and answer `--version`. Since this spec landed, the base forwards
+  `init`/`update` to a project's provider (bug-base-update-clobbers-provider);
+  `update --all` is deliberately not forwarded, so decision 8 stands.
+  Linear and Jira are now parked (chore-park-linear-jira) at 20.2.3 and
+  3.2.3, both without the alias, so decision 1 holds for all four.
+  `feat/global-install` has no commits of its own and sat 224 behind
+  `main` at review time.

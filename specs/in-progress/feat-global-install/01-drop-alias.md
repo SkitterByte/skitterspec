@@ -24,7 +24,7 @@ a global-install test into a scratch prefix and by the launcher tests).
       project, naming the install to add (decision 5).
 - [x] Warn in `update` when the base's version differs from the provider's
       (decision 3); stays silent when they match or when the base can't be
-      asked.
+      asked. *Removed before release, with decision 3.*
 - [x] Rewrite the binary-name contract paragraph in `spec-planning.md`
       ("one entry point under two names" → the base answers `skitterspec`).
 - [x] Tests: two fake providers plus the base `npm i -g --prefix <scratch>`
