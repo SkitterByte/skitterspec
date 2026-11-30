@@ -130,7 +130,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Titles lead with a project or product code, squares retired | ✅ | [01-product-square.md](01-product-square.md) |
-| 2 | `spec-env code`, `/spec-colour` removed on update | ⬜ | [02-colour-command.md](02-colour-command.md) |
+| 2 | `spec-env code`, `/spec-colour` removed on update | 🔄 | [02-colour-command.md](02-colour-command.md) |
 
 ## Open questions
 

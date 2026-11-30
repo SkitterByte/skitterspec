@@ -145,4 +145,58 @@ function sortKeys(v) {
   return v
 }
 
-module.exports = { setProjectKeys }
+/**
+ * Set (`code` a string) or remove (`code` null) `session.code`, by editing the
+ * text as `setProjectKeys` does (feat-product-colours decision 6). A
+ * `session` section is added at the end when there is none; removing the last
+ * key leaves an empty `session: {}` rather than guessing it was never wanted.
+ *
+ * @throws when the file is not a JSON object, `session` is not an object, or
+ *   the edit would not round-trip
+ */
+function setSessionCode(text, code) {
+  const parsed = JSON.parse(text)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('env.config.json is not a JSON object')
+  const indent = (/\n([ \t]+)"/.exec(text) || [null, '  '])[1]
+  const root = text.indexOf('{')
+  const top = members(text, root)
+  const session = top.members.find((m) => m.key === 'session')
+  let out = text
+  if (session && text[session.valueStart] !== '{') throw new Error('session in env.config.json is not an object — fix it by hand')
+  if (session) {
+    const inner = members(text, session.valueStart)
+    const at = inner.members.findIndex((m) => m.key === 'code')
+    const m = inner.members[at]
+    if (m && code != null) {
+      out = text.slice(0, m.valueStart) + JSON.stringify(code) + text.slice(m.valueEnd)
+    } else if (m) {
+      // Take the member with the separator before it, or after it when first.
+      const prev = inner.members[at - 1]
+      const next = inner.members[at + 1]
+      if (prev) out = text.slice(0, prev.valueEnd) + text.slice(m.valueEnd)
+      else if (next) out = text.slice(0, m.keyStart) + text.slice(next.keyStart)
+      else out = text.slice(0, session.valueStart + 1) + text.slice(inner.close)
+    } else if (code != null) {
+      const line = `${indent}${indent}"code": ${JSON.stringify(code)}`
+      const last = inner.members[inner.members.length - 1]
+      out = last
+        ? text.slice(0, last.valueEnd) + `,\n${line}` + text.slice(last.valueEnd)
+        : text.slice(0, session.valueStart + 1) + `\n${line}\n${indent}` + text.slice(inner.close)
+    }
+  } else if (code != null) {
+    const block = `${indent}"session": {\n${indent}${indent}"code": ${JSON.stringify(code)}\n${indent}}`
+    const last = top.members[top.members.length - 1]
+    out = last
+      ? text.slice(0, last.valueEnd) + `,\n${block}` + text.slice(last.valueEnd)
+      : text.slice(0, root + 1) + `\n${block}\n` + text.slice(top.close)
+  }
+  const expect = JSON.parse(text)
+  if (code != null) expect.session = { ...(expect.session || {}), code }
+  else if (expect.session) delete expect.session.code
+  if (JSON.stringify(sortKeys(JSON.parse(out))) !== JSON.stringify(sortKeys(expect))) {
+    throw new Error('the edit did not produce the expected config — nothing was written')
+  }
+  return out
+}
+
+module.exports = { setProjectKeys, setSessionCode }

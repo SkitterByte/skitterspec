@@ -259,3 +259,113 @@ test('the machine-wide lookup lists another repo per product, and a derived code
     mine.cleanup()
   }
 })
+
+// ── spec-env code ──────────────────────────────────────────────────────────
+
+async function code(argv) {
+  const orig = process.stdout.write
+  let out = ''
+  process.stdout.write = (chunk) => {
+    out += chunk
+    return true
+  }
+  try {
+    await run(['spec-env', 'code', ...argv])
+  } finally {
+    process.stdout.write = orig
+  }
+  return out
+}
+const cfgText = (dir) => fs.readFileSync(path.join(dir, 'specs', '.core', 'env.config.json'), 'utf8')
+
+test('spec-env code sets session.code in the tree you stand in, and --unset removes it', async () => {
+  const repo = makeRepo({ name: 'skitterspec-code-cmd-', config: { baseBranch: 'main', project: { name: 'acme' } } })
+  try {
+    const wt = repo.addWorktree('feat-x')
+    const set = JSON.parse(await code(['xyz', '--dir', wt, '--json']))
+    assert.strictEqual(set.code, 'XYZ')
+    assert.strictEqual(set.source, 'session.code')
+    assert.strictEqual(JSON.parse(cfgText(wt)).session.code, 'XYZ')
+    assert.strictEqual(JSON.parse(cfgText(repo.dir)).session, undefined, 'the primary checkout is not written')
+    const text = await code(['--unset', '--dir', wt])
+    assert.match(text, /removed session\.code/)
+    assert.deepStrictEqual(JSON.parse(cfgText(wt)).session, {})
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('stays silent: anything but three letters is refused and writes nothing', async () => {
+  const repo = makeRepo({ name: 'skitterspec-code-cmd-', config: { baseBranch: 'main', project: { name: 'acme' } } })
+  try {
+    const before = cfgText(repo.dir)
+    for (const bad of ['ab', 'abcd', 'a1c']) {
+      process.exitCode = 0
+      const out = JSON.parse(await code([bad, '--dir', repo.dir, '--json']))
+      assert.strictEqual(out.ok, false, bad)
+      assert.strictEqual(process.exitCode, 1)
+    }
+    process.exitCode = 0
+    assert.strictEqual(cfgText(repo.dir), before)
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('bare spec-env code shows the derived code, each product, and flags a shared code', async () => {
+  const other = makeRepo({ name: 'skitterspec-code-oth-', config: { baseBranch: 'main', project: { name: 'beta' }, session: { code: 'SVC' } } })
+  const repo = productsRepo(PRODUCTS)
+  const saved = process.env.CLAUDE_CONFIG_DIR
+  try {
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-code-root-'))
+    const proj = path.join(cfg, 'projects', 'other')
+    fs.mkdirSync(proj, { recursive: true })
+    fs.writeFileSync(path.join(proj, 's.jsonl'), JSON.stringify({ cwd: other.dir }) + '\n')
+    fs.writeFileSync(path.join(other.dir, 'specs', '.core', '.skitterspec-manifest.json'), '{}')
+    process.env.CLAUDE_CONFIG_DIR = cfg
+    const out = JSON.parse(await code(['--dir', repo.dir, '--json']))
+    assert.strictEqual(out.code, 'ACM')
+    assert.strictEqual(out.source, 'derived')
+    assert.deepStrictEqual(out.products, [
+      { key: 'app', code: 'APP', default: true },
+      { key: 'service', code: 'SVC', default: false },
+    ])
+    assert.deepStrictEqual(out.others.map((o) => [o.name, o.code, o.pinned]), [['beta', 'SVC', true]])
+    assert.deepStrictEqual(out.shared, ['beta'])
+    const text = await code(['--dir', repo.dir])
+    assert.match(text, /APP app {2}\(default\)/)
+    assert.match(text, /SVC beta {3}same as this one/)
+  } finally {
+    process.env.CLAUDE_CONFIG_DIR = saved
+    other.cleanup()
+    repo.cleanup()
+  }
+})
+
+test('spec-env code says when codes are off', async () => {
+  const repo = makeRepo({ name: 'skitterspec-code-cmd-', config: { baseBranch: 'main', project: { name: 'acme' }, session: { code: false } } })
+  try {
+    const out = JSON.parse(await code(['--dir', repo.dir, '--json']))
+    assert.strictEqual(out.off, true)
+    assert.strictEqual(out.code, null)
+    assert.match(await code(['--dir', repo.dir]), /codes are off/)
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('setSessionCode edits the text in place and round-trips', () => {
+  const { setSessionCode } = require('../src/env/projectedit.js')
+  const a = '{\n  "mode": "worktree",\n  "session": {\n    "title": true\n  }\n}\n'
+  const b = setSessionCode(a, 'ABC')
+  assert.strictEqual(b, '{\n  "mode": "worktree",\n  "session": {\n    "title": true,\n    "code": "ABC"\n  }\n}\n')
+  assert.strictEqual(setSessionCode(b, null), a)
+  assert.strictEqual(setSessionCode(b, 'XYZ'), b.replace('ABC', 'XYZ'))
+  assert.strictEqual(
+    setSessionCode('{\n  "mode": "worktree"\n}\n', 'QRS'),
+    '{\n  "mode": "worktree",\n  "session": {\n    "code": "QRS"\n  }\n}\n',
+  )
+  assert.strictEqual(setSessionCode('{\n  "session": {\n    "code": "AAA",\n    "title": true\n  }\n}\n', null), '{\n  "session": {\n    "title": true\n  }\n}\n')
+  assert.throws(() => setSessionCode('{ "session": true }', 'ABC'), /not an object/)
+  assert.throws(() => setSessionCode('[]', 'ABC'), /not a JSON object/)
+})

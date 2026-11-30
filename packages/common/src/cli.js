@@ -42,6 +42,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'hotfix',
   'live',
   'ide',
+  'code',
   'review',
   'stage',
   'checks',
@@ -350,7 +351,7 @@ const { planDev } = require('./env/dev.js')
 const { windowFor, windowLabel, humanLabel, localDay } = require('./tada/window.js')
 const { ROUTE: TADA_ROUTE, tadaQuery, recapKey: tadaRecapKey, recapPath: tadaRecapPath } = require('./tada/serve.js')
 const { defaultRoot, knownDirs } = require('./tada/transcripts.js')
-const { setProjectKeys } = require('./env/projectedit.js')
+const { setProjectKeys, setSessionCode } = require('./env/projectedit.js')
 const { buildDigest, gitRepoOf } = require('./tada/digest.js')
 const {
   readAllows: readProjectAllows,
@@ -470,6 +471,9 @@ Usage:
                                 ide [spec]        open the spec's worktree in your IDE
                                                   (--with <ide> this run; --set <ide> |
                                                    --unset this project on this machine)
+                                code [ABC]        this project's code in session titles, and each
+                                                  product's; ABC sets session.code in the
+                                                  env.config.json you stand in (--unset removes it)
                                 review <spec>     write an HTML page of the spec's diff
                                                   (--branch for the whole spec; --out, --json)
                                                   (--notes <json> merges a review pass back;
@@ -5041,6 +5045,98 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
 }
 
 /**
+ * `skitterspec spec-env code [<ABC>] [--unset] [--json]` (feat-product-colours)
+ * — show this project's code in session titles, and each product's; set or
+ * clear the committed `session.code`.
+ *
+ * THE WRITE GOES TO THE TREE YOU ARE STANDING IN, as `skitterspec project`'s
+ * does: in a worktree that is the branch, where the change is meant to land.
+ * It edits the text in place (`env/projectedit.js`), never regenerates it, and
+ * leaves committing to the caller. Product codes are not written here: they
+ * live in `products.json`, which is edited by hand.
+ */
+function specEnvCode(dir, config, value, flags = {}, invokedFrom = dir) {
+  const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
+  const refuse = (error) => {
+    process.exitCode = 1
+    say({ ok: false, error }, `spec-env code: ${error}. Nothing changed.\n`)
+  }
+  const changing = Boolean(flags.unset) || value !== undefined
+  let here = dir
+  if (changing) {
+    const code = flags.unset ? null : normaliseCode(String(value))
+    if (!flags.unset && !code) return refuse(`${JSON.stringify(String(value))} is not three letters`)
+    const top = gitReader(invokedFrom)(['rev-parse', '--show-toplevel'])
+    here = top ? projectIn(path.resolve(top), prefixOf(config)) : invokedFrom
+    const file = path.join(here, 'specs', '.core', 'env.config.json')
+    let edited
+    try {
+      edited = setSessionCode(fs.readFileSync(file, 'utf8'), code)
+    } catch (e) {
+      return refuse(`${file}: ${e.code === 'ENOENT' ? 'no such file' : e.message}`)
+    }
+    fs.writeFileSync(file, edited)
+    try {
+      config = loadEnvConfig(here).config
+    } catch (e) {
+      return refuse(e.message)
+    }
+  }
+  const name = projectName(config)
+  let others = []
+  try {
+    others = otherProjectCodes(dir)
+  } catch {
+    others = []
+  }
+  const off = config.session.code === false
+  const local = readLocal(dir, config)
+  const source = off
+    ? 'off'
+    : normaliseCode(config.session.code)
+      ? 'session.code'
+      : local.ok && normaliseCode(local.data.code)
+        ? 'kept on this machine'
+        : 'derived'
+  const code = off ? null : ensureCode(dir, config, name, () => others)
+  const products = productsOrNull(here) || productsOrNull(dir)
+  const productCodes = products
+    ? products.products
+        .map((p) => ({ key: p.key, code: normaliseCode(p.code), default: p.key === products.defaultProduct }))
+        .sort((a, b) => Number(b.default) - Number(a.default) || a.key.localeCompare(b.key))
+    : []
+  const mine = [code, ...productCodes.map((p) => p.code)].filter(Boolean)
+  const shared = others.filter((o) => mine.includes(o.code)).map((o) => o.name)
+  const whose = name ? `${name}'s` : "this project's"
+  let text = off
+    ? `spec-env code: codes are off (session.code false) — titles end with · ${name || '<project>'}\n`
+    : `spec-env code: ${whose} code is ${code || 'none (no project name)'}  (${source})\n`
+  if (productCodes.length) {
+    text += '  products — a session in a spec shows its product\'s code, in no spec the default\'s:\n'
+    for (const p of productCodes) text += `    ${p.code || '???'} ${p.key}${p.default ? '  (default)' : ''}\n`
+  }
+  if (changing) {
+    text += flags.unset
+      ? '  removed session.code from specs/.core/env.config.json — commit it to keep it\n'
+      : `  set session.code to ${code} in specs/.core/env.config.json — commit it to keep it\n`
+    text += '  titles show it from the next prompt\n'
+  } else if (others.length) {
+    const width = Math.max(...others.map((o) => o.name.length))
+    text += '  other projects on this machine:\n'
+    for (const o of others) {
+      const notes = []
+      if (!o.pinned) notes.push('not kept yet')
+      if (mine.includes(o.code)) notes.push('same as this one')
+      const twins = others.filter((x) => x !== o && x.code === o.code).map((x) => x.name)
+      if (twins.length) notes.push(`same as ${twins.join(', ')}`)
+      text += `    ${o.code} ${notes.length ? `${o.name.padEnd(width)}   ${notes.join(' · ')}` : o.name}\n`
+    }
+  }
+  if (!changing && !off) text += '  set it for everyone: spec-env code <ABC> (writes session.code; --unset removes it)\n'
+  say({ ok: true, code, source, products: productCodes, others, shared, off }, text)
+}
+
+/**
  * `skitterspec spec-env ide [spec] [--with <ide>] [--set <ide> | --unset] [--json]`
  * (feat-spec-ide) — open a spec's worktree in the reader's IDE.
  *
@@ -9248,6 +9344,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'ide':
       await specEnvIde(dir, config, positional[0], flags)
+      break
+    case 'code':
+      specEnvCode(dir, config, positional[0], flags, invokedFrom)
       break
     default:
       process.stdout.write(
