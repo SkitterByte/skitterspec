@@ -40,25 +40,33 @@ function scratch() {
 
 // ── the shapes ─────────────────────────────────────────────────────────────
 
-test('a spec with phases reads project · spec · n/total, n the first unfinished', () => {
+test('a spec with phases reads 🔄 n/total spec · project, n the phases done', () => {
   assert.strictEqual(
     titleFor({ project: 'skitterspec', spec: 'feat-global-install', phases: { done: 1, total: 4 } }),
-    'skitterspec · feat-global-install · 2/4',
+    '🔄 1/4 feat-global-install · skitterspec',
   )
-  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases: { done: 0, total: 3 } }), 'p · feat-x · 1/3')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases: { done: 0, total: 3 } }), '🔄 0/3 feat-x · p')
 })
 
-test('a spec with every phase done reads done', () => {
-  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases: { done: 3, total: 3 } }), 'p · feat-x · done')
+test('a spec with every phase built reads total/total, apart from one still building its last', () => {
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases: { done: 3, total: 3 } }), '🔄 3/3 feat-x · p')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases: { done: 2, total: 3 } }), '🔄 2/3 feat-x · p')
 })
 
-test('a spec with no phases reads project · name', () => {
-  assert.strictEqual(titleFor({ project: 'p', spec: 'epic-things', phases: { done: 0, total: 0 } }), 'p · epic-things')
-  assert.strictEqual(titleFor({ project: 'p', spec: 'bump-deps', phases: null }), 'p · bump-deps')
+test('a finished spec reads ✅ or ➖ before its name', () => {
+  const phases = { done: 3, total: 3 }
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases, finished: 'complete' }), '✅ feat-x · p')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases, finished: 'cancelled' }), '➖ feat-x · p')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases, finished: 'other' }), '🔄 3/3 feat-x · p')
 })
 
-test('outside a spec it reads project · label, cut to 40 characters', () => {
-  assert.strictEqual(titleFor({ project: 'p', label: 'fix the  login\nbug' }), 'p · fix the login bug')
+test('a spec with no phases reads name · project', () => {
+  assert.strictEqual(titleFor({ project: 'p', spec: 'epic-things', phases: { done: 0, total: 0 } }), 'epic-things · p')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'bump-deps', phases: null }), 'bump-deps · p')
+})
+
+test('outside a spec it reads label · project, cut to 40 characters', () => {
+  assert.strictEqual(titleFor({ project: 'p', label: 'fix the  login\nbug' }), 'fix the login bug · p')
   const long = labelOf('a very long first prompt that goes on and on and on forever')
   assert.strictEqual(long.length, 40)
   assert.ok(long.endsWith('…'))
@@ -75,71 +83,71 @@ test('stays silent: no project name, or nothing to put after it', () => {
 // ── whose title it is ──────────────────────────────────────────────────────
 
 test('a session with no custom title is given one, and the record keeps it', () => {
-  const d = decideTitle({ wanted: 'p · feat-x · 1/3', current: undefined, entry: null })
-  assert.strictEqual(d.title, 'p · feat-x · 1/3')
-  assert.deepStrictEqual(d.entry.titles, ['p · feat-x · 1/3'])
+  const d = decideTitle({ wanted: '🔄 0/3 feat-x · p', current: undefined, entry: null })
+  assert.strictEqual(d.title, '🔄 0/3 feat-x · p')
+  assert.deepStrictEqual(d.entry.titles, ['🔄 0/3 feat-x · p'])
   assert.strictEqual(d.entry.handsOff, false)
 })
 
 test('an unchanged title answers null', () => {
-  const entry = { titles: ['p · feat-x · 1/3'] }
-  assert.strictEqual(decideTitle({ wanted: 'p · feat-x · 1/3', current: 'p · feat-x · 1/3', entry }).title, null)
+  const entry = { titles: ['🔄 0/3 feat-x · p'] }
+  assert.strictEqual(decideTitle({ wanted: '🔄 0/3 feat-x · p', current: '🔄 0/3 feat-x · p', entry }).title, null)
 })
 
 test("the hook's own title moves on when the phase does", () => {
-  const entry = { titles: ['p · feat-x · 1/3'] }
-  const d = decideTitle({ wanted: 'p · feat-x · 2/3', current: 'p · feat-x · 1/3', entry })
-  assert.strictEqual(d.title, 'p · feat-x · 2/3')
-  assert.deepStrictEqual(d.entry.titles, ['p · feat-x · 1/3', 'p · feat-x · 2/3'])
+  const entry = { titles: ['🔄 0/3 feat-x · p'] }
+  const d = decideTitle({ wanted: '🔄 1/3 feat-x · p', current: '🔄 0/3 feat-x · p', entry })
+  assert.strictEqual(d.title, '🔄 1/3 feat-x · p')
+  assert.deepStrictEqual(d.entry.titles, ['🔄 0/3 feat-x · p', '🔄 1/3 feat-x · p'])
 })
 
 test('a change of spec retitles, and so does leaving one', () => {
-  const entry = { titles: ['p · feat-x · 1/3'] }
+  const entry = { titles: ['🔄 0/3 feat-x · p'] }
   assert.strictEqual(
-    decideTitle({ wanted: 'p · feat-y · 1/2', current: 'p · feat-x · 1/3', entry }).title,
-    'p · feat-y · 1/2',
+    decideTitle({ wanted: '🔄 0/2 feat-y · p', current: '🔄 0/3 feat-x · p', entry }).title,
+    '🔄 0/2 feat-y · p',
   )
-  assert.strictEqual(decideTitle({ wanted: 'p · hello', current: 'p · feat-x · 1/3', entry }).title, 'p · hello')
+  assert.strictEqual(decideTitle({ wanted: 'hello · p', current: '🔄 0/3 feat-x · p', entry }).title, 'hello · p')
 })
 
 test('stays silent: a session renamed by hand is hands-off, across a phase change', () => {
-  const entry = { titles: ['p · feat-x · 1/3'] }
-  const renamed = decideTitle({ wanted: 'p · feat-x · 1/3', current: 'my own name', spec: 'feat-x', entry })
+  const entry = { titles: ['🔄 0/3 feat-x · p'] }
+  const renamed = decideTitle({ wanted: '🔄 0/3 feat-x · p', current: 'my own name', spec: 'feat-x', entry })
   assert.strictEqual(renamed.title, null)
   assert.strictEqual(renamed.entry.handsOff, true)
   assert.strictEqual(renamed.entry.handsOffSpec, 'feat-x')
-  const moved = decideTitle({ wanted: 'p · feat-x · 2/3', current: 'my own name', spec: 'feat-x', entry: renamed.entry })
+  const moved = decideTitle({ wanted: '🔄 1/3 feat-x · p', current: 'my own name', spec: 'feat-x', entry: renamed.entry })
   assert.strictEqual(moved.title, null)
   assert.strictEqual(moved.entry.handsOff, true)
-  assert.deepStrictEqual(moved.entry.titles, ['p · feat-x · 1/3'], 'a title never set is never recorded')
+  assert.deepStrictEqual(moved.entry.titles, ['🔄 0/3 feat-x · p'], 'a title never set is never recorded')
 })
 
 test('hands-off lifts when the session moves to another spec, or into or out of one', () => {
-  const off = (handsOffSpec) => ({ titles: ['p · feat-x · 1/3'], handsOff: true, handsOffSpec })
-  const other = decideTitle({ wanted: 'p · feat-y · 1/2', current: 'my own name', spec: 'feat-y', entry: off('feat-x') })
-  assert.strictEqual(other.title, 'p · feat-y · 1/2')
+  const off = (handsOffSpec) => ({ titles: ['🔄 0/3 feat-x · p'], handsOff: true, handsOffSpec })
+  const other = decideTitle({ wanted: '🔄 0/2 feat-y · p', current: 'my own name', spec: 'feat-y', entry: off('feat-x') })
+  assert.strictEqual(other.title, '🔄 0/2 feat-y · p')
   assert.strictEqual(other.entry.handsOff, false)
   assert.strictEqual(other.entry.handsOffSpec, undefined)
   assert.strictEqual(
-    decideTitle({ wanted: 'p · hello', current: 'my own name', spec: null, entry: off('feat-x') }).title,
-    'p · hello',
+    decideTitle({ wanted: 'hello · p', current: 'my own name', spec: null, entry: off('feat-x') }).title,
+    'hello · p',
   )
   assert.strictEqual(
-    decideTitle({ wanted: 'p · feat-x · 1/3', current: 'my own name', spec: 'feat-x', entry: off(null) }).title,
-    'p · feat-x · 1/3',
+    decideTitle({ wanted: '🔄 0/3 feat-x · p', current: 'my own name', spec: 'feat-x', entry: off(null) }).title,
+    '🔄 0/3 feat-x · p',
   )
 })
 
 test('stays silent: a hands-off record that never saw where it began adopts the spec it is in', () => {
-  const legacy = { titles: ['p · feat-x · 1/3'], handsOff: true }
-  const d = decideTitle({ wanted: 'p · feat-y · 1/2', current: 'my own name', spec: 'feat-y', entry: legacy })
+  const legacy = { titles: ['🔄 0/3 feat-x · p'], handsOff: true }
+  const d = decideTitle({ wanted: '🔄 0/2 feat-y · p', current: 'my own name', spec: 'feat-y', entry: legacy })
   assert.strictEqual(d.title, null)
   assert.strictEqual(d.entry.handsOff, true)
   assert.strictEqual(d.entry.handsOffSpec, 'feat-y')
 })
 
 test('stays silent: a spec change with nothing to title it keeps hands-off and where it began', () => {
-  const entry = { titles: ['p · feat-x · 1/3'], handsOff: true, handsOffSpec: 'feat-x' }
+  const entry = { titles: ['🔄 0/3 feat-x · p'], handsOff: true, handsOffSpec: 'feat-x' }
   const d = decideTitle({ wanted: null, current: 'my own name', spec: 'feat-y', entry })
   assert.strictEqual(d.title, null)
   assert.strictEqual(d.entry.handsOff, true)
@@ -147,29 +155,29 @@ test('stays silent: a spec change with nothing to title it keeps hands-off and w
 })
 
 test('hands-off lifts when the session is renamed back to a title the hook set', () => {
-  const entry = { titles: ['p · feat-x · 1/3'], handsOff: true }
-  const d = decideTitle({ wanted: 'p · feat-x · 2/3', current: 'p · feat-x · 1/3', entry })
-  assert.strictEqual(d.title, 'p · feat-x · 2/3')
+  const entry = { titles: ['🔄 0/3 feat-x · p'], handsOff: true }
+  const d = decideTitle({ wanted: '🔄 1/3 feat-x · p', current: '🔄 0/3 feat-x · p', entry })
+  assert.strictEqual(d.title, '🔄 1/3 feat-x · p')
   assert.strictEqual(d.entry.handsOff, false)
 })
 
 test('hands-off lifts when the custom title is gone altogether', () => {
-  const entry = { titles: ['p · feat-x · 1/3'], handsOff: true }
-  const d = decideTitle({ wanted: 'p · feat-x · 1/3', current: undefined, entry })
-  assert.strictEqual(d.title, 'p · feat-x · 1/3')
+  const entry = { titles: ['🔄 0/3 feat-x · p'], handsOff: true }
+  const d = decideTitle({ wanted: '🔄 0/3 feat-x · p', current: undefined, entry })
+  assert.strictEqual(d.title, '🔄 0/3 feat-x · p')
   assert.strictEqual(d.entry.handsOff, false)
 })
 
 test('a title equal to the one wanted is adopted when the record lost the session', () => {
-  const d = decideTitle({ wanted: 'p · feat-x · 1/3', current: 'p · feat-x · 1/3', entry: null })
+  const d = decideTitle({ wanted: '🔄 0/3 feat-x · p', current: '🔄 0/3 feat-x · p', entry: null })
   assert.strictEqual(d.title, null)
   assert.strictEqual(d.entry.handsOff, false)
-  assert.deepStrictEqual(d.entry.titles, ['p · feat-x · 1/3'])
+  assert.deepStrictEqual(d.entry.titles, ['🔄 0/3 feat-x · p'])
 })
 
 test('stays silent: nothing wanted leaves a hook-owned title as it is', () => {
-  const entry = { titles: ['p · feat-x · 1/3'] }
-  assert.strictEqual(decideTitle({ wanted: null, current: 'p · feat-x · 1/3', entry }).title, null)
+  const entry = { titles: ['🔄 0/3 feat-x · p'] }
+  assert.strictEqual(decideTitle({ wanted: null, current: '🔄 0/3 feat-x · p', entry }).title, null)
 })
 
 // ── the record ─────────────────────────────────────────────────────────────
@@ -191,14 +199,14 @@ test('the label is the first prompt, set once and then left', () => {
   const s = scratch()
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
-    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'p · first thing')
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'p · first thing', prompt: 'second thing' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'first thing · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'first thing · p', prompt: 'second thing' }), null)
     // Into a spec and out again: back to the name it started with.
     assert.strictEqual(
-      sessionTitle({ ...ctx, current: 'p · first thing', spec: 'feat-x', phases: { done: 0, total: 2 }, prompt: 'go' }),
-      'p · feat-x · 1/2',
+      sessionTitle({ ...ctx, current: 'first thing · p', spec: 'feat-x', phases: { done: 0, total: 2 }, prompt: 'go' }),
+      '🔄 0/2 feat-x · p',
     )
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'p · feat-x · 1/2', prompt: 'later' }), 'p · first thing')
+    assert.strictEqual(sessionTitle({ ...ctx, current: '🔄 0/2 feat-x · p', prompt: 'later' }), 'first thing · p')
   } finally {
     s.cleanup()
   }
@@ -245,8 +253,8 @@ test('stays silent: an unreadable record answers null and is not written over', 
 
 test('a cleared session takes a carried title as the default, and the mark is spent', () => {
   const entry = { titles: [], handsOff: false, label: null, cleared: true }
-  const d = decideTitle({ wanted: 'p · hi', current: 'before clear', entry })
-  assert.strictEqual(d.title, 'p · hi')
+  const d = decideTitle({ wanted: 'hi · p', current: 'before clear', entry })
+  assert.strictEqual(d.title, 'hi · p')
   assert.strictEqual(d.entry.handsOff, false)
   assert.strictEqual(d.entry.cleared, undefined)
 })
@@ -262,13 +270,13 @@ test('a hand rename before /clear is replaced on the first prompt after it; a re
   const s = scratch()
   try {
     const old = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'old' }
-    assert.strictEqual(sessionTitle({ ...old, prompt: 'hi' }), 'p · hi')
+    assert.strictEqual(sessionTitle({ ...old, prompt: 'hi' }), 'hi · p')
     assert.strictEqual(sessionTitle({ ...old, current: 'before clear', prompt: 'hello' }), null)
     // /clear: a new id, the old title carried onto it.
     assert.strictEqual(markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' }), true)
     const neu = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new' }
-    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: 'hi again' }), 'p · hi again')
-    assert.strictEqual(sessionTitle({ ...neu, current: 'p · hi again', prompt: 'more' }), null)
+    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: 'hi again' }), 'hi again · p')
+    assert.strictEqual(sessionTitle({ ...neu, current: 'hi again · p', prompt: 'more' }), null)
     // A /rename after the clear is the user's, exactly as before.
     assert.strictEqual(sessionTitle({ ...neu, current: 'mine now', prompt: 'more' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.new.handsOff, true)
@@ -282,7 +290,7 @@ test('a cleared session in a spec regains the spec title over a carried rename',
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new', spec: 'feat-x', phases: { done: 0, total: 2 } }
     markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' })
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'before clear', prompt: 'go' }), 'p · feat-x · 1/2')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'before clear', prompt: 'go' }), '🔄 0/2 feat-x · p')
   } finally {
     s.cleanup()
   }
@@ -303,6 +311,46 @@ test('stays silent: markCleared writes nothing when off, with no id, or over an 
   } finally {
     s.cleanup()
   }
+})
+
+// ── state first, and the hand-back (feat-session-title-idle) ───────────────
+
+test('an old-shape title the hook set is replaced on the next prompt', () => {
+  const entry = { titles: ['p · feat-x · 2/3'], handsOff: false, label: null }
+  const d = decideTitle({ wanted: '🔄 1/3 feat-x · p', current: 'p · feat-x · 2/3', spec: 'feat-x', entry })
+  assert.strictEqual(d.title, '🔄 1/3 feat-x · p')
+})
+
+test('/rename . hands a hands-off session back, with a fresh label from that prompt', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'first thing · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'more' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
+    assert.strictEqual(sessionTitle({ ...ctx, current: '.', prompt: 'deploy the docs' }), 'deploy the docs · p')
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, false)
+    // And the fresh label sticks, as the first prompt's did.
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'deploy the docs · p', prompt: 'later' }), null)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('/rename . in a spec goes back to the spec title', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', spec: 'feat-x', phases: { done: 1, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...ctx, current: '.', prompt: 'go' }), '🔄 1/2 feat-x · p')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a title that merely contains a dot is still a hand rename', () => {
+  const d = decideTitle({ wanted: 'hi · p', current: 'v2.0 work', entry: { titles: ['hi · p'] } })
+  assert.strictEqual(d.title, null)
+  assert.strictEqual(d.entry.handsOff, true)
 })
 
 // ── the verb ───────────────────────────────────────────────────────────────
@@ -345,12 +393,12 @@ test('spec-env title: a session in a spec worktree is named for its spec and pha
     const wt = repo.addWorktree('feat-alpha')
     const deep = path.join(wt, 'src')
     fs.mkdirSync(deep, { recursive: true })
-    assert.strictEqual(await title(['--dir', deep, '--session', 's1', '--prompt', 'go']), 'acme · feat-alpha · 2/3')
+    assert.strictEqual(await title(['--dir', deep, '--session', 's1', '--prompt', 'go']), '🔄 1/3 feat-alpha · acme')
     // The phase is ticked off in the worktree, and the next prompt carries it.
     fs.writeFileSync(path.join(wt, 'specs/in-progress/feat-alpha/02-two.md'), phase('✅'))
     assert.strictEqual(
-      await title(['--dir', wt, '--session', 's1', '--current', 'acme · feat-alpha · 2/3']),
-      'acme · feat-alpha · 3/3',
+      await title(['--dir', wt, '--session', 's1', '--current', '🔄 1/3 feat-alpha · acme']),
+      '🔄 2/3 feat-alpha · acme',
     )
   } finally {
     repo.cleanup()
@@ -362,17 +410,17 @@ test('spec-env title: moving to another spec retitles, a hand-renamed session to
   try {
     const alpha = repo.addWorktree('feat-alpha')
     const beta = repo.addWorktree('feat-beta')
-    assert.strictEqual(await title(['--dir', alpha, '--session', 's1']), 'acme · feat-alpha · 2/3')
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's1']), '🔄 1/3 feat-alpha · acme')
     assert.strictEqual(
-      await title(['--dir', beta, '--session', 's1', '--current', 'acme · feat-alpha · 2/3']),
-      'acme · feat-beta · 1/1',
+      await title(['--dir', beta, '--session', 's1', '--current', '🔄 1/3 feat-alpha · acme']),
+      '🔄 0/1 feat-beta · acme',
     )
-    assert.strictEqual(await title(['--dir', alpha, '--session', 's2']), 'acme · feat-alpha · 2/3')
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's2']), '🔄 1/3 feat-alpha · acme')
     assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
     assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
     assert.strictEqual(
       await title(['--dir', beta, '--session', 's2', '--current', 'my own name']),
-      'acme · feat-beta · 1/1',
+      '🔄 0/1 feat-beta · acme',
     )
   } finally {
     repo.cleanup()
@@ -383,7 +431,7 @@ test('stays silent about the spec: the primary checkout is not named after the o
   const repo = project()
   try {
     repo.addWorktree('feat-alpha')
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'look around']), 'acme · look around')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'look around']), 'look around · acme')
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 's3']), null, 'no spec and no prompt names nothing')
   } finally {
     repo.cleanup()
@@ -394,7 +442,7 @@ test('spec-env title: the primary checkout on a spec branch is that spec (checko
   const repo = project({ mode: 'checkout' })
   try {
     repo.git('switch', '-q', '-c', 'feat/beta')
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1']), 'acme · feat-beta · 1/1')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1']), '🔄 0/1 feat-beta · acme')
   } finally {
     repo.cleanup()
   }
@@ -406,7 +454,7 @@ test('spec-env title --cleared answers null and marks the session', async () => 
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--cleared']), null)
     const entry = JSON.parse(fs.readFileSync(path.join(repo.dir, '.spec-env', 'titles.json'), 'utf8')).sessions.new
     assert.strictEqual(entry.cleared, true)
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), 'acme · hi')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), 'hi · acme')
   } finally {
     repo.cleanup()
   }

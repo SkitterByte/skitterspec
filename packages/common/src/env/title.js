@@ -24,6 +24,8 @@ const path = require('node:path')
 const TITLES_FILE = 'titles.json'
 const SEPARATOR = ' · '
 const LABEL_LENGTH = 40
+// The one custom title that means "the default", not a name: `/rename .`.
+const HAND_BACK = '.'
 // How many of its own titles the record keeps per session, and for how long.
 // A session moves through a handful of specs and phases, not hundreds.
 const KEEP_TITLES = 50
@@ -41,31 +43,44 @@ function labelOf(prompt) {
   return flat.length > LABEL_LENGTH ? flat.slice(0, LABEL_LENGTH - 1).trimEnd() + '…' : flat
 }
 
+// Where a session is up to, as the icons the phase index already uses
+// (feat-session-title-idle decision 9): a title is plain text, so an emoji is
+// the only colour it can carry.
+const BUILDING = '🔄'
+const FINISHED = { complete: '✅', cancelled: '➖' }
+
 /**
  * The title for a session, from what it is working on. Pure.
  *
- *   in a spec with phases    project · spec · n/total   (n = first unfinished)
- *   every phase done         project · spec · done
- *   no phases (epic, /no-spec, a legacy layout)   project · name
- *   in no spec               project · label
+ *   in a spec with phases    🔄 n/total spec · project   (n = phases DONE)
+ *   finished (phase 4)       ✅ spec · project  or  ➖ spec · project
+ *   no phases (epic, /no-spec, a legacy layout)   spec · project
+ *   in no spec               label · project
  *
- * `null` without a project name, and without a spec or a label to put after
+ * STATE FIRST, PROJECT LAST (feat-session-title-idle decision 1). The phone's
+ * session list shows about 27 characters, so the part that changes leads and
+ * the part that never does goes where it is cut.
+ *
+ * `null` without a project name, and without a spec or a label to put before
  * it: the project alone names nothing a session list does not already show.
  */
-function titleFor({ project, spec = null, phases = null, label = null } = {}) {
+function titleFor({ project, spec = null, phases = null, label = null, finished = null } = {}) {
   if (typeof project !== 'string' || !project.trim()) return null
-  const parts = [project.trim()]
+  let head
   if (spec) {
-    parts.push(spec)
     const total = phases && Number.isInteger(phases.total) ? phases.total : 0
     const done = phases && Number.isInteger(phases.done) ? phases.done : 0
-    if (total > 0) parts.push(done >= total ? 'done' : `${done + 1}/${total}`)
+    if (FINISHED[finished]) head = `${FINISHED[finished]} ${spec}`
+    // n counts phases done, not the phase being built: with the latter, a spec
+    // building its last phase and a spec with every phase built would both
+    // read total/total, and only the second owes a /spec-complete.
+    else if (total > 0) head = `${BUILDING} ${Math.min(done, total)}/${total} ${spec}`
+    else head = spec
   } else {
-    const cut = labelOf(label)
-    if (!cut) return null
-    parts.push(cut)
+    head = labelOf(label)
+    if (!head) return null
   }
-  return parts.join(SEPARATOR)
+  return [head, project.trim()].join(SEPARATOR)
 }
 
 /**
@@ -164,7 +179,10 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
   // mark is spent by the first answer that has a title to give.
   const cleared = Boolean(entry && entry.cleared)
   if (cleared && !wanted) next.cleared = true
-  if (has && current !== wanted && !titles.includes(current) && !cleared) {
+  // `/rename .` hands the session back (feat-session-title-idle decision 6):
+  // the dot is the user's "I'm done here", never a name to keep.
+  const handedBack = current === HAND_BACK
+  if (has && current !== wanted && !titles.includes(current) && !cleared && !handedBack) {
     const wasOff = Boolean(entry && entry.handsOff)
     const known = wasOff && entry.handsOffSpec !== undefined
     const since = known ? entry.handsOffSpec : (spec || null)
@@ -200,8 +218,10 @@ function sessionTitle(ctx) {
   if (read.corrupt) return null
   const entry = read.sessions[sessionId] || null
   // The label is the session's first prompt, set once and then left, so a
-  // session that leaves a spec goes back to the name it started with.
-  const label = (entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
+  // session that leaves a spec goes back to the name it started with. A hand
+  // back (`/rename .`) starts it afresh from this prompt.
+  const fresh = current === HAND_BACK
+  const label = (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
   const wanted = titleFor({ project, spec, phases, label })
   const decided = decideTitle({ wanted, current, spec, entry, now })
   decided.entry.label = label || null

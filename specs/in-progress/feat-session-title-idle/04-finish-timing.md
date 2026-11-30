@@ -12,12 +12,14 @@ github_issue_id: "#383"
 ## Tasks
 
 - [ ] Have the engine read a prompt that starts with `/spec-complete` or
-      `/spec-cancel` and answer `✅`/`➖` for the spec in flight on that
-      prompt; a later prompt corrects it if the run failed (decision 7)
+      `/spec-cancel` and answer `✅`/`➖` for the spec it names, or the spec in
+      flight; `✅` only when every phase is done (decisions 4, 7)
+- [ ] Mark the record `finished`, and reset the label on the first prompt
+      outside a spec after it (decision 5)
 - [ ] Tests: a completion or cancel prompt answers `✅`/`➖` straight away; a
-      prompt that merely mentions them mid-sentence changes nothing; a failed
-      completion (spec still in-progress) is corrected on the next prompt;
-      off and no engine stay silent
+      completion with a phase still open does not; a prompt that merely
+      mentions them mid-sentence changes nothing; the label resets after a
+      finish; off and no engine stay silent
 - [ ] Update `docs/reference.html`, run `pnpm build` and `pnpm relink`, and
       run `pnpm test` — green before the phase is done
 

@@ -147,9 +147,9 @@ test('a prompt in a spec worktree titles the session, then says nothing until it
     const first = fire(wt, prompt(wt))
     assert.strictEqual(first.status, 0)
     assert.deepStrictEqual(JSON.parse(first.stdout), {
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'acme · feat-alpha · 2/2' },
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: '🔄 1/2 feat-alpha · acme' },
     })
-    const again = fire(wt, prompt(wt, { session_title: 'acme · feat-alpha · 2/2' }))
+    const again = fire(wt, prompt(wt, { session_title: '🔄 1/2 feat-alpha · acme' }))
     assert.deepStrictEqual([again.status, again.stdout, again.stderr], [0, '', ''])
   } finally {
     repo.cleanup()
@@ -178,7 +178,7 @@ test('after /clear, a hand rename carried onto the new id is replaced by the nex
     assert.deepStrictEqual([start.status, start.stdout, start.stderr], [0, '', ''])
     const next = fire(dir, prompt(dir, { session_id: 's2', prompt: 'hi again', session_title: 'before clear' }))
     assert.deepStrictEqual(JSON.parse(next.stdout), {
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'acme · hi again' },
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'hi again · acme' },
     })
   } finally {
     repo.cleanup()

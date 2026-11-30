@@ -44,8 +44,8 @@ each one.
 - After `/spec-complete` the session reads `🟦✅ feat-x`; after
   `/spec-cancel`, `🟦➖ feat-x`. Phase 1 decides whether this shows when the
   turn ends or from the prompt that ran it.
-- After a `/no-spec` lands and its worktree is gone, the session reads
-  `🟦✅ <name>`.
+- A `/spec-complete` on a spec with a phase still open does not show ✅.
+- A `/no-spec` gets no automatic mark; `/rename .` is how it shows done.
 - A later prompt for new work outside a spec reads `🟦 <that prompt's label>`,
   not the session's first prompt.
 - `/rename .` shows `.` straight away. The next prompt retitles from that
@@ -67,13 +67,16 @@ each one.
 2. **Outside a spec: `<colour> <label>`.**
 3. **`🔄 4/4` until complete, `✅` after.** A built spec still owing
    `/spec-complete` must look different from a finished one.
-4. **The finished state comes from the repo, not the command.** The record
-   keeps the last spec the session was in. When the session is in no spec and
-   that spec's folder is in `complete/` or `cancelled/`, it reads `✅` or `➖`.
-   A specless worktree (`/no-spec`) that no longer exists reads `✅`: a worktree
-   removed without landing would read the same, which is accepted.
-5. **A finish resets the label.** The first prompt outside a spec after a `✅`
-   or `➖` becomes the new label, as after a `/clear`. Rejected: staying `✅`
+4. **The finished state comes from the completion prompt, with a guard.** A
+   `/spec-complete` prompt shows `✅` only when every phase of the spec is
+   done, so a completion that is about to refuse never shows it; `/spec-cancel`
+   shows `➖`. A `/no-spec` gets no automatic mark: it lands from a page
+   verdict, not a prompt, so `/rename .` covers it. Rejected: reading the
+   spec's final bucket on a later prompt, because decision 5 gives every later
+   prompt a fresh label, so that check could never show anything.
+5. **A finish resets the label.** The record notes that it answered `✅` or
+   `➖`. The first prompt outside a spec after that becomes the new label, as
+   after a `/clear`. Rejected: staying `✅`
    until a new spec, which would make a busy session look idle.
 6. **`/rename .` means "hand back".** `.` is shown as typed, which is itself a
    visible idle mark. The engine treats it as the default, not a hand rename,
@@ -112,10 +115,9 @@ each one.
 
 `titleFor` takes a `colour` and a `finished` state (`complete`,
 `cancelled`) and builds the state-first shape. The colour is the user's
-override for this project, or the automatic one. `sessionTitle` keeps `lastSpec` in the record. When the
-session is in no spec, it checks that spec's bucket (or, for a specless one,
-whether its worktree still exists) and answers `✅`/`➖`. The first prompt after
-that resets the label. A current title of `.` counts as the default. How the
+override for this project, or the automatic one. A `/spec-complete` prompt
+(every phase done) or `/spec-cancel` prompt answers `✅`/`➖` and marks the
+record `finished`. The first prompt after that resets the label. A current title of `.` counts as the default. How the
 title appears at the end of a turn is phase 1's answer: either the hook is also
 registered on `Stop`, or the prompt text `/spec-complete`/`/spec-cancel` tells
 the engine early. Phase 1 settled it: the prompt text.
@@ -128,7 +130,7 @@ the engine early. Phase 1 settled it: the prompt text.
 | CLI command | add | `skitterspec colour [<square>\|--unset]` |
 | Config key | add | `session.colour` (default `true`) |
 | User config | add | `~/.config/skitterspec/colours.json`, per primary checkout |
-| State file | update | `.spec-env/titles.json` entry gains `lastSpec` |
+| State file | update | `.spec-env/titles.json` entry gains `finished` |
 | CLI command | update | `spec-env title`: finished state, `.` hand-back |
 | Hook | update | `session-title.cjs` reads a `/spec-complete`/`/spec-cancel` prompt |
 | Settings | update | repo `.claude/` relinked with the change |
@@ -141,7 +143,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Spike: does a `Stop` hook's title apply? | ✅ | [01-spike.md](01-spike.md) |
-| 2 | State-first shape, finished state, `.` hand-back | ⬜ | [02-title-shape.md](02-title-shape.md) |
+| 2 | State-first shape, `.` hand-back | 🔄 | [02-title-shape.md](02-title-shape.md) |
 | 3 | A colour per project | ⬜ | [03-project-colour.md](03-project-colour.md) |
 | 4 | Show the finished state from the completion prompt | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
 
@@ -166,3 +168,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Spike: the `Stop` payload carries `cwd`,
   `last_assistant_message`, `background_tasks` and `session_crons`, but no
   `session_title`. Unused here.
+- 2026-11-30 — Decision 4 replaced before phase 2: the check on where the
+  last spec ended up could never show, since decision 5 gives every later
+  prompt a fresh label. The completion prompt sets the mark, guarded by every
+  phase being done. A `/no-spec` relies on `/rename .`.
+- 2026-11-30 — Phase 2: `n` in `🔄 n/total` now counts phases done, where
+  `feat-session-titles` showed the phase being built. Otherwise a spec
+  building its last phase and one with every phase built both read
+  `total/total`, and only the second owes `/spec-complete` (decision 3).
