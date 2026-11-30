@@ -129,7 +129,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Titles lead with a project or product code, squares retired | 🔄 | [01-product-square.md](01-product-square.md) |
+| 1 | Titles lead with a project or product code, squares retired | ✅ | [01-product-square.md](01-product-square.md) |
 | 2 | `spec-env code`, `/spec-colour` removed on update | ⬜ | [02-colour-command.md](02-colour-command.md) |
 
 ## Open questions
@@ -152,3 +152,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `spec-env code` and removing an installed `/spec-colour` on update.
 - 2026-11-30 — Phase 1: decision 4 pads initials from the last word
   (`jira-smoke` → JSM, `vm-bridge` → VBR), which reads better than the first.
+- 2026-11-30 — Phase 1 checked: this session's title changed to a code. Before
+  landing, the primary checkout's engine reads no `session.code`, so it shows
+  a derived, pinned code (SKR on this machine); the committed SKS wins once
+  `env.config.json` lands.

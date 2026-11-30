@@ -2,9 +2,9 @@
 github_issue_id: "#388"
 ---
 
-# Phase 1 — Titles lead with a project or product code, squares retired 🔄
+# Phase 1 — Titles lead with a project or product code, squares retired ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** a session's title reads `CODE <state> <spec>` with its project's or
 product's code, unique across this machine's projects, proven by engine tests
@@ -42,5 +42,5 @@ over fake projects and a fake multi-product repo.
 
 ## Manual steps
 
-- [ ] In a session in this worktree, send a prompt and check the title reads
+- [x] In a session in this worktree, send a prompt and check the title reads
       `SKS 🔄 0/2 feat-product-colours`
