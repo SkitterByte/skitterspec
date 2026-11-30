@@ -168,6 +168,14 @@ phase file with its status (`⬜`/`🔄`/`✅`, or `➖` for a phase cancelled i
 easy to dive into one phase without wading through the whole spec. The lifecycle
 skills keep the index and phase files in sync.
 
+**Several products in one repo?** Declare them in `specs/.core/products.json`,
+each with its own specs folder and a three-letter code, and each product gets
+its own `backlog/`, `in-progress/`, `complete/` and `cancelled/`. `/spec` asks
+which product a spec belongs to, every lifecycle command reads all of them,
+`status` and `tada` group by product, and `skitterspec spec move <name>
+--product <key>` moves a spec between them. Without the file there is one
+`specs/` folder, as always (`specs/.core/products.config.md`).
+
 ## One ending, every skill — `.claude/rules/spec-reports.md`
 
 Every skill finishes with the same block, and says nothing while it runs beyond
