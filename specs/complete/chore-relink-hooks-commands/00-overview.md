@@ -122,3 +122,4 @@ None.
   `skitterspec` on PATH answered its fallback. Without one on PATH it has no
   engine to ask. The refreshed copy refuses the same Edit through the primary
   checkout's install, and stays silent on the worktree's own file.
+- 2026-11-30 — Completed; all phases done, tests green.
