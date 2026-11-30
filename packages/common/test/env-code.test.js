@@ -403,3 +403,27 @@ test('setSessionCode edits the text in place and round-trips', () => {
   assert.throws(() => setSessionCode('{ "session": true }', 'ABC'), /not an object/)
   assert.throws(() => setSessionCode('[]', 'ABC'), /not a JSON object/)
 })
+
+// bug-subfolder-project-codes: a project in a SUBFOLDER of its repo keeps its
+// manifest and env.config.json there, not at the git root. The lookup has to
+// find it there, or its code is handed out again.
+test('the machine-wide lookup finds a project that sits in a subfolder of its repo', async () => {
+  const other = makeRepo({ name: 'skitterspec-code-sub-', prefix: 'Web', config: { baseBranch: 'main', project: { name: 'acme' }, session: { code: 'ACM' } } })
+  const mine = makeRepo({ name: 'skitterspec-code-mine-', prefix: '', config: { baseBranch: 'main', project: { name: 'acme' } } })
+  const saved = process.env.CLAUDE_CONFIG_DIR
+  try {
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-code-root-'))
+    const proj = path.join(cfg, 'projects', 'other')
+    fs.mkdirSync(proj, { recursive: true })
+    fs.writeFileSync(path.join(proj, 's.jsonl'), JSON.stringify({ cwd: other.dir }) + '\n')
+    fs.writeFileSync(path.join(other.dir, 'specs', '.core', '.skitterspec-manifest.json'), '{}')
+    process.env.CLAUDE_CONFIG_DIR = cfg
+    const out = JSON.parse(await code(['--dir', mine.dir, '--json']))
+    assert.deepStrictEqual(out.others.map((o) => [o.name, o.code, o.pinned]), [['acme', 'ACM', true]])
+    assert.strictEqual(out.code, 'ACE', 'the subfolder project holds ACM, so this one moves on')
+  } finally {
+    process.env.CLAUDE_CONFIG_DIR = saved
+    other.cleanup()
+    mine.cleanup()
+  }
+})

@@ -117,11 +117,21 @@ function otherProjectCodes(dir) {
       return path.resolve(p)
     }
   }
-  const me = real(gitRepoOf(dir).repo || dir)
+  const me = real(dir)
+  // Each folder a session ran in, resolved to its PROJECT folder in the primary
+  // checkout, not its git root: a project in a subfolder of its repo
+  // (feat-subfolder-project) keeps its manifest and config there
+  // (bug-subfolder-project-codes). A worktree resolves to its primary.
+  // WHAT WOULD FOOL THIS: a session launched ABOVE a subfolder project (at the
+  // repo root) has no project marker on its way up, so it resolves to the root
+  // and is skipped; the project is still found from any session run inside it.
   const repos = new Map()
   for (const d of knownDirs(defaultRoot())) {
-    const r = gitRepoOf(d)
-    if (r.repo && !repos.has(real(r.repo))) repos.set(real(r.repo), r.repo)
+    if (!fs.existsSync(d)) continue
+    // A folder outside any repo anchors on itself, and the manifest check below
+    // skips it unless it really is an installed project.
+    const at = primaryAnchor(d, gitReader(d))
+    if (!repos.has(real(at.dir))) repos.set(real(at.dir), at.dir)
   }
   const out = []
   for (const [key, repo] of repos) {
