@@ -162,7 +162,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | Providers and sync | ✅ | [03-providers-sync.md](03-providers-sync.md) |
 | 4 | Per-product placement in GitHub, Linear and Jira | ✅ | [04-tracker-placement.md](04-tracker-placement.md) |
 | 5 | Skills, init and per-product ideas | ✅ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
-| 6 | `spec move`, docs and migration note | ⬜ | [06-move-docs.md](06-move-docs.md) |
+| 6 | `spec move`, docs and migration note | ✅ | [06-move-docs.md](06-move-docs.md) |
 
 ## Open questions
 
@@ -216,3 +216,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the product. tada, todo, resume and epic-next needed no text change,
   because they read engine output. `idea` keeps `<specsDir>/ideas.md` per
   product; a single product on `specs/` stays the one file.
+- 2026-11-30 — Phase 6: `spec move` moves an untracked folder (written,
+  not yet committed) on disk and says so, because `git mv` refuses it.
+  `docs/review.html` was re-read and stamped too: phase 2 changed what
+  `review.js` folds away, but the page makes no claim about spec paths.
+  The Linear distribution's tracked `MIGRATION.md` copy was synced, because
+  a test pins it to the root.

@@ -1,5 +1,31 @@
 # Migration guide
 
+## A specs folder per product (opt-in, nothing to do)
+
+A repo holding several products can now give each one its own lifecycle
+folders by adding `specs/.core/products.json` (`products.json.example` and
+`products.config.md` sit beside it). **Without that file nothing changes**, and
+a repo that already files specs by `> **Product:**` header under
+`azure.products` keeps working exactly as before.
+
+To adopt it in a repo whose specs all live in `specs/` today:
+
+1. Write `products.json` with the existing product on `specs` (so its specs
+   need no move) and each new product on its own folder, each with a
+   three-letter `code`, plus `defaultProduct`.
+2. Move any spec that belongs to another product with
+   `skitterspec spec move <name> --product <key>`, then `/commit` the rename it
+   prints. (A plain `git mv` plus a `Product:` header edit does the same.)
+3. With a tracker, map each product there too: `azure.products.<key>.areaPath`,
+   `github.products.<key>.label`, `linear.products.<key>.projectId` or
+   `jira.products.<key>.component`. `spec-sync products` warns about a product
+   listed on only one side, and the next push re-files the moved specs.
+4. Run `skitterspec update` (and your provider's) so the skills ask for a
+   product and move specs within their own folder.
+
+Spec names stay unique across products. `/spec` refuses a name another product
+already holds.
+
 ## `/spec-connect` is removed (action required if you used it)
 
 `/spec-live` is now the one way to try a spec on your usual `localhost` ports,

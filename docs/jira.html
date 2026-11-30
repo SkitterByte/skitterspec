@@ -5,7 +5,7 @@ covers:
   - packages/skitterspec-jira/**
   - packages/sync-core/**
   - packages/provider-kit/**
-verified: a04bd57901e8
+verified: c7750e5b9289
 -->
 <html lang="en">
 <head>
@@ -748,6 +748,7 @@ skitterspec-jira spec-sync <span class="p">credentials set</span></div>
         <h3><span class="mono">/spec-push</span></h3>
         <p>Repo → Jira. Fetches the project's statuses, diffs against the last-pushed snapshot, creates or updates the spec issue and its phase subtasks, and stamps the returned keys back into your markdown.</p>
         <p>An <b>epic</b> mints as Jira's own <span class="mono">Epic</span> type (or whatever <span class="mono">jira.issueTypeByKind.epic</span> names), with no phase subtasks, and each member spec (<span class="mono">&gt; **Epic:** epic-&lt;name&gt;</span>) gets it as its <span class="mono">parent</span>. A member whose epic is not linked yet is named and skipped, never minted. A member that changes epics is moved. A site still on the legacy Epic Link field refuses the write, and the push reports that refusal. <span class="mono">spec-sync list</span> shows members under their epic. An epic converted from a plan spec still remembers the plan's phase objects on its first push; this tracker cannot retire them yet, so the push names each one to close by hand.</p>
+        <p><b>A product per component.</b> In a repo whose <span class="mono">specs/.core/products.json</span> gives each product its own specs folder, <span class="mono">jira.products</span> maps each to a component: <span class="mono">{ "tendering": { "component": "Tendering" } }</span>. A spec's issue and sub-tasks carry the component of the product whose folder holds the spec. When <span class="mono">skitterspec spec move</span> moves a spec, the next push swaps the component and keeps every component the team added. A product not in the map refuses the push. With no <span class="mono">jira.products</span>, nothing is placed.</p>
       </div>
       <div class="icard">
         <h3><span class="mono">/spec-sync</span></h3>

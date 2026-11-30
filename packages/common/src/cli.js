@@ -430,6 +430,12 @@ Usage:
   skitterspec epic bypass <spec> [--phase N]
                               Build past an unmet wait, recorded as a dated
                               line in the member's Changelog.
+  skitterspec spec move <name> --product <key>
+                              Move a spec into another product's specs folder:
+                              git mv into the same bucket there, and rewrite its
+                              Product: header. Commits nothing; prints the
+                              pathspec for /commit. Run it in the tree that
+                              holds the spec (--json).
   skitterspec products        Where this project's specs live: each product's
                               key, three-letter code and specs folder, from
                               specs/.core/products.json, and the default one
@@ -9213,6 +9219,13 @@ async function run(argv) {
 
   if (cmd === 'report-issue') {
     process.exitCode = await require('./report-issue.js').reportIssueCommand(rest)
+    return
+  }
+
+  if (cmd === 'spec') {
+    const [sub, ...sArgs] = rest
+    if (sub === 'move') process.exitCode = require('./specmove.js').specMoveCommand(sArgs)
+    else process.stdout.write('Usage: skitterspec spec move <name> --product <key> [--json] [--dir <path>]\n')
     return
   }
 
