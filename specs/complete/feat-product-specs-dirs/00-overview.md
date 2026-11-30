@@ -222,3 +222,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `review.js` folds away, but the page makes no claim about spec paths.
   The Linear distribution's tracked `MIGRATION.md` copy was synced, because
   a test pins it to the root.
+- 2026-11-30 — Completed; all phases done, tests green. Before
+  completing, `docs/index.html` and the common README gained a
+  several-products passage, and every docs page was restamped
+  (`stale` and `impact` both clean).
