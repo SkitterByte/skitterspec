@@ -1,3 +1,7 @@
+---
+github_issue_id: "#384"
+---
+
 # Phase 3 — A colour per project ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
