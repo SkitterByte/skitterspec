@@ -2,7 +2,7 @@
 github_issue_id: "#364"
 ---
 
-# Phase 4 — Skills, init and per-product ideas ⬜
+# Phase 5 — Skills, init and per-product ideas ⬜
 
 > Spec: [00-overview.md](00-overview.md)
 

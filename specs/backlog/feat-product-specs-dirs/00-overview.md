@@ -10,8 +10,8 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/360"
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/360
 > **Author:** Reuben Greaves
 > **Raised:** 2026-11-30
-> **Area:** packages/common/src/{products.js (new),env/{resolve,classify,epic,epicread,specbranches,specstate,nextaction,review,resume,serve,project,projectguard,config}.js,cli.js,gating.js,tada/*,idea.js,ideacmd.js,init.js}, packages/provider-kit/src/{specs,list-rows}.js, packages/sync-core/src/{normalize,retarget,summary}.js, packages/{azure-boards,github,jira,linear}/src/{config,cli-sync}.js, packages/common/assets/{skills/*,rules/spec-format.md,rules/spec-planning.md,core/*}, docs/{reference,azure-boards}.html, MIGRATION.md, scripts/build-dist.js output
-> **Docs:** reference, azure-boards
+> **Area:** packages/common/src/{products.js (new),env/{resolve,classify,epic,epicread,specbranches,specstate,nextaction,review,resume,serve,project,projectguard,config}.js,cli.js,gating.js,tada/*,idea.js,ideacmd.js,init.js}, packages/provider-kit/src/{specs,list-rows}.js, packages/sync-core/src/{normalize,retarget,summary}.js, packages/{azure-boards,github,jira,linear}/src/{config,cli-sync,api}.js, packages/{github,jira,linear}/assets/core/*, packages/common/assets/{skills/*,rules/spec-format.md,rules/spec-planning.md,core/*}, docs/{reference,azure-boards}.html, MIGRATION.md, scripts/build-dist.js output
+> **Docs:** reference, azure-boards, github, linear, jira
 
 ## Summary
 
@@ -50,6 +50,10 @@ and a product can't later leave for its own repo with its specs. Handoff:
   product, using its three-letter code, when there is more than one product.
 - `spec-sync` files an Azure work item in the product's `areaPath`, as today.
   The product now comes from the spec's folder.
+- With `<provider>.products` set, a GitHub issue gets its product's label (and
+  board field), a Linear issue its product's project, and a Jira issue its
+  product's component. Each tracker re-files the ticket on the next push after
+  the spec moves product.
 - `skitterspec spec move <name> --product <key>` moves a spec and rewrites its
   `Product:` header.
 - `branch.pattern` accepts `{product}`, which expands to the lower-cased code.
@@ -102,7 +106,14 @@ and a product can't later leave for its own repo with its specs. Handoff:
     the tree that holds the spec: the base checkout for a backlog spec, or
     the spec's own worktree once it is in flight. It refuses a name clash or
     an unknown key.
-12. **One phased feature, not an epic.** The phases are ordered and share the
+12. **Every tracker places by product through sync-core's existing
+    `remote.placement` hook**, which only Azure implements today: GitHub uses
+    a label (plus an optional board field), Linear a project, and Jira a
+    component. A change in placement re-files the ticket on push. With no
+    `<provider>.products`, nothing is placed, as today. Rejected: a new
+    placement mechanism, because the hook and the snapshot `placement` record
+    already detect a move.
+13. **One phased feature, not an epic.** The phases are ordered and share the
     resolver and core files, so they can't run in parallel.
 
 ## Solution overview
@@ -135,6 +146,7 @@ Skills stop spelling `specs/<bucket>` and use the paths the engine prints.
 | CLI command | add | `skitterspec products [--json]`, `skitterspec spec move <name> --product <key>` |
 | CLI command | update | `spec-env up/review/stage/integrate/resolve`, `epic status`, `gating check`, `status`, `tada`/`todo`, `idea add/list/drop` (`--product`), `init` |
 | CLI command | update | `spec-sync plan/apply/linked/products` (all providers; Azure area from the folder's product) |
+| Config key | add | `github.products.<key>.{label,option}`, `github.productField`, `linear.products.<key>.{projectId,label}`, `jira.products.<key>.{component,label}` |
 | Skill/rule | update | `/spec` (asks the product, stamps `Product:`), start/complete/cancel/resume/tada/todo/idea/init, `spec-format.md`, `spec-planning.md` |
 | Business rule | add | Spec names unique across products, and the product comes from the folder |
 
@@ -148,8 +160,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Products config and the one resolver | ⬜ | [01-products-resolver.md](01-products-resolver.md) |
 | 2 | Engine lifecycle commands across roots | ⬜ | [02-engine-commands.md](02-engine-commands.md) |
 | 3 | Providers and sync | ⬜ | [03-providers-sync.md](03-providers-sync.md) |
-| 4 | Skills, init and per-product ideas | ⬜ | [04-skills-init-ideas.md](04-skills-init-ideas.md) |
-| 5 | `spec move`, docs and migration note | ⬜ | [05-move-docs.md](05-move-docs.md) |
+| 4 | Per-product placement in GitHub, Linear and Jira | ⬜ | [04-tracker-placement.md](04-tracker-placement.md) |
+| 5 | Skills, init and per-product ideas | ⬜ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
+| 6 | `spec move`, docs and migration note | ⬜ | [06-move-docs.md](06-move-docs.md) |
 
 ## Open questions
 
@@ -161,3 +174,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   grill: products in `products.json`, names unique repo-wide, a three-letter
   `code` per product, `spec move`, the `{product}` token and per-product
   `ideas.md` all in scope.
+- 2026-11-30 — Added phase 4: per-product placement in GitHub, Linear and Jira
+  through the existing `remote.placement` hook, re-filed on move. The old
+  phases 4 and 5 are now 5 and 6.

@@ -2,7 +2,7 @@
 github_issue_id: "#365"
 ---
 
-# Phase 5 — `spec move`, docs and migration note ⬜
+# Phase 6 — `spec move`, docs and migration note ⬜
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -18,8 +18,10 @@ describe products. Proven by `spec move` tests and the docs-freshness check.
       key, a target that already holds the name, or running in a tree that
       doesn't hold the spec.
 - [ ] Update `docs/reference.html` (products.json, `products`, `spec move`,
-      `{product}`) and `docs/azure-boards.html` (the area comes from the
-      folder's product). Stamp both with `node scripts/docs-freshness.js verify reference azure-boards`.
+      `{product}`), `docs/azure-boards.html` (the area comes from the folder's
+      product), and `docs/{github,linear,jira}.html` (per-product placement and
+      re-filing). Stamp them with
+      `node scripts/docs-freshness.js verify reference azure-boards github linear jira`.
 - [ ] Add a `MIGRATION.md` entry: products are opt-in and need nothing done.
       Moving existing specs is `spec move` (or the ereqs `git mv` route).
 - [ ] Tests: a move from backlog and from an in-progress worktree; header
