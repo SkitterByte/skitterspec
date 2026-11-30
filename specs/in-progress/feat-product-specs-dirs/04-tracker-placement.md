@@ -2,9 +2,9 @@
 github_issue_id: "#366"
 ---
 
-# Phase 4 — Per-product placement in GitHub, Linear and Jira ⬜
+# Phase 4 — Per-product placement in GitHub, Linear and Jira ✅
 
-> Spec: [00-overview.md](00-overview.md)
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** a spec's ticket is placed by its product in every tracker, not just
 Azure. It is re-filed when the spec moves product. Proven by each provider's
@@ -12,7 +12,7 @@ plan/apply tests over the two-product fixture.
 
 ## Tasks
 
-- [ ] Implement the existing sync-core `remote.placement(snapshotDir)` hook
+- [x] Implement the existing sync-core `remote.placement(snapshotDir)` hook
       (`sync-core/src/push.js`, so far only Azure's) in each provider. It
       takes the product from the folder (phase 3) and reads
       `<provider>.products.<key>`:
@@ -22,18 +22,18 @@ plan/apply tests over the two-product fixture.
   - Linear: `linear.products.<key>.projectId`, which the picker pre-selects at
     mint, plus an optional `label`.
   - Jira: `jira.products.<key>.component`, plus an optional `label`.
-- [ ] Re-file on change. When the recorded `placement` differs from the hook's
+- [x] Re-file on change. When the recorded `placement` differs from the hook's
       (after `spec move` or a config edit), the plan updates the ticket's
       placement: swap the product label, set the field, project or
       component. Don't touch the team's own labels.
-- [ ] Refuse a spec whose product has no `<provider>.products` entry once that
+- [x] Refuse a spec whose product has no `<provider>.products` entry once that
       provider declares any (the same rule as Azure). With no
       `<provider>.products`, place nothing, exactly as today.
-- [ ] Make `spec-sync products` show each provider's per-product placement
+- [x] Make `spec-sync products` show each provider's per-product placement
       beside the code and `specsDir`, and warn on a provider key that the base
       doesn't declare.
-- [ ] Ship each provider's config `.example` and `.md` entries.
-- [ ] Tests (GitHub, Linear, Jira): mint applies the placement; a moved spec
+- [x] Ship each provider's config `.example` and `.md` entries.
+- [x] Tests (GitHub, Linear, Jira): mint applies the placement; a moved spec
       re-files it; the old product label is removed and the team's labels
       are kept; an unknown product refuses; and a stays-silent test that a
       config without `products` sends no placement. Run

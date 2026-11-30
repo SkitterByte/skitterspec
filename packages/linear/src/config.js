@@ -36,6 +36,7 @@ const { join } = require('node:path')
 
 const { dialect } = require('./dialect.js')
 const kitConfig = require('@skitterbyte/skitterspec-provider-kit/src/config.js')
+const { parseProducts, productPlacement } = require('@skitterbyte/skitterspec-provider-kit/src/placement.js')
 
 const CONFIG_FILE = join('specs', '.core', 'linear.config.json')
 
@@ -333,6 +334,11 @@ function mergeConfig(base, parsed) {
     assign(base.linear, parsed.linear, 'teamKey', 'string?')
     assign(base.linear, parsed.linear, 'teamId', 'string?')
     assign(base.linear, parsed.linear, 'projectId', 'string?')
+    // Per-product placement (feat-product-specs-dirs): the Linear project a
+    // product's issues are filed in. Read only when present.
+    if (isObject(parsed.linear.products)) {
+      base.linear.products = parseProducts(parsed.linear.products, { required: 'projectId' })
+    }
     if (isObject(parsed.linear.labelsByKind)) {
       // Only the kinds a spec folder can actually be — an unknown key is
       // dropped, matching the other providers' by-kind validation.
@@ -446,6 +452,13 @@ function withRuntime(config) {
     teamKey: (config.linear && config.linear.teamKey) || '',
     configFile: CONFIG_FILE,
     teamKeyJsonField: 'teamKey',
+  }
+  // Where a spec's issues are filed: its product's Linear project
+  // (`linear.products.<key>.projectId`). undefined without linear.products.
+  config.remote = {
+    placement(snapshotDir) {
+      return productPlacement({ products: config.linear && config.linear.products, field: 'projectId', snapshotDir, config, where: `${CONFIG_FILE} linear.products` })
+    },
   }
   return config
 }

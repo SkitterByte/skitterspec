@@ -108,7 +108,7 @@ function makeApiAdapter({ siteUrl, email, token, fetch: fetchImpl, sleep, maxRet
     return parsed
   }
 
-  const ISSUE_FIELDS = 'summary,description,status,assignee,parent,subtasks'
+  const ISSUE_FIELDS = 'summary,description,status,assignee,parent,subtasks,components'
 
   const urlOf = (key) => `${site}/browse/${key}`
 
@@ -125,6 +125,9 @@ function makeApiAdapter({ siteUrl, email, token, fetch: fetchImpl, sleep, maxRet
       state: f.status ? { name: f.status.name } : null,
       assignee: f.assignee ? { id: f.assignee.accountId, name: f.assignee.displayName || null } : null,
       parent: f.parent ? { id: String(f.parent.id), identifier: f.parent.key } : null,
+      // Component NAMES, or null when the read did not carry the field — so a
+      // product move never overwrites components nobody read.
+      components: Array.isArray(f.components) ? f.components.map((c) => c && c.name).filter(Boolean) : null,
       subtasks: Array.isArray(f.subtasks)
         ? f.subtasks.map((s) => ({
             id: String(s.id),
@@ -207,8 +210,8 @@ function makeApiAdapter({ siteUrl, email, token, fetch: fetchImpl, sleep, maxRet
       return { added: true }
     },
 
-    async createSubIssue(parentId, { title, description, projectKey, subtaskTypeName }) {
-      const fields = issueFields({ title, description }, { forCreate: true, projectKey, issueTypeName: subtaskTypeName })
+    async createSubIssue(parentId, { title, description, projectKey, subtaskTypeName, extraFields }) {
+      const fields = issueFields({ title, description, extraFields }, { forCreate: true, projectKey, issueTypeName: subtaskTypeName })
       fields.parent = { id: String(parentId) }
       const created = await request('POST', '/issue', { body: { fields } })
       if (!created || !created.key) throw new Error('Jira returned no issue for the subtask create')

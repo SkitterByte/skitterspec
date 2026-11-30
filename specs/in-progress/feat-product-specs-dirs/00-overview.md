@@ -146,7 +146,7 @@ Skills stop spelling `specs/<bucket>` and use the paths the engine prints.
 | CLI command | add | `skitterspec products [--json]`, `skitterspec spec move <name> --product <key>` |
 | CLI command | update | `spec-env up/review/stage/integrate/resolve`, `epic status`, `gating check`, `status`, `tada`/`todo`, `idea add/list/drop` (`--product`), `init` |
 | CLI command | update | `spec-sync plan/apply/linked/products` (all providers; Azure area from the folder's product) |
-| Config key | add | `github.products.<key>.{label,option}`, `github.productField`, `linear.products.<key>.{projectId,label}`, `jira.products.<key>.{component,label}` |
+| Config key | add | `github.products.<key>.{label,option}`, `github.productField`, `linear.products.<key>.projectId`, `jira.products.<key>.component` |
 | Skill/rule | update | `/spec` (asks the product, stamps `Product:`), start/complete/cancel/resume/tada/todo/idea/init, `spec-format.md`, `spec-planning.md` |
 | Business rule | add | Spec names unique across products, and the product comes from the folder |
 
@@ -160,7 +160,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Products config and the one resolver | ✅ | [01-products-resolver.md](01-products-resolver.md) |
 | 2 | Engine lifecycle commands across roots | ✅ | [02-engine-commands.md](02-engine-commands.md) |
 | 3 | Providers and sync | ✅ | [03-providers-sync.md](03-providers-sync.md) |
-| 4 | Per-product placement in GitHub, Linear and Jira | ⬜ | [04-tracker-placement.md](04-tracker-placement.md) |
+| 4 | Per-product placement in GitHub, Linear and Jira | ✅ | [04-tracker-placement.md](04-tracker-placement.md) |
 | 5 | Skills, init and per-product ideas | ⬜ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
 | 6 | `spec move`, docs and migration note | ⬜ | [06-move-docs.md](06-move-docs.md) |
 
@@ -198,3 +198,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   summary's `Spec` path. Not in the plan: every provider's `spec-sync ref`
   now reads the branch through `branch.pattern` (`specFromBranch`), because
   the hand-split `<type>/<slug>` would misread a `{product}` branch.
+- 2026-11-30 — Phase 4: Linear places by project and Jira by component.
+  Their optional per-product `label` was dropped, because a second marker
+  to swap on a move adds little next to the project or component itself.
+  GitHub keeps label + board option. `spec-sync products` is new for
+  GitHub, Linear and Jira (only Azure had it). Its docs rows went into
+  `docs/{github,linear,jira}.html` now, because `docs-claims.test.js`
+  requires every dispatched verb on the site. The pages stay unstamped
+  until phase 6. Jira's issue read now carries `components`, so a move
+  never overwrites components it didn't read.

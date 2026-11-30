@@ -26,6 +26,7 @@ const path = require('node:path')
 const { BUCKETS, findSpecFolder, branchFor, splitPrefix, currentBranch } = require('@skitterbyte/skitterspec-common/src/env/resolve.js')
 const { loadEnvConfig } = require('@skitterbyte/skitterspec-common/src/env/config.js')
 const { listSpecFolders } = require('@skitterbyte/skitterspec-common/src/products.js')
+const { specSyncProductsFor } = require('@skitterbyte/skitterspec-provider-kit/src/placement.js')
 const { ticketsInRange, nameTickets, refuseRemovedVerb, projectPrefixOf } = require('./released.js')
 const { retiredKeysRow } = require('@skitterbyte/skitterspec-provider-kit/src/config.js')
 const { doctorRow } = require('@skitterbyte/skitterspec-provider-kit/src/doctor.js')
@@ -2490,7 +2491,9 @@ async function applyOneSpec({
       const created = await adapter.createIssue(withoutNull({
         title,
         teamId,
-        projectId: project || (config.linear && config.linear.projectId) || null,
+        // The product's project (`placement`) wins over the picker's default:
+        // the folder the spec sits in is the decision, the default a fallback.
+        projectId: (issue && issue.placement) || project || (config.linear && config.linear.projectId) || null,
         description: issue && issue.description,
         stateId: stateId(issue && issue.state),
         // Assert only. An issue being minted has no assignee to retract, so
@@ -2507,6 +2510,8 @@ async function applyOneSpec({
       const updates = withoutNull({
         description: issue.description,
         stateId: stateId(issue.state),
+        // Only when the product changed — the plan carries it then, and only then.
+        projectId: issue.placement || null,
       })
       // APPLIED AFTER `withoutNull`, and that ordering is the whole point: null
       // is MEANINGFUL for this field — it is how Linear unassigns an issue — so
@@ -2523,6 +2528,7 @@ async function applyOneSpec({
         teamId,
         description: sub.goal,
         stateId: stateId(sub.state),
+        projectId: sub.placement || null,
       }))
       if (!created || !created.identifier) throw new Error(`Linear returned no issue for sub-issue ${sub.ref}`)
       return created
@@ -2532,6 +2538,7 @@ async function applyOneSpec({
         title: sub.name,
         description: sub.goal,
         stateId: stateId(sub.state),
+        projectId: sub.placement || null,
       }))
     },
   }
@@ -3728,6 +3735,8 @@ async function specSync(rest, io = {}) {
       return 0
     case 'idea':
       return specSyncIdea(dir, config, positional, flags, out)
+    case 'products':
+      return specSyncProductsFor({ dir, products: config.linear && config.linear.products, field: 'projectId', label: 'linear.products', program: 'spec-sync', flags, out })
     case 'ownership':
       return specSyncOwnership(config, flags, out, 'spec-sync')
     case 'board':
@@ -3755,6 +3764,7 @@ async function specSync(rest, io = {}) {
         '       skitterspec spec-sync linked [--json]\n' +
         '       skitterspec spec-sync idea add <text> | list [--count] | drop <KEY-N> [--reason R] [--json]\n' +
         '       skitterspec spec-sync ownership [--json]\n' +
+        '       skitterspec spec-sync products [--json]\n' +
         '       skitterspec spec-sync board <spec> [--json]\n' +
         '       skitterspec spec-sync ref [<spec>] [--json]\n' +
         '       skitterspec spec-sync released [<range>] [--json]\n' +

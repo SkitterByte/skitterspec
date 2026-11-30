@@ -14,6 +14,7 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 
 const kitConfig = require('@skitterbyte/skitterspec-provider-kit/src/config.js')
+const { parseProducts, productPlacement } = require('@skitterbyte/skitterspec-provider-kit/src/placement.js')
 const { dialect } = require('./dialect.js')
 const { adfToText } = require('./adf.js')
 
@@ -159,6 +160,11 @@ function mergeConfig(base, parsed) {
     assign(base.jira, parsed.jira, 'issueType', 'string')
     assign(base.jira, parsed.jira, 'subtaskType', 'string')
     assign(base.jira, parsed.jira, 'severityField', 'string?')
+    // Per-product placement (feat-product-specs-dirs): the component a
+    // product's issues carry. Read only when present.
+    if (isObject(parsed.jira.products)) {
+      base.jira.products = parseProducts(parsed.jira.products, { required: 'component' })
+    }
     if (isObject(parsed.jira.issueTypeByKind)) {
       // Only the kinds a spec folder can actually be — an unknown key is
       // dropped, matching the other providers' by-kind validation.
@@ -248,6 +254,11 @@ function withRuntime(config) {
   // --remote` can never report anything. Each hook falls back to the flat
   // shape, so a pre-reduced payload keeps working.
   config.remote = {
+    // The product's component (`jira.products.<key>.component`), from the
+    // folder the spec sits in; undefined — nothing placed — without products.
+    placement(snapshotDir) {
+      return productPlacement({ products: config.jira && config.jira.products, field: 'component', snapshotDir, config, where: `${CONFIG_FILE} jira.products` })
+    },
     stateName(issue) {
       const st = issue && issue.fields && issue.fields.status
       if (st && typeof st === 'object' && st.name != null) return st.name

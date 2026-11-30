@@ -37,6 +37,7 @@ const {
   descriptionMode,
 } = require('@skitterbyte/skitterspec-sync-core')
 const kit = require('@skitterbyte/skitterspec-provider-kit')
+const { swapProductValue, specSyncProductsFor } = require('@skitterbyte/skitterspec-provider-kit/src/placement.js')
 const { epicIdentifiers, epicOf, keepSpecIssues, groupUnderEpics } = require('@skitterbyte/skitterspec-provider-kit/src/epic-rows.js')
 const { BUCKETS, findSpecFolder, currentBranch } = require('@skitterbyte/skitterspec-common/src/env/resolve.js')
 
@@ -157,6 +158,15 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null, out =
   const severity = snapshotDir ? specHeaders(snapshotDir, config).severity : null
   const severityFields =
     severity != null && config.jira.severityField ? { [config.jira.severityField]: severity } : undefined
+  // PER-PRODUCT PLACEMENT (feat-product-specs-dirs): the product's component,
+  // added at create and swapped on a move — every component the team added
+  // is kept, and a list that could not be read is never overwritten.
+  const productComponents = Object.values((config.jira && config.jira.products) || {}).map((p) => p.component)
+  const withComponent = (fields, placement) => (placement ? { ...(fields || {}), components: [{ name: placement }] } : fields)
+  const movedComponents = async (keyOrId, placement) => {
+    const read = await adapter.readIssue(keyOrId).catch(() => null)
+    return swapProductValue(read ? read.components : null, productComponents, placement)
+  }
   const incident = snapshotDir ? linkedIncident(snapshotDir, config) : null
   const relateToIncident = async (keyOrId) => {
     if (!incident) return
@@ -215,7 +225,7 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null, out =
         assigneeId: issue && issue.assignee ? issue.assignee : undefined,
         projectKey: config.jira.projectKey,
         issueTypeName: mintType,
-        extraFields: severityFields,
+        extraFields: withComponent(severityFields, issue && issue.placement),
       })
       await settle(created.identifier, issue && issue.state, mintType)
       await relateToIncident(created.identifier)
@@ -228,6 +238,10 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null, out =
       // forwarded whenever the plan carries it, never truthiness-tested.
       if ('assignee' in issue) updates.assigneeId = issue.assignee ?? null
       if (severityFields) updates.extraFields = severityFields
+      if (issue.placement) {
+        const moved = await movedComponents(existing.identifier, issue.placement)
+        if (moved) updates.extraFields = { ...(updates.extraFields || {}), components: moved.map((name) => ({ name })) }
+      }
       if (Object.keys(updates).length) await adapter.updateIssue(existing.identifier, updates)
       await settle(existing.identifier, issue.state, mintType)
       await relateToIncident(existing.identifier)
@@ -238,6 +252,7 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null, out =
         description: sub.goal != null ? sub.goal : undefined,
         projectKey: config.jira.projectKey,
         subtaskTypeName: config.jira.subtaskType,
+        ...(sub.placement ? { extraFields: withComponent(null, sub.placement) } : {}),
       })
       await settle(created.identifier, sub.state, config.jira.subtaskType)
       return created
@@ -246,6 +261,10 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null, out =
       const updates = {}
       if (sub.name != null) updates.title = sub.name
       if (sub.goal != null) updates.description = sub.goal
+      if (sub.placement) {
+        const moved = await movedComponents(sub.id, sub.placement)
+        if (moved) updates.extraFields = { components: moved.map((name) => ({ name })) }
+      }
       if (Object.keys(updates).length) await adapter.updateIssue(sub.id, updates)
       await settle(sub.id, sub.state, config.jira.subtaskType)
     },
@@ -1342,6 +1361,7 @@ const USAGE = `Usage: skitterspec-jira spec-sync <subcommand>
   list [--all | --state NAME]            tracker listing for the project
   linked [--json]                        specs and their linked issues (offline)
   ownership [--json]                     who owns status and assignee (offline)
+  products [--json]                      each product's component, code and specs folder (offline)
   board <spec> [--json]                  is the issue finished where the spec is not?
   ref [<spec>]                           the Refs: trailer value for this branch
   released [<range>]                     tickets a commit range contains
@@ -1420,6 +1440,8 @@ async function specSync(rest, io = {}) {
       return specSyncVerify(dir, config, positional[0], flags, out)
     case 'linked':
       return specSyncLinked(dir, config, flags, out)
+    case 'products':
+      return specSyncProductsFor({ dir, products: config.jira && config.jira.products, field: 'component', label: 'jira.products', program: PROGRAM, flags, out })
     case 'ownership':
       return kit.specSyncOwnership(config, flags, out, PROGRAM)
     case 'board':

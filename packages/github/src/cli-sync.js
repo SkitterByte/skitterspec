@@ -40,6 +40,7 @@ const {
   readSnapshot,
 } = require('@skitterbyte/skitterspec-sync-core')
 const kit = require('@skitterbyte/skitterspec-provider-kit')
+const { entryFor, swapProductValue, specSyncProductsFor } = require('@skitterbyte/skitterspec-provider-kit/src/placement.js')
 const { GITHUB_REF_RE, IDENTIFIER_RE } = require('@skitterbyte/skitterspec-provider-kit/src/released.js')
 const { BUCKETS, findSpecFolder, currentBranch } = require('@skitterbyte/skitterspec-common/src/env/resolve.js')
 
@@ -226,6 +227,34 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null }) {
   if (severityLabel && !spec.labels.some((l) => l.toLowerCase() === severityLabel.toLowerCase())) {
     spec.labels = [...spec.labels, severityLabel]
   }
+  // PER-PRODUCT PLACEMENT (feat-product-specs-dirs): the plan carries the
+  // product's label as `placement` on a create, and again on an update only
+  // when the product changed. The label sits beside the markers; a move swaps
+  // it for the new one and leaves every label the team added untouched. With
+  // `github.productField`, the board's single-select is set to the product's
+  // `option` too. Nothing configured, nothing in the plan, nothing sent.
+  const products = (config.github && config.github.products) || {}
+  const productLabels = Object.values(products).map((p) => p.label)
+  const withPlacement = (labels, placement) =>
+    placement && !labels.some((l) => l.toLowerCase() === placement.toLowerCase()) ? [...labels, placement] : labels
+  const placeOnBoard = async (issueOrRef, placement) => {
+    const entry = placement ? entryFor(products, 'label', placement) : null
+    const field = config.github && config.github.productField
+    if (!entry || !entry.option || !field || typeof adapter.setFieldOption !== 'function') return
+    await adapter.setFieldOption(issueOrRef, field, entry.option)
+  }
+  // The labels an update should send for a placement change: the issue's own
+  // set (read when the caller did not have it) with the product label swapped.
+  // null when unchanged, or when the set could not be read — never overwrite
+  // labels nobody read.
+  const movedLabels = async (issue, ref, placement) => {
+    let current = issue && Array.isArray(issue.labels) ? issue.labels : null
+    if (!current) {
+      const read = await adapter.readIssue(ref).catch(() => null)
+      current = read && Array.isArray(read.labels) ? read.labels : null
+    }
+    return swapProductValue(current, productLabels, placement)
+  }
   // `summary.progressField`: mirror % done into a board Number field. Opt-in;
   // a spec with no checkboxes has no progress to send (cannot-tell, not 0).
   const progressField = config.summary && config.summary.progressField
@@ -257,10 +286,11 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null }) {
         title,
         description: issue && issue.description != null ? issue.description : undefined,
         assigneeId: issue && issue.assignee ? issue.assignee : undefined,
-        labels: spec.labels,
+        labels: withPlacement(spec.labels, issue && issue.placement),
         type: spec.type,
       })
       await withOrphan(created, () => settle(created.id, issue && issue.state))
+      if (issue && issue.placement) await withOrphan(created, () => placeOnBoard(created.id, issue.placement))
       return created
     },
     updateIssue: async (existing, issue) => {
@@ -278,25 +308,37 @@ function applyOps({ adapter, config, kind = 'feature', snapshotDir = null }) {
         const missing = spec.labels.filter((l) => !have.has(String(l).toLowerCase()))
         if (missing.length) updates.labels = [...existing.labels, ...missing]
       }
+      if (issue.placement) {
+        const base = updates.labels || existing.labels
+        const moved = await movedLabels({ labels: base }, existing.id, issue.placement)
+        if (moved) updates.labels = moved
+      }
       if (Object.keys(updates).length) await adapter.updateIssue(existing.id, updates)
       await settle(existing, issue.state)
+      if (issue.placement) await placeOnBoard(existing, issue.placement)
     },
     mintSubIssue: async (parentId, sub) => {
       const created = await adapter.createSubIssue(parentId, {
         title: sub.name,
         description: sub.goal != null ? sub.goal : undefined,
-        labels: phase.labels,
+        labels: withPlacement(phase.labels, sub.placement),
         type: phase.type,
       })
       await withOrphan(created, () => settle(created.id, sub.state))
+      if (sub.placement) await withOrphan(created, () => placeOnBoard(created.id, sub.placement))
       return created
     },
     updateSubIssue: async (sub) => {
       const updates = {}
       if (sub.name != null) updates.title = sub.name
       if (sub.goal != null) updates.description = sub.goal
+      if (sub.placement) {
+        const moved = await movedLabels(null, sub.id, sub.placement)
+        if (moved) updates.labels = moved
+      }
       if (Object.keys(updates).length) await adapter.updateIssue(sub.id, updates)
       await settle(sub.id, sub.state)
+      if (sub.placement) await placeOnBoard(sub.id, sub.placement)
     },
   }
 }
@@ -1639,6 +1681,7 @@ const USAGE = `Usage: ${BIN} spec-sync <subcommand>
   idea add|list|drop [--json]            ideas: issues labelled intake.ideaLabel, off the board
   linked [--json]                        specs and their linked issues (offline)
   ownership [--json]                     who owns status and assignee (offline)
+  products [--json]                      each product's label, code and specs folder (offline)
   board <spec> [--json]                  is the issue finished where the spec is not?
   ref [<spec>]                           the Refs: trailer value for this branch
   released [<range>]                     issues a commit range contains
@@ -1720,6 +1763,8 @@ async function specSync(rest, io = {}) {
       return specSyncVerify(dir, config, positional[0], flags, out)
     case 'linked':
       return specSyncLinked(dir, config, flags, out)
+    case 'products':
+      return specSyncProductsFor({ dir, products: config.github && config.github.products, field: 'label', label: 'github.products', program: PROGRAM, flags, out })
     case 'ownership':
       return kit.specSyncOwnership(config, flags, out, PROGRAM)
     case 'board':

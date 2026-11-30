@@ -23,6 +23,7 @@ const { join } = require('node:path')
 
 const kitConfig = require('@skitterbyte/skitterspec-provider-kit/src/config.js')
 const { dialect } = require('./dialect.js')
+const { parseProducts, productPlacement } = require('@skitterbyte/skitterspec-provider-kit/src/placement.js')
 
 const CONFIG_FILE = 'specs/.core/github.config.json'
 
@@ -206,6 +207,15 @@ function mergeConfig(base, parsed) {
       assign(base.github.issueTypes, parsed.github.issueTypes, 'spec', 'string?')
       assign(base.github.issueTypes, parsed.github.issueTypes, 'phase', 'string?')
     }
+    // Per-product placement (feat-product-specs-dirs): a label per product,
+    // and optionally a board single-select (`productField`) set to `option`.
+    // Read only when present, so a config without them is unchanged.
+    if (isObject(parsed.github.products)) {
+      base.github.products = parseProducts(parsed.github.products, { required: 'label', optional: ['option'] })
+    }
+    if (typeof parsed.github.productField === 'string' && parsed.github.productField.trim()) {
+      base.github.productField = parsed.github.productField.trim()
+    }
     if (isObject(parsed.github.labelsByKind)) {
       // Only the kinds a spec folder can actually be — an unknown key is
       // dropped, matching Azure's workItemTypeByKind validation.
@@ -341,6 +351,11 @@ function withRuntime(config) {
   // `state: { name }` already; the raw GraphQL shape carries it under
   // `projectItems`. Anything else is a cannot-tell (undefined).
   config.remote = {
+    // The product's label (`github.products.<key>.label`), from the folder the
+    // spec sits in; undefined — nothing placed — without github.products.
+    placement(snapshotDir) {
+      return productPlacement({ products: config.github && config.github.products, field: 'label', snapshotDir, config, where: `${CONFIG_FILE} github.products` })
+    },
     stateName(issue) {
       if (!issue || typeof issue !== 'object') return null
       if (issue.state && typeof issue.state === 'object') return issue.state.name != null ? issue.state.name : null

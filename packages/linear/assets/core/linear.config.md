@@ -41,11 +41,17 @@ absence). A `sync.fieldOwnership` value outside `both|pull|push|none` is a hard 
                           // at mint — e.g. { "chore": "Chore" }. The label
                           // must already exist on the team; a missing one is
                           // a one-line note, never a failed push
-    "severityLabels": {}  // one label per Severity: header digit
+    "severityLabels": {}, // one label per Severity: header digit
                           // ("2 - High" → "2") — e.g. { "2": "Sev High" },
                           // applied at mint. Unset, the header stays
                           // repo-only. A fix spec's Incident: header adds a
                           // related-issue relation to its incident
+    "products": {}        // per-product placement, with specs/.core/
+                          // products.json: { "<key>": { "projectId": "…" } }.
+                          // A spec's issues go in the project of the product
+                          // whose folder holds the spec, ahead of projectId
+                          // above. A move re-files them on the next push. A
+                          // product not listed here refuses the push
   },
 
   // Issue intake: `/spec <ISSUE-REF>` adopts any issue; `/spec --from-issue`

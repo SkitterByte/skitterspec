@@ -26,6 +26,7 @@ const adapter = require('./src/adapter.js')
 const apply = require('./src/apply.js')
 const status = require('./src/status.js')
 const splice = require('./src/splice.js')
+const placement = require('./src/placement.js')
 
 module.exports = {
   ...config,
@@ -42,4 +43,5 @@ module.exports = {
   ...apply,
   ...status,
   ...splice,
+  ...placement,
 }
