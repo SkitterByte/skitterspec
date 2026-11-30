@@ -114,7 +114,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | `spec-env ide` verb: picker, launch, `--set` | ✅ | [01-engine-verb.md](01-engine-verb.md) |
-| 2 | `/spec-ide` command and docs | ⬜ | [02-command-and-docs.md](02-command-and-docs.md) |
+| 2 | `/spec-ide` command and docs | ✅ | [02-command-and-docs.md](02-command-and-docs.md) |
 
 ## Open questions
 
@@ -126,3 +126,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-11-30 — Phase 1: the `spec-env ide` docs row and the `env.config.md`
   verb list moved forward from phase 2. `assets-prose` and `docs-claims` fail
   on a dispatched verb that is not documented.
+- 2026-11-30 — Phase 2: `init-commands.test.js` asserted that every command
+  is user-only. `/spec-ide` gets a named exemption there rather than the
+  assertion being dropped, so the guard-lifting commands stay pinned.

@@ -405,12 +405,20 @@ test('stays silent: a global install draws no engine warning', async () => {
 
 // Both commands are user-only: they mutate git and port state, and being absent
 // from the model-facing listing is the whole point of the move.
+//
+// One named exception, with its reason: `/spec-ide` opens an editor and changes
+// nothing, so there is nothing for only a person to be able to do
+// (feat-spec-ide; `assets-spec-ide.test.js` pins it). Anything else added here
+// needs a reason of the same kind.
+const MODEL_INVOCABLE = new Set(['spec-ide.md'])
+
 test('every shipped command is marked disable-model-invocation', () => {
   const assets = path.join(__dirname, '..', 'assets', 'commands')
   for (const name of COMMANDS) {
     const body = fs.readFileSync(path.join(assets, name), 'utf8')
-    assert.match(body, /^disable-model-invocation:\s*true$/m, `${name} is user-only`)
     assert.match(body, /^!`/m, `${name} pre-executes its verb`)
+    if (MODEL_INVOCABLE.has(name)) continue
+    assert.match(body, /^disable-model-invocation:\s*true$/m, `${name} is user-only`)
   }
 })
 

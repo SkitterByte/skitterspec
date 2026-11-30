@@ -43,14 +43,16 @@ dev servers on reserved ports — and everything below.
 | `/spec-idea` | Capture an idea without specing it — in the tracker or `specs/ideas.md` — and list or drop the ones waiting |
 | `/spec-init` | Bootstrap or repair the workflow in a project |
 | `/spec-live` | Check one spec out in the primary checkout, so your running server reloads it |
+| `/spec-ide` | Open a spec's worktree in your IDE — per run, per project, everywhere, or detected |
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-skip` | Move on from a phase without a verdict, reason recorded — yours to run, never Claude's |
 | `/spec-epic` | What every member of an epic needs next, in which tab, and the epic page |
 <!-- commands:end -->
 
-The last three are **slash commands** rather than skills: each pre-executes one
-`skitterspec spec-env` verb and relays it, so only you can run them.
+The last six are **slash commands** rather than skills: each pre-executes one
+`skitterspec` verb and relays it. Only you can run them, except `/spec-ide`,
+which Claude may run when you ask because opening an editor changes nothing.
 
 ```sh
 npx @skitterbyte/skitterspec init

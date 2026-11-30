@@ -331,6 +331,19 @@ through to a documented conservative default; see the field notes below.
   // refusal, because a guessed base is worse. Ignored without a pattern.
   "baseBranchFallback": "",
 
+  // The project's default IDE for `/spec-ide` (`spec-env ide`): a launcher
+  // (`code`, `cursor`, `zed`, `idea`, `webstorm`, `rider`) or a command with
+  // `{path}` (`"code -n {path}"`). It is the LOWEST of the settings, because an
+  // editor is a personal choice. Most specific first:
+  //   --with <ide>                 this run only
+  //   .spec-env/local.json "ide"   you, this project, this machine (gitignored;
+  //                                written by `spec-env ide --set <ide>`)
+  //   SKITTERSPEC_IDE              you, every project (shell profile)
+  //   "ide" here                   the project default, for everyone
+  //   detection                    the terminal you run in, then PATH
+  // Empty (the default) leaves it to the rungs above and detection.
+  "ide": "",
+
   // How a finished branch reaches the base branch.
   //   strategy: "ff" (default) — trunk-based: rebase + local `merge --ff-only`,
   //             exactly as always; nothing below applies.

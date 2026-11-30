@@ -43,11 +43,13 @@ the governing `spec-planning.md` rule, and the `specs/` folder structure. The li
 Three of them are **slash commands** (`.claude/commands/`) rather than skills:
 each pre-executes one `skitterspec spec-env` verb and relays it, so there is no
 judgment to apply — and they are marked `disable-model-invocation`, meaning only
-the operator can run them.
+the operator can run them. `/spec-ide` is the exception: opening an editor
+changes nothing, so Claude may run it when asked.
 
 | Command | Action |
 |---------|--------|
 | `/spec-live` | Check one spec out in the primary checkout, so a running dev server reloads it |
+| `/spec-ide` | Open a spec's worktree in your IDE — Claude may run this one too, since it changes nothing |
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-skip` | Move on from a phase without a verdict, reason recorded — yours to run, never Claude's |
