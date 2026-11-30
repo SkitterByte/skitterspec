@@ -136,3 +136,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   existing projects should be prompted to set up and configure `/spec-ide`
   (an update suggestion, a `/spec-init` step, docs), not merely receive the
   command file.
+- 2026-11-30 — Completed; all phases done, tests green.
