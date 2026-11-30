@@ -1,0 +1,163 @@
+---
+github_identifier: "#360"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/360"
+---
+
+# A specs folder per product
+
+> **Type:** Feature
+> **Name:** feat-product-specs-dirs
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/360
+> **Author:** Reuben Greaves
+> **Raised:** 2026-11-30
+> **Area:** packages/common/src/{products.js (new),env/{resolve,classify,epic,epicread,specbranches,specstate,nextaction,review,resume,serve,project,projectguard,config}.js,cli.js,gating.js,tada/*,idea.js,ideacmd.js,init.js}, packages/provider-kit/src/{specs,list-rows}.js, packages/sync-core/src/{normalize,retarget,summary}.js, packages/{azure-boards,github,jira,linear}/src/{config,cli-sync}.js, packages/common/assets/{skills/*,rules/spec-format.md,rules/spec-planning.md,core/*}, docs/{reference,azure-boards}.html, MIGRATION.md, scripts/build-dist.js output
+> **Docs:** reference, azure-boards
+
+## Summary
+
+A repo that holds several products can give each product its own specs
+folder (backlog, in progress, complete, cancelled), and every lifecycle
+skill and command works across all of them. A repo that declares no
+products behaves exactly as before.
+
+## Problem
+
+`ereqs` is becoming a monorepo of products (eReqs at the root, Tendering in
+`services/tendering`, more to follow), each with its own releases, tags and
+Boards area. skitterspec knows one specs root per repo, `specs/<bucket>/<name>`,
+assumed in about 120 places in the engine and 94 skill and asset files. The only
+product concept is the Azure provider's `azure.products`, which changes where a
+work item is filed but not where the spec lives. So every product shares one
+backlog, names carry their product (`chore-tendering-…`) to stay unambiguous,
+and a product can't later leave for its own repo with its specs. Handoff:
+`ereqs` `specs/backlog/epic-tendering-service/handoff-skitterspec-product-specs.md`.
+
+## Acceptance criteria
+
+- A repo with no `specs/.core/products.json` behaves exactly as today.
+  Nothing needs migrating.
+- With products declared, `/spec` asks which product. It writes
+  `<specsDir>/backlog/<name>/` and stamps `> **Product:** <key>`.
+- With products declared, `/spec-start`, `/spec-next`, `/spec-complete`,
+  `/spec-cancel` and `/spec-resume` find, move and finish a spec under its
+  product's folder, and so do `spec-env up|review|stage|integrate`,
+  `gating check`, `spec-sync plan|apply|linked` and `epic status`.
+- A bare spec name resolves from any product. A name that two products both
+  hold fails and names both.
+- `/spec` and `spec move` refuse a name that another product already uses.
+- `epic status` reports an epic whose members sit in two product folders.
+- `skitterspec status`, `/spec-tada`, `/spec-todo` and `idea list` group by
+  product, using its three-letter code, when there is more than one product.
+- `spec-sync` files an Azure work item in the product's `areaPath`, as today.
+  The product now comes from the spec's folder.
+- `skitterspec spec move <name> --product <key>` moves a spec and rewrites its
+  `Product:` header.
+- `branch.pattern` accepts `{product}`, which expands to the lower-cased code.
+- A product whose `specsDir` doesn't exist yet reads as empty and is created
+  on first write. It never raises an error.
+- `skitterspec update` and each provider's `update` resync the changed skills.
+
+## Decisions
+
+1. **Products live in a new `specs/.core/products.json`**, not
+   `env.config.json`, whose presence switches isolation on. Products must not
+   force isolation.
+2. **The shape is `{ "products": { "<key>": { "specsDir", "code" } }, "defaultProduct" }`.**
+   `specsDir` is repo-relative and must stay inside the repo. `code` is required,
+   three letters, unique and case-insensitive, and serves for display and
+   branches. `defaultProduct` is required once there are two or more products.
+   A malformed file refuses with its reason and is never half-applied.
+3. **`.core/` stays at the repo root**, along with one tracker connection, one
+   env, one gating config and one base-snapshot store. Only the buckets and
+   `ideas.md` are per product.
+4. **A spec's product comes from its folder.** The `Product:` header is a
+   cross-check: a mismatch is reported (by `status` and `spec-sync plan`) and
+   never silently fixed. A spec with no header takes the folder's product, so
+   the 589 existing eReqs specs need no edit.
+5. **Spec names are unique across the whole repo.** Branches, worktree paths,
+   registry entries, base snapshots and `Waits on:` stay keyed by bare name.
+   Resolution still fails with both candidates named if two products hold the
+   same name (a safeguard). Rejected: per-product uniqueness, which would put a
+   product qualifier on every name-keyed store.
+6. **One resolver, `products.js`**, gives the roots (`[{ key, code, dir }]`,
+   or the single implicit `specs` root) and one spec-path matcher. It replaces
+   every hard-coded `path.join(…, 'specs', bucket, …)` and `/^specs\//` regex.
+   Without the file, it returns exactly today's single root.
+7. **An absent `specsDir` is cannot-tell, not an error** (`negative-checks.md`
+   rule 4). Reads see no specs, and the first write creates the folder.
+8. **The provider keeps its own per-product keys**
+   (`azure.products.<key>.areaPath`) under the base key. A provider key that
+   `products.json` doesn't declare is a warning from `spec-sync products`.
+   Existing configs keep working.
+9. **`{product}` in `branch.pattern` is opt-in**, and expands to the
+   lower-cased code (`feat/tnd/skeleton`). Under the default pattern, branch
+   names don't change.
+10. **`ideas.md` is per product**, at `<specsDir>/ideas.md`. `idea add
+    --product <key>` picks the file (the default product when omitted).
+    `idea list` reads every file and groups by product. Tracker-held ideas
+    are unchanged.
+11. **`skitterspec spec move <name> --product <key>`** runs `git mv` on the
+    folder into the same bucket under the target's `specsDir`, then rewrites
+    `Product:`. It commits nothing, because `/commit` does that. It works in
+    the tree that holds the spec: the base checkout for a backlog spec, or
+    the spec's own worktree once it is in flight. It refuses a name clash or
+    an unknown key.
+12. **One phased feature, not an epic.** The phases are ordered and share the
+    resolver and core files, so they can't run in parallel.
+
+## Solution overview
+
+```json
+// specs/.core/products.json
+{
+  "products": {
+    "ereqs":     { "specsDir": "specs",                    "code": "ERQ" },
+    "tendering": { "specsDir": "services/tendering/specs", "code": "TND" }
+  },
+  "defaultProduct": "ereqs"
+}
+```
+
+`products.js` loads and validates the file. It exposes `specRoots(repo)`,
+`specDir(repo, product, bucket, name)`, `matchSpecPath(relPath)`, which returns
+`{ product, bucket, name, rest }` for any root, and `productOf(specPath)`. Every
+engine site that builds or parses a spec path goes through it, and the
+composed distributions (`skitterspec`, `skitterspec-*`) pick that up from
+`pnpm build`. Lists and lookups walk every root. Writes go to the chosen root.
+Skills stop spelling `specs/<bucket>` and use the paths the engine prints.
+
+## Impact
+
+| Surface | Change | Detail |
+|---------|--------|--------|
+| Config key | add | `specs/.core/products.json` (`products.<key>.{specsDir,code}`, `defaultProduct`) |
+| Config key | update | `branch.pattern` (+`{product}` token) |
+| CLI command | add | `skitterspec products [--json]`, `skitterspec spec move <name> --product <key>` |
+| CLI command | update | `spec-env up/review/stage/integrate/resolve`, `epic status`, `gating check`, `status`, `tada`/`todo`, `idea add/list/drop` (`--product`), `init` |
+| CLI command | update | `spec-sync plan/apply/linked/products` (all providers; Azure area from the folder's product) |
+| Skill/rule | update | `/spec` (asks the product, stamps `Product:`), start/complete/cancel/resume/tada/todo/idea/init, `spec-format.md`, `spec-planning.md` |
+| Business rule | add | Spec names unique across products, and the product comes from the folder |
+
+## Phases
+
+Each phase lives in its own file in this folder. Status: ⬜ not started ·
+🔄 in progress · ✅ done · ➖ cancelled.
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | Products config and the one resolver | ⬜ | [01-products-resolver.md](01-products-resolver.md) |
+| 2 | Engine lifecycle commands across roots | ⬜ | [02-engine-commands.md](02-engine-commands.md) |
+| 3 | Providers and sync | ⬜ | [03-providers-sync.md](03-providers-sync.md) |
+| 4 | Skills, init and per-product ideas | ⬜ | [04-skills-init-ideas.md](04-skills-init-ideas.md) |
+| 5 | `spec move`, docs and migration note | ⬜ | [05-move-docs.md](05-move-docs.md) |
+
+## Open questions
+
+- None
+
+## Changelog
+
+- 2026-11-30 — Spec created from the ereqs handoff. Decisions made in the
+  grill: products in `products.json`, names unique repo-wide, a three-letter
+  `code` per product, `spec move`, the `{product}` token and per-product
+  `ideas.md` all in scope.
