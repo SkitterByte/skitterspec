@@ -1,0 +1,161 @@
+---
+github_identifier: "#380"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/380"
+---
+
+# Session titles that show which sessions are idle
+
+> **Type:** Feature
+> **Name:** feat-session-title-idle (the spec folder name — the handle you paste into `/spec-start`)
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/380
+> **Author:** Reuben Greaves
+> **Raised:** 2026-11-30
+> **Area:** packages/common/src/env/title.js, packages/common/src/cli.js, packages/common/assets/hooks/session-title.cjs, packages/common/src/env/hooks.js, .claude/hooks, .claude/settings.json, scripts/spikes, docs/reference.html
+> **Docs:** reference
+
+## Summary
+
+Session titles lead with a colour for the project and an icon for where the
+session is up to (`🟦🔄 2/4 feat-x`, `🟦✅ feat-x`), so the Claude app's
+session list shows at a glance which project each session is in and which
+sessions are working or finished, even though the phone cuts titles at about
+27 characters.
+
+## Problem
+
+The phone list cuts titles at about 27 characters, and `skitterspec · ` uses 14
+of them, so a spec name is cut short and anything after it (`· done`) never
+shows. A session that finishes a spec also stops looking finished: this
+session read `skitterspec · feat-session-title-clear · done` after
+`/spec-complete`, then `skitterspec · tab rename work we did - is it possible…`
+on its next prompt, its first prompt of the day, which looks like live work.
+`/spec-cancel` never shows done at all. Finding the idle sessions means opening
+each one.
+
+## Acceptance criteria
+
+- A session in a spec reads `<colour>🔄 <n>/<total> <spec>`, e.g.
+  `🟦🔄 2/4 feat-x`, and the phone list shows the colour, the count and most
+  of the spec name.
+- Every project gets a coloured square with nothing set up, the same one in
+  every session of that project on this machine. `skitterspec colour 🟩`
+  changes it for this project on this machine only.
+- A spec with every phase ✅ but not yet completed reads `🟦🔄 4/4 feat-x`.
+- After `/spec-complete` the session reads `🟦✅ feat-x`; after
+  `/spec-cancel`, `🟦➖ feat-x`. Phase 1 decides whether this shows when the
+  turn ends or from the prompt that ran it.
+- After a `/no-spec` lands and its worktree is gone, the session reads
+  `🟦✅ <name>`.
+- A later prompt for new work outside a spec reads `🟦 <that prompt's label>`,
+  not the session's first prompt.
+- `/rename .` shows `.` straight away. The next prompt retitles from that
+  prompt's label, as the hook's own.
+- A hand `/rename` to anything else is still left alone, exactly as today.
+- Sessions already titled in the old `project · spec · n/total` shape move to
+  the new shape on their next prompt.
+- `session.title: false` stops all of it; no engine reachable stays silent.
+
+## Decisions
+
+1. **`<colour><state> <spec>`, and no project name.** The phone shows about
+   27 characters, so the project is a coloured square (decision 11) and the
+   state follows it. `<state>` is `🔄 n/total` while building, `✅` once
+   complete and `➖` once cancelled (decision 9). Reverses
+   `feat-session-titles` decision 2 (project name first), which cost exactly
+   what the phone needs. Rejected: keeping the name at the end, where the
+   phone cuts it anyway; and dropping the `feat-` prefix, which loses the kind.
+2. **Outside a spec: `<colour> <label>`.**
+3. **`🔄 4/4` until complete, `✅` after.** A built spec still owing
+   `/spec-complete` must look different from a finished one.
+4. **The finished state comes from the repo, not the command.** The record
+   keeps the last spec the session was in. When the session is in no spec and
+   that spec's folder is in `complete/` or `cancelled/`, it reads `✅` or `➖`.
+   A specless worktree (`/no-spec`) that no longer exists reads `✅`: a worktree
+   removed without landing would read the same, which is accepted.
+5. **A finish resets the label.** The first prompt outside a spec after a `✅`
+   or `➖` becomes the new label, as after a `/clear`. Rejected: staying `✅`
+   until a new spec, which would make a busy session look idle.
+6. **`/rename .` means "hand back".** `.` is shown as typed, which is itself a
+   visible idle mark. The engine treats it as the default, not a hand rename,
+   and the next prompt retitles from a fresh label.
+7. **Phase 1 decides when the finished state appears.** If a `Stop` hook's
+   `sessionTitle` is applied, the hook also runs when a turn ends, and `✅`
+   shows the moment `/spec-complete` finishes. If not, the prompt that runs
+   `/spec-complete` or `/spec-cancel` titles the session `✅`/`➖` straight
+   away. That is slightly early, and a failed completion corrects itself on
+   the next prompt. Bare `/rename` stays out of scope: its generated name
+   cannot be told from a typed one (`feat-session-titles` Changelog).
+8. **No migration.** An old-shape title is in the session's record as the
+   hook's own, so the next prompt replaces it.
+9. **Icons from the phase index: 🔄 building, ✅ complete, ➖ cancelled.** A
+   title is plain text, so colour comes from emoji, and these are the ones the
+   spec files already use. A built spec owing `/spec-complete` keeps 🔄, and
+   `4/4` says it is built. Rejected: the report verdicts (⏸ ❌), where ❌ reads
+   as a failure and a cancel is not one; and traffic lights, a new vocabulary.
+10. **The repo's own install is relinked in the same change.** `pnpm relink`
+    commits `.claude/hooks` and `.claude/settings.json` with the hook change,
+    because the relink guard fails main otherwise (`feat-session-title-clear`).
+11. **A colour per project, picked automatically, overridable per machine.**
+    The colour comes from a hash of the project name, from eight squares:
+    🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛. Squares, because circles read like a status
+    light, and ⬜ already means "not started". Colours only need to differ
+    between the projects on one machine, so an override lives in the user's
+    config (`~/.config/skitterspec/`), keyed by the primary checkout's path,
+    and is set with `skitterspec colour <square>` (`--unset` goes back to the
+    automatic one). Rejected: a colour committed in `env.config.json`, which
+    one teammate's set of projects could clash with; and no colour until set,
+    which would leave most projects nameless on the phone.
+12. **`session.colour: false` puts the name back.** Off, a title ends
+    `· <project>` as before, for anyone who would rather read names.
+
+## Solution overview
+
+`titleFor` takes a `colour` and a `finished` state (`complete`,
+`cancelled`) and builds the state-first shape. The colour is the user's
+override for this project, or the automatic one. `sessionTitle` keeps `lastSpec` in the record. When the
+session is in no spec, it checks that spec's bucket (or, for a specless one,
+whether its worktree still exists) and answers `✅`/`➖`. The first prompt after
+that resets the label. A current title of `.` counts as the default. How the
+title appears at the end of a turn is phase 1's answer: either the hook is also
+registered on `Stop`, or the prompt text `/spec-complete`/`/spec-cancel` tells
+the engine early.
+
+## Impact
+
+| Surface | Change | Detail |
+|---------|--------|--------|
+| Business rule | update | title shape: colour, state, spec; no project name |
+| CLI command | add | `skitterspec colour [<square>\|--unset]` |
+| Config key | add | `session.colour` (default `true`) |
+| User config | add | `~/.config/skitterspec/colours.json`, per primary checkout |
+| State file | update | `.spec-env/titles.json` entry gains `lastSpec` |
+| CLI command | update | `spec-env title`: finished state, `.` hand-back |
+| Hook | update | `session-title.cjs` on `Stop`, or reads the prompt (phase 1) |
+| Settings | update | repo `.claude/` relinked with the change |
+
+## Phases
+
+Each phase lives in its own file in this folder. Status: ⬜ not started ·
+🔄 in progress · ✅ done · ➖ cancelled.
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | Spike: does a `Stop` hook's title apply? | ⬜ | [01-spike.md](01-spike.md) |
+| 2 | State-first shape, finished state, `.` hand-back | ⬜ | [02-title-shape.md](02-title-shape.md) |
+| 3 | A colour per project | ⬜ | [03-project-colour.md](03-project-colour.md) |
+| 4 | Show the finished state at the end of the turn | ⬜ | [04-finish-timing.md](04-finish-timing.md) |
+
+## Open questions
+
+- None. Phase 1 picks between the two shapes of decision 7.
+
+## Changelog
+
+- 2026-11-30 — Spec created, from a phone screenshot: titles cut at about 27
+  characters hide `· done`, and finished sessions fall back to their first
+  prompt.
+- 2026-11-30 — Decision 9 added at review: status icons from the phase
+  index (🔄 ✅ ➖) replace the plain ✓/✗, so the phone list shows colour.
+- 2026-11-30 — Decisions 11 and 12 added at review: a coloured square per
+  project replaces the project name, picked automatically and overridable
+  per machine. Phase 3 builds it; the end-of-turn phase moves to 4.
