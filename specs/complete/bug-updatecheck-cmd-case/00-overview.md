@@ -60,3 +60,4 @@ _No external surface changes — internal refactor only._
   green. The full Linux suite run from this worktree also fails two
   docs-freshness tests, because the container cannot follow a worktree's
   `.git` file; `release.js` runs from the primary checkout, where they pass.
+- 2026-11-30 — Completed; fix green, tests green.
