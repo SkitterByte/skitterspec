@@ -159,7 +159,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Products config and the one resolver | ✅ | [01-products-resolver.md](01-products-resolver.md) |
 | 2 | Engine lifecycle commands across roots | ✅ | [02-engine-commands.md](02-engine-commands.md) |
-| 3 | Providers and sync | ⬜ | [03-providers-sync.md](03-providers-sync.md) |
+| 3 | Providers and sync | ✅ | [03-providers-sync.md](03-providers-sync.md) |
 | 4 | Per-product placement in GitHub, Linear and Jira | ⬜ | [04-tracker-placement.md](04-tracker-placement.md) |
 | 5 | Skills, init and per-product ideas | ⬜ | [05-skills-init-ideas.md](05-skills-init-ideas.md) |
 | 6 | `spec move`, docs and migration note | ⬜ | [06-move-docs.md](06-move-docs.md) |
@@ -190,3 +190,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   engine says. Configs carry their roots lazily (`attachProject` →
   `config.specRoots`), so pure modules need no directory. Readers of a git
   ref use that ref's `products.json`; a malformed one is cannot-tell.
+- 2026-11-30 — Phase 3: Azure files by the folder's product only when both
+  `products.json` and `azure.products` are set. Otherwise the header
+  decides as before, so base products alone never refuse a push. sync-core
+  stays independent of `common`: a small read-only `specroots.js` finds a
+  linked epic or incident in another product's folder and writes the
+  summary's `Spec` path. Not in the plan: every provider's `spec-sync ref`
+  now reads the branch through `branch.pattern` (`specFromBranch`), because
+  the hand-split `<type>/<slug>` would misread a `{product}` branch.

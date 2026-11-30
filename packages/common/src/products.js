@@ -349,6 +349,55 @@ function expandProductToken(pattern, code) {
     .join('')
 }
 
+/**
+ * The project folder a spec folder belongs to: the nearest ancestor (above
+ * its bucket) holding `specs/.core`. Null when none does — cannot tell.
+ */
+function projectDirOfSpec(specFolder) {
+  let dir = path.resolve(specFolder, '..', '..')
+  for (;;) {
+    if (fs.existsSync(path.join(dir, 'specs', '.core'))) return dir
+    const up = path.dirname(dir)
+    if (up === dir) return null
+    dir = up
+  }
+}
+
+/**
+ * The product root a spec FOLDER (absolute) sits in — `{ key, code, dir }` —
+ * or null when its project declares no products, or it is under none of them.
+ * Throws for a malformed products.json, as `loadProducts` does.
+ */
+function folderProduct(specFolder) {
+  const project = projectDirOfSpec(specFolder)
+  if (!project) return null
+  const cfg = loadProducts(project)
+  if (!cfg.configured) return null
+  const rel = path.relative(project, path.resolve(specFolder)).split(path.sep).join('/')
+  const m = matchSpecPath(`${rel}/`, cfg.products)
+  if (!m) return null
+  return cfg.products.find((p) => p.key === m.product) || null
+}
+
+/**
+ * Does a spec's `Product:` header disagree with its folder? Returns the
+ * header's value when it names a different product than the folder, else
+ * null — no header, no products, a match (by key or code), or cannot tell.
+ * The folder decides; this is only ever reported.
+ */
+function productMismatch(specFolder, headerValue) {
+  const named = headerValue ? String(headerValue).replace(/^`(.*)`$/, '$1').trim() : ''
+  if (!named) return null
+  let root
+  try {
+    root = folderProduct(specFolder)
+  } catch {
+    return null
+  }
+  if (!root) return null
+  return named === root.key || named.toUpperCase() === root.code ? null : named
+}
+
 /** The product a spec path (OS or project-relative) belongs to, or null. */
 function productOf(projectDir, specPath) {
   const rel = path.isAbsolute(specPath) ? path.relative(projectDir, specPath) : specPath
@@ -371,6 +420,9 @@ module.exports = {
   findInRoots,
   listSpecFolders,
   productOf,
+  projectDirOfSpec,
+  folderProduct,
+  productMismatch,
   rootsFromText,
   rootsAtRef,
   expandProductToken,

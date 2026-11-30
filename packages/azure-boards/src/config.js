@@ -18,6 +18,7 @@ const { join, basename } = require('node:path')
 
 const kitConfig = require('@skitterbyte/skitterspec-provider-kit/src/config.js')
 const { effectiveStates, specHeaders } = require('@skitterbyte/skitterspec-sync-core')
+const { folderProduct } = require('@skitterbyte/skitterspec-common/src/products.js')
 const { dialect, htmlToText, looksLikeHtml } = require('./dialect.js')
 
 const CONFIG_FILE = 'specs/.core/azure-boards.config.json'
@@ -400,7 +401,23 @@ function withRuntime(config) {
   config.remote = {
     // Where this spec's items are filed: its product's area path (sync-core
     // `placement`), so a header change plans a move like any other edit.
+    //
+    // The product is the FOLDER's (`products.js`) once both sides declare
+    // products — base products.json and azure.products — and the header only
+    // cross-checks it (a mismatch is a plan warning). Otherwise the header
+    // decides exactly as before, so a project with azure.products and no
+    // products.json files by its headers, unchanged.
     placement(snapshotDir) {
+      const azureKeys = Object.keys((config.azure && config.azure.products) || {})
+      let folder = null
+      if (azureKeys.length) {
+        try {
+          folder = folderProduct(snapshotDir)
+        } catch {
+          folder = null
+        }
+      }
+      if (folder) return productArea(config, folder.key)
       return productArea(config, specHeaders(snapshotDir, config).product)
     },
     // The state name a push writes for this bucket, recorded in the snapshot

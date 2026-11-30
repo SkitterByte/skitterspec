@@ -27,7 +27,9 @@ const { specBranchDocs } = require('@skitterbyte/skitterspec-common/src/env/spec
 const { frontmatterField } = require('@skitterbyte/skitterspec-common/src/env/resume.js')
 const { loadEnvConfig } = require('@skitterbyte/skitterspec-common/src/env/config.js')
 const { primaryAnchor, attachProject, projectIn } = require('@skitterbyte/skitterspec-common/src/env/project.js')
-const { readSnapshot, parseFrontmatter, lintPhases, fieldsOf, projectionOf, compareStored, comparableDescription } = require('@skitterbyte/skitterspec-sync-core')
+const { specRoots, listSpecFolders, productMismatch, folderProduct } = require('@skitterbyte/skitterspec-common/src/products.js')
+const { branchToSpec } = require('@skitterbyte/skitterspec-common/src/tada/specs.js')
+const { readSnapshot, parseFrontmatter, lintPhases, fieldsOf, projectionOf, compareStored, comparableDescription, specHeaders } = require('@skitterbyte/skitterspec-sync-core')
 
 function makeSpecHelpers({ program = 'spec-sync' } = {}) {
   // Resolve a spec argument to its snapshot dir. Accepts a spec name/folder
@@ -37,6 +39,35 @@ function makeSpecHelpers({ program = 'spec-sync' } = {}) {
     if (found) return found.path
     const literal = path.resolve(dir, specArg)
     if (fs.existsSync(literal) && fs.statSync(literal).isDirectory()) return literal
+    return null
+  }
+
+  // The spec folder a branch was provisioned for, or null. Read back through
+  // `branch.pattern` (so `{product}` and `{identifier}` patterns resolve), else
+  // the default `<type>/<slug>` split every provider used before.
+  function specFromBranch(dir, branch) {
+    let pattern = null
+    try {
+      pattern = loadEnvConfig(dir).config.branch.pattern
+    } catch {
+      pattern = null
+    }
+    let known = []
+    try {
+      known = listSpecFolders(dir).map((f) => f.folder)
+    } catch {
+      known = []
+    }
+    const named = branchToSpec(pattern || '{type}/{slug}', known)(branch)
+    const candidates = []
+    if (named) candidates.push(named)
+    const slug = branch.includes('/') ? branch.slice(branch.indexOf('/') + 1) : branch
+    const type = branch.includes('/') ? branch.slice(0, branch.indexOf('/')) : null
+    candidates.push(type ? `${type}-${slug}` : slug)
+    for (const name of candidates) {
+      const found = findSpecFolder(name, dir)
+      if (found) return found
+    }
     return null
   }
 
@@ -82,11 +113,17 @@ function makeSpecHelpers({ program = 'spec-sync' } = {}) {
   // linked to (`null` when it has never been pushed). Folder specs read
   // `snapshot.overviewFile`; legacy bare `<name>.md` specs read the file
   // itself. Sorted for stable output.
+  //
+  // Every product's specs root (`products.js`); a row carries `product` only
+  // in a project with products.json, so a single-root listing keeps its shape.
+  // A malformed products.json is refused by `specRoots` — a listing that
+  // silently dropped a product's specs would read as unlinked work.
   function listSpecs(dir, config, options = {}) {
     const overviewFile = (config.snapshot && config.snapshot.overviewFile) || '00-overview.md'
     const specs = []
+    for (const specRoot of specRoots(dir))
     for (const bucket of BUCKETS) {
-      const root = path.join(dir, 'specs', bucket)
+      const root = path.join(dir, ...specRoot.dir.split('/'), bucket)
       let entries
       try {
         entries = fs.readdirSync(root, { withFileTypes: true })
@@ -107,6 +144,7 @@ function makeSpecHelpers({ program = 'spec-sync' } = {}) {
         }
         const linked = linkedFields(overviewPath, config)
         const row = { spec: name, bucket, identifier: linked.identifier }
+        if (specRoot.key) row.product = specRoot.key
         // Opt-in, so every listing that never asked for a url keeps its shape.
         if (options.urls) row.url = linked.url
         specs.push(row)
@@ -249,7 +287,21 @@ function makeSpecHelpers({ program = 'spec-sync' } = {}) {
   // as intended: invisible. Reported by every subcommand that reads a
   // projection, fatal in none — a legacy spec must still push.
   function warningLines(snapshotDir, config) {
-    return lintPhases(snapshotDir, config).map((w) => `  warning ${w.file}: ${w.message}`)
+    const lines = lintPhases(snapshotDir, config).map((w) => `  warning ${w.file}: ${w.message}`)
+    // A `Product:` header naming another product than the folder the spec
+    // sits in. The folder decides where it is filed; this is reported, never
+    // fixed (feat-product-specs-dirs Decision 4).
+    const named = productMismatch(snapshotDir, specHeaders(snapshotDir, config).product)
+    if (named) {
+      let folder = null
+      try {
+        folder = folderProduct(snapshotDir)
+      } catch {
+        folder = null
+      }
+      lines.push(`  warning ${config.snapshot && config.snapshot.overviewFile ? config.snapshot.overviewFile : '00-overview.md'}: Product: ${named} — but the spec sits in ${folder ? folder.key : 'another product'}'s folder, which decides; fix the header or spec move it`)
+    }
+    return lines
   }
 
   // Emit warnings on stderr, keeping stdout pure for a machine-readable payload.
@@ -298,7 +350,7 @@ function makeSpecHelpers({ program = 'spec-sync' } = {}) {
     return lines
   }
 
-  return { resolveSnapshotDir, specIdentifier, linkedIdentifier, listSpecs, listSpecsLive, listSpecsWithBranches, resolveOrExit, warningLines, warnToErr, verifyLines }
+  return { resolveSnapshotDir, specFromBranch, specIdentifier, linkedIdentifier, listSpecs, listSpecsLive, listSpecsWithBranches, resolveOrExit, warningLines, warnToErr, verifyLines }
 }
 
 module.exports = { makeSpecHelpers }

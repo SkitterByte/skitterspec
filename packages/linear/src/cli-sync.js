@@ -25,6 +25,7 @@ const path = require('node:path')
 
 const { BUCKETS, findSpecFolder, branchFor, splitPrefix, currentBranch } = require('@skitterbyte/skitterspec-common/src/env/resolve.js')
 const { loadEnvConfig } = require('@skitterbyte/skitterspec-common/src/env/config.js')
+const { listSpecFolders } = require('@skitterbyte/skitterspec-common/src/products.js')
 const { ticketsInRange, nameTickets, refuseRemovedVerb, projectPrefixOf } = require('./released.js')
 const { retiredKeysRow } = require('@skitterbyte/skitterspec-provider-kit/src/config.js')
 const { doctorRow } = require('@skitterbyte/skitterspec-provider-kit/src/doctor.js')
@@ -1314,7 +1315,7 @@ function specSyncRef(dir, config, specArg, flags, out, err) {
   if (specArg) {
     const named = findSpecFolder(specArg, dir)
     if (!named) {
-      say(`no spec folder named "${specArg}" in specs/ — check the name`)
+      say(`no spec folder named "${specArg}" in any specs folder — check the name`)
       return 1
     }
     return emitRef(named, branch || null)
@@ -1327,23 +1328,14 @@ function specSyncRef(dir, config, specArg, flags, out, err) {
 
   const env = loadEnvConfig(dir).config
   let match = null
-  for (const bucket of BUCKETS) {
-    let entries
-    try {
-      entries = fs.readdirSync(path.join(dir, 'specs', bucket), { withFileTypes: true })
-    } catch {
-      continue
+  // Every product's specs root (`products.js`); `code` feeds a `{product}`
+  // token in `branch.pattern`.
+  for (const f of listSpecFolders(dir)) {
+    const { type, slug } = splitPrefix(f.folder)
+    if (branchFor({ type, slug, path: f.path, code: f.code }, env) === branch) {
+      match = { folder: f.folder, bucket: f.bucket, path: f.path }
+      break
     }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue
-      const specPath = path.join(dir, 'specs', bucket, entry.name)
-      const { type, slug } = splitPrefix(entry.name)
-      if (branchFor({ type, slug, path: specPath }, env) === branch) {
-        match = { folder: entry.name, bucket, path: specPath }
-        break
-      }
-    }
-    if (match) break
   }
 
   if (!match) {

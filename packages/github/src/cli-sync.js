@@ -1085,10 +1085,8 @@ function specSyncRef(dir, config, specArg, flags, out, err) {
       err.write(`${PROGRAM} ref: not on a branch\n`)
       return 1
     }
-    const slug = branch.includes('/') ? branch.slice(branch.indexOf('/') + 1) : branch
-    const type = branch.includes('/') ? branch.slice(0, branch.indexOf('/')) : null
-    const name = type ? `${type}-${slug}` : slug
-    const found = findSpecFolder(name, dir)
+    // Through `branch.pattern`, so a `{product}` branch resolves too.
+    const found = specHelpers.specFromBranch(dir, branch)
     if (!found) {
       err.write(`${PROGRAM} ref: no spec matches branch ${branch}\n`)
       return 1

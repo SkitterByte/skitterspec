@@ -16,6 +16,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { siblingRoots } = require('./specroots.js')
 const { dialectOf } = require('./dialect.js')
 const { descriptionMode, wrapBlock, specBlockInner, phaseBlockInner } = require('./summary.js')
 const { fieldsOf } = require('./fields.js')
@@ -515,10 +516,11 @@ function parseLanes(value) {
 function linkedIncident(snapshotDir, config) {
   const { incident } = specHeaders(snapshotDir, config)
   if (!incident) return null
-  const root = path.resolve(snapshotDir, '..', '..', '..')
   const overviewFile = (config && config.snapshot && config.snapshot.overviewFile) || '00-overview.md'
+  // Its own specs root first, then every other product's (`specroots.js`).
+  for (const root of siblingRoots(snapshotDir))
   for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const file = path.join(root, 'specs', bucket, incident, overviewFile)
+    const file = path.join(root, bucket, incident, overviewFile)
     if (!fs.existsSync(file)) continue
     const { data } = parseFrontmatter(fs.readFileSync(file, 'utf-8'))
     const idField = config && config.fields && config.fields.identifier
@@ -541,10 +543,11 @@ function linkedIncident(snapshotDir, config) {
 function linkedEpic(snapshotDir, config) {
   const { epic } = specHeaders(snapshotDir, config)
   if (!epic) return null
-  const root = path.resolve(snapshotDir, '..', '..', '..')
   const overviewFile = (config && config.snapshot && config.snapshot.overviewFile) || '00-overview.md'
+  // Its own specs root first, then every other product's (`specroots.js`).
+  for (const root of siblingRoots(snapshotDir))
   for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const file = path.join(root, 'specs', bucket, epic, overviewFile)
+    const file = path.join(root, bucket, epic, overviewFile)
     if (!fs.existsSync(file)) continue
     const { data } = parseFrontmatter(fs.readFileSync(file, 'utf-8'))
     const idField = config && config.fields && config.fields.identifier

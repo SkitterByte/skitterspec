@@ -50,6 +50,7 @@ const {
 } = require('@skitterbyte/skitterspec-sync-core')
 const kit = require('@skitterbyte/skitterspec-provider-kit')
 const { BUCKETS, findSpecFolder, currentBranch } = require('@skitterbyte/skitterspec-common/src/env/resolve.js')
+const { loadProducts } = require('@skitterbyte/skitterspec-common/src/products.js')
 
 const { makeAssignmentCommands } = require('@skitterbyte/skitterspec-provider-kit/src/assignment.js')
 const { resolveListAssignee } = require('@skitterbyte/skitterspec-provider-kit/src/list-assignee.js')
@@ -399,20 +400,51 @@ function applyOps({ adapter, config, out, kind = 'feature', snapshotDir = null }
 // `products` — what a spec's `> **Product:**` may name, read by /spec to know
 // whether to ask, and the area each files into. `default` is where a spec
 // without the header goes once any product is set (null: nothing is placed).
-function specSyncProducts(config, flags, out) {
+//
+// With a base `specs/.core/products.json` each row also carries the product's
+// code and specs folder, and a key one side declares and the other does not is
+// a warning: a spec in that product's folder would be refused at push.
+function specSyncProducts(dir, config, flags, out) {
   const products = Object.entries(config.azure.products || {}).map(([key, p]) => ({ key, areaPath: p.areaPath }))
   const fallback = products.length ? config.azure.areaPath || null : null
+  let base = null
+  let baseError = null
+  try {
+    const cfg = loadProducts(dir)
+    if (cfg.configured) base = cfg
+  } catch (error) {
+    baseError = error.message
+  }
+  const warnings = []
+  if (baseError) warnings.push(baseError)
+  if (base && products.length) {
+    const lower = (k) => String(k).toLowerCase()
+    const azureKeys = new Set(products.map((p) => lower(p.key)))
+    for (const p of products) {
+      const b = base.products.find((x) => lower(x.key) === lower(p.key))
+      if (b) Object.assign(p, { code: b.code, specsDir: b.dir })
+      else warnings.push(`azure.products.${p.key} is not a product in specs/.core/products.json`)
+    }
+    for (const b of base.products) {
+      if (!azureKeys.has(lower(b.key))) warnings.push(`product ${b.key} (${b.dir}/) has no azure.products entry — its specs would be refused at push`)
+    }
+  }
   if (flags.json) {
-    out.write(JSON.stringify({ products, default: fallback }, null, 2) + '\n')
+    out.write(JSON.stringify({ products, default: fallback, ...(warnings.length ? { warnings } : {}) }, null, 2) + '\n')
     return 0
   }
   if (!products.length) {
     out.write(`${PROGRAM} products: none — azure.products is not set, so specs are filed as before\n`)
+    for (const w of warnings) out.write(`  warning: ${w}\n`)
     return 0
   }
   const lines = [`${PROGRAM} products:`]
-  for (const p of products) lines.push(`  ${p.key.padEnd(16)} ${p.areaPath}`)
+  for (const p of products) {
+    const where = p.code ? `  ${p.code}  ${p.specsDir}/` : ''
+    lines.push(`  ${p.key.padEnd(16)} ${p.areaPath}${where}`)
+  }
   lines.push(`  ${'(no header)'.padEnd(16)} ${fallback || 'the project default area'}`)
+  for (const w of warnings) lines.push(`  warning: ${w}`)
   out.write(lines.join('\n') + '\n')
   return 0
 }
@@ -1337,10 +1369,8 @@ function specSyncRef(dir, config, specArg, flags, out, err) {
       err.write(`${PROGRAM} ref: not on a branch\n`)
       return 1
     }
-    const slug = branch.includes('/') ? branch.slice(branch.indexOf('/') + 1) : branch
-    const type = branch.includes('/') ? branch.slice(0, branch.indexOf('/')) : null
-    const name = type ? `${type}-${slug}` : slug
-    const found = findSpecFolder(name, dir)
+    // Through `branch.pattern`, so a `{product}` branch resolves too.
+    const found = specHelpers.specFromBranch(dir, branch)
     if (!found) {
       err.write(`${PROGRAM} ref: no spec matches branch ${branch}\n`)
       return 1
@@ -2105,7 +2135,7 @@ async function specSync(rest, io = {}) {
     case 'ownership':
       return kit.specSyncOwnership(config, flags, out, PROGRAM)
     case 'products':
-      return specSyncProducts(config, flags, out)
+      return specSyncProducts(dir, config, flags, out)
     case 'board':
       return specSyncBoard(dir, config, positional[0], flags, out)
     case 'states':

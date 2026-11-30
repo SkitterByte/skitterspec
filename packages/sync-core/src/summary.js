@@ -15,6 +15,7 @@
  */
 
 const path = require('node:path')
+const { specRelPath } = require('./specroots.js')
 const { openStepsBlock, phaseOpenStepsBlock } = require('./manual-steps.js')
 
 // The two delimiter styles. `comment` is invisible where the tracker keeps
@@ -167,10 +168,10 @@ function criteria(sections) {
     .join('\n')
 }
 
-// `specs/<bucket>/<name>` — where the spec lives, for a reader who wants more.
+// `<specsDir>/<bucket>/<name>` — where the spec lives, for a reader who wants
+// more: `specs/…` in a single-root project, the product's folder otherwise.
 function specPath(snapshotDir) {
-  const dir = String(snapshotDir || '')
-  return ['specs', path.basename(path.dirname(dir)), path.basename(dir)].join('/')
+  return specRelPath(snapshotDir)
 }
 
 /**

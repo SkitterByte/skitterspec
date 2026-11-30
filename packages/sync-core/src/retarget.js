@@ -25,6 +25,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { projectRoots } = require('./specroots.js')
 const { execFileSync } = require('node:child_process')
 
 const { parseFrontmatter, LIFECYCLE_BUCKETS: BUCKETS } = require('./normalize.js')
@@ -49,8 +50,9 @@ const SNAPSHOT_SUFFIX = '.base.json'
 // legacy bare `<name>.md` shape.
 function specMarkdownFiles(dir) {
   const files = []
+  for (const specsRoot of projectRoots(dir))
   for (const bucket of BUCKETS) {
-    const root = path.join(dir, 'specs', bucket)
+    const root = path.join(specsRoot, bucket)
     let entries
     try {
       entries = fs.readdirSync(root, { withFileTypes: true })
