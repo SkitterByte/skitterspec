@@ -95,7 +95,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Spike: measure what `/clear` does to the session id and title | ⬜ | [01-spike.md](01-spike.md) |
+| 1 | Spike: measure what `/clear` does to the session id and title | 🔄 | [01-spike.md](01-spike.md) |
 | 2 | Clear mark in the engine, the hook entry, docs | ⬜ | [02-clear-reset.md](02-clear-reset.md) |
 
 ## Open questions
