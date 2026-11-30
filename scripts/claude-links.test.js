@@ -529,3 +529,35 @@ test('stays silent: a current install, unshipped local files, unreadable setting
     fs.rmSync(f.root, { recursive: true, force: true })
   }
 })
+
+// THE GUARD THAT WAS MISSING, for the copy lanes — this checkout's own
+// `.claude/`. Edit a shipped hook or command and these go red until the fixer
+// is run in the same change, which is the point: a guard this repo runs on
+// itself must never again be a hundred lines behind the one it ships.
+test('every hook this repo ships is installed in .claude/hooks, byte for byte', () => {
+  const { shippedHooks } = require('./claude-relink.js')
+  const names = shippedHooks()
+  assert.ok(names.size > 0, 'found shipped hooks — otherwise this guard measures nothing')
+  const stale = staleCopies(names, path.join(CLAUDE, 'hooks'), ROOT)
+  assert.deepStrictEqual(stale, [], `stale or missing hook copy — run \`pnpm relink\`:\n  ${stale.join('\n  ')}`)
+})
+
+test('every command this repo ships is installed in .claude/commands as rendered', () => {
+  const { shippedCommands } = require('./claude-relink.js')
+  const names = shippedCommands()
+  assert.ok(names.size > 0, 'found shipped commands — otherwise this guard measures nothing')
+  const stale = staleCopies(names, path.join(CLAUDE, 'commands'), ROOT)
+  assert.deepStrictEqual(stale, [], `stale or missing command copy — run \`pnpm relink\`:\n  ${stale.join('\n  ')}`)
+})
+
+test('every hook the engine lists is registered in .claude/settings.json', () => {
+  const plan = planRegistrations(ROOT)
+  // A positive signal first: a file this cannot read would otherwise pass as
+  // "nothing unregistered".
+  assert.strictEqual(plan.reason, 'ok', '.claude/settings.json is present and parseable')
+  assert.deepStrictEqual(
+    plan.missing,
+    [],
+    `hook installed but never registered, so it never fires — run \`pnpm relink\`:\n  ${plan.missing.join('\n  ')}`,
+  )
+})

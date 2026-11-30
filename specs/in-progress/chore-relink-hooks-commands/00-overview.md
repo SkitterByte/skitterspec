@@ -101,7 +101,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Fixer and guard cover hooks, commands and registrations | ✅ | [01-fixer-and-guard.md](01-fixer-and-guard.md) |
-| 2 | Refresh this repo with the fixer | ⬜ | [02-refresh.md](02-refresh.md) |
+| 2 | Refresh this repo with the fixer | ✅ | [02-refresh.md](02-refresh.md) |
 
 ## Open questions
 
@@ -115,3 +115,10 @@ None.
   and stays-silent cases in `claude-links.test.js`. An unparseable
   `settings.json` is a third answer: the guard lists nothing, the fixer
   refuses and exits 1.
+- 2026-11-30 — Phase 2: the Problem's "fail open in a `--docs` worktree" was
+  inferred from the missing lookup, not observed. Fed an Edit of a primary
+  checkout file from a worktree with no `node_modules`, the old
+  `main-guard.cjs` still refused on this machine, because a global
+  `skitterspec` on PATH answered its fallback. Without one on PATH it has no
+  engine to ask. The refreshed copy refuses the same Edit through the primary
+  checkout's install, and stays silent on the worktree's own file.
