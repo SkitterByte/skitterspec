@@ -119,7 +119,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Spike: measure what Claude Code does with a hook-set title | ✅ | [01-spike.md](01-spike.md) |
 | 2 | Title engine, ownership record and config key | ✅ | [02-title-engine.md](02-title-engine.md) |
-| 3 | The hook, its install and the docs | 🔄 | [03-hook-and-install.md](03-hook-and-install.md) |
+| 3 | The hook, its install and the docs | ✅ | [03-hook-and-install.md](03-hook-and-install.md) |
 
 ## Open questions
 
@@ -178,3 +178,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the hook registered by hand, because `skitterspec update` in a second
   project needs a release this spec has not had. That check moves to after
   the release.
+- 2026-11-30 — Completed; all phases done, tests green. Phase 3's optional
+  manual step 4 (a session in the primary checkout) was not run; the engine
+  test covers that title shape.

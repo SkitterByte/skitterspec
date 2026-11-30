@@ -2,7 +2,7 @@
 github_issue_id: "#357"
 ---
 
-# Phase 3 — The hook, its install and the docs 🔄
+# Phase 3 — The hook, its install and the docs ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
