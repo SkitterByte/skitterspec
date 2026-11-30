@@ -95,7 +95,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Spike: measure what `/clear` does to the session id and title | ✅ | [01-spike.md](01-spike.md) |
-| 2 | Clear mark in the engine, the hook entry, docs | 🔄 | [02-clear-reset.md](02-clear-reset.md) |
+| 2 | Clear mark in the engine, the hook entry, docs | ✅ | [02-clear-reset.md](02-clear-reset.md) |
 
 ## Open questions
 
@@ -118,3 +118,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   spike's `spike clear · …`. Decision 4 amended: the hook only marks the clear.
 - 2026-11-30 — Decision 6 holds as written: the id changes, so the mark keys
   on the new id from the `SessionStart` payload.
+- 2026-11-30 — Phase 2, checked in a fresh session with the built hook
+  registered by hand: the session before `/clear` (`82575593`) went
+  hands-off on `/rename`; the cleared one (`158aad30`) was retitled to the
+  spec title on its first prompt, its mark spent, and a `/rename` after it
+  held. The repo's own `.claude/` install follows a release, as for
+  `feat-session-titles`.
