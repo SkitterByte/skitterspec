@@ -65,3 +65,4 @@ platform. Run: `node --test packages/common/test/settings.test.js` — red as
 
 - 2026-12-01 — Bug reproduced; failing test added (red).
 - 2026-12-01 — Fixed: the path is joined with forward slashes; test green.
+- 2026-12-01 — Completed; fix done, tests green.
