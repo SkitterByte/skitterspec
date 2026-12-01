@@ -156,3 +156,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-01 — Phase 2: the command also needed rows in the three READMEs,
   a chip on docs/index.html, and this repo's own rendered
   `.claude/commands/spec-auto.md`, which the inventory tests require.
+- 2026-12-01 — Completed; all phases done, tests green.
