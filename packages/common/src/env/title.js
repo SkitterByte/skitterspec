@@ -26,6 +26,9 @@ const SEPARATOR = ' · '
 const LABEL_LENGTH = 40
 // The one custom title that means "the default", not a name: `/rename .`.
 const HAND_BACK = '.'
+// What a session handed back outside a spec is called (feat-spec-tab decision
+// 5): a label cut from the next prompt named nothing.
+const NO_SPEC = 'No spec'
 // How many of its own titles the record keeps per session, and for how long.
 // A session moves through a handful of specs and phases, not hundreds.
 const KEEP_TITLES = 50
@@ -66,6 +69,22 @@ function finishOf(prompt) {
   if (!m) return null
   const name = (m[2].trim().split(/\s+/).find((w) => w && !w.startsWith('-')) || null)
   return { finished: m[1] === 'complete' ? 'complete' : 'cancelled', name }
+}
+
+/**
+ * What a prompt says about the session's name: `{ name }` for a prompt that
+ * starts with `/spec-tab` (feat-spec-tab), else null. `name` is the name asked
+ * for, whitespace collapsed, or null for a hand-back: bare, or `.`. Pure.
+ *
+ * Only a prompt that STARTS with the command counts, as in `finishOf`: one
+ * that mentions it mid-sentence is a question about it.
+ */
+function tabOf(prompt) {
+  if (typeof prompt !== 'string') return null
+  const m = prompt.trim().match(/^\/spec-tab(?=\s|$)(.*)$/s)
+  if (!m) return null
+  const name = m[1].replace(/\s+/g, ' ').trim()
+  return { name: name && name !== HAND_BACK ? name : null }
 }
 
 /**
@@ -165,6 +184,7 @@ function pruneTitles(sessions, now) {
  *   spec     the spec the session is working in now (its folder), or null
  *   entry    this session's record: `{ titles, handsOff, handsOffSpec, label,
  *            at }`, or null
+ *   handBack the prompt handed the session back (bare `/spec-tab`)
  *
  * Returns `{ title, entry }`: `title` is what to set (null = leave it), and
  * `entry` is the record to keep for the session.
@@ -190,7 +210,7 @@ function pruneTitles(sessions, now) {
  * not, and that session stays as it is until it is renamed. Quiet, and the
  * safe way round.
  */
-function decideTitle({ wanted = null, current = null, spec = null, entry = null, now = new Date() } = {}) {
+function decideTitle({ wanted = null, current = null, spec = null, entry = null, handBack = false, now = new Date() } = {}) {
   const titles = entry && Array.isArray(entry.titles) ? entry.titles.filter((t) => typeof t === 'string') : []
   const next = {
     titles,
@@ -205,8 +225,9 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
   const cleared = Boolean(entry && entry.cleared)
   if (cleared && !wanted) next.cleared = true
   // `/rename .` hands the session back (feat-session-title-idle decision 6):
-  // the dot is the user's "I'm done here", never a name to keep.
-  const handedBack = current === HAND_BACK
+  // the dot is the user's "I'm done here", never a name to keep. A bare
+  // `/spec-tab` says the same on its own prompt (feat-spec-tab).
+  const handedBack = handBack || current === HAND_BACK
   if (has && current !== wanted && !titles.includes(current) && !cleared && !handedBack) {
     const wasOff = Boolean(entry && entry.handsOff)
     const known = wasOff && entry.handsOffSpec !== undefined
@@ -253,14 +274,35 @@ function sessionTitle(ctx) {
   const read = readTitles(rootDir, config)
   if (read.corrupt) return null
   const entry = read.sessions[sessionId] || null
+  const tab = tabOf(prompt)
+  // `/spec-tab <name>`: the name is the user's (feat-spec-tab decision 3). It
+  // is recorded as hands-off and kept out of `titles`, so from the next prompt
+  // it reads exactly as a `/rename` does and every rule above applies to it.
+  if (tab && tab.name) {
+    const named = {
+      titles: entry && Array.isArray(entry.titles) ? entry.titles.filter((t) => typeof t === 'string') : [],
+      handsOff: true,
+      handsOffSpec: spec || null,
+      label: entry && typeof entry.label === 'string' ? entry.label : null,
+      at: now.toISOString(),
+    }
+    try {
+      writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: named }, now))
+    } catch {
+      return null
+    }
+    return current === tab.name ? null : tab.name
+  }
   // The label is the session's first prompt, set once and then left, so a
   // session that leaves a spec goes back to the name it started with. A hand
-  // back (`/rename .`) starts it afresh from this prompt, and so does the first
-  // prompt outside a spec after a finish (feat-session-title-idle decision 5).
-  const fresh = current === HAND_BACK || Boolean(entry && entry.finished && !spec)
-  const label = (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
+  // back (`/spec-tab`, `/rename .`) makes it `No spec`, and the first prompt
+  // outside a spec after a finish starts it afresh from that prompt
+  // (feat-session-title-idle decision 5).
+  const handBack = current === HAND_BACK || Boolean(tab)
+  const fresh = Boolean(entry && entry.finished && !spec)
+  const label = handBack ? NO_SPEC : (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
   const wanted = titleFor({ project, spec, phases, label, code, finished })
-  const decided = decideTitle({ wanted, current, spec, entry, now })
+  const decided = decideTitle({ wanted, current, spec, entry, handBack, now })
   decided.entry.label = label || null
   // Noted only when the finished title is the one shown, so a hands-off
   // session's next prompt does not lose its label to a finish it never showed.
@@ -318,4 +360,5 @@ module.exports = {
   sessionTitle,
   markCleared,
   finishOf,
+  tabOf,
 }

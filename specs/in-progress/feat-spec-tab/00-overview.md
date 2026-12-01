@@ -105,7 +105,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Engine: `/spec-tab` in the prompt, and `No spec` on a hand-back | ⬜ | [01-engine.md](01-engine.md) |
+| 1 | Engine: `/spec-tab` in the prompt, and `No spec` on a hand-back | ✅ | [01-engine.md](01-engine.md) |
 | 2 | The command, its install, and the docs | ⬜ | [02-command-and-docs.md](02-command-and-docs.md) |
 
 ## Open questions
@@ -118,3 +118,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-01 — Spec created, from `/rename .` leaving a session titled after
   an unrelated prompt, and `/rename` not being a `spec-` command.
+- 2026-12-01 — Phase 1: a hand-back inside a spec also stores `No spec` as
+  the session's label, so a session that later leaves the spec reads
+  `No spec`, not its first prompt.

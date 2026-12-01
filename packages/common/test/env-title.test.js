@@ -37,6 +37,7 @@ const {
   titlesPath,
   markCleared,
   finishOf,
+  tabOf,
 } = require('../src/env/title.js')
 
 const CONFIG = { registry: '.spec-env/registry.json', session: { title: true } }
@@ -329,17 +330,18 @@ test('an old-shape title the hook set is replaced on the next prompt', () => {
   assert.strictEqual(d.title, '🔄 1/3 feat-x · p')
 })
 
-test('/rename . hands a hands-off session back, with a fresh label from that prompt', () => {
+test('/rename . hands a hands-off session back as No spec', () => {
   const s = scratch()
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
     assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'first thing · p')
     assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'more' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
-    assert.strictEqual(sessionTitle({ ...ctx, current: '.', prompt: 'deploy the docs' }), 'deploy the docs · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: '.', prompt: 'deploy the docs' }), 'No spec · p')
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, false)
-    // And the fresh label sticks, as the first prompt's did.
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'deploy the docs · p', prompt: 'later' }), null)
+    // And it sticks, as the first prompt's label did.
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'No spec · p', prompt: 'later' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.label, 'No spec')
   } finally {
     s.cleanup()
   }
@@ -559,5 +561,110 @@ test('stays silent: a project with no isolation config', async () => {
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'go']), null)
   } finally {
     repo.cleanup()
+  }
+})
+
+// ── /spec-tab (feat-spec-tab) ──────────────────────────────────────────────
+
+test('a prompt that starts with /spec-tab names the session or hands it back', () => {
+  assert.deepStrictEqual(tabOf('/spec-tab release prep'), { name: 'release prep' })
+  assert.deepStrictEqual(tabOf('  /spec-tab   two\n words '), { name: 'two words' })
+  assert.deepStrictEqual(tabOf('/spec-tab'), { name: null })
+  assert.deepStrictEqual(tabOf('/spec-tab .'), { name: null })
+  for (const p of ['/spec-table', 'what does /spec-tab do?', '/spec-tada', '', null]) {
+    assert.strictEqual(tabOf(p), null, String(p))
+  }
+})
+
+test('/spec-tab <name> is set on its prompt, held across a phase, and lifted by a move to another spec', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    const inX = { ...ctx, spec: 'feat-x', phases: { done: 0, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...inX, prompt: 'go' }), '🔄 0/2 feat-x · p')
+    assert.strictEqual(sessionTitle({ ...inX, current: '🔄 0/2 feat-x · p', prompt: '/spec-tab release prep' }), 'release prep')
+    const entry = readTitles(s.dir, CONFIG).sessions.s1
+    assert.strictEqual(entry.handsOff, true)
+    assert.strictEqual(entry.handsOffSpec, 'feat-x')
+    assert.ok(!entry.titles.includes('release prep'))
+    // The phase moves on: the name is the user's, so it stays.
+    const later = { ...inX, phases: { done: 1, total: 2 }, current: 'release prep' }
+    assert.strictEqual(sessionTitle({ ...later, prompt: 'next' }), null)
+    // Asking for the name it already carries prints nothing.
+    assert.strictEqual(sessionTitle({ ...later, prompt: '/spec-tab release prep' }), null)
+    // Another spec: a name chosen for one piece of work is stale on the next.
+    const inY = { ...ctx, spec: 'feat-y', phases: { done: 0, total: 1 }, current: 'release prep' }
+    assert.strictEqual(sessionTitle({ ...inY, prompt: 'on to y' }), '🔄 0/1 feat-y · p')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('bare /spec-tab outside a spec reads No spec, from a named session and from one never named', () => {
+  const s = scratch()
+  try {
+    const named = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    assert.strictEqual(sessionTitle({ ...named, prompt: '/spec-tab mine' }), 'mine')
+    assert.strictEqual(sessionTitle({ ...named, current: 'mine', prompt: '/spec-tab' }), 'No spec · p')
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, false)
+    assert.strictEqual(sessionTitle({ ...named, current: 'No spec · p', prompt: 'something else entirely' }), null)
+    const plain = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's2', code: 'SKS' }
+    assert.strictEqual(sessionTitle({ ...plain, prompt: 'first thing' }), 'SKS first thing')
+    assert.strictEqual(sessionTitle({ ...plain, current: 'SKS first thing', prompt: '/spec-tab .' }), 'SKS No spec')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('bare /spec-tab in a spec goes back to the spec title', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', spec: 'feat-x', phases: { done: 1, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'hello' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: '/spec-tab' }), '🔄 1/2 feat-x · p')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a prompt that only mentions /spec-tab changes nothing', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'first thing · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'first thing · p', prompt: 'should I run /spec-tab here?' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.label, 'first thing')
+    // A hand rename is still the user's when the next prompt only mentions it.
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'is /spec-tab better?' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: /spec-tab with session.title off, or with no session id, writes nothing', () => {
+  const s = scratch()
+  try {
+    const off = { ...CONFIG, session: { title: false } }
+    assert.strictEqual(sessionTitle({ rootDir: s.dir, config: off, project: 'p', sessionId: 's1', prompt: '/spec-tab x' }), null)
+    assert.strictEqual(sessionTitle({ rootDir: s.dir, config: CONFIG, project: 'p', prompt: '/spec-tab x' }), null)
+    assert.ok(!fs.existsSync(titlesPath(s.dir, CONFIG)))
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a /clear and a finish still take a label from the prompt, not No spec', () => {
+  const s = scratch()
+  try {
+    markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' })
+    const neu = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new' }
+    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: 'hi again' }), 'hi again · p')
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    const inSpec = { ...ctx, spec: 'feat-x', phases: { done: 2, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...inSpec, prompt: '/spec-complete', finished: 'complete' }), '✅ feat-x · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: '✅ feat-x · p', prompt: 'what next' }), 'what next · p')
+  } finally {
+    s.cleanup()
   }
 })
