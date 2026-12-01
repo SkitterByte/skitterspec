@@ -5,6 +5,32 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.3.0 — 1 Dec 2026
+
+**Highlights:** Claude can no longer read, search, edit or print your
+
+### Commands
+- **New** — /spec-commands lists every slash command, skill and CLI verb in your project with what it does and how to run it; add a word to filter it.
+
+### Env
+- **New** — Session titles without an icon now read SKS · name, and a session you rename by hand picks up your project's prefix on the next prompt.
+- **New** — A session named with /spec-tab keeps your project's prefix, so it still reads as that project's in the session list; add --no-prefix for the name alone.
+- **New** — A session handed back with /rename . is now titled No spec outside a spec, instead of after whatever you typed next.
+
+### Guards
+- **New** — Claude can no longer read, search, edit or print your
+
+### Settings
+- **New** — /spec-settings now shows and changes your tracker's config (GitHub, Azure Boards, Linear or Jira) and tells you whether your credential is set, without ever showing it.
+- **New** — /spec-settings can now set up products (adopt, add, change a code, pick the default) and release gating, so neither needs a file edited by hand.
+- **New** — Type /spec-settings in Claude Code to see every skitterspec setting with a line of help, and change one without opening a file or a console. Secrets are never shown or set there.
+- **New** — skitterspec settings lists every setting with its value, where it came from and a line of help, and changes one in place. It never reads, shows or accepts a secret.
+
+### Skills
+- **New** — /spec-tab <name> names a session's tab on the prompt that runs it, and a bare /spec-tab hands it back to its default title.
+- **New** — Pressing Commit & Start on a new spec's page now commits it, puts it in flight and builds phase 1 in one go.
+- **New** — /spec-start now moves into the spec's worktree and builds phase 1 straight away, without asking first.
+
 ## 5.2.0 — 1 Dec 2026
 
 **Highlights:** Type /spec-auto off to stop an autonomous run before its next commit, or /spec-auto on to let a spec build itself from the next phase; --always makes it your own default in this project.
