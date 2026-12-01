@@ -13,8 +13,9 @@ skitterspec spec-env run resolve <spec> [--auto|--supervised] [--then pause|push
 ```
 
 Pass through exactly the flags the operator typed, and nothing else. The
-engine applies the precedence: flag > an active run > the spec's
-`> **Run:**` header > `auto` in `env.config.json` > supervised.
+engine applies the precedence: flag > the spec's run record > the spec's
+`> **Run:**` header > the operator's own default (`/spec-auto … --always`) >
+`auto` in `env.config.json` > supervised.
 **`mode: "supervised"` means this file does not apply.** Build the phase as `SKILL.md`
 describes and stop on its page. A refusal (`ok: false`) is a typo in the flags.
 Relay it with `⏸` and stop.
@@ -28,7 +29,25 @@ pushes.
 
 Run `SKILL.md` §2–§4b exactly as written: pre-flight, epic check, blocker
 check, mark started, tracker refresh, build, tests, record progress. Then the
-two places it differs:
+places it differs:
+
+0. **Re-read the mode, twice per phase.** The operator can switch a run off
+   while it builds (`/spec-auto off` from another terminal, or the run index
+   page's toggle), so the mode resolved at the start is not the mode now. Ask
+   the record **before each phase is built** and again
+   **just before the §5 auto-commit**:
+
+   ```
+   skitterspec spec-env run status <spec> --json
+   ```
+
+   When its `record.mode` is `supervised` at either point, the loop is over:
+   finish this phase as `SKILL.md` §5 and §6 describe, with a normal page,
+   the gate armed and a wait, and no snapshot and no auto-commit. Before
+   building, that means building it supervised. Do not call `run stop`. The
+   switch is already on the record, and the run stays active so a later
+   `/spec-auto on` resumes it. A record that cannot be read is cannot-tell, so
+   keep the mode you had.
 
 1. **Re-read before building.** Start each phase from the spec files and
    `git log`, never from what you remember of the last one. A compaction may
@@ -75,8 +94,9 @@ On a stop:
    For a blocker or epic wait, nothing was built, so there is no page.
 3. **The run stays active.** When the operator presses `Commit & Continue`, or
    types `/spec-next`, `run resolve` returns the run's own mode and ending
-   (`modeFrom: "run"`), and the loop picks up where it stopped. `--supervised`
-   on that command ends autonomy for the rest of the spec.
+   (`modeFrom: "run"`), and the loop picks up where it stopped. `/spec-auto off`
+   (or `--supervised` on that command) ends autonomy for the rest of the spec,
+   and `/spec-auto on` turns it back on.
 
 Never step past a stop condition to keep the run going. A run that guesses is
 worse than one that waits.

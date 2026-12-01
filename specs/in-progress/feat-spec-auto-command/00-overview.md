@@ -143,7 +143,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Engine: `run mode`, precedence, `--always`, sticky `--supervised` | ✅ | [01-engine-run-mode.md](01-engine-run-mode.md) |
-| 2 | `/spec-auto` command and the loop re-reading the mode | ⬜ | [02-command-and-loop.md](02-command-and-loop.md) |
+| 2 | `/spec-auto` command and the loop re-reading the mode | ✅ | [02-command-and-loop.md](02-command-and-loop.md) |
 | 3 | Run index page toggle | ⬜ | [03-run-page-toggle.md](03-run-page-toggle.md) |
 
 ## Open questions
@@ -153,3 +153,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-01 — Spec created.
+- 2026-12-01 — Phase 2: the command also needed rows in the three READMEs,
+  a chip on docs/index.html, and this repo's own rendered
+  `.claude/commands/spec-auto.md`, which the inventory tests require.

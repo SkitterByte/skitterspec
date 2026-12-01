@@ -78,3 +78,40 @@ test('/spec asks the Run: question only as a difference from the default', () =>
   assert.match(SPEC, /> \*\*Run:\*\* <auto or supervised/)
   assert.match(SPEC, /Matching the default writes no line/)
 })
+
+/* feat-spec-auto-command: /spec-auto, and the loop re-reading the mode */
+
+const ASSETS = path.join(__dirname, '..', 'assets')
+const PKGS = path.join(__dirname, '..', '..')
+const AUTO_CMD = fs.readFileSync(path.join(ASSETS, 'commands', 'spec-auto.md'), 'utf8')
+const PLANNING = fs.readFileSync(path.join(ASSETS, 'rules', 'spec-planning.md'), 'utf8')
+
+test('/spec-auto is person-only and pre-runs one engine verb', () => {
+  assert.match(AUTO_CMD, /^disable-model-invocation: true$/m)
+  assert.match(AUTO_CMD, /^!`\{\{exec\}\} skitterspec spec-env run mode \$ARGUMENTS`$/m)
+  assert.match(AUTO_CMD, /^allowed-tools: Bash\(\{\{exec\}\} skitterspec spec-env run mode:\*\)$/m)
+  assert.match(AUTO_CMD, /a guard aimed at Claude/)
+  assert.match(PLANNING, /`\/spec-skip` and `\/spec-auto` lift guards/)
+})
+
+test('/spec-auto ships in every distribution', () => {
+  for (const pkg of ['skitterspec', 'skitterspec-github', 'skitterspec-azure-boards']) {
+    const built = path.join(PKGS, pkg, 'assets', 'commands', 'spec-auto.md')
+    assert.ok(fs.existsSync(built), `${built} — run pnpm build`)
+    assert.match(fs.readFileSync(built, 'utf8'), /^disable-model-invocation: true$/m, pkg)
+  }
+})
+
+test('the loop re-reads the mode before each phase and before each auto-commit', () => {
+  assert.match(AUTO, /\*\*Re-read the mode, twice per phase\.\*\*/)
+  assert.match(AUTO, /\*\*before each phase is built\*\*/)
+  assert.match(AUTO, /\*\*just before the §5 auto-commit\*\*/)
+  assert.match(AUTO, /spec-env run status <spec> --json/)
+  assert.match(AUTO, /Do not call `run stop`/)
+  assert.match(AUTO, /`\/spec-auto off`/)
+})
+
+test('/spec-next names /spec-auto and forbids running it', () => {
+  assert.match(NEXT, /\*\*`\/spec-auto on\|off`\*\*/)
+  assert.match(NEXT, /never run it or its engine verb\s+yourself/)
+})

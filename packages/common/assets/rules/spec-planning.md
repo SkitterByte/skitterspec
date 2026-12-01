@@ -47,7 +47,8 @@ are **slash commands that only a person can run**:
 
 - `/spec-live` pre-runs one `spec-env` verb.
 - `/spec-epic` pre-runs `skitterspec epic status`.
-- `/allow-base`, `/allow-project` and `/spec-skip` lift guards aimed at Claude.
+- `/allow-base`, `/allow-project`, `/spec-skip` and `/spec-auto` lift guards
+  aimed at Claude.
   **Claude must never be able to lift a guard aimed at Claude.**
 
 **When the update-check hook says a newer skitterspec is installed**, act on it
@@ -118,7 +119,9 @@ A spec can build every phase without stopping for a verdict: `--auto` on
 `/spec-start` or `/spec-next`, a `> **Run:** auto` header, or `auto.default`
 in `env.config.json`. Each phase is committed and its page kept as a snapshot.
 The run stops for red tests, a blocker, manual steps or an open decision, and
-ends as `auto.then` (or `--then`) says: `pause`, `push` or `pr`. The loop is
+ends as `auto.then` (or `--then`) says: `pause`, `push` or `pr`.
+`/spec-auto on|off` switches a spec at any point, mid-run included, and
+`--always` makes it the operator's own default in this project. The loop is
 in `.claude/skills/spec-next/autonomous.md`.
 
 ## Ticketing provider (when one is installed)

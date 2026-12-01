@@ -23,7 +23,10 @@ end. Once §1 has named the spec, ask the engine
 typed). On `mode: "auto"`, follow
 [`autonomous.md`](autonomous.md) for the whole run. It reuses §2 to §4b
 unchanged and replaces §5 and §6. On `supervised`, the default everywhere
-nothing says otherwise, this file applies exactly as written.
+nothing says otherwise, this file applies exactly as written. A person switches
+a spec between the two at any point, mid-run included, with
+**`/spec-auto on|off`**. It is a person-only command, so never run it or its engine verb
+yourself.
 
 ## 1. Identify the spec in flight
 
