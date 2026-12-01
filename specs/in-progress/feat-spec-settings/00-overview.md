@@ -155,7 +155,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Settings engine and secret checks | ✅ | [01-settings-engine.md](01-settings-engine.md) |
-| 2 | Secret guard hook | ⬜ | [02-secret-guard.md](02-secret-guard.md) |
+| 2 | Secret guard hook | ✅ | [02-secret-guard.md](02-secret-guard.md) |
 | 3 | `/spec-settings` command and docs | ⬜ | [03-command-and-docs.md](03-command-and-docs.md) |
 | 4 | Products and gating settings | ⬜ | [04-products-gating.md](04-products-gating.md) |
 | 5 | Provider settings | ⬜ | [05-provider-settings.md](05-provider-settings.md) |
@@ -177,3 +177,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   Claude's Bash tool, so the person-only slash command alone does not stop
   Claude from setting a value. The hook refuses Claude's Bash writes through
   `skitterspec settings`; reads stay open.
+- 2026-12-01 — Phase 2: the hook also refuses Claude's Bash when it prints
+  secrets from the environment (`printenv`, bare `env`, `export -p`, a
+  `$VAR` whose name carries a secret word) and any provider
+  `spec-sync credentials` verb. The decision lives in the hook asset itself
+  (it exports `judge()` for the tests), so an engine that cannot be found
+  never opens the way to a secret. `guards.secretFiles` is a known config
+  key now (default true). This repo's own `.claude/` installs the hook.

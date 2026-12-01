@@ -83,6 +83,15 @@ const HOOKS = [
     timeout: HOOK_TIMEOUT,
   },
   {
+    // Refuses Claude any read, search, edit or shell command that reaches a
+    // secret: the credentials store, `.env*`, the project's seeded files
+    // (feat-spec-settings). Every tool that can touch a file, so one entry.
+    key: 'secret-guard',
+    stem: '.claude/hooks/secret-guard',
+    matcher: 'Read|Grep|Glob|Edit|Write|NotebookEdit|MultiEdit|Bash',
+    timeout: HOOK_TIMEOUT,
+  },
+  {
     // Notes a context compaction against the phase an autonomous run is
     // building (feat-autonomous-run). A different EVENT, not a different
     // matcher: it fires before the harness compacts, on either trigger, so it

@@ -276,6 +276,10 @@ const DEFAULT_CONFIG = Object.freeze({
     // commands aimed at another skitterspec project are refused
     // (`env/projectguard.js`). On by default, like the main guard.
     projectBoundary: true,
+    // The secret guard (feat-spec-settings): Claude never reads, searches or
+    // prints the credentials store, `.env*` or seeded files. The hook reads
+    // this key itself; false turns it off, and only a person may write that.
+    secretFiles: true,
   }),
   // Teardown cleanup beyond this machine. `deleteRemoteBranch` decides what
   // `spec-env down` does about a branch the USER published by hand — nothing
@@ -869,6 +873,7 @@ function mergeConfig(base, parsed) {
     assign(base.guards, parsed.guards, 'refuseTeardownIfUnpushed', 'boolean')
     assign(base.guards, parsed.guards, 'baseIsLandingZone', 'boolean')
     assign(base.guards, parsed.guards, 'projectBoundary', 'boolean')
+    assign(base.guards, parsed.guards, 'secretFiles', 'boolean')
   }
 
   // An unrecognised policy falls through to the default rather than erroring or

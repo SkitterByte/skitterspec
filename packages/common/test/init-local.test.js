@@ -331,7 +331,7 @@ test('the remote default branch still carrying the install is reported until it 
 
     await localInit(dir)
     assert.strictEqual(carrying().length, 1)
-    assert.match(carrying()[0], /^origin\/master still commits the install \(\d+ managed file\(s\), 3 hook\(s\)\) — as of the last fetch\./)
+    assert.match(carrying()[0], /^origin\/master still commits the install \(\d+ managed file\(s\), 4 hook\(s\)\) — as of the last fetch\./)
 
     git(dir, 'commit', '-q', '-m', 'convert')
     await quiet(() => resync(dir))
