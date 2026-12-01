@@ -202,3 +202,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `spec-sync --help`, run as a child process, since not every provider
   exports its usage text. `/spec-commands` joins `/spec-ide` as a command
   Claude may run (spec-planning.md and the invocability test both say so).
+- 2026-12-01 — Completed; all phases done, tests green.
