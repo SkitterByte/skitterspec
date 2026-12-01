@@ -5,6 +5,11 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.3.1 — 1 Dec 2026
+
+### Settings
+- **Fixed** — On Windows, changing a team setting now names the file to commit with forward slashes, as git expects.
+
 ## 5.3.0 — 1 Dec 2026
 
 **Highlights:** Claude can no longer read, search, edit or print your
