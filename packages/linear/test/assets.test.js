@@ -325,13 +325,14 @@ test('the start fragment points at the cheap transport rather than assuming it',
   assert.match(text, /apply\.transport|API key/, 'says why an automatic push is affordable')
 })
 
-// The superseded reasoning is recorded, not silently dropped: it was correct for
-// `checkout` mode, and someone who only ever runs that mode will otherwise read
-// this push as a duplicate and delete it again.
+// The superseded reasoning is recorded, not silently dropped: it is correct
+// whenever `/spec-next` follows at once, which it usually does now
+// (feat-spec-start-always-builds), and someone who only ever sees that run
+// will otherwise read this push as a duplicate and delete it again.
 test('the start fragment says why it is not the refresh /spec-next runs', () => {
   const text = seamText('spec-tracker-start')
-  assert.match(text, /checkout/, 'names the mode the old reasoning held in')
-  assert.match(text, /worktree/, 'and the mode it fails in')
+  assert.match(text, /follows immediately/, 'names the run the old reasoning held in')
+  assert.match(text, /stops without building/, 'and the run it fails in')
   assert.match(text, /assign/i, 'this push carries the assignee')
 })
 
