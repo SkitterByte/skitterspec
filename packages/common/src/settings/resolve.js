@@ -11,6 +11,8 @@
  * `credentialPresent()`, which answers a boolean.
  */
 
+const fs = require('node:fs')
+const path = require('node:path')
 const { readUserDefault } = require('../env/run.js')
 const { readLocal } = require('../env/ide.js')
 const { DEFAULT_CONFIG } = require('../env/config.js')
@@ -46,6 +48,17 @@ function resolveEntry(entry, ctx) {
     if (effective === '' || effective == null) return { value: null, source: 'unset' }
     return { value: effective, source: 'default' }
   }
+  if (entry.store === 'file') {
+    let raw
+    try {
+      raw = JSON.parse(fs.readFileSync(path.join(ctx.treeDir, ...entry.file.split('/')), 'utf8'))
+    } catch (e) {
+      if (e.code === 'ENOENT') return { value: null, source: 'not configured' }
+      return { value: null, source: 'cannot tell', why: `${path.basename(entry.file)} is not readable` }
+    }
+    const v = get(raw, entry.path)
+    return v === undefined || v === '' ? { value: null, source: 'unset' } : { value: v, source: path.basename(entry.file) }
+  }
   if (entry.store === 'run-default') {
     const cur = readUserDefault(ctx.stateDir)
     if (cur.corrupt) return { value: null, source: 'cannot tell', why: 'auto.json is not readable' }
@@ -69,7 +82,7 @@ function resolveEntry(entry, ctx) {
  */
 function otherKeys(raw, entries = ENTRIES) {
   if (!raw || typeof raw !== 'object') return []
-  const covered = new Set(entries.filter((e) => e.path).map((e) => e.path.join('.')))
+  const covered = new Set(entries.filter((e) => e.path && e.store === 'env').map((e) => e.path.join('.')))
   const out = []
   const walk = (node, at) => {
     for (const [k, v] of Object.entries(node)) {

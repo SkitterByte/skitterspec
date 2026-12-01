@@ -128,6 +128,7 @@ test('Bash: credentials verbs and settings writes are refused', () => {
     'node bin/skitterspec.js settings my.run auto',
     'skitterspec settings session.code --unset',
     'skitterspec settings --dir . auto.default auto',
+    'skitterspec settings product add svc SVC --specs-dir svc/specs',
   ]) {
     assert.ok(call(p, 'Bash', { command: c }), c)
   }
@@ -142,6 +143,7 @@ test('STAYS SILENT: ordinary shell work, settings reads, env-ish words', () => {
     'pnpm exec skitterspec settings land.strategy',
     'skitterspec settings --json',
     'skitterspec settings --dir . land.strategy',
+    'skitterspec settings products',
     'echo $PATH $HOME $PWD',
     'node -e "console.log(process.env.NODE_ENV)"',
     'cat .env.example',

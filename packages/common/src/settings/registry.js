@@ -46,7 +46,7 @@ const branchName = (raw) => {
     : { ok: false, reason: 'expects a git branch name — use --unset to auto-detect' }
 }
 
-const GROUPS = ['Project', 'You (this machine)', 'Run & landing', 'Guards']
+const GROUPS = ['Project', 'You (this machine)', 'Run & landing', 'Guards', 'Products', 'Release gating']
 
 const ENTRIES = [
   {
@@ -254,11 +254,39 @@ const ENTRIES = [
     help: 'Refuse to remove a worktree with unpushed, unlanded commits',
     detail: 'false lets teardown discard commits that exist nowhere else.',
   },
+  {
+    name: 'gating.guidance',
+    group: 'Release gating',
+    scope: 'team',
+    class: 'plain',
+    store: 'file',
+    file: 'specs/.core/gating.config.json',
+    path: ['guidance'],
+    create: true,
+    parse: text,
+    values: 'a path or URL to how this project does feature flags',
+    help: "Where the project's feature-flag guidance lives",
+    detail: '/spec cites it when it asks whether a spec ships behind a flag. Setting any gating key turns gating on for the project.',
+  },
+  {
+    name: 'gating.default',
+    group: 'Release gating',
+    scope: 'team',
+    class: 'plain',
+    store: 'file',
+    file: 'specs/.core/gating.config.json',
+    path: ['default'],
+    create: true,
+    parse: text,
+    values: 'the Gating: answer offered by default, e.g. none: <reason>',
+    help: 'The Gating: answer /spec offers first',
+    detail: 'A spec still records its own answer. Setting any gating key turns gating on for the project.',
+  },
 ]
 
 /** Every entry's dotted env path that is vetted to hold no credential. */
 function allowedPaths(entries = ENTRIES) {
-  return entries.filter((e) => e.class !== 'secret' && e.path).map((e) => e.path.join('.'))
+  return entries.filter((e) => e.class !== 'secret' && e.path && e.store === 'env').map((e) => e.path.join('.'))
 }
 
 function findEntry(name, entries = ENTRIES) {

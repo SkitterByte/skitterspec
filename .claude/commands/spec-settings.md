@@ -1,6 +1,6 @@
 ---
 description: See and change skitterspec's settings without leaving Claude Code — bare lists every setting with its value and a line of help, a name shows one, a name and value sets it. Never touches a secret
-argument-hint: "[<name> [<value> | --unset]]"
+argument-hint: "[<name> [<value> | --unset]] | product <adopt|add|code|default> …"
 allowed-tools: Bash(pnpm exec skitterspec settings:*)
 disable-model-invocation: true
 ---

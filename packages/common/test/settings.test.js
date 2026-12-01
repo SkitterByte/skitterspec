@@ -279,3 +279,97 @@ test('the settings module never imports the credentials store', () => {
     assert.ok(!/credentials\.json/.test(src), `${f} names the store file`)
   }
 })
+
+// ── products and gating (phase 4) ─────────────────────────────────────────
+
+const { editProducts } = require('../src/settings/products.js')
+const { loadProducts } = require('../src/products.js')
+const productsText = (repo) => fs.readFileSync(path.join(repo.dir, 'specs', '.core', 'products.json'), 'utf8')
+
+test('product adopt on a fresh repo makes specs/ the default product, moving nothing', () => {
+  const repo = makeRepo({ prefix: '' })
+  const { code, out } = capture(['product', 'adopt', 'app', 'apx'], repo.dir)
+  assert.strictEqual(code, 0, out)
+  assert.match(out, /commit specs\/\.core\/products\.json/)
+  const cfg = loadProducts(repo.dir)
+  assert.strictEqual(cfg.defaultProduct, 'app')
+  assert.deepStrictEqual(cfg.products.map((p) => [p.key, p.code, p.dir]), [['app', 'APX', 'specs']])
+})
+
+test('product adopt is refused when products.json exists', () => {
+  const repo = makeRepo({ prefix: '' })
+  capture(['product', 'adopt', 'app', 'APX'], repo.dir)
+  const before = productsText(repo)
+  const { code, out } = capture(['product', 'adopt', 'other', 'OTH'], repo.dir)
+  assert.strictEqual(code, 1)
+  assert.match(out, /already exists/)
+  assert.strictEqual(productsText(repo), before)
+})
+
+test('product add, code and default change the file, and products reads each back', () => {
+  const repo = makeRepo({ prefix: '' })
+  capture(['product', 'adopt', 'app', 'APX'], repo.dir)
+  assert.strictEqual(capture(['product', 'add', 'svc', 'SVC', '--specs-dir', 'services/svc/specs'], repo.dir).code, 0)
+  assert.strictEqual(capture(['product', 'code', 'svc', 'srv'], repo.dir).code, 0)
+  assert.strictEqual(capture(['product', 'default', 'svc'], repo.dir).code, 0)
+  const cfg = loadProducts(repo.dir)
+  assert.strictEqual(cfg.defaultProduct, 'svc')
+  assert.deepStrictEqual(cfg.products.find((p) => p.key === 'svc'), { key: 'svc', code: 'SRV', dir: 'services/svc/specs' })
+  assert.match(capture([], repo.dir).out, /product\.svc\s+SRV · services\/svc\/specs\/ \(default\)/)
+})
+
+test('an invalid product change is refused whole, naming the problem', () => {
+  const repo = makeRepo({ prefix: '' })
+  capture(['product', 'adopt', 'app', 'APX'], repo.dir)
+  const before = productsText(repo)
+  for (const [argv, why] of [
+    [['product', 'add', 'svc', 'APX', '--specs-dir', 'svc/specs'], /already used by app/],
+    [['product', 'add', 'svc', 'SVC', '--specs-dir', '../elsewhere'], /inside the project/],
+    [['product', 'add', 'svc', 'SVC', '--specs-dir', 'specs/.core/x'], /specs\/\.core/],
+    [['product', 'add', 'svc', 'SV', '--specs-dir', 'svc/specs'], /three letters/],
+    [['product', 'add', 'svc', 'SVC'], /--specs-dir <path>/],
+    [['product', 'code', 'nope', 'ABC'], /no product nope/],
+    [['product', 'default', 'nope'], /no product nope/],
+    [['product', 'remove', 'app'], /orphan its specs/],
+    [['product', 'rename', 'app', 'web'], /orphan its specs/],
+    [['product', 'explode'], /not one of adopt, add, code, default/],
+  ]) {
+    const { code, out } = capture(argv, repo.dir)
+    assert.strictEqual(code, 1, argv.join(' '))
+    assert.match(out, why, argv.join(' '))
+  }
+  assert.strictEqual(productsText(repo), before)
+})
+
+test('product changes before adopt are refused with the way in', () => {
+  const repo = makeRepo({ prefix: '' })
+  const { code, out } = capture(['product', 'add', 'svc', 'SVC', '--specs-dir', 'svc/specs'], repo.dir)
+  assert.strictEqual(code, 1)
+  assert.match(out, /product adopt <key> <CODE>/)
+})
+
+test('a credential-shaped product argument is refused and not echoed', () => {
+  assert.deepStrictEqual(editProducts(null, 'adopt', { key: FAKE.ghp, code: 'ABC' }).ok, false)
+  const repo = makeRepo({ prefix: '' })
+  const { out } = capture(['product', 'adopt', FAKE.ghp, 'ABC'], repo.dir)
+  assert.ok(!out.includes(FAKE.ghp))
+  assert.match(out, /🔒/)
+})
+
+test('gating settings create the config on first set and read back', () => {
+  const repo = makeRepo({ prefix: '' })
+  assert.match(capture([], repo.dir).out, /gating\.guidance\s+—\s+team · not configured/)
+  assert.strictEqual(capture(['gating.guidance', 'docs/flags.md'], repo.dir).code, 0)
+  assert.strictEqual(capture(['gating.default', 'none: not user-facing'], repo.dir).code, 0)
+  const file = path.join(repo.dir, 'specs', '.core', 'gating.config.json')
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { guidance: 'docs/flags.md', default: 'none: not user-facing' })
+  assert.match(capture([], repo.dir).out, /gating\.default\s+none: not user-facing\s+team · gating\.config\.json/)
+  assert.strictEqual(capture(['gating.guidance', '--unset'], repo.dir).code, 0)
+  assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).guidance, undefined)
+})
+
+test('STAYS SILENT: unsetting gating with no config writes no file', () => {
+  const repo = makeRepo({ prefix: '' })
+  assert.strictEqual(capture(['gating.default', '--unset'], repo.dir).code, 0)
+  assert.ok(!fs.existsSync(path.join(repo.dir, 'specs', '.core', 'gating.config.json')))
+})

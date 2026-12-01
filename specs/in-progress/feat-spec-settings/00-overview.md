@@ -157,7 +157,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Settings engine and secret checks | ✅ | [01-settings-engine.md](01-settings-engine.md) |
 | 2 | Secret guard hook | ✅ | [02-secret-guard.md](02-secret-guard.md) |
 | 3 | `/spec-settings` command and docs | ✅ | [03-command-and-docs.md](03-command-and-docs.md) |
-| 4 | Products and gating settings | ⬜ | [04-products-gating.md](04-products-gating.md) |
+| 4 | Products and gating settings | ✅ | [04-products-gating.md](04-products-gating.md) |
 | 5 | Provider settings | ⬜ | [05-provider-settings.md](05-provider-settings.md) |
 | 6 | `/spec-commands` reference | ⬜ | [06-spec-commands.md](06-spec-commands.md) |
 
@@ -187,3 +187,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-01 — Phase 3: spec-planning.md also names the secret guard among
   the guards, with the rule that a secret is never set, read, printed or
   asked for. The env.config.md template documents `guards.secretFiles`.
+- 2026-12-01 — Phase 4: product changes live under `skitterspec settings
+  product <adopt|add|code|default>` (in `settings/products.js`), not as new
+  `skitterspec products` verbs, so there is one way in. The folder flag is
+  `--specs-dir`, because `--dir` already names the project. Setting either
+  gating key creates `gating.config.json`, which turns gating on.

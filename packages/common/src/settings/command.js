@@ -20,6 +20,7 @@ const { primaryAnchor, projectIn } = require('../env/project.js')
 const { ENTRIES, GROUPS, findEntry } = require('./registry.js')
 const { resolveEntry, otherKeys } = require('./resolve.js')
 const { writeSetting, SECRET_WARNING } = require('./write.js')
+const { writeProducts, productRows, OPS: PRODUCT_OPS } = require('./products.js')
 
 function git(cwd) {
   return (argv) => {
@@ -67,6 +68,15 @@ function renderList(ctx) {
   const lines = [`skitterspec settings — ${ctx.treeDir}`, '']
   const groups = GROUPS.concat([...new Set(ctx.entries.map((e) => e.group))].filter((g) => !GROUPS.includes(g)))
   for (const g of groups) {
+    if (g === 'Products') {
+      lines.push(g)
+      for (const r of productRows(ctx.treeDir)) {
+        const src = r.source === 'cannot tell' ? `cannot tell — ${r.why}` : r.source
+        lines.push(`  ${r.name.padEnd(w)}  ${show(r.value).padEnd(vw)}  ${`team · ${src}`.padEnd(30)}  ${r.name === 'products' ? 'One specs folder; product adopt <key> <CODE> starts products' : 'A product: its code and specs folder'}`)
+      }
+      lines.push('')
+      continue
+    }
     const inGroup = all.filter((r) => r.entry.group === g)
     if (!inGroup.length) continue
     lines.push(g)
@@ -84,6 +94,7 @@ function renderList(ctx) {
     lines.push('')
   }
   lines.push('  /spec-settings <name> shows one · <name> <value> sets it · <name> --unset clears it')
+  lines.push(`  /spec-settings product ${PRODUCT_OPS.join('|')} … changes products (adopt <key> <CODE> · add <key> <CODE> --specs-dir <path> · code <key> <CODE> · default <key>)`)
   lines.push('  team = committed in env.config.json (commit the change) · you = this machine only · ⚑ changes a guard aimed at Claude')
   lines.push(`  🔒 ${SECRET_WARNING}`)
   return lines.join('\n') + '\n'
@@ -103,13 +114,14 @@ function renderOne(entry, r) {
 }
 
 function parseArgs(argv) {
-  const flags = { json: false, unset: false, dir: null }
+  const flags = { json: false, unset: false, dir: null, specsDir: null }
   const positional = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') flags.json = true
     else if (a === '--unset') flags.unset = true
     else if (a === '--dir') flags.dir = argv[++i]
+    else if (a === '--specs-dir') flags.specsDir = argv[++i]
     else positional.push(a)
   }
   return { flags, positional }
@@ -130,10 +142,27 @@ function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entr
         dir: ctx.treeDir,
         settings: rows(ctx).map((r) => ({ name: r.entry.name, group: r.entry.group, scope: r.entry.scope, class: r.entry.class, value: r.value, source: r.source, help: r.entry.help })),
         other: otherKeys(ctx.raw, ctx.entries),
+        products: productRows(ctx.treeDir),
         warning: SECRET_WARNING,
       },
       renderList(ctx),
     )
+    return 0
+  }
+
+  if (name === 'product' || name === 'products') {
+    if (!rest.length) {
+      const rowsP = productRows(ctx.treeDir)
+      say({ ok: true, products: rowsP }, rowsP.map((r) => `${r.name}  ${show(r.value)}  (${r.source})`).join('\n') + '\n')
+      return 0
+    }
+    const [op, key, code] = rest
+    const r = writeProducts(ctx.treeDir, op, { key, code, ...(flags.specsDir ? { dir: flags.specsDir } : {}) })
+    if (!r.ok) {
+      say(r, `skitterspec settings: ${r.error}. Nothing changed.\n${/credential/.test(r.error) ? `  🔒 ${SECRET_WARNING}\n` : ''}`)
+      return 1
+    }
+    say(r, `skitterspec settings: product ${op} ${key} done — commit ${path.relative(ctx.treeDir, r.file)} to keep it\n`)
     return 0
   }
 

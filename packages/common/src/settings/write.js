@@ -84,6 +84,30 @@ function writeSetting(name, raw, { unset = false } = {}, ctx) {
     return { ok: true, name, value: unset ? null : value, scope: 'team', file, changed: edited !== text }
   }
 
+  if (entry.store === 'file') {
+    const file = path.join(ctx.treeDir, ...entry.file.split('/'))
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch (e) {
+      if (e.code !== 'ENOENT') return refuse(name, `${file}: ${e.message}`)
+      if (unset) return { ok: true, name, value: null, scope: 'team', file, changed: false }
+      if (!entry.create) return refuse(name, `no ${entry.file} here`)
+      text = '{}\n'
+    }
+    let edited
+    try {
+      edited = setJsonPath(text, entry.path, unset ? undefined : value)
+    } catch (e) {
+      return refuse(name, `${file}: ${e.message}`)
+    }
+    if (edited !== text || !fs.existsSync(file)) {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, edited)
+    }
+    return { ok: true, name, value: unset ? null : value, scope: 'team', file, changed: true }
+  }
+
   if (entry.store === 'run-default') {
     const cur = readUserDefault(ctx.stateDir)
     if (cur.corrupt) return refuse(name, `${userDefaultPath(ctx.stateDir)} is not readable — move it aside; it was not written over`)
