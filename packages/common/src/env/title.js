@@ -96,14 +96,14 @@ function tabOf(prompt) {
  * The title for a name the user gave (feat-spec-tab decision 4). Pure.
  *
  * It keeps the project's prefix, so a named session still reads as this
- * project's in a list of several: `SKS release prep`, or `release prep ·
+ * project's in a list of several: `SKS · release prep`, or `release prep ·
  * project` without a code. NO STATE: a name is static, and `🔄 1/4` beside it
  * would be wrong by the next phase. The name is never cut, unlike a label:
  * someone typed it. `prefix: false`, or no project to name, gives it bare.
  */
 function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
   if (!prefix) return name
-  if (code) return `${code} ${name}`
+  if (code) return [code, name].join(SEPARATOR)
   return typeof project === 'string' && project.trim() ? [name, project.trim()].join(SEPARATOR) : name
 }
 
@@ -116,7 +116,9 @@ function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
  *   in no spec               label · project
  *
  * WITH A CODE (feat-product-colours) the project's or product's three letters
- * replace its name: `SKS 🔄 1/4 spec`, `SKS ✅ spec`, `SKS spec`, `SKS label`.
+ * replace its name: `SKS 🔄 1/4 spec`, `SKS ✅ spec`, `SKS · spec`,
+ * `SKS · label`. A title with no icon takes the separator (feat-spec-tab
+ * decision 10): the bare code ran into the words after it.
  *
  * STATE FIRST, PROJECT LAST (feat-session-title-idle decision 1). The phone's
  * session list shows about 27 characters, so the part that changes leads and
@@ -143,8 +145,21 @@ function titleFor({ project, spec = null, phases = null, label = null, finished 
     if (!head) return null
   }
   // Spaced, not flush (feat-product-colours decision 2): `SKS🔄` reads badly.
-  if (code) return state ? `${code} ${state} ${head}` : `${code} ${head}`
+  if (code) return state ? `${code} ${state} ${head}` : [code, head].join(SEPARATOR)
   return [state ? `${state} ${head}` : head, project.trim()].join(SEPARATOR)
+}
+
+/**
+ * Does a title already carry the project's prefix? Pure.
+ *
+ * WHAT WOULD FOOL THIS: a name the user typed that happens to start with the
+ * code (`SKS notes`) reads as prefixed and is left as typed. That is the quiet
+ * way to be wrong: a title left alone, never one rewritten twice.
+ */
+function hasPrefix(title, { project = null, code = null } = {}) {
+  if (code) return title === code || title.startsWith(`${code} `)
+  const tail = typeof project === 'string' && project.trim() ? SEPARATOR + project.trim() : null
+  return tail ? title.endsWith(tail) : true
 }
 
 /**
@@ -306,12 +321,15 @@ function sessionTitle(ctx) {
       label: entry && typeof entry.label === 'string' ? entry.label : null,
       at: now.toISOString(),
     }
+    const title = namedTitle({ name: tab.name, project, code, prefix: tab.prefix })
+    // `named` is the title as given, so a `--no-prefix` name is not taken for
+    // a hand rename on the next prompt and prefixed after all.
+    named.named = title
     try {
       writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: named }, now))
     } catch {
       return null
     }
-    const title = namedTitle({ name: tab.name, project, code, prefix: tab.prefix })
     return current === title ? null : title
   }
   // The label is the session's first prompt, set once and then left, so a
@@ -325,6 +343,23 @@ function sessionTitle(ctx) {
   const wanted = titleFor({ project, spec, phases, label, code, finished })
   const decided = decideTitle({ wanted, current, spec, entry, handBack, now })
   decided.entry.label = label || null
+  // A HAND RENAME GETS THE PREFIX TOO, a prompt late (feat-spec-tab decision
+  // 11): `/rename mine`, or the phone's rename button, is retitled `SKS ·
+  // mine` here, and stays the user's. Only a title left hands-off is touched,
+  // and never one this session was given as a name (`named`), or one that
+  // carries the prefix already.
+  //
+  // WHAT WOULD FOOL THIS: a record that lost this session's entry forgets a
+  // `--no-prefix` name, which is then prefixed. One `/spec-tab --no-prefix`
+  // puts it back.
+  if (decided.entry.handsOff && typeof current === 'string' && current.trim()) {
+    const was = entry && typeof entry.named === 'string' ? entry.named : null
+    if (current === was) decided.entry.named = was
+    else if (!hasPrefix(current, { project, code })) {
+      decided.title = namedTitle({ name: current.trim(), project, code })
+      decided.entry.named = decided.title
+    }
+  }
   // Noted only when the finished title is the one shown, so a hands-off
   // session's next prompt does not lose its label to a finish it never showed.
   if (finished && spec && decided.entry.titles.includes(wanted)) decided.entry.finished = true
@@ -383,4 +418,5 @@ module.exports = {
   finishOf,
   tabOf,
   namedTitle,
+  hasPrefix,
 }

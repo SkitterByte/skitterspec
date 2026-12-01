@@ -200,12 +200,12 @@ test('session.code: three letters upper-cased, false off, anything else derived;
   assert.deepStrictEqual(load({ code: 'ABC' }).unknown, [])
 })
 
-test('with a code, a title leads with it, spaced', () => {
+test('with a code, a title leads with it: spaced before an icon, separated before words', () => {
   const phases = { done: 1, total: 4 }
   assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases, code: 'SKS' }), 'SKS 🔄 1/4 feat-x')
   assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases, code: 'SKS', finished: 'complete' }), 'SKS ✅ feat-x')
-  assert.strictEqual(titleFor({ project: 'p', spec: 'bump', phases: null, code: 'SKS' }), 'SKS bump')
-  assert.strictEqual(titleFor({ project: 'p', label: 'look around', code: 'SKS' }), 'SKS look around')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'bump', phases: null, code: 'SKS' }), 'SKS · bump')
+  assert.strictEqual(titleFor({ project: 'p', label: 'look around', code: 'SKS' }), 'SKS · look around')
   assert.strictEqual(titleFor({ project: 'p', label: 'look around' }), 'look around · p')
 })
 
@@ -216,8 +216,8 @@ test('spec-env title: the derived code, a committed one, and code false', async 
   const set = makeRepo({ name: 'skitterspec-code-t-', config: { baseBranch: 'main', project: { name: 'acme' }, session: { code: 'xyz' } } })
   const off = makeRepo({ name: 'skitterspec-code-t-', config: { baseBranch: 'main', project: { name: 'acme' }, session: { colour: false } } })
   try {
-    assert.strictEqual(await title(['--dir', derived.dir, '--session', 's1', '--prompt', 'hi']), 'ACM hi')
-    assert.strictEqual(await title(['--dir', set.dir, '--session', 's1', '--prompt', 'hi']), 'XYZ hi')
+    assert.strictEqual(await title(['--dir', derived.dir, '--session', 's1', '--prompt', 'hi']), 'ACM · hi')
+    assert.strictEqual(await title(['--dir', set.dir, '--session', 's1', '--prompt', 'hi']), 'XYZ · hi')
     assert.strictEqual(await title(['--dir', off.dir, '--session', 's1', '--prompt', 'hi']), 'hi · acme')
   } finally {
     derived.cleanup()
@@ -253,7 +253,7 @@ test('with products, a session shows its spec\'s product code; in no spec, the d
     const svc = repo.addWorktree('feat-svc')
     assert.strictEqual(await title(['--dir', app, '--session', 'a', '--prompt', 'go']), 'APP 🔄 0/1 feat-app')
     assert.strictEqual(await title(['--dir', svc, '--session', 'b', '--prompt', 'go']), 'SVC 🔄 1/2 feat-svc')
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'c', '--prompt', 'look around']), 'APP look around')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'c', '--prompt', 'look around']), 'APP · look around')
     // A product's code is committed; nothing is pinned for it.
     assert.ok(!fs.existsSync(local(repo.dir)) || !JSON.parse(fs.readFileSync(local(repo.dir), 'utf8')).code)
   } finally {
@@ -264,7 +264,7 @@ test('with products, a session shows its spec\'s product code; in no spec, the d
 test('stays silent: a malformed products.json falls back to the project code', async () => {
   const repo = productsRepo('{ not json')
   try {
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's', '--prompt', 'hi']), 'ACM hi')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's', '--prompt', 'hi']), 'ACM · hi')
   } finally {
     repo.cleanup()
   }
@@ -285,7 +285,7 @@ test('the machine-wide lookup lists another repo per product, and a derived code
     fs.writeFileSync(path.join(other.dir, 'specs', '.core', '.skitterspec-manifest.json'), '{}')
     process.env.CLAUDE_CONFIG_DIR = cfg
     // The other repo's app product holds ACM, so this acme moves on.
-    assert.strictEqual(await title(['--dir', mine.dir, '--session', 's', '--prompt', 'hi']), 'ACE hi')
+    assert.strictEqual(await title(['--dir', mine.dir, '--session', 's', '--prompt', 'hi']), 'ACE · hi')
     assert.strictEqual(JSON.parse(fs.readFileSync(local(mine.dir), 'utf8')).code, 'ACE')
   } finally {
     process.env.CLAUDE_CONFIG_DIR = saved

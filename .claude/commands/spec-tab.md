@@ -14,8 +14,11 @@ back, on that prompt. The line above only says what was asked, or that session
 titles are off for this project.
 
 **A name keeps the project's prefix**, so the session still reads as this
-project's in a list: `SKS release prep`. `--no-prefix` gives the name alone,
+project's in a list: `SKS · release prep`. `--no-prefix` gives the name alone,
 for that one naming.
+
+**A name given another way gets the prefix too**, a prompt late: the app's
+rename button, for one. Use `--no-prefix` here for a name with none.
 
 **A name is yours.** It holds across phases, and is given up when the session
 moves to another spec, is cleared, or is handed back. Bare `/spec-tab` (or

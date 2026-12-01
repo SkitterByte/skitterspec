@@ -39,6 +39,7 @@ const {
   finishOf,
   tabOf,
   namedTitle,
+  hasPrefix,
 } = require('../src/env/title.js')
 
 const CONFIG = { registry: '.spec-env/registry.json', session: { title: true } }
@@ -281,14 +282,17 @@ test('a hand rename before /clear is replaced on the first prompt after it; a re
   try {
     const old = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'old' }
     assert.strictEqual(sessionTitle({ ...old, prompt: 'hi' }), 'hi · p')
-    assert.strictEqual(sessionTitle({ ...old, current: 'before clear', prompt: 'hello' }), null)
+    // A hand rename gets the prefix a prompt late, and is then left alone.
+    assert.strictEqual(sessionTitle({ ...old, current: 'before clear', prompt: 'hello' }), 'before clear · p')
+    assert.strictEqual(sessionTitle({ ...old, current: 'before clear · p', prompt: 'hello' }), null)
     // /clear: a new id, the old title carried onto it.
     assert.strictEqual(markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' }), true)
     const neu = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new' }
-    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: 'hi again' }), 'hi again · p')
+    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear · p', prompt: 'hi again' }), 'hi again · p')
     assert.strictEqual(sessionTitle({ ...neu, current: 'hi again · p', prompt: 'more' }), null)
-    // A /rename after the clear is the user's, exactly as before.
-    assert.strictEqual(sessionTitle({ ...neu, current: 'mine now', prompt: 'more' }), null)
+    // A /rename after the clear is the user's: prefixed once, then held.
+    assert.strictEqual(sessionTitle({ ...neu, current: 'mine now', prompt: 'more' }), 'mine now · p')
+    assert.strictEqual(sessionTitle({ ...neu, current: 'mine now · p', prompt: 'more' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.new.handsOff, true)
   } finally {
     s.cleanup()
@@ -336,7 +340,7 @@ test('/rename . hands a hands-off session back as No spec', () => {
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
     assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'first thing · p')
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'more' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'more' }), 'my name · p')
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
     assert.strictEqual(sessionTitle({ ...ctx, current: '.', prompt: 'deploy the docs' }), 'No spec · p')
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, false)
@@ -401,8 +405,8 @@ test('stays silent: a hands-off session shows no finish and keeps its label', ()
     const inSpec = { ...ctx, spec: 'feat-x', phases: { done: 2, total: 2 } }
     sessionTitle({ ...ctx, prompt: 'morning' })
     sessionTitle({ ...inSpec, current: 'morning · p', prompt: 'go' })
-    assert.strictEqual(sessionTitle({ ...inSpec, current: 'mine', prompt: 'x' }), null)
-    assert.strictEqual(sessionTitle({ ...inSpec, current: 'mine', prompt: '/spec-complete', finished: 'complete' }), null)
+    assert.strictEqual(sessionTitle({ ...inSpec, current: 'mine', prompt: 'x' }), 'mine · p')
+    assert.strictEqual(sessionTitle({ ...inSpec, current: 'mine · p', prompt: '/spec-complete', finished: 'complete' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.finished, undefined)
   } finally {
     s.cleanup()
@@ -472,10 +476,10 @@ test('spec-env title: moving to another spec retitles, a hand-renamed session to
       'ACM 🔄 0/1 feat-beta',
     )
     assert.strictEqual(await title(['--dir', alpha, '--session', 's2']), 'ACM 🔄 1/3 feat-alpha')
-    assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
-    assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), null)
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'my own name']), 'ACM · my own name')
+    assert.strictEqual(await title(['--dir', alpha, '--session', 's2', '--current', 'ACM · my own name']), null)
     assert.strictEqual(
-      await title(['--dir', beta, '--session', 's2', '--current', 'my own name']),
+      await title(['--dir', beta, '--session', 's2', '--current', 'ACM · my own name']),
       'ACM 🔄 0/1 feat-beta',
     )
   } finally {
@@ -487,7 +491,7 @@ test('stays silent about the spec: the primary checkout is not named after the o
   const repo = project()
   try {
     repo.addWorktree('feat-alpha')
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'look around']), 'ACM look around')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's1', '--prompt', 'look around']), 'ACM · look around')
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 's3']), null, 'no spec and no prompt names nothing')
   } finally {
     repo.cleanup()
@@ -510,7 +514,7 @@ test('spec-env title --cleared answers null and marks the session', async () => 
     assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--cleared']), null)
     const entry = JSON.parse(fs.readFileSync(path.join(repo.dir, '.spec-env', 'titles.json'), 'utf8')).sessions.new
     assert.strictEqual(entry.cleared, true)
-    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), 'ACM hi')
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 'new', '--current', 'before clear', '--prompt', 'hi']), 'ACM · hi')
   } finally {
     repo.cleanup()
   }
@@ -613,8 +617,8 @@ test('bare /spec-tab outside a spec reads No spec, from a named session and from
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, false)
     assert.strictEqual(sessionTitle({ ...named, current: 'No spec · p', prompt: 'something else entirely' }), null)
     const plain = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's2', code: 'SKS' }
-    assert.strictEqual(sessionTitle({ ...plain, prompt: 'first thing' }), 'SKS first thing')
-    assert.strictEqual(sessionTitle({ ...plain, current: 'SKS first thing', prompt: '/spec-tab .' }), 'SKS No spec')
+    assert.strictEqual(sessionTitle({ ...plain, prompt: 'first thing' }), 'SKS · first thing')
+    assert.strictEqual(sessionTitle({ ...plain, current: 'SKS · first thing', prompt: '/spec-tab .' }), 'SKS · No spec')
   } finally {
     s.cleanup()
   }
@@ -624,8 +628,8 @@ test('bare /spec-tab in a spec goes back to the spec title', () => {
   const s = scratch()
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', spec: 'feat-x', phases: { done: 1, total: 2 } }
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'hello' }), null)
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: '/spec-tab' }), '🔄 1/2 feat-x · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'hello' }), 'my name · p')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name · p', prompt: '/spec-tab' }), '🔄 1/2 feat-x · p')
   } finally {
     s.cleanup()
   }
@@ -639,7 +643,7 @@ test('stays silent: a prompt that only mentions /spec-tab changes nothing', () =
     assert.strictEqual(sessionTitle({ ...ctx, current: 'first thing · p', prompt: 'should I run /spec-tab here?' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.label, 'first thing')
     // A hand rename is still the user's when the next prompt only mentions it.
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name', prompt: 'is /spec-tab better?' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'my name · p', prompt: 'is /spec-tab better?' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
   } finally {
     s.cleanup()
@@ -715,33 +719,72 @@ test('spec-env title: a /spec-tab prompt names the session, and a bare one hands
   const repo = project()
   try {
     const at = ['--dir', repo.dir, '--session', 's1']
-    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'ACM release prep')
-    assert.strictEqual(await title([...at, '--current', 'ACM release prep', '--prompt', 'carry on']), null)
-    assert.strictEqual(await title([...at, '--current', 'ACM release prep', '--prompt', '/spec-tab --no-prefix mine']), 'mine')
-    assert.strictEqual(await title([...at, '--current', 'mine', '--prompt', '/spec-tab']), 'ACM No spec')
+    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'ACM · release prep')
+    assert.strictEqual(await title([...at, '--current', 'ACM · release prep', '--prompt', 'carry on']), null)
+    assert.strictEqual(await title([...at, '--current', 'ACM · release prep', '--prompt', '/spec-tab --no-prefix mine']), 'mine')
+    // A --no-prefix name is not taken for a hand rename and prefixed after all.
+    assert.strictEqual(await title([...at, '--current', 'mine', '--prompt', 'carry on']), null)
+    assert.strictEqual(await title([...at, '--current', 'mine', '--prompt', '/spec-tab']), 'ACM · No spec')
   } finally {
     repo.cleanup()
   }
 })
 
 test('a name keeps the prefix: the code, else the project last; --no-prefix gives it bare', () => {
-  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS' }), 'SKS release prep')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS' }), 'SKS · release prep')
   assert.strictEqual(namedTitle({ name: 'release prep', project: 'p' }), 'release prep · p')
   assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', prefix: false }), 'release prep')
   // No project to name: the name alone, never a dangling separator.
   assert.strictEqual(namedTitle({ name: 'release prep' }), 'release prep')
   // A typed name is never cut, unlike a label.
   const long = 'a name that runs well past the forty characters a label gets'
-  assert.strictEqual(namedTitle({ name: long, code: 'SKS' }), `SKS ${long}`)
+  assert.strictEqual(namedTitle({ name: long, code: 'SKS' }), `SKS · ${long}`)
 })
 
 test('/spec-tab --no-prefix names the session bare, and it is held like any name', () => {
   const s = scratch()
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS' }
-    assert.strictEqual(sessionTitle({ ...ctx, prompt: '/spec-tab release prep' }), 'SKS release prep')
-    assert.strictEqual(sessionTitle({ ...ctx, current: 'SKS release prep', prompt: '/spec-tab --no-prefix release prep' }), 'release prep')
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: '/spec-tab release prep' }), 'SKS · release prep')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'SKS · release prep', prompt: '/spec-tab --no-prefix release prep' }), 'release prep')
     assert.strictEqual(sessionTitle({ ...ctx, current: 'release prep', prompt: 'more' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
+  } finally {
+    s.cleanup()
+  }
+})
+
+// ── a hand rename gets the prefix (feat-spec-tab decision 11) ─────────────
+
+test('a hand rename is prefixed a prompt late, with the code or the project, and stays the user\'s', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS' }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'first thing' }), 'SKS · first thing')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'mine', prompt: 'more' }), 'SKS · mine')
+    const entry = readTitles(s.dir, CONFIG).sessions.s1
+    assert.strictEqual(entry.handsOff, true)
+    assert.ok(!entry.titles.includes('SKS · mine'))
+    // Held from then on, and lifted by a move into a spec, as any name is.
+    const inX = { ...ctx, spec: 'feat-x', phases: { done: 0, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'SKS · mine', prompt: 'more' }), null)
+    assert.strictEqual(sessionTitle({ ...inX, current: 'SKS · mine', prompt: 'into x' }), 'SKS 🔄 0/2 feat-x')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a rename that already carries the prefix is left exactly as typed', () => {
+  assert.strictEqual(hasPrefix('SKS notes', { project: 'p', code: 'SKS' }), true)
+  assert.strictEqual(hasPrefix('notes · p', { project: 'p' }), true)
+  assert.strictEqual(hasPrefix('SKSnotes', { project: 'p', code: 'SKS' }), false)
+  // No project and no code: nothing to prefix with, so nothing is.
+  assert.strictEqual(hasPrefix('notes', {}), true)
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS' }
+    sessionTitle({ ...ctx, prompt: 'first thing' })
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'SKS notes', prompt: 'more' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
   } finally {
     s.cleanup()

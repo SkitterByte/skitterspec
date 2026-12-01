@@ -163,12 +163,16 @@ test('a prompt in a spec worktree titles the session, then says nothing until it
   }
 })
 
-test('stays silent: a session renamed by hand keeps its name', () => {
+test('a session renamed by hand gets the prefix once, then keeps its name in silence', () => {
   const repo = project()
   try {
     const wt = repo.addWorktree('feat-alpha')
     fire(wt, prompt(wt))
-    const r = fire(wt, prompt(wt, { session_title: 'my own name' }))
+    const first = fire(wt, prompt(wt, { session_title: 'my own name' }))
+    assert.deepStrictEqual(JSON.parse(first.stdout), {
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'ACM · my own name' },
+    })
+    const r = fire(wt, prompt(wt, { session_title: 'ACM · my own name' }))
     assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, '', ''])
   } finally {
     repo.cleanup()
@@ -185,7 +189,7 @@ test('after /clear, a hand rename carried onto the new id is replaced by the nex
     assert.deepStrictEqual([start.status, start.stdout, start.stderr], [0, '', ''])
     const next = fire(dir, prompt(dir, { session_id: 's2', prompt: 'hi again', session_title: 'before clear' }))
     assert.deepStrictEqual(JSON.parse(next.stdout), {
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'ACM hi again' },
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'ACM · hi again' },
     })
   } finally {
     repo.cleanup()

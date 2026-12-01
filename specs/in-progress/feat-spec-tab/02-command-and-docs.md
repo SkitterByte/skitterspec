@@ -2,9 +2,9 @@
 github_issue_id: "#407"
 ---
 
-# Phase 2 — The command, its install, and the docs 🔄
+# Phase 2 — The command, its install, and the docs ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** `/spec-tab` is installed by `init` and `update`, says what it did,
 and is the only way to name a session the package's docs mention.
@@ -32,23 +32,35 @@ and is the only way to name a session the package's docs mention.
 - [x] Prefix a name with the project's code (decision 4, amended): `namedTitle`
       in `title.js`, `--no-prefix` in `tabOf`, the acknowledgement, the command
       file and `docs/reference.html`, with tests
+- [x] Separator and prefixed renames (decisions 10 and 11): `titleFor` and
+      `namedTitle` join the code with ` · `, `hasPrefix`, the `named` record,
+      docs and tests
 - [x] Run `pnpm build` and `pnpm test` — green before the phase is done
 
 ## Manual steps
 
-- [ ] In a new terminal tab, start a session in this worktree, outside any
+- [x] In a new terminal tab, start a session in this worktree, outside any
       prompt history
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec-wt/spec-tab && claude
   ```
 
-- [ ] Send `/spec-tab release prep` and confirm the tab reads
-      `SKS release prep` at once, and still does after one more prompt
-- [ ] Send `/spec-tab --no-prefix release prep` and confirm the tab reads
+- [x] Send `/spec-tab release prep` and confirm the tab reads
+      `SKS · release prep` at once, and still does after one more prompt
+- [x] Send `/spec-tab --no-prefix release prep` and confirm the tab reads
       `release prep`
-- [ ] Send `/spec-tab` and confirm the tab reads the spec's title
-- [ ] Send `/rename mine`, then one more prompt, and confirm the tab keeps
-      `mine`
-- [ ] After the spec lands, in a session in the primary checkout, send
-      `/spec-tab` and confirm `SKS No spec`
+- [x] Send `/spec-tab` and confirm the tab reads the spec's title
+- [x] Send `/rename mine`, then one more prompt, and confirm the tab reads
+      `SKS · mine`, and still does after another
+
+## Notes
+
+- `SKS · No spec` in the primary checkout can only be seen once this branch
+  is on the base, so it is not a step of this phase. The engine tests cover
+  it (`spec-env title` with a bare `/spec-tab` outside a spec).
+- A bare `/rename`, where Claude Code picks the name itself, was not
+  prefixed when tried (2026-12-01). Not investigated: the likely cause is
+  that a generated name does not reach the hook as a custom title, so there
+  is nothing for it to re-set. `/spec-tab <name>` is the way to a prefixed
+  name.

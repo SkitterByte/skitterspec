@@ -363,8 +363,9 @@ through to a documented conservative default; see the field notes below.
   // The `session-title` hook sets it on every prompt, so a new phase, or a
   // move to another spec, shows on the next one. A session you named
   // yourself (`/spec-tab <name>`) is left alone across phases, until you hand
-  // it back with a bare `/spec-tab` or it moves to another spec. Handed back
-  // outside a spec, it reads `No spec`. false stops all of it for this
+  // it back with a bare `/spec-tab` or it moves to another spec. A name keeps
+  // the prefix (`SKS · <name>`) unless you add `--no-prefix`. Handed back
+  // outside a spec, it reads `SKS · No spec`. false stops all of it for this
   // project.
   "session": {
     "title": true

@@ -30,17 +30,21 @@ could we make rename . set…`), which names nothing.
 
 ## Acceptance criteria
 
-- `/spec-tab release prep` titles the session `SKS release prep`
+- `/spec-tab release prep` titles the session `SKS · release prep`
   (`release prep · <project>` without a code) on that prompt, and later
   prompts and phase changes leave it alone, as a `/rename` is today.
 - `/spec-tab --no-prefix release prep` titles it `release prep`, for that one
   naming.
 - Bare `/spec-tab` (or `/spec-tab .`) outside a spec titles the session
-  `SKS No spec` (`No spec · <project>` without a code) on that prompt, and it
+  `SKS · No spec` (`No spec · <project>` without a code) on that prompt, and it
   stays that until the session enters a spec, is named, or is cleared.
 - Bare `/spec-tab` inside a spec gives the spec's title.
 - `/rename .` gives the same two results, on the next prompt.
-- A `/rename <name>` is still respected exactly as today.
+- A `/rename <name>`, or a rename from the app, becomes `SKS · <name>` on
+  the next prompt and is then held as a name is. One that already starts
+  with the code is left as typed.
+- A title with a code and no icon reads `SKS · <words>`: a first-prompt
+  label and `No spec` as well as a name. Spec titles are unchanged.
 - A new session, a `/clear`, and the first prompt after `/spec-complete` or
   `/spec-cancel` still take a label from the prompt.
 - With `session.title: false`, `/spec-tab` changes nothing and says so.
@@ -61,7 +65,7 @@ could we make rename . set…`), which names nothing.
    it to the hook's own `titles`. From the next prompt it is indistinguishable
    from a `/rename`, so every existing rule applies: it holds across phases and
    lifts on a move to another spec, a `/clear` or a hand-back.
-4. **A name keeps the project's prefix: `SKS <name>`**, or `<name> ·
+4. **A name keeps the project's prefix: `SKS · <name>`**, or `<name> ·
    <project>` without a code, so a named session still reads as this
    project's in a list of several. `--no-prefix` gives the name alone, for
    that one naming. No phase state: a name is static, and `🔄 1/4` beside it
@@ -83,6 +87,19 @@ could we make rename . set…`), which names nothing.
    <args>`, and Claude relays it verbatim, as `/spec-live` does. It says what
    was asked (named, or handed back) or that session titles are off. It sets
    nothing: with no session id it cannot.
+
+10. **A title with no icon takes the separator after the code:** `SKS ·
+    <name>`, `SKS · No spec`, `SKS · <first prompt>`. The bare code ran into
+    the words after it. Spec titles keep `SKS 🔄 1/4 <spec>`: the icon already
+    separates. Rejected: a hyphen, which nothing else in a title uses. No
+    migration: an old-shape title is in the session's record as the hook's
+    own, so the next prompt replaces it.
+11. **A hand rename gets the prefix too, a prompt late.** The hook sees a
+    title it did not set and re-sets it as `SKS · <title>`, still recorded as
+    the user's. It never touches a title the session was given as a name
+    (kept as `named`, so a `--no-prefix` name survives) or one that already
+    starts with the code. This narrows decision 7: a rename is honoured, but
+    no longer shown exactly as typed.
 
 ## Solution overview
 
@@ -112,7 +129,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Engine: `/spec-tab` in the prompt, and `No spec` on a hand-back | ✅ | [01-engine.md](01-engine.md) |
-| 2 | The command, its install, and the docs | 🔄 | [02-command-and-docs.md](02-command-and-docs.md) |
+| 2 | The command, its install, and the docs | ✅ | [02-command-and-docs.md](02-command-and-docs.md) |
 
 ## Open questions
 
@@ -135,3 +152,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   project's prefix, and `--no-prefix` turns it off for one naming. A hand
   `/rename` is still shown exactly as typed; the hook cannot prefix it without
   overwriting a title it did not set.
+- 2026-12-01 — On review: decisions 10 and 11 added. Every title with a
+  code and no icon takes ` · ` after the code, and a hand rename is prefixed
+  on the next prompt. That replaces the earlier note that a `/rename` stays
+  as typed.
+- 2026-12-01 — Manual steps confirmed by Reuben. Known limit recorded in
+  phase 2's notes: a bare `/rename` (a name Claude Code generates) is not
+  prefixed. The post-land `No spec` check was dropped as a step, since it
+  cannot be run before the phase ends and the engine tests cover it.
