@@ -102,7 +102,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | `/spec-start` always builds phase 1 | ✅ | [01-spec-start-always-builds.md](01-spec-start-always-builds.md) |
-| 2 | `Commit & Start` runs through to phase 1 | ⬜ | [02-commit-start-runs-through.md](02-commit-start-runs-through.md) |
+| 2 | `Commit & Start` runs through to phase 1 | ✅ | [02-commit-start-runs-through.md](02-commit-start-runs-through.md) |
 
 ## Open questions
 
@@ -118,3 +118,6 @@ None.
   `packages/common/README.md` and the four provider `spec-tracker-start.md`
   seams, which described the question or a delayed `/spec-next`. Renamed the
   offer test to `assets-spec-start-always-builds.test.js`.
+- 2026-12-01 — Phase 2: `spec-diff` and `spec-reviewed` carry no
+  `commit-start` routing of their own, so only `spec/SKILL.md` changed. Its
+  waiting banner now reads "puts it in flight and builds phase 1".

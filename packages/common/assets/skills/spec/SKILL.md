@@ -539,7 +539,9 @@ spec with no phase in flight.
 
 - **`commit-start`** — hand off to `review.commitWith` (`/commit` by default),
   passing the pathspec the render reported on `docs.paths`; **land it** (below);
-  then **keep the worktree** and run **`/spec-start <name>`**, and **stop there**.
+  then **keep the worktree** and run **`/spec-start <name>`**, and let it finish.
+  `/spec-start` carries straight on into `/spec-next`, so the run ends on
+  **phase 1's review page**, with nothing asked between the press and that page.
   It never completes or tears anything down, exactly as `commit-continue` stops
   after `/spec-next`. This is the `commit && /spec-start` that was typed by hand.
 - **`commit`** — the same commit and the same land, then
@@ -712,6 +714,10 @@ the shape; this section carries only what is specific here.
 `Built` is the spec's path and phase count; `Spec` is its status and bucket;
 `Tracker` appears only when a provider is installed and linked it.
 
+**After `commit-start`, emit no block here.** The run carried on through
+`/spec-start` into `/spec-next`, and that skill's block is the only one: it
+reports phase 1. Add this run's landing to its `Notes`.
+
 `Landed` and `Worktree` belong to the **verdict** half of the run and appear
 only once one has been acted on — a run that is still waiting on the page has
 neither. `Landed` says the base branch fast-forwarded and to what; `Worktree`
@@ -733,7 +739,7 @@ this page's two exits:
 
 I'm holding here until you send a verdict — the wait covers &lt;the tiers the engine's `covers` names&gt;.
 
-`Commit & Start` puts it in flight · `Commit` keeps it for later
+`Commit & Start` puts it in flight and builds phase 1 · `Commit` keeps it for later
 
 ---
 

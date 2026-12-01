@@ -93,9 +93,15 @@ test('every tier is relayed, in the engine\'s own order', () => {
 
 // --- the four endings -------------------------------------------------------
 
-test('commit-start commits then starts the spec, and stops there', () => {
+test('commit-start commits, starts the spec, and runs through to phase 1', () => {
   assert.match(SPEC, /review\.commitWith/)
-  assert.match(SPEC, /run \*\*`\/spec-start <name>`\*\*, and \*\*stop there\*\*/)
+  assert.match(SPEC, /run \*\*`\/spec-start <name>`\*\*, and let it finish/)
+  // The press is the whole instruction: no stop after /spec-start, and no
+  // second question before the build.
+  assert.doesNotMatch(SPEC, /`\/spec-start <name>`\*\*, and \*\*stop there\*\*/)
+  assert.match(SPEC, /the run ends on\s+\*\*phase 1's review page\*\*, with nothing asked/)
+  assert.match(SPEC, /\*\*After `commit-start`, emit no block here\.\*\*/)
+  assert.match(SPEC, /`Commit & Start` puts it in flight and builds phase 1/)
   // The thing it must not do, named — the same caveat `commit-continue` carries.
   // `lands` dropped out of the list, because landing is now what it DOES.
   assert.match(SPEC, /never completes or tears anything down/)
@@ -146,7 +152,7 @@ test('a waiting run ends on the banner and drops the Review row', () => {
   assert.match(SPEC, /\*\*omits the `Review` row\*\*/)
   assert.match(SPEC, /## ⏸ Review ready/)
   assert.match(SPEC, /I'm holding here until you send a verdict/)
-  assert.match(SPEC, /`Commit & Start` puts it in flight · `Commit` keeps it for later/)
+  assert.match(SPEC, /`Commit & Start` puts it in flight and builds phase 1 · `Commit` keeps it for later/)
 })
 
 test('the no-page Next still lands the reader somewhere runnable', () => {
