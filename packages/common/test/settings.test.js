@@ -13,7 +13,7 @@ const path = require('node:path')
 const { isSecretKey, looksLikeSecret } = require('../src/settings/secrets.js')
 const { ENTRIES, GROUPS, allowedPaths } = require('../src/settings/registry.js')
 const { otherKeys } = require('../src/settings/resolve.js')
-const { settingsCommand } = require('../src/settings/command.js')
+const { settingsCommand, commitPath } = require('../src/settings/command.js')
 const { setJsonPath } = require('../src/env/projectedit.js')
 const { makeRepo } = require('./helpers/repo.js')
 
@@ -372,4 +372,21 @@ test('STAYS SILENT: unsetting gating with no config writes no file', () => {
   const repo = makeRepo({ prefix: '' })
   assert.strictEqual(capture(['gating.default', '--unset'], repo.dir).code, 0)
   assert.ok(!fs.existsSync(path.join(repo.dir, 'specs', '.core', 'gating.config.json')))
+})
+
+// ── the path it says to commit (bug-settings-windows-path) ────────────────
+
+// A path to `git add` is spelled with forward slashes on every platform. On
+// Windows `path.relative` answers with backslashes, which the Windows release
+// gate caught and nothing on macOS or Linux could.
+test('the path to commit is spelled with forward slashes, on Windows too', () => {
+  assert.strictEqual(
+    commitPath('D:\\a\\repo', 'D:\\a\\repo\\specs\\.core\\env.config.json', path.win32),
+    'specs/.core/env.config.json',
+  )
+  assert.strictEqual(commitPath('/a/repo', '/a/repo/specs/.core/products.json', path.posix), 'specs/.core/products.json')
+})
+
+test('stays as given: a file that is the tree itself has no relative spelling to print', () => {
+  assert.strictEqual(commitPath('/a/repo', '/a/repo', path.posix), '/a/repo')
 })

@@ -162,7 +162,7 @@ function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entr
       say(r, `skitterspec settings: ${r.error}. Nothing changed.\n${/credential/.test(r.error) ? `  🔒 ${SECRET_WARNING}\n` : ''}`)
       return 1
     }
-    say(r, `skitterspec settings: product ${op} ${key} done — commit ${path.relative(ctx.treeDir, r.file)} to keep it\n`)
+    say(r, `skitterspec settings: product ${op} ${key} done — commit ${commitPath(ctx.treeDir, r.file)} to keep it\n`)
     return 0
   }
 
@@ -185,7 +185,7 @@ function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entr
     say(r, `skitterspec settings: ${r.error}. Nothing changed.\n${r.warning ? `  🔒 ${r.warning}\n` : ''}`)
     return 1
   }
-  const where = path.relative(ctx.treeDir, r.file) || r.file
+  const where = commitPath(ctx.treeDir, r.file)
   const tail =
     (r.scope === 'team' ? (r.changed ? ` — commit ${where} to keep it` : ' — already so; nothing changed') : ` (${r.file}, this machine only)`) +
     (r.after ? `; ${r.after}` : '')
@@ -193,4 +193,14 @@ function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entr
   return 0
 }
 
-module.exports = { settingsCommand, context, renderList }
+/**
+ * A written file as the path to commit: relative to the tree, with forward
+ * slashes on every platform, since it is a path to hand to git. `p` is the
+ * path module, passed so a test can ask for Windows' answer anywhere. Pure.
+ */
+function commitPath(treeDir, file, p = path) {
+  const rel = p.relative(treeDir, file)
+  return rel ? rel.split(p.sep).join('/') : file
+}
+
+module.exports = { settingsCommand, context, renderList, commitPath }
