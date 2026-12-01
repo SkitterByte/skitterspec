@@ -38,6 +38,7 @@ const {
   markCleared,
   finishOf,
   tabOf,
+  namedTitle,
 } = require('../src/env/title.js')
 
 const CONFIG = { registry: '.spec-env/registry.json', session: { title: true } }
@@ -567,10 +568,13 @@ test('stays silent: a project with no isolation config', async () => {
 // ── /spec-tab (feat-spec-tab) ──────────────────────────────────────────────
 
 test('a prompt that starts with /spec-tab names the session or hands it back', () => {
-  assert.deepStrictEqual(tabOf('/spec-tab release prep'), { name: 'release prep' })
-  assert.deepStrictEqual(tabOf('  /spec-tab   two\n words '), { name: 'two words' })
-  assert.deepStrictEqual(tabOf('/spec-tab'), { name: null })
-  assert.deepStrictEqual(tabOf('/spec-tab .'), { name: null })
+  assert.deepStrictEqual(tabOf('/spec-tab release prep'), { name: 'release prep', prefix: true })
+  assert.deepStrictEqual(tabOf('  /spec-tab   two\n words '), { name: 'two words', prefix: true })
+  assert.deepStrictEqual(tabOf('/spec-tab'), { name: null, prefix: true })
+  assert.deepStrictEqual(tabOf('/spec-tab .'), { name: null, prefix: true })
+  assert.deepStrictEqual(tabOf('/spec-tab --no-prefix release prep'), { name: 'release prep', prefix: false })
+  assert.deepStrictEqual(tabOf('/spec-tab release prep --no-prefix'), { name: 'release prep', prefix: false })
+  assert.deepStrictEqual(tabOf('/spec-tab --no-prefix'), { name: null, prefix: false })
   for (const p of ['/spec-table', 'what does /spec-tab do?', '/spec-tada', '', null]) {
     assert.strictEqual(tabOf(p), null, String(p))
   }
@@ -582,18 +586,18 @@ test('/spec-tab <name> is set on its prompt, held across a phase, and lifted by 
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
     const inX = { ...ctx, spec: 'feat-x', phases: { done: 0, total: 2 } }
     assert.strictEqual(sessionTitle({ ...inX, prompt: 'go' }), '🔄 0/2 feat-x · p')
-    assert.strictEqual(sessionTitle({ ...inX, current: '🔄 0/2 feat-x · p', prompt: '/spec-tab release prep' }), 'release prep')
+    assert.strictEqual(sessionTitle({ ...inX, current: '🔄 0/2 feat-x · p', prompt: '/spec-tab release prep' }), 'release prep · p')
     const entry = readTitles(s.dir, CONFIG).sessions.s1
     assert.strictEqual(entry.handsOff, true)
     assert.strictEqual(entry.handsOffSpec, 'feat-x')
-    assert.ok(!entry.titles.includes('release prep'))
+    assert.ok(!entry.titles.includes('release prep · p'))
     // The phase moves on: the name is the user's, so it stays.
-    const later = { ...inX, phases: { done: 1, total: 2 }, current: 'release prep' }
+    const later = { ...inX, phases: { done: 1, total: 2 }, current: 'release prep · p' }
     assert.strictEqual(sessionTitle({ ...later, prompt: 'next' }), null)
     // Asking for the name it already carries prints nothing.
     assert.strictEqual(sessionTitle({ ...later, prompt: '/spec-tab release prep' }), null)
     // Another spec: a name chosen for one piece of work is stale on the next.
-    const inY = { ...ctx, spec: 'feat-y', phases: { done: 0, total: 1 }, current: 'release prep' }
+    const inY = { ...ctx, spec: 'feat-y', phases: { done: 0, total: 1 }, current: 'release prep · p' }
     assert.strictEqual(sessionTitle({ ...inY, prompt: 'on to y' }), '🔄 0/1 feat-y · p')
   } finally {
     s.cleanup()
@@ -604,8 +608,8 @@ test('bare /spec-tab outside a spec reads No spec, from a named session and from
   const s = scratch()
   try {
     const named = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
-    assert.strictEqual(sessionTitle({ ...named, prompt: '/spec-tab mine' }), 'mine')
-    assert.strictEqual(sessionTitle({ ...named, current: 'mine', prompt: '/spec-tab' }), 'No spec · p')
+    assert.strictEqual(sessionTitle({ ...named, prompt: '/spec-tab mine' }), 'mine · p')
+    assert.strictEqual(sessionTitle({ ...named, current: 'mine · p', prompt: '/spec-tab' }), 'No spec · p')
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, false)
     assert.strictEqual(sessionTitle({ ...named, current: 'No spec · p', prompt: 'something else entirely' }), null)
     const plain = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's2', code: 'SKS' }
@@ -687,7 +691,8 @@ async function tabLine(argv) {
 test('spec-env title --tab says what /spec-tab asked for, and sets nothing', async () => {
   const repo = project()
   try {
-    assert.strictEqual(await tabLine(['--dir', repo.dir, '--tab', 'release  prep']), 'spec-tab: named: release prep')
+    assert.strictEqual(await tabLine(['--dir', repo.dir, '--tab', 'release  prep']), "spec-tab: named: release prep (after the project's prefix)")
+    assert.strictEqual(await tabLine(['--dir', repo.dir, '--tab', 'release prep --no-prefix']), 'spec-tab: named: release prep (no prefix)')
     assert.match(await tabLine(['--dir', repo.dir, '--tab', '']), /^spec-tab: handed back/)
     assert.match(await tabLine(['--dir', repo.dir, '--tab', '.']), /^spec-tab: handed back/)
     assert.match(await tabLine(['--dir', repo.dir, '--tab']), /^spec-tab: handed back/)
@@ -710,10 +715,35 @@ test('spec-env title: a /spec-tab prompt names the session, and a bare one hands
   const repo = project()
   try {
     const at = ['--dir', repo.dir, '--session', 's1']
-    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'release prep')
-    assert.strictEqual(await title([...at, '--current', 'release prep', '--prompt', 'carry on']), null)
-    assert.strictEqual(await title([...at, '--current', 'release prep', '--prompt', '/spec-tab']), 'ACM No spec')
+    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'ACM release prep')
+    assert.strictEqual(await title([...at, '--current', 'ACM release prep', '--prompt', 'carry on']), null)
+    assert.strictEqual(await title([...at, '--current', 'ACM release prep', '--prompt', '/spec-tab --no-prefix mine']), 'mine')
+    assert.strictEqual(await title([...at, '--current', 'mine', '--prompt', '/spec-tab']), 'ACM No spec')
   } finally {
     repo.cleanup()
+  }
+})
+
+test('a name keeps the prefix: the code, else the project last; --no-prefix gives it bare', () => {
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS' }), 'SKS release prep')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p' }), 'release prep · p')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', prefix: false }), 'release prep')
+  // No project to name: the name alone, never a dangling separator.
+  assert.strictEqual(namedTitle({ name: 'release prep' }), 'release prep')
+  // A typed name is never cut, unlike a label.
+  const long = 'a name that runs well past the forty characters a label gets'
+  assert.strictEqual(namedTitle({ name: long, code: 'SKS' }), `SKS ${long}`)
+})
+
+test('/spec-tab --no-prefix names the session bare, and it is held like any name', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS' }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: '/spec-tab release prep' }), 'SKS release prep')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'SKS release prep', prompt: '/spec-tab --no-prefix release prep' }), 'release prep')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'release prep', prompt: 'more' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
+  } finally {
+    s.cleanup()
   }
 })

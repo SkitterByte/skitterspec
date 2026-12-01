@@ -30,8 +30,11 @@ could we make rename . set…`), which names nothing.
 
 ## Acceptance criteria
 
-- `/spec-tab release prep` titles the session `release prep` on that prompt,
-  and later prompts and phase changes leave it alone, as a `/rename` is today.
+- `/spec-tab release prep` titles the session `SKS release prep`
+  (`release prep · <project>` without a code) on that prompt, and later
+  prompts and phase changes leave it alone, as a `/rename` is today.
+- `/spec-tab --no-prefix release prep` titles it `release prep`, for that one
+  naming.
 - Bare `/spec-tab` (or `/spec-tab .`) outside a spec titles the session
   `SKS No spec` (`No spec · <project>` without a code) on that prompt, and it
   stays that until the session enters a spec, is named, or is cleared.
@@ -58,9 +61,12 @@ could we make rename . set…`), which names nothing.
    it to the hook's own `titles`. From the next prompt it is indistinguishable
    from a `/rename`, so every existing rule applies: it holds across phases and
    lifts on a move to another spec, a `/clear` or a hand-back.
-4. **The name is shown as typed**, whitespace collapsed, with no code or
-   project added. Rejected: `SKS <name>`, which is the hook's shape for titles
-   it chose; a name the user chose is theirs whole.
+4. **A name keeps the project's prefix: `SKS <name>`**, or `<name> ·
+   <project>` without a code, so a named session still reads as this
+   project's in a list of several. `--no-prefix` gives the name alone, for
+   that one naming. No phase state: a name is static, and `🔄 1/4` beside it
+   would be stale by the next phase. The name is never cut to 40 characters.
+   (Amended 2026-12-01; first written as "shown as typed, nothing added".)
 5. **Bare `/spec-tab` and `/spec-tab .` hand back**, and outside a spec the
    label becomes the fixed text `No spec`. It is kept as the session's label,
    so it sticks like any other. `/rename .` does the same.
@@ -92,7 +98,7 @@ script is unchanged. `spec-tab.md` joins `assets/commands/`, so `init` and
 
 | Surface | Change | Detail |
 |---------|--------|--------|
-| Command | add | `/spec-tab [<name>]` |
+| Command | add | `/spec-tab [<name>] [--no-prefix]` |
 | CLI command | update | `spec-env title`: reads `/spec-tab` from `--prompt`; `--tab` acknowledgement |
 | Business rule | update | hand-back outside a spec → label `No spec` |
 | Skill/rule | update | `spec-planning.md` command list, `claude-md-section.md`, `env.config.md` |
@@ -125,3 +131,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   primary checkout runs the engine in its own `node_modules`, which has no
   `/spec-tab` until this branch is on the base, so `No spec` cannot be seen
   there before then.
+- 2026-12-01 — Decision 4 reversed on review: a name always keeps the
+  project's prefix, and `--no-prefix` turns it off for one naming. A hand
+  `/rename` is still shown exactly as typed; the hook cannot prefix it without
+  overwriting a title it did not set.

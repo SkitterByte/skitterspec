@@ -4999,7 +4999,8 @@ function sayTab(config, present, flags = {}) {
     return
   }
   const tab = tabOf(`/spec-tab ${typeof flags.tab === 'string' ? flags.tab : ''}`)
-  process.stdout.write(tab.name ? `spec-tab: named: ${tab.name}\n` : 'spec-tab: handed back — the default title is set\n')
+  const how = tab.prefix ? "after the project's prefix" : 'no prefix'
+  process.stdout.write(tab.name ? `spec-tab: named: ${tab.name} (${how})\n` : 'spec-tab: handed back — the default title is set\n')
 }
 
 function sayTitle(title, flags = {}) {

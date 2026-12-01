@@ -29,6 +29,9 @@ and is the only way to name a session the package's docs mention.
       `CLAUDE.md` and `specs/.core/env.config.md`, and install the command
       into `.claude/commands/` (`node scripts/claude-relink.js`): the suite
       holds the repo's own install to what it ships
+- [x] Prefix a name with the project's code (decision 4, amended): `namedTitle`
+      in `title.js`, `--no-prefix` in `tabOf`, the acknowledgement, the command
+      file and `docs/reference.html`, with tests
 - [x] Run `pnpm build` and `pnpm test` — green before the phase is done
 
 ## Manual steps
@@ -40,8 +43,10 @@ and is the only way to name a session the package's docs mention.
   cd /Users/reubengreaves/code/skitterspec-wt/spec-tab && claude
   ```
 
-- [ ] Send `/spec-tab release prep` and confirm the tab reads `release prep`
-      at once, and still does after one more prompt
+- [ ] Send `/spec-tab release prep` and confirm the tab reads
+      `SKS release prep` at once, and still does after one more prompt
+- [ ] Send `/spec-tab --no-prefix release prep` and confirm the tab reads
+      `release prep`
 - [ ] Send `/spec-tab` and confirm the tab reads the spec's title
 - [ ] Send `/rename mine`, then one more prompt, and confirm the tab keeps
       `mine`

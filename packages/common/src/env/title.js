@@ -29,6 +29,8 @@ const HAND_BACK = '.'
 // What a session handed back outside a spec is called (feat-spec-tab decision
 // 5): a label cut from the next prompt named nothing.
 const NO_SPEC = 'No spec'
+// On `/spec-tab <name>`: the name alone, without the project's prefix.
+const NO_PREFIX = '--no-prefix'
 // How many of its own titles the record keeps per session, and for how long.
 // A session moves through a handful of specs and phases, not hundreds.
 const KEEP_TITLES = 50
@@ -72,9 +74,11 @@ function finishOf(prompt) {
 }
 
 /**
- * What a prompt says about the session's name: `{ name }` for a prompt that
- * starts with `/spec-tab` (feat-spec-tab), else null. `name` is the name asked
- * for, whitespace collapsed, or null for a hand-back: bare, or `.`. Pure.
+ * What a prompt says about the session's name: `{ name, prefix }` for a prompt
+ * that starts with `/spec-tab` (feat-spec-tab), else null. `name` is the name
+ * asked for, whitespace collapsed, or null for a hand-back: bare, or `.`.
+ * `prefix` is false when `--no-prefix` was typed before or after the name.
+ * Pure.
  *
  * Only a prompt that STARTS with the command counts, as in `finishOf`: one
  * that mentions it mid-sentence is a question about it.
@@ -83,8 +87,24 @@ function tabOf(prompt) {
   if (typeof prompt !== 'string') return null
   const m = prompt.trim().match(/^\/spec-tab(?=\s|$)(.*)$/s)
   if (!m) return null
-  const name = m[1].replace(/\s+/g, ' ').trim()
-  return { name: name && name !== HAND_BACK ? name : null }
+  const words = m[1].split(/\s+/).filter(Boolean)
+  const name = words.filter((w) => w !== NO_PREFIX).join(' ')
+  return { name: name && name !== HAND_BACK ? name : null, prefix: !words.includes(NO_PREFIX) }
+}
+
+/**
+ * The title for a name the user gave (feat-spec-tab decision 4). Pure.
+ *
+ * It keeps the project's prefix, so a named session still reads as this
+ * project's in a list of several: `SKS release prep`, or `release prep ·
+ * project` without a code. NO STATE: a name is static, and `🔄 1/4` beside it
+ * would be wrong by the next phase. The name is never cut, unlike a label:
+ * someone typed it. `prefix: false`, or no project to name, gives it bare.
+ */
+function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
+  if (!prefix) return name
+  if (code) return `${code} ${name}`
+  return typeof project === 'string' && project.trim() ? [name, project.trim()].join(SEPARATOR) : name
 }
 
 /**
@@ -291,7 +311,8 @@ function sessionTitle(ctx) {
     } catch {
       return null
     }
-    return current === tab.name ? null : tab.name
+    const title = namedTitle({ name: tab.name, project, code, prefix: tab.prefix })
+    return current === title ? null : title
   }
   // The label is the session's first prompt, set once and then left, so a
   // session that leaves a spec goes back to the name it started with. A hand
@@ -361,4 +382,5 @@ module.exports = {
   markCleared,
   finishOf,
   tabOf,
+  namedTitle,
 }

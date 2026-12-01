@@ -1,6 +1,6 @@
 ---
-description: Name this session's tab — `<name>` sets it, bare hands it back to the default title (`No spec` outside a spec)
-argument-hint: "[<name>]"
+description: Name this session's tab — `<name>` sets it after the project's prefix, `--no-prefix` drops the prefix, bare hands it back to the default title (`No spec` outside a spec)
+argument-hint: "[<name>] [--no-prefix]"
 allowed-tools: Bash(pnpm exec skitterspec spec-env title:*)
 disable-model-invocation: true
 ---
@@ -12,6 +12,10 @@ Relay the engine output above verbatim. Add nothing and run nothing else.
 hook reads the prompt that ran this command and names the session, or hands it
 back, on that prompt. The line above only says what was asked, or that session
 titles are off for this project.
+
+**A name keeps the project's prefix**, so the session still reads as this
+project's in a list: `SKS release prep`. `--no-prefix` gives the name alone,
+for that one naming.
 
 **A name is yours.** It holds across phases, and is given up when the session
 moves to another spec, is cleared, or is handed back. Bare `/spec-tab` (or
