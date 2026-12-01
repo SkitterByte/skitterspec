@@ -58,8 +58,9 @@ test('a finish or a stop notifies where the harness can', () => {
   assert.match(AUTO, /A harness without one sends\s+nothing/)
 })
 
-test('/spec-start does not ask "build phase 1 now?" of an autonomous run', () => {
-  assert.match(START, /\*\*An autonomous run does not ask\.\*\*/)
+test('/spec-start passes the run flags through and asks nothing of any run', () => {
+  assert.match(START, /\*\*Run flags pass straight through\.\*\*/)
+  assert.match(START, /Do not ask "build phase 1 now\?"/)
 })
 
 test('/spec-diff routes the final page’s three endings', () => {

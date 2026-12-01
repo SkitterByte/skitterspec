@@ -299,9 +299,9 @@ Once adopted it's the **default policy**, not a per-spec chore:
   its own sibling git worktree on its own branch, so you never stash or rebuild to
   switch specs and the base branch stays free for hotfixes.
   **It builds the branch there and moves your session into it** — a plain `cd`, so
-  nothing prompts and no window opens. It then offers phase 1: say yes and it
-  carries on into a bare `/spec-next`; say no and you are already there, so
-  `/spec-next` typed later does the same thing. Reading what a phase changed does
+  nothing prompts and no window opens. It then builds phase 1 without asking,
+  by carrying on into a bare `/spec-next`; `--plan` stops before anything is
+  provisioned. Reading what a phase changed does
   not need a session there at all: `/spec-diff` renders the worktree's diff as a
   page from wherever you are. All housekeeping (the backlog→in-progress move,
   header edits, the code) happens on that branch and lands in one PR; the base branch

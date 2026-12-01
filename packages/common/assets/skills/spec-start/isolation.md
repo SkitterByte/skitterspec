@@ -7,7 +7,7 @@ works in the checkout it is standing in.
 
 - **`worktree`** (the default): each spec gets its own checkout, so several can
   be in flight and the base branch stays free. `/spec-start` builds the branch there,
-  moves the session in with a plain `cd`, and asks whether to build phase 1. The
+  moves the session in with a plain `cd`, and builds phase 1 without asking. The
   primary checkout stays on the base branch, so the base branch still shows an
   in-flight spec under `backlog`. `skitterspec status` reads each worktree's own
   copy.

@@ -28,9 +28,9 @@ const DOCS = read(path.join(ROOT, 'docs', 'reference.html'))
 // (feat-rules-budget); the rule keeps the one-line summary.
 const ISOLATION = read(path.join(ASSETS, 'skills', 'spec-start', 'isolation.md'))
 
-test('the rules describe a start that asks, and moves you', () => {
+test('the rules describe a start that moves you and builds, unasked', () => {
   assert.match(PLANNING, /`\/spec-start` moves the session into the\nworktree with a plain `cd`/)
-  assert.match(ISOLATION, /moves the session in with a plain `cd`, and asks whether to build phase 1/)
+  assert.match(ISOLATION, /moves the session in with a plain `cd`, and builds phase 1 without asking/)
 })
 
 test('the rules say the primary checkout is left alone', () => {
@@ -38,14 +38,14 @@ test('the rules say the primary checkout is left alone', () => {
   assert.match(ISOLATION, /The\s+primary checkout stays on the base branch/)
 })
 
-test('the README describes the same two endings', () => {
-  assert.match(README, /It then offers phase 1/)
+test('the README describes the same single ending', () => {
+  assert.match(README, /It then builds phase 1 without asking/)
   assert.match(README, /moves your session into it\*\* — a plain `cd`/)
-  assert.match(README, /say no and you are already there/i)
+  assert.doesNotMatch(README, /say no and you are already there/i)
 })
 
-test('the docs site row for /spec-start says it offers rather than does', () => {
-  assert.match(DOCS, /promote it, mirror the change, then offer to build phase 1/)
+test('the docs site row for /spec-start says it builds rather than offers', () => {
+  assert.match(DOCS, /promote it, mirror the change, then build phase 1 there\. It does not ask first/)
 })
 
 test('the docs site documents the two new resolve flags', () => {
@@ -134,9 +134,9 @@ test('the composed distributions carry the right halves of the start seam', () =
   assert.doesNotMatch(base, /linear/i, 'the base distribution names no tracker')
   assert.match(linear, /Refresh the mirror now, without asking/, 'the provider build is filled')
 
-  // Both builds carry the offer — it is provider-neutral.
+  // Both builds carry on into phase 1 — it is provider-neutral.
   for (const [name, text] of [['base', base], ['linear', linear]]) {
-    assert.match(text, /build phase 1 now\?/i, `${name} carries the offer`)
+    assert.match(text, /carry straight on into `\/spec-next`, in this session — always/, `${name} builds phase 1`)
     assert.match(text, /`--worktree <path>` is still there/, `${name} keeps the flag as the exception`)
   }
 })

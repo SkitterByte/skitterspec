@@ -55,10 +55,10 @@ Pinned **after the `git mv` and before the commit**, and both halves matter:
 ### Why this is not the refresh `/spec-next` already runs
 
 It was once reasoned that a push here would send the same thing twice, one commit
-apart, because `/spec-next` refreshes the moment it starts. That holds only in
-`checkout` mode, where `/spec-next` follows immediately. In `worktree` mode the
-spec is built elsewhere and the refresh can be hours away or never come — and
-until it does, the work item sits in its old state while the repo reads
+apart, because `/spec-next` refreshes the moment it starts. That holds only
+when `/spec-next` follows immediately. It usually does now, but a run that
+stops without building phase 1 (step 6) leaves that refresh hours away — and
+until it comes, the work item sits in its old state while the repo reads
 `in-progress`.
 
 The two pushes are not duplicates either way. This one carries the item's

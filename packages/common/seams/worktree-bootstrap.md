@@ -11,7 +11,9 @@ and merging them would flatten a real distinction.
   none of the repo's gitignored files (`.env`, local overrides). Run the printed
   `in the worktree, run:` steps (file seeding, then `setup`) in order, before
   anything else.
-- **Trust the worktree for this session.** The engine wrote the printed
-  `trusted:` root into `.claude/settings.local.json`, but it won't hot-reload now
-  — run `/add-dir <trusted root>` before editing into the worktree, or the first
-  edits will prompt.
+- **Trust the worktree for this session — and never stop for it.** The engine
+  wrote the printed `trusted:` root into `.claude/settings.local.json`. Where
+  that line says the root was already there, say nothing. Where it is new, the
+  file won't hot-reload now and the first edits may prompt: carry on, and say
+  once in the report that `/add-dir <trusted root>` stops the prompts. Only a
+  person can type it, so it is advice, never a step.

@@ -11,8 +11,8 @@ description: Put a spec in flight — provision its branch, move it to in-progre
 > skill ends with.
 
 One checkout, one spec in flight. This skill is how a spec gets there:
-provision, move it to `in-progress`, refresh the tracker, then hand straight on
-to `/spec-next` for phase 1. Continuing a spec afterwards is `/spec-next`;
+provision, move it to `in-progress`, refresh the tracker, then carry straight on
+into `/spec-next` for phase 1 — always, in both modes, without asking. Continuing a spec afterwards is `/spec-next`;
 finishing it is `/spec-complete`.
 
 ## 1. The gate — what each mode demands of the tree
@@ -164,11 +164,16 @@ render says so. On **`--plan`** this step does not run at all.
    is usually not fetched: relay it, stop with `⏸`, and name
    `skitterspec spec-env base` (it fetches and lists) as the next step.
 
-2. **Trust the worktree.** `spec-env up` wrote the printed `trusted:` root into
-   `.claude/settings.local.json`, but that file does not hot-reload in this
-   session — run **`/add-dir <trusted root>`** before editing into the worktree,
-   or the first write prompts. This is not tab machinery: worktrees live outside
-   the checkout, and the trust entry is what stops the prompt.
+2. **Trust the worktree — and never stop for it.** `spec-env up` wrote the
+   printed `trusted:` root into `.claude/settings.local.json`. Where that line
+   says the root was already there, say nothing. Where the root is new this
+   run, the file does not hot-reload in this session, so the first writes into
+   the worktree may prompt: **carry on anyway**, and say so once in the
+   report's `Notes`, naming `/add-dir <trusted root>` as what stops the
+   prompts. Only a person can type `/add-dir`, so it is advice and never a
+   step: a step that waits on it is a stop in disguise. This is not tab
+   machinery: worktrees live outside the checkout, and the trust entry is what
+   stops the prompt.
 
 3. **Bootstrap it, and move into it.** The `cd` is in the command itself, and it
    **moves this session** — that is what it is for, not a side effect of it. The
@@ -204,8 +209,8 @@ render says so. On **`--plan`** this step does not run at all.
    ```
 
    Three states, not two. It names this spec → carry on. It names something else,
-   or resolves nothing → **the `cd` did not take**. Say so plainly and fall back
-   to the stop-here ending in step 6, printing the path so the operator can open
+   or resolves nothing → **the `cd` did not take**. Say so plainly and end at
+   step 6's **stop without building**, printing the path so the operator can open
    a session there themselves; do not build a phase from a session whose location
    you could not confirm. A failed `cd` leaves you in the primary checkout on the
    base branch, where a phase's worth of code looks entirely normal at the time.
@@ -220,8 +225,8 @@ render says so. On **`--plan`** this step does not run at all.
    the base branch. It costs nothing and removes a whole failure mode, so do not
    tidy it away.
 
-5. **Print the worktree path.** What happens next is step 6 — it is offered
-   there, not decided here.
+5. **Print the worktree path**, then carry on to step 6. It builds phase 1,
+   and nothing is asked on the way.
 
 **The session moves into the worktree, and nothing opens a window.** Those are
 two different claims and both are load-bearing. The move is real, and the `cd` in
@@ -246,9 +251,9 @@ rules and cannot be reached by guessing.
 **And the `cd` is a convenience, not the only thing holding this together.**
 `/spec-next`'s **rule 4** asks the engine for the sole provisioned spec, so a
 bare `/spec-next` resolves this spec from anywhere in the repo — after a
-`/clear`, from a new tab, tomorrow morning. That is what makes step 6's
-stop-here ending an honest offer rather than a promise only this session can
-keep. Do not delete rule 4 as redundant with the `cd`: the `cd` is session state,
+`/clear`, from a new tab, tomorrow morning. That is what lets a run that
+stopped — a failed `cd`, red tests, a closed terminal — be picked up with a
+bare `/spec-next` from anywhere. Do not delete rule 4 as redundant with the `cd`: the `cd` is session state,
 and rule 4 is what is left once it is gone.
 
 ### `checkout` mode
@@ -357,8 +362,8 @@ epic, or with nothing in its way, comes back with no warnings and
   describes, spending it with `skitterspec epic check <name> --offered` as you
   raise it. The offer runs `skitterspec epic bypass <name>`, which records the
   choice in the spec's Changelog, and step 6 goes ahead. Cancel ends at step
-  6's **stop here** — the worktree stays provisioned, which is cheap, and phase
-  1 is not built.
+  6's **stop without building** — the worktree stays provisioned, which is
+  cheap, and phase 1 is not built.
 
 **This check warns and never refuses.** The operator may know a wait does not
 matter for this spec, and the bypass is that knowledge on the record.
@@ -407,50 +412,50 @@ phone the in-app browser has to close to switch tabs, so the page link must be
 one command away rather than scrolled past: **`/spec-epic`** re-shows the table and
 the page, and the block names it.
 
-**`checkout` mode — carry straight on into `/spec-next`** in this session: it
-marks phase 1 started, refreshes the mirror again, builds it with tests and
-reports. Do not stop and ask the operator to run it: the branch is here and they
-asked to start the spec.
+**Otherwise carry straight on into `/spec-next`, in this session — always.**
+Both modes, both run modes, and whether the operator typed `/spec-start` or
+pressed `Commit & Start`. It marks phase 1 started, refreshes the mirror again,
+builds it with tests and reports. Do not ask "build phase 1 now?". Do not stop
+and ask the operator to run it either: they asked to start the spec, and
+starting it is building it.
 
-**An autonomous run does not ask.** `--auto`, `--supervised` and
-`--then pause|push|pr` are passed straight through to `/spec-next`, which
-resolves the run (flag > the spec's `Run:` header > `auto` in
-`env.config.json`). Ask `skitterspec spec-env run resolve <name> … --json`
-here first. When it answers `mode: "auto"`, the operator has already said to
-build it all, so carry on into `/spec-next` with the same flags in either
-mode. On `supervised`, the rest of this step applies.
+- **`worktree` mode** — carry on into a bare **`/spec-next`**. Bare is right: step 3 left the
+  session standing in the worktree, so its rule 2 resolves this spec with
+  nothing passed and nothing guessed.
+- **`checkout` mode** — the same: the branch is already here.
 
-**`worktree` mode — offer it, then do what they say.** Step 3 left this session
-standing in the worktree, so both endings happen right here and neither needs a
-second session opened anywhere. In prose: say the worktree is ready and name its
-path, then ask **"build phase 1 now?"** — recommending that they do, and naming
-both endings so the decline is a real answer rather than a formality.
+**Run flags pass straight through.** `--auto`, `--supervised` and
+`--then pause|push|pr` go to `/spec-next` as typed, which resolves the run
+(flag > the spec's `Run:` header > `auto` in `env.config.json`). They decide
+whether the build stops on each phase's page. They never decide whether
+phase 1 is built.
 
-**Never fence that question.** A grey box is read as an artefact to skim rather
-than as something someone is being asked, which is the whole reason
-`.claude/rules/spec-reports.md` bans fencing a message to the reader. This step
-prescribed a fenced block for a long time and an operator read straight past it,
-which is the evidence, not a preference.
+**This step used to ask, in `worktree` mode.** The question dates from when the
+session could not move into the worktree and had to hand off; it outlived that
+by arguing that provisioning's yes should not buy a build. It was removed on
+purpose: nobody types `/spec-start` to get a worktree and stop. Do not add it
+back, and do not add a flag that brings it back. **`--plan`** is the opt-out,
+and it stops before anything is provisioned — this step does not run at all.
 
-- **Build it here** — carry on into a bare **`/spec-next`**. Bare is right: the
-  session is in the worktree, so its rule 2 resolves this spec with nothing
-  passed and nothing guessed.
-- **Stop here** — the operator is left standing in the worktree on a provisioned
-  branch, which is a perfectly good place to leave things. Nothing has to be
-  reopened or handed anywhere, and `/spec-next` typed an hour later — from this
-  session or a fresh one — does exactly what it would have done now.
+### Stop without building
 
-**Ask rather than deciding for them, and mean it.** Provisioning is cheap and
-reversible; a phase build is neither, and one yes should not cover both. A large
-phase is often better started in a session of its own with a whole context budget
-to spend, and only the operator knows which this is. On **`--plan`** this step
-does not run at all — nothing was provisioned to build in.
+Three cases end here instead, and only these:
+
+- **The `cd` did not take** (step 3's confirm). Building from a session whose
+  location is unconfirmed can put a phase on the base branch.
+- **The operator cancelled an epic-wait bypass** (step 4c).
+- **An epic**, above: it has no phase 1.
+
+Each ends with the block in step 7. For the first two, `Why` says which it was,
+`Worktree` carries the path, and `Next` is `/spec-next` — rule 4 resolves the
+spec from anywhere, so nothing has to be reopened or handed over.
 
 **`--worktree <path>` is still there, and is still not a way around the refusal.**
 It builds a spec the session is *not* standing in, which after step 3 is the
 exception rather than the normal path. Reach for it in exactly two cases: the
-confirm in step 3 reported the `cd` did not take, or you deliberately mean to
-build some other spec's phase from here. A path someone typed is not a path
+confirm in step 3 reported the `cd` did not take and the operator asks for the
+build anyway, or you deliberately mean to build some other spec's phase from
+here. A path someone typed is not a path
 anything guessed, which is why it was never a loosening of the refusal and still
 is not.
 
@@ -459,18 +464,19 @@ is not.
 **When step 6 carried on into `/spec-next`, emit no block here.** That skill ends
 with its own, and its `Branch` and `Spec` fields already carry everything this
 one would say. Two blocks for one run is the noise the contract exists to
-remove — this section is for the run that stops at step 6.
+remove — this section is for the run that did not build: `--plan`, a refusal,
+an epic, or step 6's **stop without building**.
 
 End with the block defined in `.claude/rules/spec-reports.md`. That file carries
 the shape; this section carries only what is specific here.
 
 **Verdicts**
 
-- `✅` — the branch is provisioned, the spec is `in-progress`, the session is
-  standing in the worktree.
-- `⚠️` — provisioned, with something worth knowing (dev servers that did not
-  come up, a mirror that did not refresh, a missing gating decision, an epic
-  member in flight on the same files).
+- `✅` — an epic is provisioned and its members are named. Every other `✅` run
+  carried on into `/spec-next` and emits no block here.
+- `⚠️` — provisioned and `in-progress`, but phase 1 was not built: the `cd`
+  could not be confirmed, or an epic-wait bypass was cancelled. `Why` says
+  which.
 - `❌` — provisioning failed part-way and left something behind. Say what, and
   where.
 - `⏸` — the gate refused: in `checkout` mode a dirty tree or someone else's
@@ -481,8 +487,9 @@ the shape; this section carries only what is specific here.
 
 **Fields:** `Tracker` · `Branch` · `Spec` · `Worktree` · `Untouched` · `Review` · `Follow-ups` · `Next`
 
-`Worktree` carries the path, because the session is now standing in it and the
-operator's next command depends on knowing that. `Next` is `/spec-next`.
+`Worktree` carries the path, because the operator's next command depends on
+knowing it. `Next` is `/spec-next`. A `⚠️` adds the `Why` row
+`.claude/rules/spec-reports.md` defines.
 
 **An epic is the one exception, both ways.** `Review` appears only for an epic,
 carrying its page's stack, and its `Next` is the members to start in new tabs
@@ -516,15 +523,16 @@ spec moving to `in-progress` with a developer stamped on it — is mirrored by t
 skill that makes it, exactly as `/spec-complete`, `/spec-cancel` and
 `/spec-review` mirror theirs. It was once reasoned that the refresh `/spec-next`
 runs would cover it, so a push here would send the same thing twice one commit
-apart. That only ever held in `checkout` mode, where `/spec-next` follows
-immediately; in `worktree` mode it can be hours away or never come, and the
-issue sits in its old state with nobody assigned meanwhile.
+apart. But the two are not duplicates: this one carries the spec's workflow
+state, and the one `/spec-next` runs carries phase 1 starting. And where this
+run stops without building (step 6), `/spec-next` can be hours away, and the
+issue would sit in its old state with nobody assigned meanwhile.
 
 The **assignment** seam just above it is still not a push, and does not need to
 be. This is the one moment in the lifecycle where "who is building this" is
 actually decided — the branch is being provisioned for someone, and that someone
 is at the keyboard. It stamps the spec file and stops there, so it costs no
 tracker call and rides out on the push below like every other field. Deferring
-the stamp to `/spec-next` would be worse than untidy: in `worktree` mode the two
-can be separated by hours, and a spec in flight with nobody named on it is
-exactly the gap assignment exists to close.
+the stamp to `/spec-next` would be worse than untidy: a run that stops without
+building leaves the two separated by hours, and a spec in flight with nobody
+named on it is exactly the gap assignment exists to close.

@@ -10,7 +10,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/402"
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/402
 > **Author:** Reuben Greaves
 > **Raised:** 2026-12-01
-> **Area:** packages/common/assets/skills/spec-start/SKILL.md, packages/common/assets/skills/spec/SKILL.md, packages/common/seams/worktree-bootstrap.md, packages/common/test/assets-spec-start-offer.test.js, packages/common/test/assets-kickoff-surfaces.test.js, packages/common/test/assets-autonomous-run.test.js, packages/common/test/assets-fences.test.js, docs/reference.html, docs/rationale/spec-planning.md
+> **Area:** packages/common/assets/skills/spec-start/SKILL.md, packages/common/assets/skills/spec/SKILL.md, packages/common/seams/worktree-bootstrap.md, packages/common/test/assets-spec-start-always-builds.test.js, packages/common/test/assets-kickoff-surfaces.test.js, packages/common/test/assets-autonomous-run.test.js, packages/common/test/assets-fences.test.js, packages/common/assets/skills/spec-start/isolation.md, packages/*/assets/seams/spec-tracker-start.md, packages/common/README.md, docs/reference.html
 > **Docs:** reference
 
 ## Summary
@@ -92,7 +92,7 @@ three remaining stops.
 | Skill | update | `/spec-start` step 6: always builds phase 1, offer removed |
 | Skill | update | `/spec` `commit-start`: runs through to phase 1 |
 | Seam | update | `worktree-bootstrap.md`: `/add-dir` is advice, not a step |
-| Docs | update | `reference.html` `/spec-start` row; rationale page |
+| Docs | update | `reference.html` `/spec-start` row; `packages/common/README.md` |
 
 ## Phases
 
@@ -101,7 +101,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | `/spec-start` always builds phase 1 | ⬜ | [01-spec-start-always-builds.md](01-spec-start-always-builds.md) |
+| 1 | `/spec-start` always builds phase 1 | ✅ | [01-spec-start-always-builds.md](01-spec-start-always-builds.md) |
 | 2 | `Commit & Start` runs through to phase 1 | ⬜ | [02-commit-start-runs-through.md](02-commit-start-runs-through.md) |
 
 ## Open questions
@@ -111,3 +111,10 @@ None.
 ## Changelog
 
 - 2026-12-01 — Spec created.
+- 2026-12-01 — Phase 1: `docs/rationale/spec-planning.md` is left unchanged.
+  It is a verbatim copy of the last pre-split rule, and
+  `init-rules-budget.test.js` hashes it to migrate old installs.
+- 2026-12-01 — Phase 1: also updated `spec-start/isolation.md`,
+  `packages/common/README.md` and the four provider `spec-tracker-start.md`
+  seams, which described the question or a delayed `/spec-next`. Renamed the
+  offer test to `assets-spec-start-always-builds.test.js`.
