@@ -517,7 +517,8 @@ Usage:
                                 title             what a session standing in --dir should be
                                                   called (--session <id> [--current <title>]
                                                   [--prompt <text>] --json); null = leave it;
-                                                  --cleared records a /clear
+                                                  --cleared records a /clear; --tab "<args>"
+                                                  is what /spec-tab prints
                                 resume [spec|#N]  an in-flight spec: its blockers, and the plan
                                                   to rebuild its worktree from its branch
                                                   (prints commands; creates nothing)
