@@ -121,3 +121,4 @@ None.
 - 2026-12-01 — Phase 2: `spec-diff` and `spec-reviewed` carry no
   `commit-start` routing of their own, so only `spec/SKILL.md` changed. Its
   waiting banner now reads "puts it in flight and builds phase 1".
+- 2026-12-01 — Completed; all phases done, tests green.
