@@ -61,9 +61,10 @@ any suggestions it printed. A **team** install is the team's change: ask, and on
 a yes run it through `/no-spec`, never on the base branch. An **older** install
 is mentioned and never updated, since that would downgrade the project's files.
 
-`/spec-ide` is the one command Claude may run too. It opens a spec's worktree
-in the reader's IDE, which changes nothing, so run it when asked and never offer
-it unasked.
+`/spec-ide` and `/spec-commands` are the commands Claude may run too. One
+opens a spec's worktree in the reader's IDE and the other lists every command
+and how to run it; neither changes anything, so run them when asked and never
+offer them unasked.
 
 `/spec-reviewed`, `/spec-land`, `/spec-status` and `/spec-sync` are skills,
 but user-only. When a skill wants one of these, it tells the user to type it and

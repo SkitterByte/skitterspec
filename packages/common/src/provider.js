@@ -192,4 +192,4 @@ function forwardProviderCommand({
   return 1
 }
 
-module.exports = { registerConfiguredProvider, forwardProviderCommand, forwardInstallCommand, INSTALL_VERBS, PROVIDERS }
+module.exports = { registerConfiguredProvider, forwardProviderCommand, forwardInstallCommand, INSTALL_VERBS, PROVIDERS, providerBin, resolvePackage, projectDir }

@@ -159,7 +159,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | `/spec-settings` command and docs | ✅ | [03-command-and-docs.md](03-command-and-docs.md) |
 | 4 | Products and gating settings | ✅ | [04-products-gating.md](04-products-gating.md) |
 | 5 | Provider settings | ✅ | [05-provider-settings.md](05-provider-settings.md) |
-| 6 | `/spec-commands` reference | ⬜ | [06-spec-commands.md](06-spec-commands.md) |
+| 6 | `/spec-commands` reference | ✅ | [06-spec-commands.md](06-spec-commands.md) |
 
 ## Open questions
 
@@ -198,3 +198,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   settings are named `azure.*`, not `azure-boards.azure.*`. Re-vendoring is
   `pnpm build`'s, as for every kit module. Each provider page gained a
   paragraph on changing its config from `/spec-settings`.
+- 2026-12-01 — Phase 6: the provider's verbs come from its installed bin's
+  `spec-sync --help`, run as a child process, since not every provider
+  exports its usage text. `/spec-commands` joins `/spec-ide` as a command
+  Claude may run (spec-planning.md and the invocability test both say so).

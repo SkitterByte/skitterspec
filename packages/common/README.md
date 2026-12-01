@@ -54,6 +54,7 @@ changes nothing, so Claude may run it when asked.
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-auto` | Switch a spec between autonomous and supervised, mid-run included; `--always` makes it your default here — yours to run, never Claude's |
 | `/spec-settings` | See and change settings without leaving Claude Code; bare lists them all with help, and secrets are never shown or set — yours to run, never Claude's |
+| `/spec-commands` | Every slash command, skill and CLI verb here, with what it does and how to run it — Claude may run this one too, since it changes nothing |
 | `/spec-skip` | Move on from a phase without a verdict, reason recorded — yours to run, never Claude's |
 | `/spec-epic` | What every member of an epic needs next, in which tab, and the epic page |
 

@@ -409,8 +409,9 @@ test('stays silent: a global install draws no engine warning', async () => {
 // One named exception, with its reason: `/spec-ide` opens an editor and changes
 // nothing, so there is nothing for only a person to be able to do
 // (feat-spec-ide; `assets-spec-ide.test.js` pins it). Anything else added here
-// needs a reason of the same kind.
-const MODEL_INVOCABLE = new Set(['spec-ide.md'])
+// needs a reason of the same kind. `/spec-commands` is the second: it lists
+// what is installed and changes nothing (feat-spec-settings).
+const MODEL_INVOCABLE = new Set(['spec-ide.md', 'spec-commands.md'])
 
 test('every shipped command is marked disable-model-invocation', () => {
   const assets = path.join(__dirname, '..', 'assets', 'commands')

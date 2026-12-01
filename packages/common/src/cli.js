@@ -555,6 +555,10 @@ Usage:
                               Product: header. Commits nothing; prints the
                               pathspec for /commit. Run it in the tree that
                               holds the spec (--json).
+  skitterspec commands [filter]
+                              Every slash command, skill and CLI verb here,
+                              with what it does and how to run it; a filter
+                              word narrows it. Read-only (--json).
   skitterspec settings [<name> [<value>|--unset]]
                               Every setting, grouped, with its value, where it
                               came from, team or you, and a line of help. A
@@ -9603,6 +9607,11 @@ async function run(argv) {
     const [sub, ...sArgs] = rest
     if (sub === 'move') process.exitCode = require('./specmove.js').specMoveCommand(sArgs)
     else process.stdout.write('Usage: skitterspec spec move <name> --product <key> [--json] [--dir <path>]\n')
+    return
+  }
+
+  if (cmd === 'commands') {
+    process.exitCode = require('./commandsref.js').commandsCommand(rest)
     return
   }
 
