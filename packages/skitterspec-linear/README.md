@@ -105,6 +105,7 @@ them. Your `specs/` content and live `.core` config are never touched.
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-auto` | Switch a spec between autonomous and supervised, mid-run included; `--always` makes it your default here — yours to run, never Claude's |
+| `/spec-settings` | See and change settings without leaving Claude Code; bare lists them all with help, and secrets are never shown or set — yours to run, never Claude's |
 | `/spec-skip` | Move on from a phase without a verdict, reason recorded — yours to run, never Claude's |
 | `/spec-epic` | What every member of an epic needs next, in which tab, and the epic page |
 | `/spec-push` | Repo → Linear, one-way |

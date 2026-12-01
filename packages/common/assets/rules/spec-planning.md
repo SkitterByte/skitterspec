@@ -50,6 +50,9 @@ are **slash commands that only a person can run**:
 - `/allow-base`, `/allow-project`, `/spec-skip` and `/spec-auto` lift guards
   aimed at Claude.
   **Claude must never be able to lift a guard aimed at Claude.**
+- `/spec-settings` lists and changes settings, guards among them. Claude may
+  run the listing (`skitterspec settings`) to answer a question, and never
+  sets one.
 
 **When the update-check hook says a newer skitterspec is installed**, act on it
 as it says, once. A **local** install (nothing committed) is updated on the
@@ -89,7 +92,16 @@ never runs it itself. Every other skill is model-invocable.
 - **Never claim a review pass you were not asked to.** Inside a wait the run
   started, the engine's `--claim-since` claims it. Outside one, only a person
   typing `/spec-reviewed` does.
-- Every guard fails **open** on a cannot-tell
+- **The secret guard** (`.claude/hooks/secret-guard.cjs`) refuses every read,
+  search, edit or shell command that reaches a secret: the credentials store,
+  `.env*` files, the project's seeded files, secret-named env vars and the
+  providers' `spec-sync credentials`.
+  **Never set, read or print a secret, and never ask for one to be pasted.**
+  Ask the person to set it in their own terminal, outside Claude and not with
+  `!`. It is never lifted for Claude: only a person can turn it off, with
+  `guards.secretFiles: false`.
+- Every guard fails **open** on a cannot-tell, except the secret guard, which
+  leans closed because a refused read costs nothing
   (`.claude/rules/negative-checks.md`). Where a refusal carries an `offer`,
   follow `.claude/rules/offered-unblocks.md`. Never invent an offer.
 

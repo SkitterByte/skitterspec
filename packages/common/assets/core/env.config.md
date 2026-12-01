@@ -400,10 +400,17 @@ through to a documented conservative default; see the field notes below.
   // checkout with specs/.core/); reads and every other program pass. The user
   // lifts it for one session with /allow-project <name>; false turns it off
   // for this project. Its sibling `baseIsLandingZone` is the main guard's switch.
+  //
+  // `secretFiles` (default true): the secret-guard hook refuses Claude every
+  // read, search, edit or shell command that reaches the credentials store,
+  // a .env file, a seedFiles / docker.envFile path or a secret env var. It is
+  // never lifted for Claude, and Claude may not edit this key. false turns it
+  // off — a person's decision, written by hand.
   "guards": {
     "refuseTeardownIfDirty": true,
     "refuseTeardownIfUnpushed": true,
-    "projectBoundary": true
+    "projectBoundary": true,
+    "secretFiles": true
   },
 
   // What teardown cleans up beyond this machine. Nothing publishes a spec
