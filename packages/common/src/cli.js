@@ -307,6 +307,7 @@ const {
   resolveRun,
   switchMode,
   firstUnfinishedPhase,
+  phaseFilesIn,
   userDefaultPath,
   readUserDefault,
   writeUserDefault,
@@ -5510,15 +5511,8 @@ function specEnvRunMode({ spec, stateDir, read, active, at, switchWord, flags, s
     say({ ok: false, spec: spec.folder, reason: `--then ${flags.then} is not an ending` }, `spec-env run mode: --then ${flags.then} is not an ending — use ${ENDINGS.join(', ')}`)
     return
   }
-  let phases = []
-  try {
-    phases = fs
-      .readdirSync(spec.path)
-      .filter((f) => /^\d+-.*\.md$/.test(f))
-      .map((file) => ({ file, content: fs.readFileSync(path.join(spec.path, file), 'utf8') }))
-  } catch {
-    // Unreadable phase files: cannot tell where the spec is, so phase 1.
-  }
+  // Unreadable phase files are cannot-tell, and the run opens at phase 1.
+  const phases = phaseFilesIn(spec.path)
   const mode = SWITCH_WORD[switchWord]
   const result = switchMode(active || read.record, {
     mode,

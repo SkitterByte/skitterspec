@@ -30,7 +30,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 
-const { pageHeadFor, runIndexFor, snapshotPath } = require('./runpage.js')
+const { pageHeadFor, runIndexFor, snapshotPath, stateDirOf } = require('./runpage.js')
+const { applyModeSwitch, readRun, readUserDefault, resolveRun, parseRunHeader } = require('./run.js')
 const {
   liveWorktreePaths,
   allSpecs,
@@ -106,6 +107,9 @@ function routeFor(url, { token = null } = {}) {
     if (m) return { kind: 'snapshot', spec: segments[0], phase: Number(m[1]) }
     return { kind: 'notfound' }
   }
+  // THE RUN PAGE'S TOGGLE (feat-spec-auto-command): a POST-only address under
+  // the run index. A GET here is not a page, and says so like any unknown path.
+  if (segments.length === 3 && segments[1] === 'run' && segments[2] === 'mode') return { kind: 'runmode', spec: segments[0] }
   if (segments.length > 1) return { kind: 'notfound' }
   // The ta-da page: a window, not a spec. Its query is the window and passed
   // through whole, to be read — and refused if unreadable — by `tada/serve.js`.
@@ -831,7 +835,7 @@ function readBody(req, limit = MAX_PASS_BYTES) {
   })
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, passState = null, tada = null, runPage = null, snapshot = null, token = null, project = null }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
   return http.createServer((req, res) => {
     const send = (code, body, type = 'text/html; charset=utf-8') => {
       res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' })
@@ -844,6 +848,30 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     // THE ONE WRITE PATH, and it writes to a holding area rather than to the
     // review. What a stranger on the network can do with it is queue a pass
     // that nobody will claim; the code is what decides whether it ever counts.
+    if (req.method === 'POST' && route.kind === 'runmode') {
+      // THE SECOND WRITE, and it is the token in the path that admits it, as
+      // for every page here. It switches a run's mode and nothing else: no
+      // verdict, no commit. Turning a run OFF is the reason it exists (a
+      // phone stopping an autonomous run); turning it on starts autonomy only
+      // from the next phase, so a page already waiting still owes its verdict.
+      if (!runMode) return send(404, 'not found', 'text/plain; charset=utf-8')
+      readBody(req).then((read) => {
+        if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
+        let parsed
+        try {
+          parsed = JSON.parse(read.body)
+        } catch {
+          return send(400, 'not JSON', 'text/plain; charset=utf-8')
+        }
+        const out = runMode(route.spec, parsed)
+        if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+        if (out.error) return send(422, out.error, 'text/plain; charset=utf-8')
+        return send(200, JSON.stringify({ mode: out.mode }), 'application/json; charset=utf-8')
+      })
+      return
+    }
+    if (route.kind === 'runmode') return send(404, 'not found', 'text/plain; charset=utf-8')
+
     if (req.method === 'POST') {
       // A write to the index is not a write to a spec, and answering it any
       // differently from a GET would make this route an enumeration oracle.
@@ -1063,6 +1091,27 @@ function serverHooks(dir, config) {
     }
   }
 
+  // The mode a spec would build in now, with where it came from — the run
+  // index shows it beside the toggle. Any cannot-tell answers null, and the
+  // page then says it cannot tell rather than guessing a mode.
+  const effectiveMode = (outPath, one) => {
+    try {
+      const stateDir = stateDirOf(outPath)
+      const run = readRun(stateDir, one.folder)
+      if (run.corrupt) return null
+      let overview = ''
+      try {
+        overview = fs.readFileSync(path.join(one.path, '00-overview.md'), 'utf8')
+      } catch {
+        // No overview is no header.
+      }
+      const r = resolveRun({ header: parseRunHeader(overview), config, active: run.record, user: readUserDefault(stateDir).value })
+      return { mode: r.mode, modeFrom: r.modeFrom }
+    } catch {
+      return null
+    }
+  }
+
   const resolveOne = (folder) => {
     try {
       return resolveSpec(folder, dir, config, {
@@ -1145,7 +1194,26 @@ function serverHooks(dir, config) {
     runPage: (folder, { token: t = null } = {}) => {
       const one = resolveOne(folder)
       if (!one) return null
-      return { html: runIndexFor(reviewOutPath(dir, one.folder, null), one.folder, { token: t, project: projectName(config) }) }
+      const outPath = reviewOutPath(dir, one.folder, null)
+      return { html: runIndexFor(outPath, one.folder, { token: t, project: projectName(config), effective: effectiveMode(outPath, one) }) }
+    },
+    // The run index's toggle (feat-spec-auto-command). `on`/`off` and the mode
+    // names both read; anything else is refused and writes nothing.
+    runMode: (folder, body) => {
+      const one = resolveOne(folder)
+      if (!one) return null
+      const word = body && typeof body.mode === 'string' ? body.mode : ''
+      const mode = { on: 'auto', off: 'supervised', auto: 'auto', supervised: 'supervised' }[word]
+      if (!mode) return { error: `${word || 'nothing'} is not a mode — send on or off` }
+      const out = applyModeSwitch(stateDirOf(reviewOutPath(dir, one.folder, null)), {
+        spec: one.folder,
+        specDir: one.path || null,
+        mode,
+        via: 'page',
+        at: new Date().toISOString(),
+        maxFixAttempts: resolveRun({ config }).maxFixAttempts,
+      })
+      return out.ok ? { mode } : { error: out.reason }
     },
     // A kept phase page is served as written — it is a record of what that
     // phase looked like, so re-rendering it from today's tree would defeat it.

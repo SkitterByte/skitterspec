@@ -87,6 +87,7 @@ function renderAggregate({ report, run, spec, snapshots = [] }) {
   const stops = (run && run.stops) || []
   const compacted = compactionSummary(run)
   if (!items.length && !stops.length && !compacted && !snapshots.length && !run) return ''
+  // (a run's switches live on the run record, so `!run` already covers them)
   const parts = ['<section class="report run-aggregate">', '<h2 class="report-heading">The whole run</h2>']
   const followUps = items.filter((i) => i.field === 'Follow-ups')
   const notes = items.filter((i) => i.field === 'Notes')
@@ -107,6 +108,12 @@ function renderAggregate({ report, run, spec, snapshots = [] }) {
     for (const s of stops) parts.push(`<li><span class="run-phase">phase ${escapeHtml(s.phase)}</span> ${inline(s.reason)}</li>`)
     parts.push('</ul>')
   }
+  const switches = (run && run.switches) || []
+  if (switches.length) {
+    parts.push('<p class="report-title"><strong>Mode switches</strong></p>', '<ul class="run-items">')
+    for (const w of switches) parts.push(`<li>${switchLine(w)}</li>`)
+    parts.push('</ul>')
+  }
   if (compacted) parts.push(`<p class="report-title">Context ${escapeHtml(compacted)}.</p>`)
   if (snapshots.length) {
     const links = snapshots.map((n) => `<a href="${encodeURIComponent(spec)}/phase-${n}">phase ${n}</a>`).join(' · ')
@@ -115,6 +122,49 @@ function renderAggregate({ report, run, spec, snapshots = [] }) {
   parts.push('</section>')
   return parts.join('\n')
 }
+
+const MODE_WORD = { auto: 'auto (on)', supervised: 'supervised (off)' }
+const VIA_WORD = { command: '/spec-auto', page: 'the run page', flag: 'a flag' }
+const FROM_WORD = { flag: 'a flag', run: "this spec's run", header: 'the spec header', user: 'your default', config: 'env.config.json', default: 'default' }
+
+/** One switch, as a line: `phase 3 · supervised (off) · from the run page`. */
+function switchLine(w) {
+  return (
+    `<span class="run-phase">phase ${escapeHtml(w.phase)}</span> ` +
+    `${escapeHtml(MODE_WORD[w.mode] || w.mode)} · from ${escapeHtml(VIA_WORD[w.via] || w.via || 'unknown')}` +
+    (w.at ? ` · <span class="b">${escapeHtml(w.at)}</span>` : '')
+  )
+}
+
+/**
+ * The toggle (feat-spec-auto-command): the mode now, where it came from, and
+ * one button that flips it by POSTing to `<spec>/run/mode`. Without a known
+ * mode it offers both rather than guessing which one is on.
+ */
+function renderToggle(base, effective) {
+  const now = effective && MODE_WORD[effective.mode]
+  const label = now
+    ? `Auto: <strong>${escapeHtml(now)}</strong> <span class="b">from ${escapeHtml(FROM_WORD[effective.modeFrom] || effective.modeFrom)}</span>`
+    : 'Auto: <strong>cannot tell</strong>'
+  const btn = (mode, text) => `<button type="button" data-mode="${mode}">${text}</button>`
+  const buttons = !now ? btn('on', 'Turn on') + btn('off', 'Turn off') : effective.mode === 'auto' ? btn('off', 'Turn off') : btn('on', 'Turn on')
+  return (
+    `<div class="toggle" data-url="${base}/run/mode"><span>${label}</span>${buttons}<span class="msg" role="status"></span></div>\n` +
+    `<p class="hint">Off stops an autonomous run before the phase being built commits; it ends on its page and waits. On starts autonomy from the next phase; a page already waiting still owes its verdict.</p>`
+  )
+}
+
+const TOGGLE_SCRIPT = `<script>
+document.querySelectorAll('.toggle button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var box = b.closest('.toggle'), msg = box.querySelector('.msg')
+    box.querySelectorAll('button').forEach(function (x) { x.disabled = true })
+    fetch(box.dataset.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: b.dataset.mode }) })
+      .then(function (r) { return r.ok ? location.reload() : r.text().then(function (t) { throw new Error(t) }) })
+      .catch(function (e) { msg.textContent = 'not switched — ' + e.message; box.querySelectorAll('button').forEach(function (x) { x.disabled = false }) })
+  })
+})
+</script>`
 
 /** The aggregate for a spec, read from its records. '' on any cannot-tell. */
 function aggregateHtmlFor(outPath, spec) {
@@ -133,7 +183,7 @@ function aggregateHtmlFor(outPath, spec) {
  * `phases` is the union of what the run record and the disk know, so a
  * snapshot written before its `run phase` call still shows.
  */
-function renderRunIndex({ spec, run = null, report = null, snapshots = [], token = null, project = null }) {
+function renderRunIndex({ spec, run = null, report = null, snapshots = [], token = null, project = null, effective = null }) {
   const prefix = token ? `/${token}` : ''
   const base = `${prefix}/${encodeURIComponent(spec)}`
   const byPhase = new Map()
@@ -153,6 +203,7 @@ function renderRunIndex({ spec, run = null, report = null, snapshots = [], token
         '</li>'
       )
     })
+  const switches = ((run && run.switches) || []).map((w) => `<li>${switchLine(w)}</li>`)
   const state = run ? (run.active ? `running · ends on <strong>${escapeHtml(run.then)}</strong>` : `ended · ${escapeHtml(run.outcome || run.then)}`) : 'no run recorded'
   const compacted = compactionSummary(run)
   const heading = `${project ? `${escapeHtml(project)} · ` : ''}${escapeHtml(spec)} · run`
@@ -181,6 +232,11 @@ a:hover { text-decoration:underline }
 .b { color:var(--dim); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.85em }
 .t { flex-basis:100%; color:var(--fg); font-size:.9em; overflow-wrap:anywhere }
 .empty { color:var(--dim) }
+.toggle { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; padding:.75rem 0; border-top:1px solid var(--line) }
+.toggle button { font:inherit; padding:.35rem .9rem; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); cursor:pointer }
+.toggle .msg { color:var(--dim); font-size:.9em }
+.hint { color:var(--dim); font-size:.85em; margin:0 0 1rem }
+h2 { font-size:.95rem; margin:1.5rem 0 .25rem; font-weight:600 }
 code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace }
 </style>
 </head>
@@ -188,15 +244,18 @@ code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace }
 <main>
 <h1>${heading}</h1>
 <p class="state">${state}${compacted ? ` · ${escapeHtml(compacted)}` : ''} · <a href="${base}">current page</a></p>
+${renderToggle(base, effective)}
 ${body}
+${switches.length ? `<h2>Mode switches</h2>\n<ul>\n${switches.join('\n')}\n</ul>` : ''}
 </main>
+${TOGGLE_SCRIPT}
 </body>
 </html>
 `
 }
 
 /** The run index for a spec, read from its records. */
-function runIndexFor(outPath, spec, { token = null, project = null } = {}) {
+function runIndexFor(outPath, spec, { token = null, project = null, effective = null } = {}) {
   const read = readReport(outPath, spec)
   const run = readRun(stateDirOf(outPath), spec)
   return renderRunIndex({
@@ -206,6 +265,7 @@ function runIndexFor(outPath, spec, { token = null, project = null } = {}) {
     snapshots: snapshotPhases(outPath),
     token,
     project,
+    effective,
   })
 }
 
@@ -218,6 +278,8 @@ function pageHeadFor(outPath, spec, buttons) {
 }
 
 module.exports = {
+  stateDirOf,
+  renderToggle,
   pageHeadFor,
   snapshotPath,
   snapshotPhases,

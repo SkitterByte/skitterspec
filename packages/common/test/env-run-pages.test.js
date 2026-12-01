@@ -200,3 +200,111 @@ test('--final with a contradicting --buttons refuses and renders nothing', (t) =
   assert.match(cli(dir, 'spec-env', 'review', 'feat-x', '--final', '--buttons', 'midrun'), /contradict/)
   assert.strictEqual(fs.existsSync(outPath(dir)), false)
 })
+
+/* ---- the run page's toggle (feat-spec-auto-command) ------------------------ */
+
+const { serverHooks } = require('../src/env/serve.js')
+const { loadEnvConfig } = require('../src/env/config.js')
+
+function post(server, url, body) {
+  return new Promise((resolve, reject) => {
+    const { port } = server.address()
+    const req = http.request({ port, path: url, method: 'POST' }, (res) => {
+      let out = ''
+      res.on('data', (c) => (out += c))
+      res.on('end', () => resolve({ status: res.statusCode, body: out }))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+}
+
+test('the run index shows the mode, its source, one button to flip it, and the switches', () => {
+  const html = renderRunIndex({
+    spec: 'feat-x',
+    token: 'tok',
+    effective: { mode: 'auto', modeFrom: 'header' },
+    run: { ...run, switches: [{ at: '2026-12-01T00:00:00Z', mode: 'supervised', phase: 2, via: 'page' }] },
+  })
+  assert.match(html, /data-url="\/tok\/feat-x\/run\/mode"/)
+  assert.match(html, /auto \(on\)<\/strong> <span class="b">from the spec header/)
+  assert.match(html, /data-mode="off">Turn off/)
+  assert.doesNotMatch(html, /data-mode="on"/)
+  assert.match(html, /Mode switches/)
+  assert.match(html, /supervised \(off\) · from the run page/)
+})
+
+test('stays silent: with no run and no known mode the page renders, offering both and claiming neither', () => {
+  const html = renderRunIndex({ spec: 'feat-x' })
+  assert.match(html, /no run recorded/)
+  assert.match(html, /cannot tell/)
+  assert.match(html, /data-mode="on"/)
+  assert.match(html, /data-mode="off"/)
+  assert.doesNotMatch(html, /Mode switches/)
+})
+
+test('the aggregate lists the run’s mode switches', () => {
+  const html = renderAggregate({ report, run: { ...run, switches: [{ mode: 'auto', phase: 3, via: 'command' }] }, spec: 'feat-x' })
+  assert.match(html, /Mode switches/)
+  assert.match(html, /auto \(on\) · from \/spec-auto/)
+})
+
+test('route: <spec>/run/mode is the toggle, and a GET of it is not found', async (t) => {
+  assert.deepStrictEqual(routeFor('/t/feat-x/run/mode', { token: 't' }), { kind: 'runmode', spec: 'feat-x' })
+  assert.deepStrictEqual(routeFor('/wrong/feat-x/run/mode', { token: 't' }), { kind: 'notfound' })
+  const calls = []
+  const server = createReviewServer({
+    resolveEntries: () => [],
+    render: () => null,
+    runMode: (spec, body) => {
+      calls.push([spec, body])
+      return spec === 'feat-x' ? (body.mode === 'off' ? { mode: 'supervised' } : { error: 'not a mode' }) : null
+    },
+    token: 'tok',
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  assert.deepStrictEqual(await post(server, '/tok/feat-x/run/mode', '{"mode":"off"}'), { status: 200, body: '{"mode":"supervised"}' })
+  assert.strictEqual((await post(server, '/tok/feat-x/run/mode', '{"mode":"sideways"}')).status, 422)
+  assert.strictEqual((await post(server, '/tok/feat-x/run/mode', 'nope')).status, 400)
+  assert.strictEqual((await post(server, '/tok/feat-y/run/mode', '{"mode":"off"}')).status, 404)
+  assert.strictEqual((await post(server, '/bad/feat-x/run/mode', '{"mode":"off"}')).status, 404)
+  assert.strictEqual((await get(server, '/tok/feat-x/run/mode')).status, 404)
+  assert.strictEqual(calls.length, 3)
+})
+
+test('an older server built without the toggle says not found to its POST', async (t) => {
+  const server = createReviewServer({ resolveEntries: () => [], render: () => null, token: 'tok' })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  assert.strictEqual((await post(server, '/tok/feat-x/run/mode', '{"mode":"off"}')).status, 404)
+})
+
+test('the toggle through the production wiring: off holds a Run: auto spec supervised, logged as the page', async (t) => {
+  const { dir } = scaffold()
+  t.after(() => cleanup(dir))
+  const { config } = loadEnvConfig(dir)
+  const server = createReviewServer({ ...serverHooks(dir, config), token: 'tok' })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  assert.match((await get(server, '/tok/feat-x/run')).body, /auto \(on\)<\/strong> <span class="b">from the spec header/)
+  assert.strictEqual((await post(server, '/tok/feat-x/run/mode', '{"mode":"off"}')).status, 200)
+  const rec = JSON.parse(fs.readFileSync(path.join(dir, '.spec-env', 'runs', 'feat-x.json'), 'utf8'))
+  assert.deepStrictEqual([rec.active, rec.mode, rec.switches[0].via, rec.startPhase], [true, 'supervised', 'page', 1])
+  assert.match((await get(server, '/tok/feat-x/run')).body, /supervised \(off\)<\/strong> <span class="b">from this spec&#39;s run|supervised \(off\)<\/strong> <span class="b">from this spec's run/)
+  assert.match(cli(dir, 'spec-env', 'run', 'resolve', 'feat-x'), /mode:\s+supervised/)
+})
+
+test('a corrupt run record refuses the toggle and is never written over', async (t) => {
+  const { dir } = scaffold()
+  t.after(() => cleanup(dir))
+  const rec = path.join(dir, '.spec-env', 'runs', 'feat-x.json')
+  fs.mkdirSync(path.dirname(rec), { recursive: true })
+  fs.writeFileSync(rec, '{nope')
+  const { config } = loadEnvConfig(dir)
+  const server = createReviewServer({ ...serverHooks(dir, config), token: 'tok' })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  assert.strictEqual((await post(server, '/tok/feat-x/run/mode', '{"mode":"off"}')).status, 422)
+  assert.strictEqual(fs.readFileSync(rec, 'utf8'), '{nope')
+})

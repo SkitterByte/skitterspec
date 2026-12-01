@@ -216,6 +216,40 @@ function firstUnfinishedPhase(phases) {
   return nums.length ? Math.min(...nums) : null
 }
 
+/** A spec folder's phase files as `{ file, content }`. [] on any cannot-tell. */
+function phaseFilesIn(specDir) {
+  try {
+    return fs
+      .readdirSync(specDir)
+      .filter((f) => /^\d+-.*\.md$/.test(f))
+      .map((file) => ({ file, content: fs.readFileSync(path.join(specDir, file), 'utf8') }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Read, switch and write a spec's run record in one go — the run index page's
+ * toggle (feat-spec-auto-command). A corrupt record is cannot-tell: refused,
+ * never written over.
+ */
+function applyModeSwitch(stateDir, { spec, specDir = null, mode, then = null, via = 'command', at, maxFixAttempts = DEFAULT_AUTO.maxFixAttempts }) {
+  const read = readRun(stateDir, spec)
+  if (read.corrupt) return { ok: false, corrupt: true, reason: `${runPath(stateDir, spec)} is not readable JSON — move it aside` }
+  const result = switchMode(read.record, {
+    mode,
+    then,
+    at,
+    via,
+    spec,
+    startPhase: specDir ? firstUnfinishedPhase(phaseFilesIn(specDir)) : null,
+    maxFixAttempts,
+  })
+  if (!result.ok) return result
+  writeRun(stateDir, spec, result.record)
+  return result
+}
+
 /* --------------------------------------------------------------------------
  * The person's own default (`--always`)
  * ------------------------------------------------------------------------ */
@@ -315,6 +349,8 @@ module.exports = {
   compactionSummary,
   switchMode,
   firstUnfinishedPhase,
+  phaseFilesIn,
+  applyModeSwitch,
   userDefaultPath,
   readUserDefault,
   writeUserDefault,
