@@ -668,3 +668,52 @@ test('a /clear and a finish still take a label from the prompt, not No spec', ()
     s.cleanup()
   }
 })
+
+async function tabLine(argv) {
+  const orig = process.stdout.write
+  let out = ''
+  process.stdout.write = (chunk) => {
+    out += chunk
+    return true
+  }
+  try {
+    await run(['spec-env', 'title', ...argv])
+  } finally {
+    process.stdout.write = orig
+  }
+  return out.trim()
+}
+
+test('spec-env title --tab says what /spec-tab asked for, and sets nothing', async () => {
+  const repo = project()
+  try {
+    assert.strictEqual(await tabLine(['--dir', repo.dir, '--tab', 'release  prep']), 'spec-tab: named: release prep')
+    assert.match(await tabLine(['--dir', repo.dir, '--tab', '']), /^spec-tab: handed back/)
+    assert.match(await tabLine(['--dir', repo.dir, '--tab', '.']), /^spec-tab: handed back/)
+    assert.match(await tabLine(['--dir', repo.dir, '--tab']), /^spec-tab: handed back/)
+    assert.ok(!fs.existsSync(path.join(repo.dir, '.spec-env', 'titles.json')))
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('spec-env title --tab says session titles are off, when they are', async () => {
+  const repo = project({ session: { title: false } })
+  try {
+    assert.match(await tabLine(['--dir', repo.dir, '--tab', 'x']), /^spec-tab: session titles are off .*nothing changed$/)
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('spec-env title: a /spec-tab prompt names the session, and a bare one hands it back', async () => {
+  const repo = project()
+  try {
+    const at = ['--dir', repo.dir, '--session', 's1']
+    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'release prep')
+    assert.strictEqual(await title([...at, '--current', 'release prep', '--prompt', 'carry on']), null)
+    assert.strictEqual(await title([...at, '--current', 'release prep', '--prompt', '/spec-tab']), 'ACM No spec')
+  } finally {
+    repo.cleanup()
+  }
+})

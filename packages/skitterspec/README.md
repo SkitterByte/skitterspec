@@ -44,6 +44,7 @@ dev servers on reserved ports — and everything below.
 | `/spec-init` | Bootstrap or repair the workflow in a project |
 | `/spec-live` | Check one spec out in the primary checkout, so your running server reloads it |
 | `/spec-ide` | Open a spec's worktree in your IDE — per run, per project, everywhere, or detected |
+| `/spec-tab` | Name this session's tab, or hand it back to its default title — yours to run, never Claude's |
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-auto` | Switch a spec between autonomous and supervised, mid-run included; `--always` makes it your default here — yours to run, never Claude's |
@@ -53,7 +54,7 @@ dev servers on reserved ports — and everything below.
 | `/spec-epic` | What every member of an epic needs next, in which tab, and the epic page |
 <!-- commands:end -->
 
-The last six are **slash commands** rather than skills: each pre-executes one
+The last eight are **slash commands** rather than skills: each pre-executes one
 `skitterspec` verb and relays it. Only you can run them, except `/spec-ide`,
 which Claude may run when you ask because opening an editor changes nothing.
 

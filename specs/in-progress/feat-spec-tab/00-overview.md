@@ -106,7 +106,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Engine: `/spec-tab` in the prompt, and `No spec` on a hand-back | ✅ | [01-engine.md](01-engine.md) |
-| 2 | The command, its install, and the docs | ⬜ | [02-command-and-docs.md](02-command-and-docs.md) |
+| 2 | The command, its install, and the docs | 🔄 | [02-command-and-docs.md](02-command-and-docs.md) |
 
 ## Open questions
 
@@ -121,3 +121,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-01 — Phase 1: a hand-back inside a spec also stores `No spec` as
   the session's label, so a session that later leaves the spec reads
   `No spec`, not its first prompt.
+- 2026-12-01 — Phase 2: the last manual step moved to after the land. The
+  primary checkout runs the engine in its own `node_modules`, which has no
+  `/spec-tab` until this branch is on the base, so `No spec` cannot be seen
+  there before then.

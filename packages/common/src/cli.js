@@ -91,7 +91,7 @@ const {
   readPhases,
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
-const { sessionTitle, markCleared, finishOf } = require('./env/title.js')
+const { sessionTitle, markCleared, finishOf, tabOf } = require('./env/title.js')
 const { readLocal } = require('./env/ide.js')
 
 const { ensureCode, codeFor, normaliseCode } = require('./env/code.js')
@@ -4982,6 +4982,26 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
   )
 }
 
+/**
+ * `skitterspec spec-env title --tab "<args>"` — what `/spec-tab` prints
+ * (feat-spec-tab decision 9). It reads config and sets nothing: the
+ * `session-title` hook already answered the prompt that ran the command, and
+ * this verb has no session id to answer for.
+ *
+ * WHAT WOULD FOOL THIS: it says what was asked, not what happened. A project
+ * whose hook is not installed, or whose engine the hook cannot reach, still
+ * reads `named:` here while the title stays as it was.
+ */
+function sayTab(config, present, flags = {}) {
+  if (!present || config.session.title === false) {
+    const why = present ? '"session": { "title": false } in specs/.core/env.config.json' : 'no specs/.core/env.config.json'
+    process.stdout.write(`spec-tab: session titles are off (${why}) — nothing changed\n`)
+    return
+  }
+  const tab = tabOf(`/spec-tab ${typeof flags.tab === 'string' ? flags.tab : ''}`)
+  process.stdout.write(tab.name ? `spec-tab: named: ${tab.name}\n` : 'spec-tab: handed back — the default title is set\n')
+}
+
 function sayTitle(title, flags = {}) {
   if (flags.json) process.stdout.write(JSON.stringify({ title: title || null }) + '\n')
   else process.stdout.write(`spec-env title: ${title || 'unchanged'}\n`)
@@ -5028,6 +5048,9 @@ function specForSession(dir, config, cwd) {
 /**
  * `skitterspec spec-env title --dir <cwd> --session <id> [--current <title>]
  * [--prompt <text>] [--cleared] --json` (feat-session-titles)
+ *
+ * A prompt that starts with `/spec-tab` names the session or hands it back
+ * (feat-spec-tab); `--tab` is that command's own acknowledgement (`sayTab`).
  *
  * Answers `{ "title": "…" }` when the session should be retitled and
  * `{ "title": null }` when it should be left alone. The `session-title` hook
@@ -9268,6 +9291,7 @@ async function specEnv(rest) {
     else if (args[i] === '--current') flags.current = args[++i]
     else if (args[i] === '--prompt') flags.prompt = args[++i]
     else if (args[i] === '--cleared') flags.cleared = true
+    else if (args[i] === '--tab') flags.tab = args[++i] ?? ''
     else if (args[i] === '--path') flags.path = args[++i]
     else if (args[i] === '--cwd') flags.cwd = args[++i]
     else if (args[i] === '--command') flags.command = args[++i] ?? ''
@@ -9306,6 +9330,10 @@ async function specEnv(rest) {
   attachProject(config, anchor)
   // `title` is asked by a hook on every prompt, so "not configured" is an
   // answer in its own shape and never a paragraph of advice.
+  if (sub === 'title' && flags.tab !== undefined) {
+    sayTab(config, present, flags)
+    return
+  }
   if (!present && sub === 'title') {
     sayTitle(null, flags)
     return

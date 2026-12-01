@@ -102,6 +102,7 @@ them. Your `specs/` content and live `.core` config are never touched.
 | `/spec-init` | Bootstrap or repair the workflow in a project |
 | `/spec-live` | Check one spec out in the primary checkout, so your running server reloads it |
 | `/spec-ide` | Open a spec's worktree in your IDE — per run, per project, everywhere, or detected |
+| `/spec-tab` | Name this session's tab, or hand it back to its default title — yours to run, never Claude's |
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-auto` | Switch a spec between autonomous and supervised, mid-run included; `--always` makes it your default here — yours to run, never Claude's |

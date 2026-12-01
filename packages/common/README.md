@@ -50,6 +50,7 @@ changes nothing, so Claude may run it when asked.
 |---------|--------|
 | `/spec-live` | Check one spec out in the primary checkout, so a running dev server reloads it |
 | `/spec-ide` | Open a spec's worktree in your IDE — Claude may run this one too, since it changes nothing |
+| `/spec-tab` | Name this session's tab, or hand it back to its default title — yours to run, never Claude's |
 | `/allow-base` | Allow writes on the base branch for this session — yours to run, never Claude's |
 | `/allow-project` | Let this session work on another skitterspec project — yours to run, never Claude's |
 | `/spec-auto` | Switch a spec between autonomous and supervised, mid-run included; `--always` makes it your default here — yours to run, never Claude's |
