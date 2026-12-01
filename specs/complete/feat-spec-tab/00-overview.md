@@ -160,3 +160,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   phase 2's notes: a bare `/rename` (a name Claude Code generates) is not
   prefixed. The post-land `No spec` check was dropped as a step, since it
   cannot be run before the phase ends and the engine tests cover it.
+- 2026-12-01 — Completed; all phases done, tests green.
