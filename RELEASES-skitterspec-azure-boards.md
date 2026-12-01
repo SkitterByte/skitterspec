@@ -5,6 +5,19 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.2.0 — 1 Dec 2026
+
+**Highlights:** Type /spec-auto off to stop an autonomous run before its next commit, or /spec-auto on to let a spec build itself from the next phase; --always makes it your own default in this project.
+
+### Env
+- **New** — Passing --supervised to /spec-next now keeps the spec supervised, instead of the next /spec-next resuming the autonomous run.
+
+### Review
+- **New** — The run index page now has an Auto on/off switch, so you can stop an autonomous run from your phone before its next commit.
+
+### Skills
+- **New** — Type /spec-auto off to stop an autonomous run before its next commit, or /spec-auto on to let a spec build itself from the next phase; --always makes it your own default in this project.
+
 ## 5.1.0 — 30 Nov 2026
 
 **Highlights:**
