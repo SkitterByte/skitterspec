@@ -18,7 +18,14 @@ const {
   recordCompaction,
   endRun,
   compactionSummary,
+  switchMode,
+  firstUnfinishedPhase,
+  readUserDefault,
+  writeUserDefault,
 } = require('../src/env/run.js')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { mergeConfig, defaultConfig } = (() => {
   const c = require('../src/env/config.js')
   return { mergeConfig: c.mergeConfig, defaultConfig: () => c.loadEnvConfig('/nonexistent-skitterspec-dir').config }
@@ -111,6 +118,68 @@ test('a phase that is not a number is refused, and a re-recorded phase replaces 
 test('no compactions says nothing', () => {
   assert.strictEqual(compactionSummary({ compactions: [] }), '')
   assert.strictEqual(compactionSummary(null), '')
+})
+
+test('the person\'s default sits between the header and config (feat-spec-auto-command)', () => {
+  const config = cfg({ default: 'supervised', then: 'push' })
+  const user = { mode: 'auto', then: 'pr' }
+  assert.deepStrictEqual(pick(resolveRun({ config, user })), ['auto', 'user', 'pr', 'user'])
+  assert.deepStrictEqual(pick(resolveRun({ config, user, header: 'supervised' })), ['supervised', 'header', 'pr', 'user'])
+  const active = { active: true, mode: 'supervised', then: 'pause' }
+  assert.deepStrictEqual(pick(resolveRun({ config, user, active })), ['supervised', 'run', 'pause', 'run'])
+  assert.deepStrictEqual(pick(resolveRun({ config, user, flags: { supervised: true } })), ['supervised', 'flag', 'pr', 'user'])
+})
+
+test('no switch and no default resolves exactly as before', () => {
+  for (const user of [null, {}, { mode: 'nonsense' }]) {
+    assert.deepStrictEqual(pick(resolveRun({ config: cfg(), user })), ['supervised', 'default', 'pause', 'default'])
+  }
+})
+
+test('switchMode: off keeps the run active and logs the switch', () => {
+  let r = openRun(null, { mode: 'auto', then: 'push', maxFixAttempts: 3 }, { spec: 'feat-x', at: 't0' })
+  r = recordPhase(r, { n: 1, at: 't1' }).record
+  const off = switchMode(r, { mode: 'supervised', at: 't2', via: 'page' })
+  assert.strictEqual(off.ok, true)
+  assert.strictEqual(off.opened, false)
+  assert.deepStrictEqual([off.record.active, off.record.mode, off.record.then], [true, 'supervised', 'push'])
+  assert.deepStrictEqual(off.record.switches, [{ at: 't2', mode: 'supervised', phase: 2, via: 'page' }])
+  assert.strictEqual(off.record.phases.length, 1)
+  const on = switchMode(off.record, { mode: 'auto', then: 'pr', at: 't3' })
+  assert.deepStrictEqual([on.record.mode, on.record.then, on.record.switches.length], ['auto', 'pr', 2])
+})
+
+test('switchMode: with no active record it opens one at the given phase', () => {
+  const ended = { active: false, mode: 'auto', spec: 'feat-x' }
+  const r = switchMode(ended, { mode: 'supervised', at: 't', spec: 'feat-x', startPhase: 3 })
+  assert.deepStrictEqual([r.opened, r.record.active, r.record.mode, r.record.startPhase, currentPhase(r.record)], [true, true, 'supervised', 3, 3])
+  assert.strictEqual(r.record.switches[0].via, 'command')
+})
+
+test('switchMode refuses a word that is not a mode or an ending', () => {
+  assert.strictEqual(switchMode(null, { mode: 'on', at: 't' }).ok, false)
+  assert.match(switchMode(null, { mode: 'auto', then: 'merge', at: 't' }).reason, /not an ending/)
+})
+
+test('firstUnfinishedPhase skips done and cancelled, and cannot-tell is null', () => {
+  const phases = [
+    { file: '01-a.md', content: '# Phase 1 — a ✅\n' },
+    { file: '02-b.md', content: '# Phase 2 — b ➖\n' },
+    { file: '03-c.md', content: '# Phase 3 — c 🔄\n' },
+    { file: '04-d.md', content: '# Phase 4 — d ⬜\n' },
+  ]
+  assert.strictEqual(firstUnfinishedPhase(phases), 3)
+  assert.strictEqual(firstUnfinishedPhase(phases.slice(0, 2)), null)
+  assert.strictEqual(firstUnfinishedPhase([]), null)
+})
+
+test('the default file: absent, written, and corrupt is cannot-tell', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-auto-'))
+  assert.deepStrictEqual(readUserDefault(dir), { value: null, corrupt: false })
+  writeUserDefault(dir, { mode: 'auto', then: 'pr' })
+  assert.deepStrictEqual(readUserDefault(dir), { value: { mode: 'auto', then: 'pr' }, corrupt: false })
+  fs.writeFileSync(path.join(dir, 'auto.json'), '{nope')
+  assert.deepStrictEqual(readUserDefault(dir), { value: null, corrupt: true })
 })
 
 function pick(r) {

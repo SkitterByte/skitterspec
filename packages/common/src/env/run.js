@@ -2,23 +2,28 @@
 
 /**
  * Autonomous runs (feat-autonomous-run): the engine behind
- * `skitterspec spec-env run <resolve|phase|stop|compacted|end|status>`.
+ * `skitterspec spec-env run <resolve|mode|phase|stop|compacted|end|status>`.
  *
  * A run is a spec built from one phase to the last without stopping for a
  * verdict at each one. This module answers two questions and keeps one record:
  *
  *   - is this run autonomous or supervised, and how does it end?
- *     (`resolveRun`: flag > an active run > the spec's `Run:` header > config
- *     > supervised)
+ *     (`resolveRun`: flag > an active run > the spec's `Run:` header > the
+ *     person's own default (`auto.json`) > config > supervised)
  *   - what happened during it? (`.spec-env/runs/<spec>.json`: the phases it
  *     committed, the stops, the compactions, how it ended)
  *
- * The record is HISTORY plus one piece of state — whether a run is active —
- * and that one piece is what lets a run stopped on a red phase resume in its
- * own mode and ending when `Commit & Continue` is pressed. Nothing here
- * refuses a commit, arms a gate or decides a verdict; the skills do that.
+ * The record is HISTORY plus one piece of state — whether this spec has a run
+ * OVERRIDE — and that one piece is what lets a run stopped on a red phase
+ * resume in its own mode and ending when `Commit & Continue` is pressed, and
+ * what lets `/spec-auto off` (feat-spec-auto-command) hold a spec supervised
+ * over a `Run: auto` header. An active record can therefore say `supervised`:
+ * "active" means "this spec's mode is the record's", not "autonomy is on".
+ * Nothing here refuses a commit, arms a gate or decides a verdict; the skills
+ * do that.
  *
- * Pure apart from `readRun` / `writeRun`. `cli.js` does the resolving.
+ * Pure apart from `readRun` / `writeRun` / `readUserDefault` /
+ * `writeUserDefault`. `cli.js` does the resolving.
  */
 
 const fs = require('node:fs')
@@ -27,6 +32,9 @@ const path = require('node:path')
 const MODES = Object.freeze(['auto', 'supervised'])
 const ENDINGS = Object.freeze(['pause', 'push', 'pr'])
 const RUN_VERSION = 1
+// Where a mode switch came from: `/spec-auto` (or the engine verb), the run
+// index page's toggle, or a `--auto`/`--supervised` flag on resolve.
+const SWITCH_VIA = Object.freeze(['command', 'page', 'flag'])
 
 // Same grammar as `resume.js`'s headerValue: a blockquote `**Field:**` line.
 function headerValue(text, field) {
@@ -53,8 +61,13 @@ function parseRunHeader(text) {
  * Which mode and ending this run takes, and where each came from.
  *
  * Precedence, per half: a flag on the command; else the ACTIVE run's own
- * choice (a stopped run resumes as it started); else, for the mode, the spec's
- * header; else config; else supervised / pause.
+ * choice (a stopped run resumes as it started, a switched one as switched);
+ * else, for the mode, the spec's header; else the person's own default
+ * (`--always`); else config; else supervised / pause.
+ *
+ * The header beats the person's default because the spec's author chose it
+ * for this work (supervised for an auth change, say). The person's default
+ * beats config because it is a deliberate personal override of a team one.
  *
  * Flags are the one input that refuses rather than falls back, because a
  * person typed them: `--auto --supervised` together, or `--then` with a word
@@ -63,7 +76,7 @@ function parseRunHeader(text) {
  * @param {{ flags?: {auto?: boolean, supervised?: boolean, then?: string|null},
  *           header?: string|null, config?: object, active?: object|null }} input
  */
-function resolveRun({ flags = {}, header = null, config = {}, active = null } = {}) {
+function resolveRun({ flags = {}, header = null, config = {}, active = null, user = null } = {}) {
   if (flags.auto && flags.supervised) {
     return { ok: false, reason: '--auto and --supervised contradict each other — pass one' }
   }
@@ -72,6 +85,7 @@ function resolveRun({ flags = {}, header = null, config = {}, active = null } = 
   }
   const auto = (config && config.auto) || {}
   const live = active && active.active ? active : null
+  const mine = user && typeof user === 'object' ? user : {}
 
   let mode
   let modeFrom
@@ -79,6 +93,7 @@ function resolveRun({ flags = {}, header = null, config = {}, active = null } = 
   else if (flags.supervised) [mode, modeFrom] = ['supervised', 'flag']
   else if (live) [mode, modeFrom] = [live.mode, 'run']
   else if (header) [mode, modeFrom] = [header, 'header']
+  else if (MODES.includes(mine.mode)) [mode, modeFrom] = [mine.mode, 'user']
   else if (MODES.includes(auto.default) && auto.default !== DEFAULT_AUTO.default) [mode, modeFrom] = [auto.default, 'config']
   else [mode, modeFrom] = ['supervised', 'default']
 
@@ -86,6 +101,7 @@ function resolveRun({ flags = {}, header = null, config = {}, active = null } = 
   let thenFrom
   if (flags.then) [then, thenFrom] = [flags.then, 'flag']
   else if (live && ENDINGS.includes(live.then)) [then, thenFrom] = [live.then, 'run']
+  else if (ENDINGS.includes(mine.then)) [then, thenFrom] = [mine.then, 'user']
   else if (ENDINGS.includes(auto.then) && auto.then !== DEFAULT_AUTO.then) [then, thenFrom] = [auto.then, 'config']
   else [then, thenFrom] = ['pause', 'default']
 
@@ -166,6 +182,79 @@ function openRun(record, resolved, { spec, at, startPhase = null }) {
   }
 }
 
+/**
+ * Switch a spec's run mode (`/spec-auto on|off`, the run page's toggle, or a
+ * flag on resolve). Pure.
+ *
+ * With an ACTIVE record the mode (and ending, when given) change in place and
+ * the history is kept. With none, a fresh record opens — active, so that it
+ * overrides the spec's header: `off` must hold a spec supervised over
+ * `Run: auto`, and ending the run instead would let that header switch
+ * autonomy straight back on. Every switch is logged in `switches[]`.
+ */
+function switchMode(record, { mode, then = null, at, via = 'command', spec = null, startPhase = null, maxFixAttempts = DEFAULT_AUTO.maxFixAttempts }) {
+  if (!MODES.includes(mode)) return { ok: false, reason: `${mode} is not a mode — use on or off` }
+  if (then != null && !ENDINGS.includes(then)) return { ok: false, reason: `--then ${then} is not an ending — use ${ENDINGS.join(', ')}` }
+  const live = record && record.active ? record : null
+  const base = live || openRun(null, { mode, then: then || DEFAULT_AUTO.then, maxFixAttempts }, { spec: spec || (record && record.spec) || null, at, startPhase })
+  const next = { ...base, mode, then: then || base.then }
+  const switches = (base.switches || []).concat({ at, mode, phase: currentPhase(next), via: SWITCH_VIA.includes(via) ? via : 'command' })
+  return { ok: true, record: { ...next, switches }, opened: !live }
+}
+
+/**
+ * The first phase still to build, from the phase files: the lowest-numbered
+ * `NN-*.md` whose heading is neither ✅ nor ➖. Null when every phase is done
+ * or none can be read — cannot-tell, so the caller falls back to phase 1.
+ */
+function firstUnfinishedPhase(phases) {
+  const heading = (c) => (String(c || '').split('\n').find((l) => /^#\s/.test(l)) || '').trim()
+  const nums = (phases || [])
+    .map((p) => ({ n: Number((/^(\d+)-/.exec(String(p && p.file)) || [])[1]), h: heading(p && p.content) }))
+    .filter((p) => Number.isInteger(p.n) && p.n > 0 && !p.h.endsWith('✅') && !p.h.endsWith('➖'))
+    .map((p) => p.n)
+  return nums.length ? Math.min(...nums) : null
+}
+
+/* --------------------------------------------------------------------------
+ * The person's own default (`--always`)
+ * ------------------------------------------------------------------------ */
+
+function userDefaultPath(stateDir) {
+  return path.join(stateDir, 'auto.json')
+}
+
+/**
+ * Read `<stateDir>/auto.json`. Never throws. Absent is `{ value: null }`; a
+ * file that is not JSON, or holds no recognisable mode or ending, is
+ * `corrupt` — cannot-tell, so it sets no default and is never written over.
+ */
+function readUserDefault(stateDir) {
+  let raw
+  try {
+    raw = fs.readFileSync(userDefaultPath(stateDir), 'utf8')
+  } catch {
+    return { value: null, corrupt: false }
+  }
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { value: null, corrupt: true }
+    const value = {}
+    if (MODES.includes(parsed.mode)) value.mode = parsed.mode
+    if (ENDINGS.includes(parsed.then)) value.then = parsed.then
+    return { value: Object.keys(value).length ? value : null, corrupt: false }
+  } catch {
+    return { value: null, corrupt: true }
+  }
+}
+
+function writeUserDefault(stateDir, value) {
+  const p = userDefaultPath(stateDir)
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  fs.writeFileSync(p, JSON.stringify(value, null, 2) + '\n')
+  return p
+}
+
 /** The phase being built right now: one past the last committed, or the start. */
 function currentPhase(record) {
   const done = (record.phases || []).map((p) => p.n).filter(Number.isInteger)
@@ -210,6 +299,7 @@ function compactionSummary(record) {
 module.exports = {
   MODES,
   ENDINGS,
+  SWITCH_VIA,
   DEFAULT_AUTO,
   parseRunHeader,
   resolveRun,
@@ -223,4 +313,9 @@ module.exports = {
   recordCompaction,
   endRun,
   compactionSummary,
+  switchMode,
+  firstUnfinishedPhase,
+  userDefaultPath,
+  readUserDefault,
+  writeUserDefault,
 }

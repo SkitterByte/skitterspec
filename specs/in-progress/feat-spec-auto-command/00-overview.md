@@ -142,7 +142,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Engine: `run mode`, precedence, `--always`, sticky `--supervised` | ⬜ | [01-engine-run-mode.md](01-engine-run-mode.md) |
+| 1 | Engine: `run mode`, precedence, `--always`, sticky `--supervised` | ✅ | [01-engine-run-mode.md](01-engine-run-mode.md) |
 | 2 | `/spec-auto` command and the loop re-reading the mode | ⬜ | [02-command-and-loop.md](02-command-and-loop.md) |
 | 3 | Run index page toggle | ⬜ | [03-run-page-toggle.md](03-run-page-toggle.md) |
 

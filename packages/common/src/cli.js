@@ -305,6 +305,11 @@ const {
   ENDINGS,
   parseRunHeader,
   resolveRun,
+  switchMode,
+  firstUnfinishedPhase,
+  userDefaultPath,
+  readUserDefault,
+  writeUserDefault,
   runPath,
   readRun,
   writeRun,
@@ -5250,7 +5255,14 @@ async function specEnvIde(dir, config, specArg, flags = {}) {
  *
  *   resolve   [spec] [--auto|--supervised] [--then pause|push|pr] [--phase <n>]
  *             which mode and ending this run takes; an autonomous one opens
- *             (or keeps) the run record. A supervised one writes nothing.
+ *             (or keeps) the run record. A supervised one writes nothing —
+ *             unless a record is active, when a flag that changes its mode is
+ *             written to it, so `--supervised` sticks.
+ *   mode      [on|off] [spec] [--then <ending>] [--always] [--via command|page]
+ *             (feat-spec-auto-command, `/spec-auto`) switch this spec's run;
+ *             `--always` also sets the person's own default for this project
+ *             (`<stateDir>/auto.json`, gitignored). Bare, prints the
+ *             effective mode, where it came from, and that default.
  *   phase     [spec] <n> [--commit <sha>]
  *             a phase the run committed; also logs `auto-commit` in the
  *             review outcome log, so "nobody pressed a verdict" is on record.
@@ -5269,7 +5281,10 @@ async function specEnvIde(dir, config, specArg, flags = {}) {
  */
 function specEnvRun(dir, config, positional, flags = {}) {
   const action = positional[0] || 'status'
-  const rest = positional.slice(1)
+  let rest = positional.slice(1)
+  // `mode on <spec>`: the switch word is not a spec name.
+  const switchWord = action === 'mode' && ['on', 'off'].includes(rest[0]) ? rest[0] : null
+  if (switchWord) rest = rest.slice(1)
   const numeric = rest.find((a) => /^\d+$/.test(a))
   const specArg = rest.find((a) => !/^\d+$/.test(a))
   const quietOnUnknown = action === 'compacted'
@@ -5293,6 +5308,13 @@ function specEnvRun(dir, config, positional, flags = {}) {
     // signal: exactly ONE active run is the run that is compacting. None, or
     // several, is cannot-tell and records nothing.
     const sole = quietOnUnknown && !specArg ? soleActiveRun(stateDir) : null
+    // `/spec-auto on --always` with no spec in reach: the default alone is
+    // the whole request, and it needs no spec. A named spec that does not
+    // resolve still refuses — a typo must not quietly become a default.
+    if (action === 'mode' && flags.always && switchWord && !specArg) {
+      specEnvRunDefault(stateDir, switchWord, flags, say)
+      return
+    }
     if (sole) {
       try {
         spec = resolveSpecWithWorktree(dir, config, sole)
@@ -5325,28 +5347,41 @@ function specEnvRun(dir, config, positional, flags = {}) {
       // No overview is no header: the config decides, as for any spec without one.
     }
     const header = parseRunHeader(overview)
-    const resolved = resolveRun({ flags, header, config, active })
+    const resolved = resolveRun({ flags, header, config, active, user: readUserDefault(stateDir).value })
     if (!resolved.ok) {
       process.exitCode = 1
       say({ ok: false, spec: spec.folder, reason: resolved.reason }, `spec-env run: ${resolved.reason}`)
       return
     }
     let record = null
-    if (resolved.mode === 'auto') {
+    if (active && resolved.modeFrom === 'flag' && resolved.mode !== active.mode) {
+      // A flag that changes an active record's mode is a switch, and it is
+      // WRITTEN: `--supervised` once wrote nothing here, so the record still
+      // said auto and the next bare resolve dropped back into autonomy.
+      record = switchMode(active, { mode: resolved.mode, then: resolved.thenFrom === 'flag' ? resolved.then : null, at, via: 'flag' }).record
+      writeRun(stateDir, spec.folder, record)
+    } else if (resolved.mode === 'auto') {
       record = openRun(read.record, resolved, { spec: spec.folder, at, startPhase: flags.phase })
       writeRun(stateDir, spec.folder, record)
     }
-    const from = { flag: 'flag', run: 'the active run', header: 'the spec header', config: 'env.config.json', default: 'default' }
+    const from = RUN_FROM
     say(
-      { ok: true, spec: spec.folder, ...resolved, resumed: Boolean(active && resolved.mode === 'auto'), record: record ? runPath(stateDir, spec.folder) : null },
+      { ok: true, spec: spec.folder, ...resolved, resumed: Boolean(active && resolved.mode === 'auto'), record: record || active ? runPath(stateDir, spec.folder) : null },
       `spec-env run: ${spec.folder}\n` +
         `  mode:     ${resolved.mode}  (${from[resolved.modeFrom]})\n` +
         (resolved.mode === 'auto'
           ? `  then:     ${resolved.then}  (${from[resolved.thenFrom]})\n` +
             `  fixes:    up to ${resolved.maxFixAttempts} at a red phase\n` +
             `  record:   ${active ? 'resumed' : 'opened'} · ${runPath(stateDir, spec.folder)}`
-          : '  record:   none — a supervised run stops on every phase'),
+          : record || active
+            ? `  record:   ${record ? 'switched to supervised' : 'kept'} · ${runPath(stateDir, spec.folder)}`
+            : '  record:   none — a supervised run stops on every phase'),
     )
+    return
+  }
+
+  if (action === 'mode') {
+    specEnvRunMode({ dir, config, spec, stateDir, read, active, at, switchWord, flags, say })
     return
   }
 
@@ -5407,7 +5442,115 @@ function specEnvRun(dir, config, positional, flags = {}) {
   say({ ok: true, spec: spec.folder, action, record, compactions: compactionSummary(record) || null }, line)
 }
 
-const RUN_ACTIONS = Object.freeze(['resolve', 'phase', 'stop', 'compacted', 'end', 'status'])
+const RUN_ACTIONS = Object.freeze(['resolve', 'mode', 'phase', 'stop', 'compacted', 'end', 'status'])
+
+const RUN_FROM = Object.freeze({
+  flag: 'flag',
+  run: "this spec's run",
+  header: 'the spec header',
+  user: 'your default (--always)',
+  config: 'env.config.json',
+  default: 'default',
+})
+
+const SWITCH_WORD = { on: 'auto', off: 'supervised' }
+
+// `--always` with nothing else to act on: write the person's own default. A
+// corrupt `auto.json` is cannot-tell and is never written over.
+function specEnvRunDefault(stateDir, word, flags, say) {
+  if (flags.then != null && !ENDINGS.includes(flags.then)) {
+    process.exitCode = 1
+    say({ ok: false, reason: `--then ${flags.then} is not an ending` }, `spec-env run mode: --then ${flags.then} is not an ending — use ${ENDINGS.join(', ')}`)
+    return null
+  }
+  const current = readUserDefault(stateDir)
+  if (current.corrupt) {
+    process.exitCode = 1
+    say(
+      { ok: false, corrupt: true, path: userDefaultPath(stateDir) },
+      `spec-env run mode: ${userDefaultPath(stateDir)} is not readable — move it aside; it was not written over`,
+    )
+    return null
+  }
+  const value = { ...(current.value || {}), mode: SWITCH_WORD[word], ...(flags.then ? { then: flags.then } : {}) }
+  writeUserDefault(stateDir, value)
+  if (!say.quiet) {
+    say({ ok: true, default: value, path: userDefaultPath(stateDir) }, `spec-env run mode: your default here is now ${value.mode}${value.then ? ` · then ${value.then}` : ''}  (${userDefaultPath(stateDir)})`)
+  }
+  return value
+}
+
+/**
+ * `spec-env run mode [on|off]` for a resolved spec (feat-spec-auto-command).
+ * Bare: the effective mode, where it came from, the ending, the default.
+ * `on`/`off`: switch the spec's run record (opening one when there is
+ * none, at the first unfinished phase); `--always` also writes the default.
+ */
+function specEnvRunMode({ spec, stateDir, read, active, at, switchWord, flags, say, config }) {
+  const user = readUserDefault(stateDir)
+  if (!switchWord) {
+    let overview = ''
+    try {
+      overview = fs.readFileSync(path.join(spec.path, '00-overview.md'), 'utf8')
+    } catch {
+      // No overview is no header.
+    }
+    const resolved = resolveRun({ header: parseRunHeader(overview), config, active, user: user.value })
+    say(
+      { ok: true, spec: spec.folder, mode: resolved.mode, modeFrom: resolved.modeFrom, then: resolved.then, thenFrom: resolved.thenFrom, default: user.value, defaultCorrupt: user.corrupt, switches: (active && active.switches) || [] },
+      `spec-env run mode: ${spec.folder}\n` +
+        `  mode:     ${resolved.mode === 'auto' ? 'auto (on)' : 'supervised (off)'}  (${RUN_FROM[resolved.modeFrom]})\n` +
+        `  then:     ${resolved.then}  (${RUN_FROM[resolved.thenFrom]})\n` +
+        `  default:  ${user.corrupt ? `cannot tell — ${userDefaultPath(stateDir)} is not readable` : user.value ? `${user.value.mode || 'unset'}${user.value.then ? ` · then ${user.value.then}` : ''} (--always)` : 'none — /spec-auto on|off --always sets one'}`,
+    )
+    return
+  }
+  if (flags.then != null && !ENDINGS.includes(flags.then)) {
+    process.exitCode = 1
+    say({ ok: false, spec: spec.folder, reason: `--then ${flags.then} is not an ending` }, `spec-env run mode: --then ${flags.then} is not an ending — use ${ENDINGS.join(', ')}`)
+    return
+  }
+  let phases = []
+  try {
+    phases = fs
+      .readdirSync(spec.path)
+      .filter((f) => /^\d+-.*\.md$/.test(f))
+      .map((file) => ({ file, content: fs.readFileSync(path.join(spec.path, file), 'utf8') }))
+  } catch {
+    // Unreadable phase files: cannot tell where the spec is, so phase 1.
+  }
+  const mode = SWITCH_WORD[switchWord]
+  const result = switchMode(active || read.record, {
+    mode,
+    then: flags.then || null,
+    at,
+    via: flags.via,
+    spec: spec.folder,
+    startPhase: firstUnfinishedPhase(phases),
+    maxFixAttempts: resolveRun({ config }).maxFixAttempts,
+  })
+  if (!result.ok) {
+    process.exitCode = 1
+    say({ ok: false, spec: spec.folder, reason: result.reason }, `spec-env run mode: ${result.reason}`)
+    return
+  }
+  let def = null
+  if (flags.always) {
+    const quiet = (obj, text) => say(obj, text)
+    quiet.quiet = true
+    def = specEnvRunDefault(stateDir, switchWord, flags, quiet)
+    if (!def) return
+  }
+  writeRun(stateDir, spec.folder, result.record)
+  const then = result.record.then
+  say(
+    { ok: true, spec: spec.folder, mode, then, opened: result.opened, record: result.record, default: def },
+    `spec-env run mode: ${spec.folder} — ${mode === 'auto' ? 'auto (on)' : 'supervised (off)'}` +
+      (mode === 'auto' ? ` · then ${then}` : '') +
+      `\n  takes effect: ${mode === 'auto' ? 'from the next phase — a page already waiting still owes its verdict' : 'before the phase being built commits — it ends on its page and waits'}` +
+      (def ? `\n  default:  ${def.mode}${def.then ? ` · then ${def.then}` : ''} for every spec here with no Run: header (${userDefaultPath(stateDir)})` : ''),
+  )
+}
 
 // The one spec with an active run in this state dir, or null when there are
 // none or several. Never throws: an unreadable record is not an active run.
@@ -9130,6 +9273,8 @@ async function specEnv(rest) {
     else if (args[i] === '--reopen') flags.reopen = true
     else if (args[i] === '--auto') flags.auto = true
     else if (args[i] === '--supervised') flags.supervised = true
+    else if (args[i] === '--always') flags.always = true
+    else if (args[i] === '--via') flags.via = args[++i]
     else if (args[i] === '--then') flags.then = args[++i] ?? ''
     else if (args[i] === '--commit') flags.commit = args[++i]
     else if (args[i] === '--snapshot') flags.snapshot = true

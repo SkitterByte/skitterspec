@@ -123,3 +123,76 @@ test('phase with no active run records nothing', async () => {
   assert.match(out, /no active run/)
   assert.strictEqual(fs.existsSync(recordOf(dir)), false)
 })
+
+/* feat-spec-auto-command: `spec-env run mode` (/spec-auto) */
+
+const defaultOf = (dir) => path.join(dir, '.spec-env', 'auto.json')
+
+test('--supervised on an active run sticks: a later bare resolve stays supervised', async () => {
+  const dir = scaffold({ header: '> **Run:** auto' })
+  await spec(dir, 'resolve', 'feat-x')
+  await spec(dir, 'resolve', 'feat-x', '--supervised')
+  const again = JSON.parse((await spec(dir, 'resolve', 'feat-x', '--json')).out)
+  assert.deepStrictEqual([again.mode, again.modeFrom], ['supervised', 'run'])
+  const rec = JSON.parse(fs.readFileSync(recordOf(dir), 'utf8'))
+  assert.deepStrictEqual(rec.switches.map((s) => [s.mode, s.via]), [['supervised', 'flag']])
+})
+
+test('mode off holds a Run: auto spec supervised; mode on turns it back', async () => {
+  const dir = scaffold({ header: '> **Run:** auto' })
+  await spec(dir, 'mode', 'off', 'feat-x')
+  assert.strictEqual(JSON.parse((await spec(dir, 'resolve', 'feat-x', '--json')).out).mode, 'supervised')
+  const on = JSON.parse((await spec(dir, 'mode', 'on', 'feat-x', '--then', 'pr', '--json')).out)
+  assert.deepStrictEqual([on.mode, on.then, on.opened], ['auto', 'pr', false])
+  const r = JSON.parse((await spec(dir, 'resolve', 'feat-x', '--json')).out)
+  assert.deepStrictEqual([r.mode, r.modeFrom, r.then, r.thenFrom], ['auto', 'run', 'pr', 'run'])
+})
+
+test('mode on with no record opens one at the first unfinished phase', async () => {
+  const dir = scaffold()
+  write(dir, 'specs/in-progress/feat-x/01-one.md', '# Phase 1 — one ✅\n')
+  write(dir, 'specs/in-progress/feat-x/02-two.md', '# Phase 2 — two ⬜\n')
+  const r = JSON.parse((await spec(dir, 'mode', 'on', 'feat-x', '--via', 'page', '--json')).out)
+  assert.deepStrictEqual([r.opened, r.record.startPhase, r.record.switches[0].via], [true, 2, 'page'])
+})
+
+test('bare mode reports the effective mode and its source', async () => {
+  const dir = scaffold()
+  const r = JSON.parse((await spec(dir, 'mode', 'feat-x', '--json')).out)
+  assert.deepStrictEqual([r.mode, r.modeFrom, r.default], ['supervised', 'default', null])
+  assert.strictEqual(fs.existsSync(recordOf(dir)), false)
+})
+
+test('--always with no spec in reach sets the default only', async () => {
+  const dir = scaffold()
+  const r = JSON.parse((await spec(dir, 'mode', 'on', '--always', '--json')).out)
+  assert.deepStrictEqual(r.default, { mode: 'auto' })
+  assert.strictEqual(fs.existsSync(recordOf(dir)), false)
+  const res = JSON.parse((await spec(dir, 'resolve', 'feat-x', '--json')).out)
+  assert.deepStrictEqual([res.mode, res.modeFrom], ['auto', 'user'])
+})
+
+test('--always beside a spec switches it and sets the default; the header still wins elsewhere', async () => {
+  const dir = scaffold({ header: '> **Run:** supervised' })
+  const r = JSON.parse((await spec(dir, 'mode', 'on', 'feat-x', '--always', '--json')).out)
+  assert.deepStrictEqual([r.mode, r.default.mode], ['auto', 'auto'])
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(defaultOf(dir), 'utf8')), { mode: 'auto' })
+})
+
+test('bare on/off with no spec in reach refuses and writes nothing', async () => {
+  const dir = scaffold()
+  const { out } = await spec(dir, 'mode', 'on')
+  assert.match(out, /cannot tell which spec/)
+  assert.strictEqual(fs.existsSync(defaultOf(dir)), false)
+})
+
+test('a corrupt default is reported, kept, and never written over', async () => {
+  const dir = scaffold()
+  write(dir, '.spec-env/auto.json', '{nope')
+  const { exit } = await spec(dir, 'mode', 'on', '--always')
+  assert.strictEqual(exit, 1)
+  assert.strictEqual(fs.readFileSync(defaultOf(dir), 'utf8'), '{nope')
+  // and resolve treats it as no default at all
+  const res = JSON.parse((await spec(dir, 'resolve', 'feat-x', '--json')).out)
+  assert.deepStrictEqual([res.mode, res.modeFrom], ['supervised', 'default'])
+})
