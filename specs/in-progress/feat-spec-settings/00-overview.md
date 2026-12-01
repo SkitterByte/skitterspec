@@ -154,7 +154,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Settings engine and secret checks | ⬜ | [01-settings-engine.md](01-settings-engine.md) |
+| 1 | Settings engine and secret checks | ✅ | [01-settings-engine.md](01-settings-engine.md) |
 | 2 | Secret guard hook | ⬜ | [02-secret-guard.md](02-secret-guard.md) |
 | 3 | `/spec-settings` command and docs | ⬜ | [03-command-and-docs.md](03-command-and-docs.md) |
 | 4 | Products and gating settings | ⬜ | [04-products-gating.md](04-products-gating.md) |
@@ -168,3 +168,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-01 — Spec created.
+- 2026-12-01 — Phase 1: added `project.name` and `project.category` to the
+  registry (the project's own name, which `skitterspec project` already
+  sets). The `docs/reference.html` row for `skitterspec settings` landed now
+  rather than in phase 3, because the docs-claims test requires every
+  top-level command to be named on the site.
+- 2026-12-01 — Phase 2 gains a task: the engine verb is reachable through
+  Claude's Bash tool, so the person-only slash command alone does not stop
+  Claude from setting a value. The hook refuses Claude's Bash writes through
+  `skitterspec settings`; reads stay open.

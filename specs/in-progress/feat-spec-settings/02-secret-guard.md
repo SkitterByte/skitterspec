@@ -24,6 +24,10 @@ tests.
       `guards.secretFiles`. The settings registry does not offer that key.
 - [ ] The refusal text says why, and that a person reads or sets these in
       their own terminal (never with `!`). There is no `offer`.
+- [ ] Refuse Claude's Bash `skitterspec settings <name> <value>` and
+      `--unset` (any write). A bare listing and `<name>` reads stay open, and
+      the person's `/spec-settings` pre-run is not a tool call, so it is
+      unaffected.
 - [ ] Install via `init` / `update` with the other hooks, and wire it in the
       settings template.
 - [ ] Tests: refuses each tool on each protected path (relative, absolute, `~`,

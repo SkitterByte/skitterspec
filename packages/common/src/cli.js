@@ -555,6 +555,12 @@ Usage:
                               Product: header. Commits nothing; prints the
                               pathspec for /commit. Run it in the tree that
                               holds the spec (--json).
+  skitterspec settings [<name> [<value>|--unset]]
+                              Every setting, grouped, with its value, where it
+                              came from, team or you, and a line of help. A
+                              name shows one; a value sets it (team ones in the
+                              env.config.json you stand in, for you to commit).
+                              Never reads or sets a secret (--json).
   skitterspec products        Where this project's specs live: each product's
                               key, three-letter code and specs folder, from
                               specs/.core/products.json, and the default one
@@ -9597,6 +9603,11 @@ async function run(argv) {
     const [sub, ...sArgs] = rest
     if (sub === 'move') process.exitCode = require('./specmove.js').specMoveCommand(sArgs)
     else process.stdout.write('Usage: skitterspec spec move <name> --product <key> [--json] [--dir <path>]\n')
+    return
+  }
+
+  if (cmd === 'settings') {
+    process.exitCode = require('./settings/command.js').settingsCommand(rest)
     return
   }
 

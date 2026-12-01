@@ -199,4 +199,77 @@ function setSessionCode(text, code) {
   return out
 }
 
-module.exports = { setProjectKeys, setSessionCode }
+/**
+ * Set (`value` defined) or remove (`value` undefined) the member at `keys` —
+ * a path of object keys, e.g. `['land', 'strategy']` — by editing the text as
+ * the two above do (feat-spec-settings). Missing parent objects are added at
+ * the end of their parent; removing the last member of an object leaves `{}`.
+ * Removing a member that is not there returns the text unchanged.
+ *
+ * @throws when the file is not a JSON object, a parent on the path is not an
+ *   object, or the edit would not round-trip
+ */
+function setJsonPath(text, keys, value) {
+  const parsed = JSON.parse(text)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('the file is not a JSON object')
+  if (!Array.isArray(keys) || !keys.length) throw new Error('no key to set')
+  const unit = (/\n([ \t]+)"/.exec(text) || [null, '  '])[1]
+  const removing = value === undefined
+
+  const memberText = (key, v, depth) => {
+    const body = JSON.stringify(v, null, unit).split('\n').join(`\n${unit.repeat(depth)}`)
+    return `${unit.repeat(depth)}${JSON.stringify(key)}: ${body}`
+  }
+
+  let out = text
+  let open = text.indexOf('{')
+  for (let depth = 0; depth < keys.length; depth++) {
+    const { members: ms, close } = members(out, open)
+    const key = keys[depth]
+    const at = ms.findIndex((m) => m.key === key)
+    const m = ms[at]
+    const last = depth === keys.length - 1
+    if (!m) {
+      if (removing) return text
+      // Build the rest of the path as one nested value.
+      let rest = value
+      for (let k = keys.length - 1; k > depth; k--) rest = { [keys[k]]: rest }
+      const line = memberText(key, rest, depth + 1)
+      const tail = ms[ms.length - 1]
+      out = tail
+        ? out.slice(0, tail.valueEnd) + `,\n${line}` + out.slice(tail.valueEnd)
+        : out.slice(0, open + 1) + `\n${line}\n${unit.repeat(depth)}` + out.slice(close)
+      break
+    }
+    if (last) {
+      if (!removing) {
+        const body = JSON.stringify(value, null, unit).split('\n').join(`\n${unit.repeat(depth + 1)}`)
+        out = out.slice(0, m.valueStart) + body + out.slice(m.valueEnd)
+      } else {
+        const prev = ms[at - 1]
+        const next = ms[at + 1]
+        if (prev) out = out.slice(0, prev.valueEnd) + out.slice(m.valueEnd)
+        else if (next) out = out.slice(0, m.keyStart) + out.slice(next.keyStart)
+        else out = out.slice(0, open + 1) + out.slice(close)
+      }
+      break
+    }
+    if (out[m.valueStart] !== '{') throw new Error(`${keys.slice(0, depth + 1).join('.')} is not an object — fix it by hand`)
+    open = m.valueStart
+  }
+
+  const expect = JSON.parse(text)
+  let node = expect
+  for (const k of keys.slice(0, -1)) {
+    if (!node[k] || typeof node[k] !== 'object') node[k] = {}
+    node = node[k]
+  }
+  if (removing) delete node[keys[keys.length - 1]]
+  else node[keys[keys.length - 1]] = value
+  if (JSON.stringify(sortKeys(JSON.parse(out))) !== JSON.stringify(sortKeys(expect))) {
+    throw new Error('the edit did not produce the expected config — nothing was written')
+  }
+  return out
+}
+
+module.exports = { setProjectKeys, setSessionCode, setJsonPath }
