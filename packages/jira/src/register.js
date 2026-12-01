@@ -9,7 +9,7 @@
 
 const { CONFIG_FILE, ENV_CONFIG_DEFAULTS } = require('./config.js')
 
-function register({ envConfig, idea }) {
+function register({ envConfig, idea, settings = null }) {
   // The isolation defaults, beneath the project's own env.config.json, so
   // `spec-env stage` claims this provider's snapshot sidecar without a hand
   // edit (see common src/env/config.js, setProviderEnvDefaults).
@@ -21,6 +21,9 @@ function register({ envConfig, idea }) {
   // specs/ideas.md. Registering nothing would read as cannot-tell and refuse
   // every capture (see common src/idea.js, selectStore).
   idea.setProviderIdeaStore({ supports: false })
+  // Its config keys and credential row in /spec-settings (feat-spec-settings).
+  // Only the base bin passes a settings registry; an older one passes none.
+  if (settings && settings.registerProviderEntries) settings.registerProviderEntries(require('./settings.js').settingsEntries())
 }
 
 module.exports = { register }

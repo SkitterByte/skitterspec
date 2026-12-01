@@ -158,7 +158,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Secret guard hook | ✅ | [02-secret-guard.md](02-secret-guard.md) |
 | 3 | `/spec-settings` command and docs | ✅ | [03-command-and-docs.md](03-command-and-docs.md) |
 | 4 | Products and gating settings | ✅ | [04-products-gating.md](04-products-gating.md) |
-| 5 | Provider settings | ⬜ | [05-provider-settings.md](05-provider-settings.md) |
+| 5 | Provider settings | ✅ | [05-provider-settings.md](05-provider-settings.md) |
 | 6 | `/spec-commands` reference | ⬜ | [06-spec-commands.md](06-spec-commands.md) |
 
 ## Open questions
@@ -192,3 +192,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `skitterspec products` verbs, so there is one way in. The folder flag is
   `--specs-dir`, because `--dir` already names the project. Setting either
   gating key creates `gating.config.json`, which turns gating on.
+- 2026-12-01 — Phase 5: `credentialPresent` wraps each provider's own
+  resolver with a stubbed `keyCommand` runner, so a password manager is
+  never run and the resolved value never leaves the function. Azure Boards
+  settings are named `azure.*`, not `azure-boards.azure.*`. Re-vendoring is
+  `pnpm build`'s, as for every kit module. Each provider page gained a
+  paragraph on changing its config from `/spec-settings`.

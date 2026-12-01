@@ -5,7 +5,7 @@ covers:
   - packages/skitterspec-linear/**
   - packages/sync-core/**
   - packages/provider-kit/**
-verified: a49c6e269d04
+verified: 5d7572d2af5e
 -->
 <html lang="en">
 <head>
@@ -689,6 +689,7 @@ claude mcp add --transport http linear \
         <p>In Claude Code, run <span class="mono">/spec-linear-setup</span>. It reads your workspace and asks which team this repo files into, whether products split by team or by project, and which labels drive intake — then writes <span class="mono">specs/.core/linear.config.json</span> for you.</p>
         <p><strong>It also checks your workflow-state names against the workspace.</strong> That check is the one that earns its keep: Linear <em>silently ignores</em> an issue state it does not recognise, so a workspace that renamed <span class="mono">Done</span> pushes perfectly cleanly and produces a mirror that never moves.</p>
         <p class="hero-note">Not using Claude Code? The CLI works standalone — see <span class="mono">specs/.core/SETUP.md</span>, shipped in the package. Editing the config by hand skips the state check above.</p>
+        <p><strong>Change it later from Claude Code.</strong> <span class="mono">/spec-settings</span> lists every key of this config under <i>Linear sync</i>, with its value and a line of help, and <span class="mono">/spec-settings linear.&lt;key&gt; &lt;value&gt;</span> changes one in place, checked against its shape; <span class="mono">skitterspec-linear spec-sync doctor</span> checks it against Linear. Its <span class="mono">linear.credential</span> row says only whether a credential is set: set that in your own terminal, never in Claude and never with <span class="mono">!</span>.</p>
       </div>
 
       <div class="qbox">

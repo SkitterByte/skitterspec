@@ -62,7 +62,7 @@ function resolvePackage(name, paths) {
  * resolution cannot see from the base or the project reads as not installed,
  * and the config file alone is still the positive signal for the lane.
  */
-function registerConfiguredProvider({ cwd, envConfig, idea, resolve = resolvePackage, warn = () => {} }) {
+function registerConfiguredProvider({ cwd, envConfig, idea, settings = null, resolve = resolvePackage, warn = () => {} }) {
   const dir = projectDir(cwd)
   if (!dir) return { provider: null, registered: null }
   const configured = PROVIDERS.filter((p) => existsSync(join(dir, p.configFile)))
@@ -78,7 +78,7 @@ function registerConfiguredProvider({ cwd, envConfig, idea, resolve = resolvePac
   for (const [pkg, rel] of p.candidates) {
     const root = resolve(pkg, paths)
     if (root && existsSync(join(root, rel))) {
-      require(join(root, rel)).register({ envConfig, idea })
+      require(join(root, rel)).register({ envConfig, idea, settings })
       return { provider: p.name, registered: 'full' }
     }
   }

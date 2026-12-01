@@ -98,6 +98,7 @@ function writeSetting(name, raw, { unset = false } = {}, ctx) {
     let edited
     try {
       edited = setJsonPath(text, entry.path, unset ? undefined : value)
+      if (entry.validate) entry.validate(edited, ctx.treeDir)
     } catch (e) {
       return refuse(name, `${file}: ${e.message}`)
     }
@@ -105,7 +106,7 @@ function writeSetting(name, raw, { unset = false } = {}, ctx) {
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(file, edited)
     }
-    return { ok: true, name, value: unset ? null : value, scope: 'team', file, changed: true }
+    return { ok: true, name, value: unset ? null : value, scope: 'team', file, changed: true, after: entry.after || null }
   }
 
   if (entry.store === 'run-default') {

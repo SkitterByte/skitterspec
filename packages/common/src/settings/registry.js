@@ -289,8 +289,24 @@ function allowedPaths(entries = ENTRIES) {
   return entries.filter((e) => e.class !== 'secret' && e.path && e.store === 'env').map((e) => e.path.join('.'))
 }
 
+// Entries a ticketing provider registered at start-up (common
+// src/provider.js hands this module to the provider's register.js). Kept
+// apart from ENTRIES so the shipped list stays fixed and testable.
+const PROVIDER_ENTRIES = []
+
+function registerProviderEntries(list) {
+  for (const e of list || []) {
+    if (!e || !e.name || ENTRIES.some((x) => x.name === e.name) || PROVIDER_ENTRIES.some((x) => x.name === e.name)) continue
+    PROVIDER_ENTRIES.push(e)
+  }
+}
+
+function allEntries() {
+  return ENTRIES.concat(PROVIDER_ENTRIES)
+}
+
 function findEntry(name, entries = ENTRIES) {
   return entries.find((e) => e.name === name) || null
 }
 
-module.exports = { ENTRIES, GROUPS, findEntry, allowedPaths, parsers: { bool, oneOf, text, code, branchName } }
+module.exports = { ENTRIES, GROUPS, findEntry, allowedPaths, registerProviderEntries, allEntries, parsers: { bool, oneOf, text, code, branchName } }

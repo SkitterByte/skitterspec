@@ -77,6 +77,7 @@ require('../src/provider.js').registerConfiguredProvider({
   cwd: process.cwd(),
   envConfig: require('../src/env/config.js'),
   idea: require('../src/idea.js'),
+  settings: require('../src/settings/registry.js'),
   warn: (line) => console.error(line),
 })
 

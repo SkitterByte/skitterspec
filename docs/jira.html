@@ -5,7 +5,7 @@ covers:
   - packages/skitterspec-jira/**
   - packages/sync-core/**
   - packages/provider-kit/**
-verified: e6fee85f07af
+verified: 5d7572d2af5e
 -->
 <html lang="en">
 <head>
@@ -677,6 +677,7 @@ skitterspec-jira spec-sync <span class="p">credentials set</span></div>
         <p>In Claude Code, run <span class="mono">/spec-jira-setup</span>. It asks for the site URL and project key, confirms the issue types, and settles the bucket→status mapping — then hands the answers to the engine, which validates and writes <span class="mono">specs/.core/jira.config.json</span>.</p>
         <p><strong>It checks your status names against the project before writing.</strong> That check is the one that earns its keep: a status is reached by workflow transition, so a name your project lacks can never be reached — and it is caught here, in the setup conversation, rather than half-way through your first push.</p>
         <p class="hero-note">Not using Claude Code? The CLI works standalone — see <span class="mono">specs/.core/SETUP.md</span>, shipped in the package. Editing the config by hand skips the check above; <span class="mono">/spec-push</span> catches it at your first push instead.</p>
+        <p><strong>Change it later from Claude Code.</strong> <span class="mono">/spec-settings</span> lists every key of this config under <i>Jira sync</i>, with its value and a line of help, and <span class="mono">/spec-settings jira.&lt;key&gt; &lt;value&gt;</span> changes one in place, checked against its shape; <span class="mono">skitterspec-jira spec-sync doctor</span> checks it against Jira. Its <span class="mono">jira.credential</span> row says only whether a credential is set: set that in your own terminal, never in Claude and never with <span class="mono">!</span>.</p>
       </div>
     </div>
   </div>

@@ -5,7 +5,7 @@ covers:
   - packages/skitterspec-azure-boards/**
   - packages/sync-core/**
   - packages/provider-kit/**
-verified: e6fee85f07af
+verified: 5d7572d2af5e
 -->
 <html lang="en">
 <head>
@@ -678,6 +678,7 @@ skitterspec-azure-boards spec-sync <span class="p">credentials set</span></div>
         <p>In Claude Code, run <span class="mono">/spec-azure-setup</span>. It asks for the org URL and project, confirms the work item types, and settles the bucket→state mapping — then hands the answers to the engine, which validates and writes <span class="mono">specs/.core/azure-boards.config.json</span>.</p>
         <p><strong>It checks your state names against the process before writing.</strong> That check is the one that earns its keep: Azure refuses an unknown state only at write time, after the description already landed — so a name your process lacks is caught here, in the setup conversation, rather than half-way through your first push.</p>
         <p class="hero-note">Not using Claude Code? The CLI works standalone — see <span class="mono">specs/.core/SETUP.md</span>, shipped in the package. Editing the config by hand skips the check above; <span class="mono">/spec-push</span> catches it at your first push instead.</p>
+        <p><strong>Change it later from Claude Code.</strong> <span class="mono">/spec-settings</span> lists every key of this config under <i>Azure Boards sync</i>, with its value and a line of help, and <span class="mono">/spec-settings azure.&lt;key&gt; &lt;value&gt;</span> changes one in place, checked against its shape; <span class="mono">skitterspec-azure-boards spec-sync doctor</span> checks it against Azure Boards. Its <span class="mono">azure.credential</span> row says only whether a credential is set: set that in your own terminal, never in Claude and never with <span class="mono">!</span>.</p>
       </div>
     </div>
   </div>

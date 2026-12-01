@@ -37,7 +37,8 @@ function resolveEntry(entry, ctx) {
   if (entry.class === 'secret') {
     const p = entry.present ? entry.present(ctx) : null
     if (!p) return { value: null, source: 'cannot tell', why: 'no provider answered' }
-    return { value: p.present ? 'set' : 'not set', source: p.via || (p.present ? 'set' : 'unset') }
+    if (p.present === null) return { value: null, source: 'cannot tell', why: p.via || 'no answer' }
+    return { value: p.present ? 'set' : 'not set', source: p.via || 'outside Claude' }
   }
   if (entry.store === 'env') {
     const written = ctx.raw ? get(ctx.raw, entry.path) : undefined
@@ -57,7 +58,16 @@ function resolveEntry(entry, ctx) {
       return { value: null, source: 'cannot tell', why: `${path.basename(entry.file)} is not readable` }
     }
     const v = get(raw, entry.path)
-    return v === undefined || v === '' ? { value: null, source: 'unset' } : { value: v, source: path.basename(entry.file) }
+    if (v !== undefined && v !== '') return { value: v, source: path.basename(entry.file) }
+    if (entry.effective) {
+      try {
+        const d = entry.effective(ctx.treeDir)
+        if (d !== undefined && d !== null && d !== '' && !(Array.isArray(d) && !d.length)) return { value: d, source: 'default' }
+      } catch {
+        // A loader that cannot read the file has no default to offer.
+      }
+    }
+    return { value: null, source: 'unset' }
   }
   if (entry.store === 'run-default') {
     const cur = readUserDefault(ctx.stateDir)

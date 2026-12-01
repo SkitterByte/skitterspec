@@ -5,7 +5,7 @@ covers:
   - packages/skitterspec-github/**
   - packages/sync-core/**
   - packages/provider-kit/**
-verified: e6fee85f07af
+verified: 5d7572d2af5e
 -->
 <html lang="en">
 <head>
@@ -682,6 +682,7 @@ skitterspec-github spec-sync <span class="p">credentials set</span> --owner &lt;
         <h3><span class="q-badge">4</span> Configure by interview</h3>
         <p>In Claude Code, run <span class="mono">/spec-github-setup</span>. It reads the owner and repo off your remote, asks for the board number, settles the bucket→Status mapping, and hands the answers to the engine, which validates them against the board and writes <span class="mono">specs/.core/github.config.json</span>.</p>
         <p><strong>Commit the file.</strong> Spec worktrees fork from commits, so an uncommitted config is invisible in every one of them.</p>
+        <p><strong>Change it later from Claude Code.</strong> <span class="mono">/spec-settings</span> lists every key of this config under <i>GitHub sync</i>, with its value and a line of help, and <span class="mono">/spec-settings github.&lt;key&gt; &lt;value&gt;</span> changes one in place, checked against its shape; <span class="mono">skitterspec-github spec-sync doctor</span> checks it against GitHub. Its <span class="mono">github.credential</span> row says only whether a credential is set: set that in your own terminal, never in Claude and never with <span class="mono">!</span>.</p>
         <p class="hero-note">Not using Claude Code? The CLI works standalone — see <span class="mono">specs/.core/SETUP.md</span>, shipped in the package.</p>
       </div>
     </div>

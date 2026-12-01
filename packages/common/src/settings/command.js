@@ -17,7 +17,7 @@ const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { loadEnvConfig } = require('../env/config.js')
 const { primaryAnchor, projectIn } = require('../env/project.js')
-const { ENTRIES, GROUPS, findEntry } = require('./registry.js')
+const { GROUPS, findEntry, allEntries } = require('./registry.js')
 const { resolveEntry, otherKeys } = require('./resolve.js')
 const { writeSetting, SECRET_WARNING } = require('./write.js')
 const { writeProducts, productRows, OPS: PRODUCT_OPS } = require('./products.js')
@@ -33,7 +33,7 @@ function git(cwd) {
 }
 
 /** Where to read and write: the tree you stand in, and the primary checkout. */
-function context(from, entries = ENTRIES) {
+function context(from, entries = allEntries()) {
   const anchor = primaryAnchor(from, git(from))
   const top = git(from)(['rev-parse', '--show-toplevel'])
   const treeDir = top ? projectIn(path.resolve(top), anchor.prefix) : from
@@ -130,7 +130,7 @@ function parseArgs(argv) {
 /** Returns the exit code. */
 function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entries } = {}) {
   const { flags, positional } = parseArgs(argv)
-  const ctx = context(path.resolve(flags.dir || cwd), entries)
+  const ctx = context(path.resolve(flags.dir || cwd), entries || allEntries())
   const [name, ...rest] = positional
   const value = rest.length ? rest.join(' ') : undefined
   const say = (obj, text) => out.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
@@ -186,7 +186,9 @@ function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entr
     return 1
   }
   const where = path.relative(ctx.treeDir, r.file) || r.file
-  const tail = r.scope === 'team' ? (r.changed ? ` — commit ${where} to keep it` : ' — already so; nothing changed') : ` (${r.file}, this machine only)`
+  const tail =
+    (r.scope === 'team' ? (r.changed ? ` — commit ${where} to keep it` : ' — already so; nothing changed') : ` (${r.file}, this machine only)`) +
+    (r.after ? `; ${r.after}` : '')
   say(r, `skitterspec settings: ${name} ${r.value === null ? 'cleared' : `= ${show(r.value)}`}${tail}\n`)
   return 0
 }
