@@ -1,0 +1,43 @@
+---
+github_issue_id: "#407"
+---
+
+# Phase 2 — The command, its install, and the docs ⬜
+
+> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+
+**Goal:** `/spec-tab` is installed by `init` and `update`, says what it did,
+and is the only way to name a session the package's docs mention.
+
+## Tasks
+
+- [ ] `spec-env title --tab <args>` in `cli.js`: prints `named: <name>`,
+      `handed back`, or that session titles are off; reads config only
+- [ ] `assets/commands/spec-tab.md`: `disable-model-invocation`, pre-runs that
+      verb, relays it verbatim
+- [ ] Add `/spec-tab` to the commands in `assets/rules/spec-planning.md` and to
+      `assets/claude-md-section.md`
+- [ ] Replace the `/rename` mention in `assets/core/env.config.md` with
+      `/spec-tab`
+- [ ] `docs/reference.html` (the command, `spec-env title`) and
+      `docs/index.html` (the command chips); run
+      `node scripts/docs-freshness.js verify reference index`
+- [ ] Tests: the command file is installed and person-only; `--tab` prints
+      each of its three answers; no installed doc, rule or skill mentions
+      `/rename` (hook and engine comments excepted)
+- [ ] Run `pnpm build` and `pnpm test` — green before the phase is done
+
+## Manual steps
+
+- [ ] In a new terminal tab, start a session in this worktree, outside any
+      prompt history
+
+  ```sh
+  cd /Users/reubengreaves/code/skitterspec-wt/spec-tab && claude
+  ```
+
+- [ ] Send `/spec-tab release prep` and confirm the tab reads `release prep`
+      at once, and still does after one more prompt
+- [ ] Send `/spec-tab` and confirm the tab reads the spec's title
+- [ ] In a session in the primary checkout, with the built command copied into
+      its `.claude/commands/`, send `/spec-tab` and confirm `SKS No spec`
