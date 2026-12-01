@@ -68,3 +68,4 @@ _No external surface changes — a test only._
 
 - 2026-12-01 — Bug reproduced; the failing test already exists (red).
 - 2026-12-01 — Fixed: the assertion reads the seam's current reasoning; test green, and the release tool's Docker suite passes.
+- 2026-12-01 — Completed; fix done, tests green.
