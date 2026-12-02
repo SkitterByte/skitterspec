@@ -90,7 +90,7 @@ It is marked `todo` so the suite stays green until phase 2.
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [Spike: does a tool hook's terminal title show and stay?](01-spike.md) | ⬜ |
+| 1 | [Spike: does a tool hook's terminal title show and stay?](01-spike.md) | 🔄 |
 | 2 | [Set the tab title on a tool call](02-tab-title.md) | ⬜ |
 
 ## Impact

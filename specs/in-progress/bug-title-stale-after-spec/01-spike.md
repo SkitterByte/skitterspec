@@ -2,7 +2,7 @@
 github_issue_id: "#417"
 ---
 
-# Phase 1 — Spike: does a tool hook's terminal title show and stay? ⬜
+# Phase 1 — Spike: does a tool hook's terminal title show and stay? 🔄
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -12,15 +12,15 @@ carries, recorded in the Changelog before phase 2 is built.
 
 ## Tasks
 
-- [ ] Add `scripts/spikes/session-tool-hook.cjs`, on the pattern of
+- [x] Add `scripts/spikes/session-tool-hook.cjs`, on the pattern of
       `session-stop-hook.cjs`. On `PostToolUse` it logs the payload
       (`session_id`, `cwd`, `session_title`, `tool_name`, keys) and answers by
       `SPIKE_TOOL_MODE`: `osc` (default) a `terminalSequence` of
       `spike osc <n>`; `name` a `hookSpecificOutput.sessionTitle` of
       `spike name <n>`. On `UserPromptSubmit` it only logs
-- [ ] Add a test that it parses a recorded `PostToolUse` payload and emits
+- [x] Add a test that it parses a recorded `PostToolUse` payload and emits
       valid hook JSON in each mode
-- [ ] Register it by hand in this worktree's `.claude/settings.local.json`
+- [x] Register it by hand in this worktree's `.claude/settings.local.json`
       under `PostToolUse` (matcher `Bash`) and `UserPromptSubmit` (gitignored)
 - [ ] Record the answers as dated Changelog lines, and amend phase 2 to the
       shape that holds, or mark it `➖` with the reason
@@ -41,8 +41,12 @@ carries, recorded in the Changelog before phase 2 is built.
 - [ ] Send `say hi` and note the tab again: did the prompt put the old title
       back?
 - [ ] Note what the phone's session list showed throughout
-- [ ] Switch the registration to `SPIKE_TOOL_MODE=name`, restart the session,
-      and repeat the first two prompts
+- [ ] Switch the registration to `name` mode, restart the session, and repeat
+      the first two prompts
+
+  ```sh
+  sed -i '' 's/SPIKE_TOOL_MODE=osc/SPIKE_TOOL_MODE=name/' /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec/.claude/settings.local.json
+  ```
 
 ## Notes
 
