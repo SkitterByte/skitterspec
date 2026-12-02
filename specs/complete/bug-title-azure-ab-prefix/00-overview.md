@@ -66,3 +66,4 @@ expected: 'ERQ-1234',
 - 2026-12-02 — Fixed: `titlePrefix` joins `AB#<digits>` to the code; test
   green. Kept to Azure's exact prefix rather than any `<letters>#<n>`, so
   `GH#12` stays as stamped.
+- 2026-12-02 — Completed; fix done, tests green.
