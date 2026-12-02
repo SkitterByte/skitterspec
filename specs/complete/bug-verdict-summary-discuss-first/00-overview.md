@@ -93,3 +93,4 @@ Run: `node --test packages/common/test/env-review-verdict.test.js`. Red as:
   fall-through hits `complete`, `push` and `pr`, so the fix covers all four.
 - 2026-12-02 — Fixed: `verdictSaid` names `commit-land`, `complete`, `push`
   and `pr`; tests green (5124 passed, `pnpm test`).
+- 2026-12-02 — Completed; fix done, tests green.
