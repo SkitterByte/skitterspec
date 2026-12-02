@@ -52,7 +52,31 @@ test('name mode answers a PostToolUse sessionTitle carrying its count', () => {
 test('the mode is osc unless name is asked for', () => {
   assert.equal(modeOf({}), 'osc')
   assert.equal(modeOf({ SPIKE_TOOL_MODE: 'name' }), 'name')
+  assert.equal(modeOf({ SPIKE_TOOL_MODE: 'status' }), 'status')
   assert.equal(modeOf({ SPIKE_TOOL_MODE: 'other' }), 'osc')
+})
+
+const STOP = { session_id: 's1', cwd: TOOL.cwd, hook_event_name: 'Stop', stop_hook_active: false }
+const NOTIFY = { session_id: 's1', cwd: TOOL.cwd, hook_event_name: 'Notification', message: 'Claude needs your permission' }
+
+test('status mode answers a terminal title naming the event; the other modes leave Stop and Notification silent', () => {
+  assert.deepEqual(outputFor(TOOL, 1, 'status'), { terminalSequence: '\u001b]0;spike tool 1\u0007' })
+  assert.deepEqual(outputFor(STOP, 2, 'status'), { terminalSequence: '\u001b]0;spike stop 2\u0007' })
+  assert.deepEqual(outputFor(NOTIFY, 1, 'status'), { terminalSequence: '\u001b]0;spike notify 1\u0007' })
+  for (const mode of ['osc', 'name']) {
+    assert.equal(outputFor(STOP, 1, mode), null)
+    assert.equal(outputFor(NOTIFY, 1, mode), null)
+  }
+})
+
+test('as a hook in status mode: each event is counted on its own, and a silent Stop is still logged', () => {
+  withLog((log) => {
+    assert.equal(run(JSON.stringify(STOP), log).stdout, '')
+    run(JSON.stringify(TOOL), log, 'status')
+    const stop = run(JSON.stringify(STOP), log, 'status')
+    assert.deepEqual(JSON.parse(stop.stdout), { terminalSequence: '\u001b]0;spike stop 2\u0007' })
+    assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').length, 3)
+  })
 })
 
 test('a prompt answers nothing', () => {
@@ -84,7 +108,7 @@ test('stays silent on malformed input and on another event', () => {
     const bad = run('not json', log)
     assert.equal(bad.status, 0)
     assert.equal(bad.stdout, '')
-    assert.equal(run(JSON.stringify({ ...TOOL, hook_event_name: 'Stop' }), log).stdout, '')
+    assert.equal(run(JSON.stringify({ ...TOOL, hook_event_name: 'SessionStart' }), log).stdout, '')
     assert.equal(fs.existsSync(log), false)
   })
 })

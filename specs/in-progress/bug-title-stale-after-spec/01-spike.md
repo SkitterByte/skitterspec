@@ -22,6 +22,10 @@ carries, recorded in the Changelog before phase 2 is built.
       valid hook JSON in each mode
 - [x] Register it by hand in this worktree's `.claude/settings.local.json`
       under `PostToolUse` (matcher `Bash`) and `UserPromptSubmit` (gitignored)
+- [x] Add a `status` mode, and register `Stop` and `Notification`: there the
+      tool call answers `spike tool <n>`, the end of a turn `spike stop <n>`
+      and a notification `spike notify <n>`. In the other modes those two
+      events only log
 - [ ] Record the answers as dated Changelog lines, and amend phase 2 to the
       shape that holds, or mark it `➖` with the reason
 - [ ] Remove the registration and delete the log
@@ -45,8 +49,20 @@ carries, recorded in the Changelog before phase 2 is built.
       the first two prompts
 
   ```sh
-  sed -i '' 's/SPIKE_TOOL_MODE=osc/SPIKE_TOOL_MODE=name/' /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec/.claude/settings.local.json
+  sed -i '' 's/SPIKE_TOOL_MODE=[a-z]*/SPIKE_TOOL_MODE=name/' /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec/.claude/settings.local.json
   ```
+
+- [ ] Switch to `status` mode, restart the session, and send the first prompt
+      again: does the tab read `spike tool 1` during the sleep, and `spike
+      stop 1` once the turn ends?
+
+  ```sh
+  sed -i '' 's/SPIKE_TOOL_MODE=[a-z]*/SPIKE_TOOL_MODE=status/' /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec/.claude/settings.local.json
+  ```
+
+- [ ] Still in `status` mode, send `ask me a multiple-choice question` and
+      leave it unanswered for a minute and a half: does the tab read
+      `spike notify <n>` at any point?
 
 ## Notes
 
@@ -62,3 +78,8 @@ Three questions decide phase 2:
 2. Does it stay until the next prompt, or does Claude Code write over it?
 3. Does `sessionTitle` on `PostToolUse` apply after all? The docs do not list
    it. If it does, phase 2 sets the session's name and the OSC is not needed.
+
+The `status` mode is for a separate idea, not this bug: a tab whose title
+says the session is working, or waiting on an answer or a review. It is
+measured here because the session is already open. What it finds goes in the
+Changelog as a follow-up, to be speced on its own.
