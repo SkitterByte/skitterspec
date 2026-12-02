@@ -16,7 +16,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/410"
 ## Summary
 
 A session working on a spec that is linked to a ticket shows the ticket's
-number in its tab title, right after the project code: `SKS #132 🔄 1/4
+number in its tab title, joined to the project code: `SKS-132 🔄 1/4
 feat-x`. A tab named by hand inside that spec carries it too.
 
 ## Problem
@@ -30,16 +30,16 @@ id is already in the spec's frontmatter, and the review page already reads it
 
 ## Acceptance criteria
 
-- A session in a linked spec's worktree reads `SKS #132 🔄 1/4 <spec>`;
-  finished, `SKS #132 ✅ <spec>` or `SKS #132 ➖ <spec>`; with no phases,
-  `SKS #132 · <spec>`.
+- A session in a linked spec's worktree reads `SKS-132 🔄 1/4 <spec>`;
+  finished, `SKS-132 ✅ <spec>` or `SKS-132 ➖ <spec>`; with no phases,
+  `SKS-132 · <spec>`.
 - A session in an unlinked spec, or in no spec, reads exactly as it does today.
 - Where the ticket's id starts with the session code (`SKS-29` under code
   `SKS`), the id stands in for the code: `SKS-29 🔄 1/4 <spec>`. Any other
   lettered id shows beside the code: `SKS ENG-29 🔄 1/4 <spec>`.
 - With `session.code: false`, the ticket leads and the project still ends the
   title: `#132 🔄 1/4 <spec> · skitterspec`.
-- `/spec-tab release prep` inside a linked spec reads `SKS #132 · release
+- `/spec-tab release prep` inside a linked spec reads `SKS-132 · release
   prep`; a hand rename is given the same prefix a prompt late; `--no-prefix`
   still gives the name alone.
 - A session already titled in the old shape moves to the new one on its next
@@ -49,8 +49,8 @@ id is already in the spec's frontmatter, and the review page already reads it
 
 ## Decisions
 
-1. **The ticket sits right after the code**, before the state: `SKS #132 🔄
-   1/4 feat-x`. Code and ticket read as one handle for the work. Rejected:
+1. **The ticket sits with the code**, before the state: `SKS-132 🔄 1/4
+   feat-x`. Code and ticket read as one handle for the work. Rejected:
    after the state (the handle is split by an icon), after the name (first
    thing cut at the phone's 27 characters), and replacing the name (an
    unlinked spec and a linked one would be different shapes).
@@ -61,7 +61,7 @@ id is already in the spec's frontmatter, and the review page already reads it
    Rejected: any lettered id replacing the code, which hides the project
    whenever the tracker's key is not the project's.
 3. **Named tabs carry the ticket.** A name given inside a linked spec takes
-   the prefix `SKS #132`, as it takes `SKS` today: `SKS #132 · release prep`.
+   the prefix `SKS-132`, as it takes `SKS` today: `SKS-132 · release prep`.
    A name is still static: it takes the prefix it was given when named (or
    when a hand rename is first prefixed), and is never rewritten afterwards —
    a spec linked later does not reach back into a name. A move to another
@@ -86,6 +86,13 @@ id is already in the spec's frontmatter, and the review page already reads it
    skitterspec` must read as prefixed, or a hand rename is prefixed twice. It
    keeps its bias: when it cannot tell, the title is left as typed.
 
+10. **A bare number joins the code** (added 2026-12-02, replacing the `SKS
+    #132` shape of decisions 1 and 3). A prefixed tracker already reads
+    `SKS-29`, so an id with no prefix of its own (`#132`, `132`) is shown as
+    `SKS-132`: one pattern whatever the tracker. The title is a label, not a
+    reference: commits and `/spec-resume` still take `#132`. With no code
+    there is nothing to join, so the id is shown as stamped.
+
 ## Solution overview
 
 `specEnvTitle` reads the resolved spec's ticket id and passes `ticket` to
@@ -95,7 +102,7 @@ builds the prefix from `{ code, ticket }`, and both use it:
 | code | ticket | prefix |
 |------|--------|--------|
 | `SKS` | — | `SKS` |
-| `SKS` | `#132` | `SKS #132` |
+| `SKS` | `#132` | `SKS-132` |
 | `SKS` | `SKS-29` | `SKS-29` |
 | `SKS` | `ENG-29` | `SKS ENG-29` |
 | off | `#132` | `#132` (project stays last) |
@@ -124,6 +131,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Ticket in a spec's own title | ✅ | [01-spec-titles.md](01-spec-titles.md) |
 | 2 | Ticket on named tabs and hand renames | ✅ | [02-named-tabs.md](02-named-tabs.md) |
+| 3 | A bare number joins the code: `SKS-410` | ✅ | [03-code-dash-number.md](03-code-dash-number.md) |
 
 ## Open questions
 
@@ -138,3 +146,6 @@ None.
   machine's kept code, and that verb sets nothing.
 - 2026-12-02 — Phase 2: the installed `.claude/commands/spec-tab.md` copy is
   re-rendered with the asset (`pnpm relink`), as `claude-links.test.js` asks.
+- 2026-12-02 — After phase 2: a bare-number id is shown as `<code>-N`
+  (`SKS-410`), not `SKS #410` (decision 10, phase 3). The summary, acceptance criteria, solution table
+  and decisions 1 to 3 were updated to show it.

@@ -797,23 +797,31 @@ test('stays silent: a rename that already carries the prefix is left exactly as 
 
 test('the prefix is the code, the code and the ticket, or the ticket standing in for the code', () => {
   assert.strictEqual(titlePrefix({ code: 'SKS' }), 'SKS')
-  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#132' }), 'SKS #132')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#132' }), 'SKS-132')
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'SKS-29' }), 'SKS-29')
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'ENG-29' }), 'SKS ENG-29')
   // Exact and case-sensitive: only `<code>-…` stands in.
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'sks-29' }), 'SKS sks-29')
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'SKSX-29' }), 'SKS SKSX-29')
+  // A bare number joins the code, with or without its `#`.
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '132' }), 'SKS-132')
+  // Neither a bare number nor a key: beside the code, as stamped.
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#12a' }), 'SKS #12a')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'GH#12' }), 'SKS GH#12')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#' }), 'SKS #')
+  // No code: nothing to join, so the id is shown as stamped.
   assert.strictEqual(titlePrefix({ ticket: '#132' }), '#132')
+  assert.strictEqual(titlePrefix({ ticket: '132' }), '132')
   assert.strictEqual(titlePrefix({}), null)
 })
 
-test('a linked spec carries its ticket right after the code, in every shape', () => {
+test('a linked spec carries its ticket joined to the code, in every shape', () => {
   const linked = { project: 'p', spec: 'feat-x', code: 'SKS', ticket: '#132' }
-  assert.strictEqual(titleFor({ ...linked, phases: { done: 1, total: 4 } }), 'SKS #132 🔄 1/4 feat-x')
+  assert.strictEqual(titleFor({ ...linked, phases: { done: 1, total: 4 } }), 'SKS-132 🔄 1/4 feat-x')
   const phases = { done: 4, total: 4 }
-  assert.strictEqual(titleFor({ ...linked, phases, finished: 'complete' }), 'SKS #132 ✅ feat-x')
-  assert.strictEqual(titleFor({ ...linked, phases, finished: 'cancelled' }), 'SKS #132 ➖ feat-x')
-  assert.strictEqual(titleFor({ ...linked, spec: 'epic-things', phases: null }), 'SKS #132 · epic-things')
+  assert.strictEqual(titleFor({ ...linked, phases, finished: 'complete' }), 'SKS-132 ✅ feat-x')
+  assert.strictEqual(titleFor({ ...linked, phases, finished: 'cancelled' }), 'SKS-132 ➖ feat-x')
+  assert.strictEqual(titleFor({ ...linked, spec: 'epic-things', phases: null }), 'SKS-132 · epic-things')
   // An id that starts with the code stands in for it; any other shows beside it.
   assert.strictEqual(titleFor({ ...linked, ticket: 'SKS-29', phases: { done: 1, total: 4 } }), 'SKS-29 🔄 1/4 feat-x')
   assert.strictEqual(titleFor({ ...linked, ticket: 'SKS-29', phases: null }), 'SKS-29 · feat-x')
@@ -856,12 +864,12 @@ test('a title set before the ticket is replaced on the next prompt, and a spec l
     // The first push stamps the id; the next prompt carries it.
     assert.strictEqual(
       sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS 🔄 0/2 feat-x', prompt: 'more' }),
-      'SKS #132 🔄 0/2 feat-x',
+      'SKS-132 🔄 0/2 feat-x',
     )
-    assert.strictEqual(sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS #132 🔄 0/2 feat-x' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS-132 🔄 0/2 feat-x' }), null)
     assert.strictEqual(
-      sessionTitle({ ...ctx, phases: { done: 1, total: 2 }, ticket: '#132', current: 'SKS #132 🔄 0/2 feat-x' }),
-      'SKS #132 🔄 1/2 feat-x',
+      sessionTitle({ ...ctx, phases: { done: 1, total: 2 }, ticket: '#132', current: 'SKS-132 🔄 0/2 feat-x' }),
+      'SKS-132 🔄 1/2 feat-x',
     )
   } finally {
     s.cleanup()
@@ -896,16 +904,16 @@ async function linkedTitle(overview, extra = {}) {
 
 test('spec-env title: a linked spec carries the id its overview is stamped with', async () => {
   const github = linkedOverview('github_identifier: "#132"\ngithub_url: "https://example.invalid/132"')
-  assert.strictEqual(await linkedTitle(github), 'ACM #132 🔄 1/3 feat-alpha')
+  assert.strictEqual(await linkedTitle(github), 'ACM-132 🔄 1/3 feat-alpha')
   // The field the project names is the one read.
   assert.strictEqual(
     await linkedTitle(github, { branch: { pattern: '{type}/{slug}', identifierField: 'github_identifier' } }),
-    'ACM #132 🔄 1/3 feat-alpha',
+    'ACM-132 🔄 1/3 feat-alpha',
   )
   assert.strictEqual(await linkedTitle(linkedOverview('linear_identifier: ACM-29')), 'ACM-29 🔄 1/3 feat-alpha')
   assert.strictEqual(await linkedTitle(linkedOverview('linear_identifier: ENG-29')), 'ACM ENG-29 🔄 1/3 feat-alpha')
   // Git for Windows checks the frontmatter out CRLF.
-  assert.strictEqual(await linkedTitle(github.replace(/\n/g, '\r\n')), 'ACM #132 🔄 1/3 feat-alpha')
+  assert.strictEqual(await linkedTitle(github.replace(/\n/g, '\r\n')), 'ACM-132 🔄 1/3 feat-alpha')
 })
 
 test('spec-env title stays silent about the ticket: no frontmatter, no id, or an over-long one', async () => {
@@ -930,7 +938,7 @@ test('spec-env title: /spec-complete <name> shows the named spec with its own ti
     fs.writeFileSync(path.join(beta, 'specs/in-progress/feat-beta/01-one.md'), phase('✅'))
     assert.strictEqual(
       await title(['--dir', wt, '--session', 's1', '--prompt', '/spec-complete feat-beta']),
-      'ACM #7 ✅ feat-beta',
+      'ACM-7 ✅ feat-beta',
     )
   } finally {
     repo.cleanup()
@@ -940,7 +948,7 @@ test('spec-env title: /spec-complete <name> shows the named spec with its own ti
 // ── the ticket on a name (feat-title-ticket phase 2) ───────────────────────
 
 test('a name given in a linked spec carries the ticket in its prefix; --no-prefix drops it all', () => {
-  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: '#132' }), 'SKS #132 · release prep')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: '#132' }), 'SKS-132 · release prep')
   assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: 'SKS-29' }), 'SKS-29 · release prep')
   assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: 'ENG-29' }), 'SKS ENG-29 · release prep')
   assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', ticket: '#132' }), '#132 · release prep · p')
@@ -958,22 +966,22 @@ test('/spec-tab <name> in a linked spec reads code, ticket, name, and is held ac
   try {
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x', ticket: '#132' }
     const phases = { done: 0, total: 2 }
-    assert.strictEqual(sessionTitle({ ...ctx, phases, prompt: 'go' }), 'SKS #132 🔄 0/2 feat-x')
+    assert.strictEqual(sessionTitle({ ...ctx, phases, prompt: 'go' }), 'SKS-132 🔄 0/2 feat-x')
     assert.strictEqual(
-      sessionTitle({ ...ctx, phases, current: 'SKS #132 🔄 0/2 feat-x', prompt: '/spec-tab release prep' }),
-      'SKS #132 · release prep',
+      sessionTitle({ ...ctx, phases, current: 'SKS-132 🔄 0/2 feat-x', prompt: '/spec-tab release prep' }),
+      'SKS-132 · release prep',
     )
     assert.strictEqual(
-      sessionTitle({ ...ctx, phases: { done: 1, total: 2 }, current: 'SKS #132 · release prep', prompt: 'more' }),
+      sessionTitle({ ...ctx, phases: { done: 1, total: 2 }, current: 'SKS-132 · release prep', prompt: 'more' }),
       null,
     )
     assert.strictEqual(
-      sessionTitle({ ...ctx, phases, current: 'SKS #132 · release prep', prompt: '/spec-tab --no-prefix mine' }),
+      sessionTitle({ ...ctx, phases, current: 'SKS-132 · release prep', prompt: '/spec-tab --no-prefix mine' }),
       'mine',
     )
     assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: 'more' }), null)
     // Handed back, it is the spec's title again, ticket included.
-    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: '/spec-tab' }), 'SKS #132 🔄 0/2 feat-x')
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: '/spec-tab' }), 'SKS-132 🔄 0/2 feat-x')
   } finally {
     s.cleanup()
   }
@@ -1007,8 +1015,8 @@ test('a hand rename in a linked spec is given the ticket prefix a prompt late, o
     const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x', ticket: '#132' }
     const phases = { done: 0, total: 2 }
     sessionTitle({ ...ctx, phases, prompt: 'go' })
-    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: 'more' }), 'SKS #132 · mine')
-    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'SKS #132 · mine', prompt: 'more' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: 'more' }), 'SKS-132 · mine')
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'SKS-132 · mine', prompt: 'more' }), null)
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
   } finally {
     s.cleanup()
@@ -1017,12 +1025,15 @@ test('a hand rename in a linked spec is given the ticket prefix a prompt late, o
 
 test('stays silent: a name that already starts with the code or the ticket prefix is not prefixed again', () => {
   const linked = { project: 'p', code: 'SKS', ticket: '#132' }
-  assert.strictEqual(hasPrefix('SKS #132 · mine', linked), true)
+  assert.strictEqual(hasPrefix('SKS-132 · mine', linked), true)
   assert.strictEqual(hasPrefix('SKS · mine', linked), true)
   assert.strictEqual(hasPrefix('SKS-29 · mine', { project: 'p', code: 'SKS', ticket: 'SKS-29' }), true)
   assert.strictEqual(hasPrefix('SKS-29', { project: 'p', code: 'SKS', ticket: 'SKS-29' }), true)
   assert.strictEqual(hasPrefix('#132 · mine · p', { project: 'p', ticket: '#132' }), true)
   assert.strictEqual(hasPrefix('mine', linked), false)
+  // A tab named in the earlier `SKS #132 · x` shape starts with the code.
+  assert.strictEqual(hasPrefix('SKS #132 · x', linked), true)
+  assert.strictEqual(hasPrefix('SKS-1325 · x', linked), false)
   assert.strictEqual(hasPrefix('SKS-29x', { project: 'p', code: 'SKS', ticket: 'SKS-29' }), false)
   const s = scratch()
   try {
@@ -1059,8 +1070,8 @@ test('spec-env title: /spec-tab in a linked spec worktree names it with the tick
       linkedOverview('github_identifier: "#132"'),
     )
     const at = ['--dir', wt, '--session', 's1']
-    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'ACM #132 · release prep')
-    assert.strictEqual(await title([...at, '--current', 'ACM #132 · release prep', '--prompt', 'carry on']), null)
+    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'ACM-132 · release prep')
+    assert.strictEqual(await title([...at, '--current', 'ACM-132 · release prep', '--prompt', 'carry on']), null)
     assert.strictEqual(
       await tabLine(['--dir', wt, '--tab', 'release prep']),
       "spec-tab: named: release prep (after the project's prefix, with ticket #132)",

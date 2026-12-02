@@ -109,22 +109,31 @@ function ticketOf(id) {
 }
 
 /**
- * What a title in a linked spec leads with (feat-title-ticket decisions 1 and
- * 2), or null with neither a code nor a ticket. Pure.
+ * What a title in a linked spec leads with (feat-title-ticket decisions 2 and
+ * 10), or null with neither a code nor a ticket. Pure.
  *
- *   SKS + #132     SKS #132
+ *   SKS + #132     SKS-132      a bare number joins the code
  *   SKS + SKS-29   SKS-29       the id starts with the code, so it stands in
  *   SKS + ENG-29   SKS ENG-29
- *   no code        the ticket alone
+ *   no code        the ticket alone, as stamped
  *
- * The match is exact and case-sensitive: `<code>-…`. A tracker key that is
- * not the project's code hides nothing.
+ * ONE PATTERN WHATEVER THE TRACKER: a tracker with a prefix of its own
+ * already reads `SKS-29`, so a number with none is given the code as one. The
+ * title is a label, never a reference: commits and `/spec-resume` still take
+ * `#132`.
+ *
+ * The stand-in match is exact and case-sensitive: `<code>-…`. A tracker key
+ * that is not the project's code hides nothing. WHAT WOULD FOOL THIS: an id
+ * that is neither a bare number nor a key (`GH#12`) is shown beside the code
+ * as stamped, which is the quiet way round.
  */
 function titlePrefix({ code = null, ticket = null } = {}) {
   const id = ticketOf(ticket)
   if (!code) return id
-  if (!id || id.startsWith(`${code}-`)) return id || code
-  return `${code} ${id}`
+  if (!id) return code
+  const bare = /^#?(\d+)$/.exec(id)
+  if (bare) return `${code}-${bare[1]}`
+  return id.startsWith(`${code}-`) ? id : `${code} ${id}`
 }
 
 /**
@@ -137,7 +146,7 @@ function titlePrefix({ code = null, ticket = null } = {}) {
  * someone typed it. `prefix: false`, or no project to name, gives it bare.
  *
  * IN A LINKED SPEC the prefix carries the ticket (feat-title-ticket decision
- * 3), as `titlePrefix` builds it: `SKS #132 · release prep`, or `#132 ·
+ * 3), as `titlePrefix` builds it: `SKS-132 · release prep`, or `#132 ·
  * release prep · project` without a code. It is the prefix of the moment the
  * name was given: a spec linked later does not reach back into a name.
  * `prefix: false` drops the ticket with the rest (decision 4).
@@ -165,8 +174,8 @@ function namedTitle({ name, project = null, code = null, ticket = null, prefix =
  * decision 10): the bare code ran into the words after it.
  *
  * WITH A TICKET (feat-title-ticket) a spec's title carries its id right after
- * the code, as `titlePrefix` builds it: `SKS #132 🔄 1/4 spec`, `SKS #132 ✅
- * spec`, `SKS #132 · spec`. Without a code the ticket leads and the project
+ * the code, as `titlePrefix` builds it: `SKS-132 🔄 1/4 spec`, `SKS-132 ✅
+ * spec`, `SKS-132 · spec`. Without a code the ticket leads and the project
  * still ends it: `#132 🔄 1/4 spec · project`. A title in no spec has no
  * ticket to carry.
  *
@@ -207,7 +216,7 @@ function titleFor({ project, spec = null, phases = null, label = null, finished 
  * Does a title already carry the project's prefix? Pure.
  *
  * With a ticket (feat-title-ticket decision 9) the prefix a name is given may
- * not start with the bare code at all (`SKS-29 · mine`), so a title that
+ * not start with the bare code and a space (`SKS-132 · mine`), so a title that
  * starts with what `titlePrefix` builds is prefixed too. The bare code still
  * counts, as before: a name given before its spec was linked reads `SKS ·
  * mine`, and is left as typed.

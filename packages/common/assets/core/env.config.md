@@ -462,9 +462,10 @@ through to a documented conservative default; see the field notes below.
   //   anywhere else          SKS · <the session's first prompt, cut to 40
   //                          characters>
   //   after /spec-complete   SKS ✅ <spec>   (SKS ➖ <spec> after /spec-cancel)
-  // A spec linked to a ticket carries its id right after the code:
-  //   SKS #132 🔄 <done>/<total> <spec>, SKS #132 ✅ <spec>. An id that starts
-  //   with the code stands in for it (SKS-29 🔄 1/4 <spec>).
+  // A spec linked to a ticket carries its number joined to the code:
+  //   SKS-132 🔄 <done>/<total> <spec>, SKS-132 ✅ <spec>, for ticket #132.
+  //   A tracker key that already starts with the code is shown as it is
+  //   (SKS-29), and any other key beside the code (SKS ENG-29).
   // SKS is this project's three-letter code. `code` sets it for everyone on
   // the project; unset, it is derived from the project's name on first use,
   // skipping codes the other projects on this machine hold, and kept on this
@@ -475,7 +476,7 @@ through to a documented conservative default; see the field notes below.
   // move to another spec, shows on the next one. A session you named
   // yourself (`/spec-tab <name>`) is left alone across phases, until you hand
   // it back with a bare `/spec-tab` or it moves to another spec. A name keeps
-  // the prefix (`SKS · <name>`, or `SKS #132 · <name>` in a spec linked to a
+  // the prefix (`SKS · <name>`, or `SKS-132 · <name>` in a spec linked to a
   // ticket) unless you add `--no-prefix`. Handed back
   // outside a spec, it reads `SKS · No spec`. false stops all of it for this
   // project.

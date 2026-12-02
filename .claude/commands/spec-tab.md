@@ -15,7 +15,7 @@ titles are off for this project.
 
 **A name keeps the project's prefix**, so the session still reads as this
 project's in a list: `SKS · release prep`. In a spec linked to a ticket the
-prefix carries the ticket too: `SKS #132 · release prep`. `--no-prefix` gives
+prefix carries the ticket too: `SKS-132 · release prep`. `--no-prefix` gives
 the name alone, for that one naming.
 
 **A name given another way gets the prefix too**, a prompt late: the app's
