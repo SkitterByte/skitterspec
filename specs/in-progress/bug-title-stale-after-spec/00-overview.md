@@ -97,7 +97,7 @@ set mid-turn, which cannot be built.
 | # | Phase | Status |
 |---|-------|--------|
 | 1 | [Spike: does a tool hook's terminal title show and stay?](01-spike.md) | ✅ |
-| 2 | [Document the limit](02-document-limit.md) | ⬜ |
+| 2 | [Document the limit](02-document-limit.md) | ✅ |
 
 ## Impact
 
@@ -142,3 +142,7 @@ set mid-turn, which cannot be built.
   after a finish. Not in scope here.
 - 2026-12-02 — Follow-up surfaced: a tab that shows working or waiting cannot
   be built from hooks today; it needs the same upstream change as this bug.
+- 2026-12-02 — Documented: the `spec-env title` row of `reference.html` and
+  the hook's header say a title changes on a prompt, a background wake
+  included, and never mid-turn. The `todo` test is gone; two tests pin what
+  holds. Tests green.

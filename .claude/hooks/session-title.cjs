@@ -18,6 +18,15 @@
  * checkout and reaches its spec's worktree later, and a spec's phase moves
  * while the session is open, so a title set once is set too early.
  *
+ * AND NEVER MID-TURN (bug-title-stale-after-spec). Claude Code applies a
+ * `sessionTitle` from this event only: measured, it ignores one from
+ * `PostToolUse` and `Stop`, and a `terminalSequence` title from any event is
+ * written over within the turn and never reaches the phone. So a session that
+ * enters a spec part-way through a turn (`/spec`, `/spec-bug`) keeps its old
+ * title until the next prompt. A background task finishing is one: its
+ * notification arrives here as a prompt, which is why a verdict from a review
+ * wait retitles the session with nobody typing.
+ *
  * THIS SCRIPT DECIDES NOTHING, and it can never hold a prompt up. It hands
  * the session's directory, id and current title to `spec-env title`, which
  * answers `null` whenever the title is unchanged, was set by hand, or cannot
