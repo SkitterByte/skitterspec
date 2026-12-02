@@ -4993,14 +4993,24 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
  * whose hook is not installed, or whose engine the hook cannot reach, still
  * reads `named:` here while the title stays as it was.
  */
-function sayTab(config, present, flags = {}) {
+function sayTab(config, present, flags = {}, dir = null, invokedFrom = dir) {
   if (!present || config.session.title === false) {
     const why = present ? '"session": { "title": false } in specs/.core/env.config.json' : 'no specs/.core/env.config.json'
     process.stdout.write(`spec-tab: session titles are off (${why}) — nothing changed\n`)
     return
   }
   const tab = tabOf(`/spec-tab ${typeof flags.tab === 'string' ? flags.tab : ''}`)
-  const how = tab.prefix ? "after the project's prefix" : 'no prefix'
+  // In a linked spec the prefix carries the ticket (feat-title-ticket), so
+  // the line names it. A ticket that cannot be read is not mentioned.
+  let ticket = null
+  if (tab.prefix && tab.name && dir) {
+    try {
+      ticket = ticketForTitle(specForSession(dir, config, invokedFrom), config)
+    } catch {
+      ticket = null
+    }
+  }
+  const how = !tab.prefix ? 'no prefix' : ticket ? `after the project's prefix, with ticket ${ticket}` : "after the project's prefix"
   process.stdout.write(tab.name ? `spec-tab: named: ${tab.name} (${how})\n` : 'spec-tab: handed back — the default title is set\n')
 }
 
@@ -9354,7 +9364,7 @@ async function specEnv(rest) {
   // `title` is asked by a hook on every prompt, so "not configured" is an
   // answer in its own shape and never a paragraph of advice.
   if (sub === 'title' && flags.tab !== undefined) {
-    sayTab(config, present, flags)
+    sayTab(config, present, flags, dir, invokedFrom)
     return
   }
   if (!present && sub === 'title') {

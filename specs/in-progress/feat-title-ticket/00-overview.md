@@ -123,7 +123,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Ticket in a spec's own title | ✅ | [01-spec-titles.md](01-spec-titles.md) |
-| 2 | Ticket on named tabs and hand renames | ⬜ | [02-named-tabs.md](02-named-tabs.md) |
+| 2 | Ticket on named tabs and hand renames | ✅ | [02-named-tabs.md](02-named-tabs.md) |
 
 ## Open questions
 
@@ -132,3 +132,9 @@ None.
 ## Changelog
 
 - 2026-12-02 — Spec created.
+- 2026-12-02 — Phase 2: `spec-env title --tab` names the ticket the prefix
+  will carry (`after the project's prefix, with ticket #132`), not the whole
+  prefix. Spelling the code out would mean deriving it, which can write the
+  machine's kept code, and that verb sets nothing.
+- 2026-12-02 — Phase 2: the installed `.claude/commands/spec-tab.md` copy is
+  re-rendered with the asset (`pnpm relink`), as `claude-links.test.js` asks.

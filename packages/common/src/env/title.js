@@ -95,21 +95,6 @@ function tabOf(prompt) {
 }
 
 /**
- * The title for a name the user gave (feat-spec-tab decision 4). Pure.
- *
- * It keeps the project's prefix, so a named session still reads as this
- * project's in a list of several: `SKS · release prep`, or `release prep ·
- * project` without a code. NO STATE: a name is static, and `🔄 1/4` beside it
- * would be wrong by the next phase. The name is never cut, unlike a label:
- * someone typed it. `prefix: false`, or no project to name, gives it bare.
- */
-function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
-  if (!prefix) return name
-  if (code) return [code, name].join(SEPARATOR)
-  return typeof project === 'string' && project.trim() ? [name, project.trim()].join(SEPARATOR) : name
-}
-
-/**
  * A ticket id as a title carries it, or null (feat-title-ticket decision 7).
  * Pure.
  *
@@ -140,6 +125,30 @@ function titlePrefix({ code = null, ticket = null } = {}) {
   if (!code) return id
   if (!id || id.startsWith(`${code}-`)) return id || code
   return `${code} ${id}`
+}
+
+/**
+ * The title for a name the user gave (feat-spec-tab decision 4). Pure.
+ *
+ * It keeps the project's prefix, so a named session still reads as this
+ * project's in a list of several: `SKS · release prep`, or `release prep ·
+ * project` without a code. NO STATE: a name is static, and `🔄 1/4` beside it
+ * would be wrong by the next phase. The name is never cut, unlike a label:
+ * someone typed it. `prefix: false`, or no project to name, gives it bare.
+ *
+ * IN A LINKED SPEC the prefix carries the ticket (feat-title-ticket decision
+ * 3), as `titlePrefix` builds it: `SKS #132 · release prep`, or `#132 ·
+ * release prep · project` without a code. It is the prefix of the moment the
+ * name was given: a spec linked later does not reach back into a name.
+ * `prefix: false` drops the ticket with the rest (decision 4).
+ */
+function namedTitle({ name, project = null, code = null, ticket = null, prefix = true } = {}) {
+  if (!prefix) return name
+  const lead = titlePrefix({ code, ticket })
+  if (code) return [lead, name].join(SEPARATOR)
+  const parts = lead ? [lead, name] : [name]
+  if (typeof project === 'string' && project.trim()) parts.push(project.trim())
+  return parts.join(SEPARATOR)
 }
 
 /**
@@ -197,12 +206,20 @@ function titleFor({ project, spec = null, phases = null, label = null, finished 
 /**
  * Does a title already carry the project's prefix? Pure.
  *
+ * With a ticket (feat-title-ticket decision 9) the prefix a name is given may
+ * not start with the bare code at all (`SKS-29 · mine`), so a title that
+ * starts with what `titlePrefix` builds is prefixed too. The bare code still
+ * counts, as before: a name given before its spec was linked reads `SKS ·
+ * mine`, and is left as typed.
+ *
  * WHAT WOULD FOOL THIS: a name the user typed that happens to start with the
- * code (`SKS notes`) reads as prefixed and is left as typed. That is the quiet
- * way to be wrong: a title left alone, never one rewritten twice.
+ * code or the ticket (`SKS notes`, `SKS-29 notes`) reads as prefixed and is
+ * left as typed. That is the quiet way to be wrong: a title left alone, never
+ * one rewritten twice.
  */
-function hasPrefix(title, { project = null, code = null } = {}) {
-  if (code) return title === code || title.startsWith(`${code} `)
+function hasPrefix(title, { project = null, code = null, ticket = null } = {}) {
+  const starts = (lead) => Boolean(lead) && (title === lead || title.startsWith(`${lead} `))
+  if (code) return starts(code) || starts(titlePrefix({ code, ticket }))
   const tail = typeof project === 'string' && project.trim() ? SEPARATOR + project.trim() : null
   return tail ? title.endsWith(tail) : true
 }
@@ -368,7 +385,7 @@ function sessionTitle(ctx) {
       label: entry && typeof entry.label === 'string' ? entry.label : null,
       at: now.toISOString(),
     }
-    const title = namedTitle({ name: tab.name, project, code, prefix: tab.prefix })
+    const title = namedTitle({ name: tab.name, project, code, ticket: spec ? ticket : null, prefix: tab.prefix })
     // `named` is the title as given, so a `--no-prefix` name is not taken for
     // a hand rename on the next prompt and prefixed after all.
     named.named = title
@@ -402,8 +419,8 @@ function sessionTitle(ctx) {
   if (decided.entry.handsOff && typeof current === 'string' && current.trim()) {
     const was = entry && typeof entry.named === 'string' ? entry.named : null
     if (current === was) decided.entry.named = was
-    else if (!hasPrefix(current, { project, code })) {
-      decided.title = namedTitle({ name: current.trim(), project, code })
+    else if (!hasPrefix(current, { project, code, ticket: spec ? ticket : null })) {
+      decided.title = namedTitle({ name: current.trim(), project, code, ticket: spec ? ticket : null })
       decided.entry.named = decided.title
     }
   }

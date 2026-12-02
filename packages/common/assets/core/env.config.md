@@ -475,7 +475,8 @@ through to a documented conservative default; see the field notes below.
   // move to another spec, shows on the next one. A session you named
   // yourself (`/spec-tab <name>`) is left alone across phases, until you hand
   // it back with a bare `/spec-tab` or it moves to another spec. A name keeps
-  // the prefix (`SKS · <name>`) unless you add `--no-prefix`. Handed back
+  // the prefix (`SKS · <name>`, or `SKS #132 · <name>` in a spec linked to a
+  // ticket) unless you add `--no-prefix`. Handed back
   // outside a spec, it reads `SKS · No spec`. false stops all of it for this
   // project.
   "session": {

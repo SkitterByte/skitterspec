@@ -936,3 +936,143 @@ test('spec-env title: /spec-complete <name> shows the named spec with its own ti
     repo.cleanup()
   }
 })
+
+// ── the ticket on a name (feat-title-ticket phase 2) ───────────────────────
+
+test('a name given in a linked spec carries the ticket in its prefix; --no-prefix drops it all', () => {
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: '#132' }), 'SKS #132 · release prep')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: 'SKS-29' }), 'SKS-29 · release prep')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: 'ENG-29' }), 'SKS ENG-29 · release prep')
+  assert.strictEqual(namedTitle({ name: 'release prep', project: 'p', ticket: '#132' }), '#132 · release prep · p')
+  assert.strictEqual(namedTitle({ name: 'release prep', ticket: '#132' }), '#132 · release prep')
+  assert.strictEqual(
+    namedTitle({ name: 'release prep', project: 'p', code: 'SKS', ticket: '#132', prefix: false }),
+    'release prep',
+  )
+  // An id too long to show is no ticket here either.
+  assert.strictEqual(namedTitle({ name: 'x', code: 'SKS', ticket: '9'.repeat(40) }), 'SKS · x')
+})
+
+test('/spec-tab <name> in a linked spec reads code, ticket, name, and is held across a phase', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x', ticket: '#132' }
+    const phases = { done: 0, total: 2 }
+    assert.strictEqual(sessionTitle({ ...ctx, phases, prompt: 'go' }), 'SKS #132 🔄 0/2 feat-x')
+    assert.strictEqual(
+      sessionTitle({ ...ctx, phases, current: 'SKS #132 🔄 0/2 feat-x', prompt: '/spec-tab release prep' }),
+      'SKS #132 · release prep',
+    )
+    assert.strictEqual(
+      sessionTitle({ ...ctx, phases: { done: 1, total: 2 }, current: 'SKS #132 · release prep', prompt: 'more' }),
+      null,
+    )
+    assert.strictEqual(
+      sessionTitle({ ...ctx, phases, current: 'SKS #132 · release prep', prompt: '/spec-tab --no-prefix mine' }),
+      'mine',
+    )
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: 'more' }), null)
+    // Handed back, it is the spec's title again, ticket included.
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: '/spec-tab' }), 'SKS #132 🔄 0/2 feat-x')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('/spec-tab <name> with an id that stands in for the code, and with no code', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', spec: 'feat-x', phases: { done: 0, total: 2 } }
+    assert.strictEqual(
+      sessionTitle({ ...ctx, sessionId: 's1', code: 'SKS', ticket: 'SKS-29', prompt: '/spec-tab mine' }),
+      'SKS-29 · mine',
+    )
+    assert.strictEqual(
+      sessionTitle({ ...ctx, sessionId: 's1', code: 'SKS', ticket: 'SKS-29', current: 'SKS-29 · mine', prompt: 'more' }),
+      null,
+    )
+    assert.strictEqual(sessionTitle({ ...ctx, sessionId: 's2', ticket: '#132', prompt: '/spec-tab mine' }), '#132 · mine · p')
+    assert.strictEqual(
+      sessionTitle({ ...ctx, sessionId: 's2', ticket: '#132', current: '#132 · mine · p', prompt: 'more' }),
+      null,
+    )
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a hand rename in a linked spec is given the ticket prefix a prompt late, once', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x', ticket: '#132' }
+    const phases = { done: 0, total: 2 }
+    sessionTitle({ ...ctx, phases, prompt: 'go' })
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'mine', prompt: 'more' }), 'SKS #132 · mine')
+    assert.strictEqual(sessionTitle({ ...ctx, phases, current: 'SKS #132 · mine', prompt: 'more' }), null)
+    assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a name that already starts with the code or the ticket prefix is not prefixed again', () => {
+  const linked = { project: 'p', code: 'SKS', ticket: '#132' }
+  assert.strictEqual(hasPrefix('SKS #132 · mine', linked), true)
+  assert.strictEqual(hasPrefix('SKS · mine', linked), true)
+  assert.strictEqual(hasPrefix('SKS-29 · mine', { project: 'p', code: 'SKS', ticket: 'SKS-29' }), true)
+  assert.strictEqual(hasPrefix('SKS-29', { project: 'p', code: 'SKS', ticket: 'SKS-29' }), true)
+  assert.strictEqual(hasPrefix('#132 · mine · p', { project: 'p', ticket: '#132' }), true)
+  assert.strictEqual(hasPrefix('mine', linked), false)
+  assert.strictEqual(hasPrefix('SKS-29x', { project: 'p', code: 'SKS', ticket: 'SKS-29' }), false)
+  const s = scratch()
+  try {
+    // Named before the spec was linked: the old prefix is left as typed.
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x' }
+    const phases = { done: 0, total: 2 }
+    assert.strictEqual(sessionTitle({ ...ctx, phases, prompt: '/spec-tab mine' }), 'SKS · mine')
+    assert.strictEqual(sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS · mine', prompt: 'more' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, phases, ticket: 'SKS-29', current: 'SKS · mine', prompt: 'more' }), null)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a named tab outside a spec takes no ticket, whatever it is handed', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', ticket: '#132' }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: '/spec-tab release prep' }), 'SKS · release prep')
+    assert.strictEqual(sessionTitle({ ...ctx, current: 'SKS · release prep', prompt: 'more' }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, sessionId: 's2', prompt: 'first' }), 'SKS · first')
+    assert.strictEqual(sessionTitle({ ...ctx, sessionId: 's2', current: 'mine', prompt: 'more' }), 'SKS · mine')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('spec-env title: /spec-tab in a linked spec worktree names it with the ticket, and --tab says so', async () => {
+  const repo = project()
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    fs.writeFileSync(
+      path.join(wt, 'specs/in-progress/feat-alpha/00-overview.md'),
+      linkedOverview('github_identifier: "#132"'),
+    )
+    const at = ['--dir', wt, '--session', 's1']
+    assert.strictEqual(await title([...at, '--prompt', '/spec-tab release prep']), 'ACM #132 · release prep')
+    assert.strictEqual(await title([...at, '--current', 'ACM #132 · release prep', '--prompt', 'carry on']), null)
+    assert.strictEqual(
+      await tabLine(['--dir', wt, '--tab', 'release prep']),
+      "spec-tab: named: release prep (after the project's prefix, with ticket #132)",
+    )
+    assert.strictEqual(await tabLine(['--dir', wt, '--tab', 'release prep --no-prefix']), 'spec-tab: named: release prep (no prefix)')
+    // An unlinked spec's worktree says nothing about a ticket.
+    const beta = repo.addWorktree('feat-beta')
+    assert.strictEqual(
+      await tabLine(['--dir', beta, '--tab', 'release prep']),
+      "spec-tab: named: release prep (after the project's prefix)",
+    )
+  } finally {
+    repo.cleanup()
+  }
+})
