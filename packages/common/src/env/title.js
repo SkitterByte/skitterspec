@@ -50,6 +50,24 @@ function labelOf(prompt) {
   return flat.length > LABEL_LENGTH ? flat.slice(0, LABEL_LENGTH - 1).trimEnd() + '…' : flat
 }
 
+/**
+ * Is this prompt the harness's own, not something the user typed? Pure.
+ *
+ * A background task finishing reaches a `UserPromptSubmit` hook as a prompt
+ * whose text is its `<task-notification>` block (measured,
+ * bug-title-stale-after-spec phase 1). It names nothing, so it is never a
+ * label. Only a prompt that STARTS with the tag counts, as in `finishOf`: one
+ * that mentions it is a question about it. A label cut from one starts the
+ * same way, which is how one already recorded is told.
+ *
+ * WHAT WOULD FOOL THIS: a prompt the user typed that opens with the tag is
+ * taken for a notification and gives no label. That is the quiet way round: a
+ * title left as it was until the next prompt.
+ */
+function isNotice(prompt) {
+  return typeof prompt === 'string' && /^\s*<task-notification>/.test(prompt)
+}
+
 // Where a session is up to, as the icons the phase index already uses
 // (feat-session-title-idle decision 9): a title is plain text, so an emoji is
 // the only colour it can carry.
@@ -441,7 +459,12 @@ function sessionTitle(ctx) {
   // (feat-session-title-idle decision 5).
   const handBack = current === HAND_BACK || Boolean(tab)
   const fresh = Boolean(entry && entry.finished && !spec)
-  const label = handBack ? NO_SPEC : (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
+  //
+  // A background task's notification is no label (`isNotice`): the title is
+  // left as it is and the next typed prompt gives one. A label one already
+  // left on the record is dropped the same way.
+  const kept = entry && typeof entry.label === 'string' && !isNotice(entry.label) ? entry.label : null
+  const label = handBack ? NO_SPEC : (!fresh && kept) || (isNotice(prompt) ? null : labelOf(prompt))
   const wanted = titleFor({ project, spec, phases, label, code, ticket, finished })
   const decided = decideTitle({ wanted, current, spec, entry, handBack, now })
   decided.entry.label = label || null
@@ -516,6 +539,7 @@ module.exports = {
   TITLES_FILE,
   titlesPath,
   labelOf,
+  isNotice,
   ticketOf,
   titlePrefix,
   titleFor,

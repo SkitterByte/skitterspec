@@ -36,6 +36,7 @@ const {
   pruneTitles,
   sessionTitle,
   readTitles,
+  writeTitles,
   titlesPath,
   markCleared,
   finishOf,
@@ -675,6 +676,62 @@ test('a /clear and a finish still take a label from the prompt, not No spec', ()
     const inSpec = { ...ctx, spec: 'feat-x', phases: { done: 2, total: 2 } }
     assert.strictEqual(sessionTitle({ ...inSpec, prompt: '/spec-complete', finished: 'complete' }), '✅ feat-x · p')
     assert.strictEqual(sessionTitle({ ...ctx, current: '✅ feat-x · p', prompt: 'what next' }), 'what next · p')
+  } finally {
+    s.cleanup()
+  }
+})
+
+// A background task finishing reaches the hook as a prompt whose text is the
+// harness's notification, not anything the user typed
+// (bug-title-label-task-notification).
+const NOTICE = '<task-notification>\n<task-id>bdfk28xb8</task-id>\n<status>completed</status>\n</task-notification>'
+
+test('a task notification is never a label: after a finish, after a /clear, and as a first prompt', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    const inSpec = { ...ctx, spec: 'feat-x', phases: { done: 2, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...inSpec, prompt: '/spec-complete', finished: 'complete' }), '✅ feat-x · p')
+    // The finished title stays through the notification, and the prompt after
+    // it still starts the session afresh.
+    assert.strictEqual(sessionTitle({ ...ctx, current: '✅ feat-x · p', prompt: NOTICE }), null)
+    assert.strictEqual(sessionTitle({ ...ctx, current: '✅ feat-x · p', prompt: 'what next' }), 'what next · p')
+
+    markCleared({ rootDir: s.dir, config: CONFIG, sessionId: 'new' })
+    const neu = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 'new' }
+    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: NOTICE }), null)
+    assert.strictEqual(sessionTitle({ ...neu, current: 'before clear', prompt: 'hi again' }), 'hi again · p')
+
+    const first = { ...ctx, sessionId: 'first' }
+    assert.strictEqual(sessionTitle({ ...first, prompt: NOTICE }), null)
+    assert.strictEqual(sessionTitle({ ...first, prompt: 'hello' }), 'hello · p')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a label a notification already left behind is dropped on the next prompt', () => {
+  const s = scratch()
+  try {
+    const bad = '<task-notification> <task-id>bdfk28xb8</task…'
+    writeTitles(s.dir, CONFIG, {
+      s1: { titles: [`${bad} · p`], handsOff: false, label: bad, at: new Date().toISOString() },
+    })
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', current: `${bad} · p` }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'carry on' }), 'carry on · p')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent about notifications: a typed prompt that mentions one, and a notification in a spec', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1' }
+    assert.strictEqual(sessionTitle({ ...ctx, prompt: 'why did <task-notification> show up?' }), 'why did <task-notification> show up? · p')
+    // In a spec the title never came from the label, so a wake still retitles.
+    const inSpec = { ...ctx, sessionId: 's2', spec: 'feat-x', phases: { done: 1, total: 2 } }
+    assert.strictEqual(sessionTitle({ ...inSpec, prompt: NOTICE }), '🔄 1/2 feat-x · p')
   } finally {
     s.cleanup()
   }
