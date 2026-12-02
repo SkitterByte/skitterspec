@@ -67,15 +67,15 @@ It is marked `todo` so the suite stays green until phase 2.
 
 ## Acceptance criteria
 
-- A session that enters a spec's worktree mid-turn shows that spec's title on
-  its terminal tab before the turn ends, with no prompt typed.
-- The next prompt sets the session's name to the same title, as today.
-- A tab named by hand (`/rename`, `/spec-tab <name>`) is never overwritten.
-- A tool call that changes nothing prints nothing, and costs no engine call
-  the user would notice.
-- `session.title: false` stops it; no engine reachable stays silent.
-- If phase 1 shows the terminal does not keep such a title, nothing ships and
-  the limit is documented instead.
+Reshaped after phase 1 (decision 3); the original set asked for a tab title
+set mid-turn, which cannot be built.
+
+- Phase 1's measurements are in the Changelog.
+- The docs say a title changes on a typed prompt or a background task
+  finishing, and never mid-turn.
+- A test pins that a background task's notification retitles a session in a
+  spec worktree.
+- The suite carries no `todo` test for the fix that was dropped.
 
 ## Decisions
 
@@ -85,25 +85,60 @@ It is marked `todo` so the suite stays green until phase 2.
 2. **Measure before building.** Whether Warp's sidebar shows an OSC title, and
    whether Claude Code's own title updates overwrite it, is untested. Phase 1
    answers both; phase 2 is shaped by it, or dropped.
+3. **Nothing ships; the limit is documented.** Phase 1 measured every lever a
+   hook has. An OSC title is overwritten within the turn and never reaches the
+   phone; `sessionTitle` is not applied on `PostToolUse`. The stale window
+   closes on the next prompt or background wake, and that is as early as
+   skitterspec can make it. A real fix needs Claude Code to apply
+   `sessionTitle` on a tool event.
 
 ## Phases
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [Spike: does a tool hook's terminal title show and stay?](01-spike.md) | 🔄 |
-| 2 | [Set the tab title on a tool call](02-tab-title.md) | ⬜ |
+| 1 | [Spike: does a tool hook's terminal title show and stay?](01-spike.md) | ✅ |
+| 2 | [Document the limit](02-document-limit.md) | ⬜ |
 
 ## Impact
 
 | Surface | Change | Detail |
 |---------|--------|--------|
-| Hook | update | `session-title.cjs` also answers `PostToolUse` with a `terminalSequence` |
-| Config key | update | `HOOKS` gains a `session-title` entry on `PostToolUse` |
-| CLI command | update | `spec-env title` answers a tool call without recording it as a prompt |
-| Docs | update | `reference.html`, the `spec-env title` row |
+| Docs | update | `reference.html`, the `spec-env title` row: when a title changes and when it cannot |
 
 ## Changelog
 
 - 2026-12-02 — Bug reproduced; failing test added (red, `todo`). Phased: a
   spike first, because the only mid-turn lever is the terminal's title and
   nothing has measured it.
+- 2026-12-02 — Spike, measured in `osc` mode (one session, four tool calls):
+  Warp shows a `PostToolUse` hook's OSC title, but only briefly. Claude Code
+  writes its own title back within the turn, so an OSC title does not hold.
+- 2026-12-02 — Spike, measured: a background task finishing fires
+  `UserPromptSubmit`, with the task notification as its `prompt` and
+  `session_title` present. So a verdict that arrives through a review wait
+  already retitles the session, and `Commit & Start` is not stale through
+  phase 1 as the Symptom feared. The stale window is narrower: from the spec
+  appearing mid-turn until the next prompt or background wake, which is the
+  whole time a review page waits.
+- 2026-12-02 — Spike, measured: `PostToolUse` and `Stop` carry `cwd` and no
+  `session_title`.
+- 2026-12-02 — Spike, measured: the phone's session list never shows an OSC
+  title. It reads the session's name, which a `terminalSequence` does not
+  touch.
+- 2026-12-02 — Spike, measured in `name` mode: a `PostToolUse` hook's
+  `sessionTitle` is not applied. The prompt after two such answers still
+  carried the session's own title.
+- 2026-12-02 — Spike, measured in `status` mode: a `Stop` or `Notification`
+  hook's OSC title flickers and is overwritten like a tool call's, so a tab
+  cannot be made to say "waiting" this way. `Notification` does fire when a
+  question is raised, 8 seconds after the prompt, with `notification_type`
+  and no `session_title`.
+- 2026-12-02 — Phase 2 reshaped from "set the tab title on a tool call" to
+  "document the limit" (decision 3): there is nothing to build. The red test
+  goes with it.
+- 2026-12-02 — Follow-up surfaced: a background task's notification reaches
+  the title hook as a prompt, so `labelOf` can name a session
+  `<task-notification> <task-id>…` when it is the first prompt outside a spec
+  after a finish. Not in scope here.
+- 2026-12-02 — Follow-up surfaced: a tab that shows working or waiting cannot
+  be built from hooks today; it needs the same upstream change as this bug.

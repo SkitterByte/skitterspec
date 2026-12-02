@@ -2,7 +2,7 @@
 github_issue_id: "#417"
 ---
 
-# Phase 1 — Spike: does a tool hook's terminal title show and stay? 🔄
+# Phase 1 — Spike: does a tool hook's terminal title show and stay? ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -26,33 +26,33 @@ carries, recorded in the Changelog before phase 2 is built.
       tool call answers `spike tool <n>`, the end of a turn `spike stop <n>`
       and a notification `spike notify <n>`. In the other modes those two
       events only log
-- [ ] Record the answers as dated Changelog lines, and amend phase 2 to the
+- [x] Record the answers as dated Changelog lines, and amend phase 2 to the
       shape that holds, or mark it `➖` with the reason
-- [ ] Remove the registration and delete the log
-- [ ] Run `pnpm test` — green before the phase is done
+- [x] Remove the registration and delete the log
+- [x] Run `pnpm test` — green before the phase is done
 
 ## Manual steps
 
-- [ ] Start a session in this worktree in a new Warp tab
+- [x] Start a session in this worktree in a new Warp tab
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec && claude --remote-control
   ```
 
-- [ ] Send `run "sleep 20" then "echo done"` and watch the tab in Warp's
+- [x] Send `run "sleep 20" then "echo done"` and watch the tab in Warp's
       sidebar: does it read `spike osc 1` during the sleep, and still after
       the turn ends?
-- [ ] Send `say hi` and note the tab again: did the prompt put the old title
+- [x] Send `say hi` and note the tab again: did the prompt put the old title
       back?
-- [ ] Note what the phone's session list showed throughout
-- [ ] Switch the registration to `name` mode, restart the session, and repeat
+- [x] Note what the phone's session list showed throughout
+- [x] Switch the registration to `name` mode, restart the session, and repeat
       the first two prompts
 
   ```sh
   sed -i '' 's/SPIKE_TOOL_MODE=[a-z]*/SPIKE_TOOL_MODE=name/' /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec/.claude/settings.local.json
   ```
 
-- [ ] Switch to `status` mode, restart the session, and send the first prompt
+- [x] Switch to `status` mode, restart the session, and send the first prompt
       again: does the tab read `spike tool 1` during the sleep, and `spike
       stop 1` once the turn ends?
 
@@ -60,7 +60,7 @@ carries, recorded in the Changelog before phase 2 is built.
   sed -i '' 's/SPIKE_TOOL_MODE=[a-z]*/SPIKE_TOOL_MODE=status/' /Users/reubengreaves/code/skitterspec-wt/title-stale-after-spec/.claude/settings.local.json
   ```
 
-- [ ] Still in `status` mode, send `ask me a multiple-choice question` and
+- [x] Still in `status` mode, send `ask me a multiple-choice question` and
       leave it unanswered for a minute and a half: does the tab read
       `spike notify <n>` at any point?
 
