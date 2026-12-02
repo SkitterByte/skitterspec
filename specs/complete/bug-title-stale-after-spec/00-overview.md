@@ -146,3 +146,7 @@ set mid-turn, which cannot be built.
   the hook's header say a title changes on a prompt, a background wake
   included, and never mid-turn. The `todo` test is gone; two tests pin what
   holds. Tests green.
+- 2026-12-02 — The task-notification label follow-up was fixed on its own, as
+  `bug-title-label-task-notification` (#419).
+- 2026-12-02 — Completed; both phases done, tests green. No fix shipped: the
+  stale title while a review page waits remains, and is documented.
