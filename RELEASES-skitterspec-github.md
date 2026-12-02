@@ -5,6 +5,14 @@ What's new for users of skitterspec-github. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.4.1 — 2 Dec 2026
+
+### Review
+- **Fixed** — Pressing Commit & Land, Complete, Push branch or Open PR on a review page is now reported as that action, where it used to be summarised as "discuss first" and could be left uncommitted.
+
+### Title
+- **Fixed** — A session running /spec-review, /spec-resume or another spec command from the main checkout now shows that spec in its tab title, whether you named the spec or its ticket number.
+
 ## 5.4.0 — 2 Dec 2026
 
 ### Title
