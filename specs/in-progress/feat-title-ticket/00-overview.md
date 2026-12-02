@@ -122,7 +122,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Ticket in a spec's own title | ⬜ | [01-spec-titles.md](01-spec-titles.md) |
+| 1 | Ticket in a spec's own title | ✅ | [01-spec-titles.md](01-spec-titles.md) |
 | 2 | Ticket on named tabs and hand renames | ⬜ | [02-named-tabs.md](02-named-tabs.md) |
 
 ## Open questions

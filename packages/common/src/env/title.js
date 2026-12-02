@@ -33,6 +33,8 @@ const NO_SPEC = 'No spec'
 const NO_PREFIX = '--no-prefix'
 // How many of its own titles the record keeps per session, and for how long.
 // A session moves through a handful of specs and phases, not hundreds.
+// The longest ticket id a title carries (feat-title-ticket decision 7).
+const TICKET_LENGTH = 16
 const KEEP_TITLES = 50
 const KEEP_DAYS = 30
 
@@ -108,6 +110,39 @@ function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
 }
 
 /**
+ * A ticket id as a title carries it, or null (feat-title-ticket decision 7).
+ * Pure.
+ *
+ * The id comes out of a file someone edits and lands in a one-line title, so
+ * whitespace is collapsed. One over 16 characters is no ticket, never a cut
+ * one: half an id is worse than none.
+ */
+function ticketOf(id) {
+  if (typeof id !== 'string') return null
+  const flat = id.replace(/\s+/g, ' ').trim()
+  return flat && flat.length <= TICKET_LENGTH ? flat : null
+}
+
+/**
+ * What a title in a linked spec leads with (feat-title-ticket decisions 1 and
+ * 2), or null with neither a code nor a ticket. Pure.
+ *
+ *   SKS + #132     SKS #132
+ *   SKS + SKS-29   SKS-29       the id starts with the code, so it stands in
+ *   SKS + ENG-29   SKS ENG-29
+ *   no code        the ticket alone
+ *
+ * The match is exact and case-sensitive: `<code>-…`. A tracker key that is
+ * not the project's code hides nothing.
+ */
+function titlePrefix({ code = null, ticket = null } = {}) {
+  const id = ticketOf(ticket)
+  if (!code) return id
+  if (!id || id.startsWith(`${code}-`)) return id || code
+  return `${code} ${id}`
+}
+
+/**
  * The title for a session, from what it is working on. Pure.
  *
  *   in a spec with phases    🔄 n/total spec · project   (n = phases DONE)
@@ -120,6 +155,12 @@ function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
  * `SKS · label`. A title with no icon takes the separator (feat-spec-tab
  * decision 10): the bare code ran into the words after it.
  *
+ * WITH A TICKET (feat-title-ticket) a spec's title carries its id right after
+ * the code, as `titlePrefix` builds it: `SKS #132 🔄 1/4 spec`, `SKS #132 ✅
+ * spec`, `SKS #132 · spec`. Without a code the ticket leads and the project
+ * still ends it: `#132 🔄 1/4 spec · project`. A title in no spec has no
+ * ticket to carry.
+ *
  * STATE FIRST, PROJECT LAST (feat-session-title-idle decision 1). The phone's
  * session list shows about 27 characters, so the part that changes leads and
  * the part that never does goes where it is cut.
@@ -127,7 +168,7 @@ function namedTitle({ name, project = null, code = null, prefix = true } = {}) {
  * `null` without a project name, and without a spec or a label to put before
  * it: the project alone names nothing a session list does not already show.
  */
-function titleFor({ project, spec = null, phases = null, label = null, finished = null, code = null } = {}) {
+function titleFor({ project, spec = null, phases = null, label = null, finished = null, code = null, ticket = null } = {}) {
   if (typeof project !== 'string' || !project.trim()) return null
   let head
   let state = ''
@@ -145,8 +186,12 @@ function titleFor({ project, spec = null, phases = null, label = null, finished 
     if (!head) return null
   }
   // Spaced, not flush (feat-product-colours decision 2): `SKS🔄` reads badly.
-  if (code) return state ? `${code} ${state} ${head}` : [code, head].join(SEPARATOR)
-  return [state ? `${state} ${head}` : head, project.trim()].join(SEPARATOR)
+  const lead = titlePrefix({ code, ticket: spec ? ticket : null })
+  const body = state ? `${state} ${head}` : head
+  if (code) return state ? `${lead} ${body}` : [lead, body].join(SEPARATOR)
+  // No code: the ticket takes the code's place, and the project stays last.
+  if (lead) return [state ? `${lead} ${body}` : [lead, body].join(SEPARATOR), project.trim()].join(SEPARATOR)
+  return [body, project.trim()].join(SEPARATOR)
 }
 
 /**
@@ -282,7 +327,8 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
 /**
  * The whole answer for one prompt: read the record, decide, write it back.
  *
- * ctx: { rootDir, config, project, spec, phases, sessionId, current, prompt, now }
+ * ctx: { rootDir, config, project, spec, phases, sessionId, current, prompt,
+ *        code, ticket, finished, now }
  *
  * Returns the title to set, or null. Writes nothing when the feature is off,
  * when there is no session id to keep a record under, and when the record is
@@ -299,6 +345,7 @@ function sessionTitle(ctx) {
     current = null,
     prompt = null,
     code = null,
+    ticket = null,
     finished = null,
   } = ctx
   const now = ctx.now || new Date()
@@ -340,7 +387,7 @@ function sessionTitle(ctx) {
   const handBack = current === HAND_BACK || Boolean(tab)
   const fresh = Boolean(entry && entry.finished && !spec)
   const label = handBack ? NO_SPEC : (!fresh && entry && typeof entry.label === 'string' && entry.label) || labelOf(prompt)
-  const wanted = titleFor({ project, spec, phases, label, code, finished })
+  const wanted = titleFor({ project, spec, phases, label, code, ticket, finished })
   const decided = decideTitle({ wanted, current, spec, entry, handBack, now })
   decided.entry.label = label || null
   // A HAND RENAME GETS THE PREFIX TOO, a prompt late (feat-spec-tab decision
@@ -408,6 +455,8 @@ module.exports = {
   TITLES_FILE,
   titlesPath,
   labelOf,
+  ticketOf,
+  titlePrefix,
   titleFor,
   readTitles,
   writeTitles,

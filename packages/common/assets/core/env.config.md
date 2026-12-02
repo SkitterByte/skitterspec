@@ -462,6 +462,9 @@ through to a documented conservative default; see the field notes below.
   //   anywhere else          SKS · <the session's first prompt, cut to 40
   //                          characters>
   //   after /spec-complete   SKS ✅ <spec>   (SKS ➖ <spec> after /spec-cancel)
+  // A spec linked to a ticket carries its id right after the code:
+  //   SKS #132 🔄 <done>/<total> <spec>, SKS #132 ✅ <spec>. An id that starts
+  //   with the code stands in for it (SKS-29 🔄 1/4 <spec>).
   // SKS is this project's three-letter code. `code` sets it for everyone on
   // the project; unset, it is derived from the project's name on first use,
   // skipping codes the other projects on this machine hold, and kept on this

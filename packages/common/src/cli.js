@@ -5048,6 +5048,26 @@ function specForSession(dir, config, cwd) {
 }
 
 /**
+ * The id of the ticket a spec is linked to, for its session's title
+ * (feat-title-ticket decision 6), or null.
+ *
+ * NO TICKET IS NO CHANGE. An unlinked spec, a spec with no documents, an
+ * overview that will not read: each is a title exactly as it was, never an
+ * error. WHAT WOULD FOOL THIS: a spec linked on another branch than the one
+ * this worktree holds reads as unlinked until the stamp reaches it.
+ */
+function ticketForTitle(spec, config) {
+  if (!spec || spec.specless || !spec.path) return null
+  try {
+    const field = (config.branch && config.branch.identifierField) || null
+    const ticket = readTicket(safeRead(path.join(spec.path, '00-overview.md')) || '', field)
+    return ticket ? ticket.id : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * `skitterspec spec-env title --dir <cwd> --session <id> [--current <title>]
  * [--prompt <text>] [--cleared] --json` (feat-session-titles)
  *
@@ -5094,6 +5114,7 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         config,
         project: projectName(config),
         spec: spec ? spec.folder : null,
+        ticket: ticketForTitle(spec, config),
         phases,
         sessionId: flags.session,
         current: flags.current,

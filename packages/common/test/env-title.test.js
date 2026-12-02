@@ -29,6 +29,8 @@ const { run } = require('../src/cli.js')
 const { makeRepo } = require('./helpers/repo.js')
 const {
   titleFor,
+  ticketOf,
+  titlePrefix,
   labelOf,
   decideTitle,
   pruneTitles,
@@ -788,5 +790,149 @@ test('stays silent: a rename that already carries the prefix is left exactly as 
     assert.strictEqual(readTitles(s.dir, CONFIG).sessions.s1.handsOff, true)
   } finally {
     s.cleanup()
+  }
+})
+
+// ── the ticket (feat-title-ticket) ─────────────────────────────────────────
+
+test('the prefix is the code, the code and the ticket, or the ticket standing in for the code', () => {
+  assert.strictEqual(titlePrefix({ code: 'SKS' }), 'SKS')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#132' }), 'SKS #132')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'SKS-29' }), 'SKS-29')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'ENG-29' }), 'SKS ENG-29')
+  // Exact and case-sensitive: only `<code>-…` stands in.
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'sks-29' }), 'SKS sks-29')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'SKSX-29' }), 'SKS SKSX-29')
+  assert.strictEqual(titlePrefix({ ticket: '#132' }), '#132')
+  assert.strictEqual(titlePrefix({}), null)
+})
+
+test('a linked spec carries its ticket right after the code, in every shape', () => {
+  const linked = { project: 'p', spec: 'feat-x', code: 'SKS', ticket: '#132' }
+  assert.strictEqual(titleFor({ ...linked, phases: { done: 1, total: 4 } }), 'SKS #132 🔄 1/4 feat-x')
+  const phases = { done: 4, total: 4 }
+  assert.strictEqual(titleFor({ ...linked, phases, finished: 'complete' }), 'SKS #132 ✅ feat-x')
+  assert.strictEqual(titleFor({ ...linked, phases, finished: 'cancelled' }), 'SKS #132 ➖ feat-x')
+  assert.strictEqual(titleFor({ ...linked, spec: 'epic-things', phases: null }), 'SKS #132 · epic-things')
+  // An id that starts with the code stands in for it; any other shows beside it.
+  assert.strictEqual(titleFor({ ...linked, ticket: 'SKS-29', phases: { done: 1, total: 4 } }), 'SKS-29 🔄 1/4 feat-x')
+  assert.strictEqual(titleFor({ ...linked, ticket: 'SKS-29', phases: null }), 'SKS-29 · feat-x')
+  assert.strictEqual(titleFor({ ...linked, ticket: 'ENG-29', phases: { done: 1, total: 4 } }), 'SKS ENG-29 🔄 1/4 feat-x')
+})
+
+test('without a code the ticket leads and the project still ends the title', () => {
+  const linked = { project: 'skitterspec', spec: 'feat-x', ticket: '#132' }
+  assert.strictEqual(titleFor({ ...linked, phases: { done: 1, total: 4 } }), '#132 🔄 1/4 feat-x · skitterspec')
+  assert.strictEqual(titleFor({ ...linked, phases: { done: 4, total: 4 }, finished: 'complete' }), '#132 ✅ feat-x · skitterspec')
+  assert.strictEqual(titleFor({ ...linked, phases: null }), '#132 · feat-x · skitterspec')
+})
+
+test('stays silent about the ticket: unlinked, over-long, blank, or in no spec reads as before', () => {
+  const phases = { done: 1, total: 4 }
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', code: 'SKS', phases }), 'SKS 🔄 1/4 feat-x')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', code: 'SKS', phases, ticket: null }), 'SKS 🔄 1/4 feat-x')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', code: 'SKS', phases, ticket: '   ' }), 'SKS 🔄 1/4 feat-x')
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', code: 'SKS', phases, ticket: 42 }), 'SKS 🔄 1/4 feat-x')
+  // Half an id is worse than none: 17 characters is no ticket, 16 is one.
+  assert.strictEqual(ticketOf('#' + '1'.repeat(16)), null)
+  assert.strictEqual(ticketOf('#' + '1'.repeat(15)), '#' + '1'.repeat(15))
+  assert.strictEqual(ticketOf(' AB  12 '), 'AB 12')
+  assert.strictEqual(
+    titleFor({ project: 'p', spec: 'feat-x', code: 'SKS', phases, ticket: 'x'.repeat(17) }),
+    'SKS 🔄 1/4 feat-x',
+  )
+  assert.strictEqual(titleFor({ project: 'p', spec: 'feat-x', phases, ticket: 'x'.repeat(17) }), '🔄 1/4 feat-x · p')
+  // A title in no spec has no ticket to carry, whatever it is handed.
+  assert.strictEqual(titleFor({ project: 'p', label: 'hello', code: 'SKS', ticket: '#132' }), 'SKS · hello')
+  assert.strictEqual(titleFor({ project: 'p', label: 'hello', ticket: '#132' }), 'hello · p')
+})
+
+test('a title set before the ticket is replaced on the next prompt, and a spec linked mid-session gains it', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x' }
+    const phases = { done: 0, total: 2 }
+    assert.strictEqual(sessionTitle({ ...ctx, phases, prompt: 'go' }), 'SKS 🔄 0/2 feat-x')
+    // The first push stamps the id; the next prompt carries it.
+    assert.strictEqual(
+      sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS 🔄 0/2 feat-x', prompt: 'more' }),
+      'SKS #132 🔄 0/2 feat-x',
+    )
+    assert.strictEqual(sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS #132 🔄 0/2 feat-x' }), null)
+    assert.strictEqual(
+      sessionTitle({ ...ctx, phases: { done: 1, total: 2 }, ticket: '#132', current: 'SKS #132 🔄 0/2 feat-x' }),
+      'SKS #132 🔄 1/2 feat-x',
+    )
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: a session named by hand keeps its name when its spec has a ticket', () => {
+  const s = scratch()
+  try {
+    const ctx = { rootDir: s.dir, config: CONFIG, project: 'p', sessionId: 's1', code: 'SKS', spec: 'feat-x' }
+    const phases = { done: 0, total: 2 }
+    sessionTitle({ ...ctx, phases, prompt: 'go' })
+    sessionTitle({ ...ctx, phases, current: 'SKS · mine', prompt: 'more' })
+    assert.strictEqual(sessionTitle({ ...ctx, phases, ticket: '#132', current: 'SKS · mine', prompt: 'more' }), null)
+  } finally {
+    s.cleanup()
+  }
+})
+
+const linkedOverview = (frontmatter) => `---\n${frontmatter}\n---\n\n# Alpha\n`
+
+async function linkedTitle(overview, extra = {}) {
+  const repo = project(extra)
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    fs.writeFileSync(path.join(wt, 'specs/in-progress/feat-alpha/00-overview.md'), overview)
+    return await title(['--dir', wt, '--session', 's1', '--prompt', 'go'])
+  } finally {
+    repo.cleanup()
+  }
+}
+
+test('spec-env title: a linked spec carries the id its overview is stamped with', async () => {
+  const github = linkedOverview('github_identifier: "#132"\ngithub_url: "https://example.invalid/132"')
+  assert.strictEqual(await linkedTitle(github), 'ACM #132 🔄 1/3 feat-alpha')
+  // The field the project names is the one read.
+  assert.strictEqual(
+    await linkedTitle(github, { branch: { pattern: '{type}/{slug}', identifierField: 'github_identifier' } }),
+    'ACM #132 🔄 1/3 feat-alpha',
+  )
+  assert.strictEqual(await linkedTitle(linkedOverview('linear_identifier: ACM-29')), 'ACM-29 🔄 1/3 feat-alpha')
+  assert.strictEqual(await linkedTitle(linkedOverview('linear_identifier: ENG-29')), 'ACM ENG-29 🔄 1/3 feat-alpha')
+  // Git for Windows checks the frontmatter out CRLF.
+  assert.strictEqual(await linkedTitle(github.replace(/\n/g, '\r\n')), 'ACM #132 🔄 1/3 feat-alpha')
+})
+
+test('spec-env title stays silent about the ticket: no frontmatter, no id, or an over-long one', async () => {
+  assert.strictEqual(await linkedTitle('# Alpha\n'), 'ACM 🔄 1/3 feat-alpha')
+  assert.strictEqual(await linkedTitle(linkedOverview('title: Alpha')), 'ACM 🔄 1/3 feat-alpha')
+  assert.strictEqual(await linkedTitle(linkedOverview('github_identifier: ""')), 'ACM 🔄 1/3 feat-alpha')
+  assert.strictEqual(
+    await linkedTitle(linkedOverview(`github_identifier: "${'9'.repeat(40)}"`)),
+    'ACM 🔄 1/3 feat-alpha',
+  )
+})
+
+test('spec-env title: /spec-complete <name> shows the named spec with its own ticket', async () => {
+  const repo = project()
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    const beta = repo.addWorktree('feat-beta')
+    fs.writeFileSync(
+      path.join(beta, 'specs/in-progress/feat-beta/00-overview.md'),
+      linkedOverview('github_identifier: "#7"'),
+    )
+    fs.writeFileSync(path.join(beta, 'specs/in-progress/feat-beta/01-one.md'), phase('✅'))
+    assert.strictEqual(
+      await title(['--dir', wt, '--session', 's1', '--prompt', '/spec-complete feat-beta']),
+      'ACM #7 ✅ feat-beta',
+    )
+  } finally {
+    repo.cleanup()
   }
 })
