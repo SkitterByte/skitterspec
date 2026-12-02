@@ -5,6 +5,12 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.4.2 — 2 Dec 2026
+
+### Title
+- **Fixed** — A spec linked to an Azure Boards work item now shows its number joined to the project code in the tab title, as ERQ-1234 rather than ERQ AB#1234.
+- **Fixed** — A session is no longer titled after a background task's notification; sessions already titled that way correct themselves on the next prompt.
+
 ## 5.4.1 — 2 Dec 2026
 
 ### Review
