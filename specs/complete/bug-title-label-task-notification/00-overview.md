@@ -73,3 +73,4 @@ _No external surface changes — internal refactor only._
 - 2026-12-02 — Bug reproduced; failing tests added (red).
 - 2026-12-02 — Fixed: a task notification is never a label, and a recorded
   one is dropped; tests green.
+- 2026-12-02 — Completed; fix done, tests green.
