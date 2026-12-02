@@ -5,6 +5,12 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.4.0 — 2 Dec 2026
+
+### Title
+- **New** — A tab you name with /spec-tab, or rename by hand, inside a spec linked to a ticket now keeps the ticket's number in front of your name.
+- **New** — A session working on a spec that is linked to a ticket now shows the ticket's number in its tab title, right after the project code, so a tab can be matched to the board at a glance.
+
 ## 5.3.1 — 1 Dec 2026
 
 ### Settings
