@@ -140,8 +140,9 @@ back, and these steps replace §3–§5 below.
 
 2. **Read the verdict the engine judged.** The pass says what it CONCLUDED, and
    the engine prints it — `committing with <skill>`, `committing with <skill>,
-   then the next phase`, `changes requested`, `discuss first`, or
-   `commit refused — <reason>`. It is judged, not taken on trust: a committing
+   then the next phase` (or `then putting it in flight`, `then landing`),
+   `completing the spec`, `pushing the branch`, `opening a PR`,
+   `changes requested`, `discuss first`, or `commit refused — <reason>`. It is judged, not taken on trust: a committing
    verdict arriving with an open comment is refused and routed to discuss,
    because you asked for something and it therefore cannot also be fine.
    **Never re-judge it yourself, and never count anything** — read the engine's

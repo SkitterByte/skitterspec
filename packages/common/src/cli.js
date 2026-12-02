@@ -6156,6 +6156,12 @@ function verdictSaid(v) {
   // reader who pressed a green button would be told their review ended in a
   // conversation. Adding one to `COMMITTING` and not to this list is silent.
   if (v.effective === 'commit-start') return `committing with ${v.commitWith}, then putting it in flight`
+  if (v.effective === 'commit-land') return `committing with ${v.commitWith}, then landing`
+  // These three end an autonomous run, whose phases are already committed, so
+  // they name the exit and no commit.
+  if (v.effective === 'complete') return 'completing the spec'
+  if (v.effective === 'push') return 'pushing the branch'
+  if (v.effective === 'pr') return 'opening a PR'
   // Names what it does NOT do, because the reader of a mid-run page has just
   // pressed a green button and must not read it as a commit.
   if (v.effective === 'continue') return 'read — carrying on, nothing committed'

@@ -626,6 +626,53 @@ test('commit-continue says what it will do after committing', async () => {
   }
 })
 
+// #414: `commit-land` was added to `COMMITTING` and not to the `notes:` line, so
+// a Commit & Land press was stored, cleared the gate, and was then summarised
+// as `discuss first` — and a skill routing on that line did not commit.
+test('commit-land says what it will do after committing', async () => {
+  const { dir } = scaffold()
+  try {
+    const said = await review(dir, '--notes', blobFile(dir, { verdict: 'commit-land' }))
+    assert.match(said, /committing with \/commit, then landing/)
+    assert.doesNotMatch(said, /discuss first/)
+  } finally {
+    cleanup(dir)
+  }
+})
+
+// The loop is what makes the next committing verdict free: one added to
+// `COMMITTING` with no line of its own fails here rather than reading as a
+// conversation.
+test('no honoured committing verdict is summarised as "discuss first"', async () => {
+  const { COMMITTING } = require('../src/env/review.js')
+  for (const v of COMMITTING) {
+    const { dir } = scaffold()
+    try {
+      const said = await review(dir, '--notes', blobFile(dir, { verdict: v }))
+      assert.match(said, / notes: .* · \S/, `${v} says itself on the notes line`)
+      assert.doesNotMatch(said, /discuss first/, `${v} is not a discussion`)
+    } finally {
+      cleanup(dir)
+    }
+  }
+})
+
+// Stays silent: the two that really do end in a conversation still say so.
+test('discuss, and a refused commit-land, still read as what they are', async () => {
+  const { dir } = scaffold()
+  try {
+    assert.match(await review(dir, '--notes', blobFile(dir, { verdict: 'discuss' })), /discuss first/)
+    const refused = await review(
+      dir,
+      '--notes',
+      blobFile(dir, { verdict: 'commit-land', comments: [{ id: 'c1', file: 'app.js', note: 'this first' }] }),
+    )
+    assert.match(refused, /commit refused — 1 comment is unresolved/)
+  } finally {
+    cleanup(dir)
+  }
+})
+
 // --- `continue`: the mid-run verdict ----------------------------------------
 
 test('continue is a verdict, and is deliberately not a committing one', () => {
