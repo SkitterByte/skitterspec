@@ -163,6 +163,33 @@ test('a prompt in a spec worktree titles the session, then says nothing until it
   }
 })
 
+// A session reaches its spec's worktree in the middle of a turn (`/spec`,
+// `/spec-bug`, a `Commit & Start` verdict), and no prompt follows to retitle
+// it (bug-title-stale-after-spec). A session title cannot be set mid-turn, so
+// a tool call sets the terminal's own title instead.
+// RED UNTIL PHASE 2, and `todo` so the suite stays green meanwhile. Phase 1
+// measures whether the terminal shows such a title at all; if it does not,
+// this test goes with the phase.
+test('a tool call in a spec worktree sets the tab title the prompt could not', { todo: 'bug-title-stale-after-spec phase 2' }, () => {
+  const repo = project()
+  try {
+    const wt = repo.addWorktree('feat-alpha')
+    const asked = fire(repo.dir, prompt(repo.dir, { prompt: 'write a spec' }))
+    assert.strictEqual(JSON.parse(asked.stdout).hookSpecificOutput.sessionTitle, 'ACM · write a spec')
+    const tool = fire(wt, {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      session_id: 's1',
+      cwd: wt,
+      session_title: 'ACM · write a spec',
+    })
+    assert.strictEqual(tool.status, 0)
+    assert.deepStrictEqual(JSON.parse(tool.stdout || 'null'), { terminalSequence: '\u001b]0;ACM 🔄 1/2 feat-alpha\u0007' })
+  } finally {
+    repo.cleanup()
+  }
+})
+
 test('a session renamed by hand gets the prefix once, then keeps its name in silence', () => {
   const repo = project()
   try {
