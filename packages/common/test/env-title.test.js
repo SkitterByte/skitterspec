@@ -863,13 +863,21 @@ test('the prefix is the code, the code and the ticket, or the ticket standing in
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'SKSX-29' }), 'SKS SKSX-29')
   // A bare number joins the code, with or without its `#`.
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '132' }), 'SKS-132')
+  // Azure Boards stamps `AB#1234`: its number joins the code like a bare one.
+  assert.strictEqual(titlePrefix({ code: 'ERQ', ticket: 'AB#1234' }), 'ERQ-1234')
   // Neither a bare number nor a key: beside the code, as stamped.
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#12a' }), 'SKS #12a')
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'GH#12' }), 'SKS GH#12')
+  // Stays silent: only Azure's exact `AB#<digits>` joins, never a lookalike.
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'LAB#12' }), 'SKS LAB#12')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'ab#12' }), 'SKS ab#12')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'AB12' }), 'SKS AB12')
+  assert.strictEqual(titlePrefix({ code: 'SKS', ticket: 'AB#12a' }), 'SKS AB#12a')
   assert.strictEqual(titlePrefix({ code: 'SKS', ticket: '#' }), 'SKS #')
   // No code: nothing to join, so the id is shown as stamped.
   assert.strictEqual(titlePrefix({ ticket: '#132' }), '#132')
   assert.strictEqual(titlePrefix({ ticket: '132' }), '132')
+  assert.strictEqual(titlePrefix({ ticket: 'AB#1234' }), 'AB#1234')
   assert.strictEqual(titlePrefix({}), null)
 })
 
@@ -884,6 +892,7 @@ test('a linked spec carries its ticket joined to the code, in every shape', () =
   assert.strictEqual(titleFor({ ...linked, ticket: 'SKS-29', phases: { done: 1, total: 4 } }), 'SKS-29 🔄 1/4 feat-x')
   assert.strictEqual(titleFor({ ...linked, ticket: 'SKS-29', phases: null }), 'SKS-29 · feat-x')
   assert.strictEqual(titleFor({ ...linked, ticket: 'ENG-29', phases: { done: 1, total: 4 } }), 'SKS ENG-29 🔄 1/4 feat-x')
+  assert.strictEqual(titleFor({ ...linked, code: 'ERQ', ticket: 'AB#1234', phases: { done: 1, total: 4 } }), 'ERQ-1234 🔄 1/4 feat-x')
 })
 
 test('without a code the ticket leads and the project still ends the title', () => {

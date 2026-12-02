@@ -464,6 +464,7 @@ through to a documented conservative default; see the field notes below.
   //   after /spec-complete   SKS ✅ <spec>   (SKS ➖ <spec> after /spec-cancel)
   // A spec linked to a ticket carries its number joined to the code:
   //   SKS-132 🔄 <done>/<total> <spec>, SKS-132 ✅ <spec>, for ticket #132.
+  //   Azure Boards' AB#132 reads the same, SKS-132: the AB# is dropped.
   //   A tracker key that already starts with the code is shown as it is
   //   (SKS-29), and any other key beside the code (SKS ENG-29).
   // SKS is this project's three-letter code. `code` sets it for everyone on

@@ -155,6 +155,7 @@ function ticketOf(id) {
  * 10), or null with neither a code nor a ticket. Pure.
  *
  *   SKS + #132     SKS-132      a bare number joins the code
+ *   ERQ + AB#1234  ERQ-1234     so does Azure Boards' number
  *   SKS + SKS-29   SKS-29       the id starts with the code, so it stands in
  *   SKS + ENG-29   SKS ENG-29
  *   no code        the ticket alone, as stamped
@@ -168,12 +169,18 @@ function ticketOf(id) {
  * that is not the project's code hides nothing. WHAT WOULD FOOL THIS: an id
  * that is neither a bare number nor a key (`GH#12`) is shown beside the code
  * as stamped, which is the quiet way round.
+ *
+ * `AB#` IS AZURE BOARDS' CONSTANT PREFIX, not a project key: every work item
+ * in every project reads `AB#<n>`, so it says nothing the code does not and
+ * `ERQ AB#1234` spent five characters of a 27-character list on it. Only the
+ * exact `AB#<digits>` joins. WHAT WOULD FOOL THIS: another tracker stamping
+ * `AB#<n>` for a project keyed AB would lose its key to the code.
  */
 function titlePrefix({ code = null, ticket = null } = {}) {
   const id = ticketOf(ticket)
   if (!code) return id
   if (!id) return code
-  const bare = /^#?(\d+)$/.exec(id)
+  const bare = /^(?:AB#|#)?(\d+)$/.exec(id)
   if (bare) return `${code}-${bare[1]}`
   return id.startsWith(`${code}-`) ? id : `${code} ${id}`
 }
