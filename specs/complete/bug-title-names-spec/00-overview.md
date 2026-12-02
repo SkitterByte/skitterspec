@@ -91,3 +91,4 @@ expected: 'ACM-983 🔄 0/1 feat-beta',
   yields to a command that names a spec.
 - 2026-12-02 — Fixed: lifecycle commands' spec refs resolve (name or ticket) and
   pin the session title; test green.
+- 2026-12-02 — Completed; fix done, tests green.
