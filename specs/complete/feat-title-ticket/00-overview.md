@@ -149,3 +149,4 @@ None.
 - 2026-12-02 — After phase 2: a bare-number id is shown as `<code>-N`
   (`SKS-410`), not `SKS #410` (decision 10, phase 3). The summary, acceptance criteria, solution table
   and decisions 1 to 3 were updated to show it.
+- 2026-12-02 — Completed; all phases done, tests green.
