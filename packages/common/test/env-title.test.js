@@ -40,6 +40,7 @@ const {
   markCleared,
   finishOf,
   tabOf,
+  namedSpecOf,
   namedTitle,
   hasPrefix,
 } = require('../src/env/title.js')
@@ -1085,5 +1086,56 @@ test('spec-env title: /spec-tab in a linked spec worktree names it with the tick
     )
   } finally {
     repo.cleanup()
+  }
+})
+
+// ── a spec named on the prompt (bug-title-names-spec) ──────────────────────
+
+test('spec-env title: a /spec-* command naming a spec titles the session after it, by name or ticket alike', async () => {
+  const repo = project()
+  try {
+    repo.addWorktree('feat-alpha')
+    fs.writeFileSync(
+      path.join(repo.dir, 'specs/in-progress/feat-beta/00-overview.md'),
+      linkedOverview('github_identifier: "#983"'),
+    )
+    const t = (session, prompt, current) =>
+      title(['--dir', repo.dir, '--session', session, ...(current ? ['--current', current] : []), '--prompt', prompt])
+    // Fresh session, on the base branch in the primary checkout: name and ticket agree.
+    assert.strictEqual(await t('byName', '/spec-review feat-beta'), 'ACM-983 🔄 0/1 feat-beta')
+    assert.strictEqual(await t('byRef', '/spec-review #983'), 'ACM-983 🔄 0/1 feat-beta')
+    assert.strictEqual(await t('bare', '/spec-review 983'), 'ACM-983 🔄 0/1 feat-beta')
+    // A handed-back session (`No spec`) takes the named spec too — the second tab.
+    assert.strictEqual(await t('handed', '/spec-tab .'), 'ACM · No spec')
+    assert.strictEqual(await t('handed', '/spec-review 983', 'ACM · No spec'), 'ACM-983 🔄 0/1 feat-beta')
+    // It stays on that spec for the prompts after, until something moves it.
+    assert.strictEqual(await t('handed', 'is it still on main?', 'ACM-983 🔄 0/1 feat-beta'), null)
+    assert.strictEqual(await t('handed', '/spec-tab', 'ACM-983 🔄 0/1 feat-beta'), 'ACM · No spec')
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('stays silent: a /spec-* argument that names no spec leaves the title as before', async () => {
+  const repo = project()
+  try {
+    const t = (prompt, current) =>
+      title(['--dir', repo.dir, '--session', 's1', ...(current ? ['--current', current] : []), '--prompt', prompt])
+    assert.strictEqual(await t('/spec-review feat-nope'), 'ACM · /spec-review feat-nope')
+    // `/spec` takes a description, never a spec: the label stays the first prompt's.
+    assert.strictEqual(await t('/spec add a login page', 'ACM · /spec-review feat-nope'), null)
+    assert.strictEqual(await title(['--dir', repo.dir, '--session', 's2', '--prompt', '/spec-review #4040']), 'ACM · /spec-review #4040')
+  } finally {
+    repo.cleanup()
+  }
+})
+
+test('namedSpecOf reads the spec a lifecycle command names, and nothing else', () => {
+  assert.strictEqual(namedSpecOf('/spec-review #983'), '#983')
+  assert.strictEqual(namedSpecOf('  /spec-review feat-x please'), 'feat-x')
+  assert.strictEqual(namedSpecOf('/spec-next --auto feat-x'), 'feat-x')
+  assert.strictEqual(namedSpecOf('/spec-resume 983 the deploy is out'), '983')
+  for (const p of ['/spec-review', '/spec add a page', '/spec-bug it broke', '/spec-complete feat-x', '/spec-tab x', 'run /spec-review 9', '/spec-reviewing x', null]) {
+    assert.strictEqual(namedSpecOf(p), null, String(p))
   }
 })

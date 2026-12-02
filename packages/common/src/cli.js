@@ -91,7 +91,7 @@ const {
   readPhases,
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
-const { sessionTitle, markCleared, finishOf, tabOf } = require('./env/title.js')
+const { sessionTitle, markCleared, finishOf, tabOf, namedSpecOf, readTitles } = require('./env/title.js')
 const { readLocal } = require('./env/ide.js')
 
 const { ensureCode, codeFor, normaliseCode } = require('./env/code.js')
@@ -347,7 +347,7 @@ const {
 } = require('./env/mainguard.js')
 const { planIntegrate, planIntegrateCheckout, planIntegratePr, planIntegrateDocs } = require('./env/integrate.js')
 const { specBranchDocs, preferBranches } = require('./env/specbranches.js')
-const { findTarget, planResume, planReopen, resumeLines, reopenLines, blockingNext } = require('./env/resume.js')
+const { findTarget, planResume, planReopen, resumeLines, reopenLines, blockingNext, sameRef } = require('./env/resume.js')
 const { parseRemote, prFor, prPlanCommand, prAbandonCommand, preferRemoteBase, mergedAtHead } = require('./env/host.js')
 const { collectDisposition } = require('./env/disposition.js')
 const { planHandoff } = require('./env/handoff.js')
@@ -5058,6 +5058,40 @@ function specForSession(dir, config, cwd) {
 }
 
 /**
+ * The spec a typed ref names — a folder name, or a ticket in any spelling
+ * `/spec-resume` takes (`#983`, `983`, `AB#983`) — resolved, or null
+ * (bug-title-names-spec).
+ *
+ * NULL ON EVERY CANNOT-TELL. A ref that matches nothing, matches two specs, or
+ * matches a spec that will not resolve here (one that lives only on a branch)
+ * leaves the title as it was. WHAT WOULD FOOL THIS: a spec linked on its
+ * branch but not on the copy read here is not found by its ticket until the
+ * stamp reaches that copy; its name still finds it.
+ */
+function specNamedBy(dir, config, ref) {
+  if (typeof ref !== 'string' || !ref.trim()) return null
+  try {
+    const copies = specCopies(dir, config)
+    let folder = copies.some((c) => c.folder === ref) ? ref : null
+    if (!folder) {
+      const field = (config.branch && config.branch.identifierField) || null
+      const linked = new Set(
+        copies
+          .filter((c) => {
+            const t = readTicket(c.overview || '', field)
+            return t && sameRef(t.id, ref)
+          })
+          .map((c) => c.folder),
+      )
+      if (linked.size === 1) folder = [...linked][0]
+    }
+    return folder ? resolveSpecWithWorktree(dir, config, folder) : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * The id of the ticket a spec is linked to, for its session's title
  * (feat-title-ticket decision 6), or null.
  *
@@ -5102,6 +5136,18 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
     if (flags.cleared) markCleared({ rootDir: dir, config, sessionId: flags.session })
     else if (config.session.title !== false) {
       let spec = specForSession(dir, config, invokedFrom)
+      // Where the session stands names no spec, the prompt's command may, and
+      // a command an earlier prompt ran may have (bug-title-names-spec). A
+      // hand-back (`/spec-tab`) is the session leaving that spec, so it does
+      // not bring the remembered one back.
+      let pinned = null
+      if (!spec && !tabOf(flags.prompt)) {
+        const typed = namedSpecOf(flags.prompt)
+        const read = typed ? null : readTitles(dir, config)
+        const kept = read && !read.corrupt && read.sessions[flags.session] ? read.sessions[flags.session].pinned : null
+        spec = specNamedBy(dir, config, typed || kept)
+        pinned = spec ? spec.folder : null
+      }
       // `/spec-complete` and `/spec-cancel` mark the session finished on the
       // prompt that runs them (feat-session-title-idle decisions 4 and 7).
       const finish = finishOf(flags.prompt)
@@ -5131,6 +5177,7 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         prompt: flags.prompt,
         code: sessionCode(dir, config, spec),
         finished,
+        pinned,
       })
     }
   } catch {
@@ -5629,24 +5676,12 @@ function soleActiveRun(stateDir) {
 }
 
 /**
- * `skitterspec spec-env resume <name|#N> [--reopen] [--json]` (feat-spec-resume)
- *
- * Which in-flight spec the argument means, what it is blocked on, and — where
- * this machine has no worktree for it — the commands that rebuild one from its
- * branch. Plans and prints; creates nothing, moves nothing, asks no tracker.
- * A refusal exits 1. A completed spec's refusal carries an `offer` of
- * `--reopen` (feat-resume-reopen), which plans a fresh branch at the base and
- * the move back to in-progress.
- *
- * Every copy of the spec this clone can see is read — the checkout it runs
- * from, each live worktree, and each spec branch (local, then remote-tracking,
- * never fetched) — because under `land.specDocs: "branch"` an in-flight spec
- * may exist nowhere else than its branch, and on the base branch its bucket
- * reads `backlog` whatever it really is. `env/resume.js` picks which copy
- * speaks.
+ * Every copy of every spec this checkout can see, for a lookup by name or
+ * ticket: the checkout the command ran from, each spec's own worktree, and the
+ * spec branches (`specBranchDocs`). Shared by `/spec-resume` and the session
+ * title (bug-title-names-spec), so a ref names the same spec in both.
  */
-function specEnvResume(dir, config, arg, flags = {}) {
-  const git = gitReader(dir)
+function specCopies(dir, config, git = gitReader(dir)) {
   const prefix = prefixOf(config)
   const ownTree = (folder) => resolveSpecless(folder, dir, config, { spec: true }).worktreePath
   const copies = []
@@ -5677,6 +5712,36 @@ function specEnvResume(dir, config, arg, flags = {}) {
   }
   for (const b of specBranchDocs(git, config, base)) {
     copies.push({ folder: b.folder, bucket: b.bucket, origin: 'branch', local: b.local, ref: b.ref, overview: b.overview, phases: b.phases })
+  }
+  return copies
+}
+
+/**
+ * `skitterspec spec-env resume <name|#N> [--reopen] [--json]` (feat-spec-resume)
+ *
+ * Which in-flight spec the argument means, what it is blocked on, and — where
+ * this machine has no worktree for it — the commands that rebuild one from its
+ * branch. Plans and prints; creates nothing, moves nothing, asks no tracker.
+ * A refusal exits 1. A completed spec's refusal carries an `offer` of
+ * `--reopen` (feat-resume-reopen), which plans a fresh branch at the base and
+ * the move back to in-progress.
+ *
+ * Every copy of the spec this clone can see is read — the checkout it runs
+ * from, each live worktree, and each spec branch (local, then remote-tracking,
+ * never fetched) — because under `land.specDocs: "branch"` an in-flight spec
+ * may exist nowhere else than its branch, and on the base branch its bucket
+ * reads `backlog` whatever it really is. `env/resume.js` picks which copy
+ * speaks.
+ */
+function specEnvResume(dir, config, arg, flags = {}) {
+  const git = gitReader(dir)
+  const ownTree = (folder) => resolveSpecless(folder, dir, config, { spec: true }).worktreePath
+  const copies = specCopies(dir, config, git)
+  let base = null
+  try {
+    base = resolveBaseBranch(config, git)
+  } catch {
+    // An unresolvable base: no merge check, and never read as on the base.
   }
 
   // Bare means what every bare spec-env verb means: the worktree you are

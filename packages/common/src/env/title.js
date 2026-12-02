@@ -94,6 +94,30 @@ function tabOf(prompt) {
   return { name: name && name !== HAND_BACK ? name : null, prefix: !words.includes(NO_PREFIX) }
 }
 
+// The lifecycle commands whose first argument is a spec, by name or ticket
+// (bug-title-names-spec). `/spec`, `/spec-bug` and the other authoring
+// commands take a description, and `/spec-complete` and `/spec-cancel` have
+// `finishOf`; none of those is here.
+const NAMES_A_SPEC = new Set([
+  'review', 'resume', 'start', 'next', 'diff', 'push', 'park', 'pr', 'land', 'ide', 'status', 'sync', 'reviewed',
+])
+
+/**
+ * The spec a prompt's lifecycle command names, as typed (`feat-x`, `#983`,
+ * `983`), or null. Pure.
+ *
+ * Only a prompt that STARTS with one of those commands counts, as in
+ * `finishOf`. The argument is the first word that is not a flag, so
+ * `/spec-next --auto feat-x` names `feat-x`. Whether it names a spec at all is
+ * the caller's to find out: this only says what was typed.
+ */
+function namedSpecOf(prompt) {
+  if (typeof prompt !== 'string') return null
+  const m = prompt.trim().match(/^\/spec-([a-z]+)(?=\s|$)(.*)$/s)
+  if (!m || !NAMES_A_SPEC.has(m[1])) return null
+  return m[2].trim().split(/\s+/).find((w) => w && !w.startsWith('-')) || null
+}
+
 /**
  * A ticket id as a title carries it, or null (feat-title-ticket decision 7).
  * Pure.
@@ -354,7 +378,11 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
  * The whole answer for one prompt: read the record, decide, write it back.
  *
  * ctx: { rootDir, config, project, spec, phases, sessionId, current, prompt,
- *        code, ticket, finished, now }
+ *        code, ticket, finished, pinned, now }
+ *
+ * `pinned` is the spec folder to remember as the one a command named, when
+ * `spec` came from a prompt or from that memory rather than from where the
+ * session stands (bug-title-names-spec).
  *
  * Returns the title to set, or null. Writes nothing when the feature is off,
  * when there is no session id to keep a record under, and when the record is
@@ -373,6 +401,7 @@ function sessionTitle(ctx) {
     code = null,
     ticket = null,
     finished = null,
+    pinned = null,
   } = ctx
   const now = ctx.now || new Date()
   if (!config || !config.session || config.session.title === false) return null
@@ -437,6 +466,12 @@ function sessionTitle(ctx) {
   // session's next prompt does not lose its label to a finish it never showed.
   if (finished && spec && decided.entry.titles.includes(wanted)) decided.entry.finished = true
   else delete decided.entry.finished
+  // THE SPEC A COMMAND NAMED STAYS THE SESSION'S (bug-title-names-spec), so
+  // the prompts after `/spec-review #983` in the primary checkout still read
+  // as that spec. A finish, a hand-back, a `/clear` or a worktree that names a
+  // spec of its own drops it: the caller passes `pinned` only while none has.
+  if (pinned && !finished) decided.entry.pinned = pinned
+  else delete decided.entry.pinned
   try {
     writeTitles(rootDir, config, pruneTitles({ ...read.sessions, [sessionId]: decided.entry }, now))
   } catch {
@@ -492,6 +527,7 @@ module.exports = {
   markCleared,
   finishOf,
   tabOf,
+  namedSpecOf,
   namedTitle,
   hasPrefix,
 }
