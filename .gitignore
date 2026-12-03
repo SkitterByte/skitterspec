@@ -22,6 +22,9 @@ node_modules/
 /packages/skitterspec-azure-boards/bin/
 /packages/skitterspec-azure-boards/src/
 
+# scripts/install-local.js packs the distributions here for a global install
+/.local-install/
+
 # Per-spec isolation: machine-local slot registry + volume backups (never committed)
 /.spec-env/
 

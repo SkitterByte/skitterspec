@@ -12,6 +12,25 @@ workspaces. Each distribution publishes independently, on its own cadence:
 | `skitterspec-linear` | `@skitterbyte/skitterspec-linear` | `packages/skitterspec-linear` — **parked** |
 | `skitterspec-jira` | `@skitterbyte/skitterspec-jira` | `packages/skitterspec-jira` — **parked** |
 
+### Trying a change without a release
+
+A release is for other people. To run a change yourself, install this
+checkout's build as the global skitterspec instead:
+
+```sh
+pnpm install:local          # this machine's global install
+pnpm install:local --vm     # and the Windows VM's, from the same tarballs
+pnpm install:local --plan   # print what it would do
+```
+
+It packs each distribution already installed globally (on each machine; it
+never adds one), installs the tarballs with `npm i -g`, and prints each
+install's `--version`, which names the commit the build came from (`+dirty`
+when the tree had uncommitted changes). `--vm` needs vm-bridge's `vm` on PATH
+and reaches the tarballs over `\\Mac\Home`. Run it from the primary checkout
+on `main`, so both machines carry the same commit, then `skitterspec update`
+in each project, since skills only reach a project through `update`.
+
 ### Parked distributions
 
 A **parked** distribution keeps its source in the repo but is not built, released

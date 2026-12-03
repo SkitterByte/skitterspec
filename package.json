@@ -27,6 +27,7 @@
     "relink": "node scripts/claude-relink.js",
     "dev:sync": "node scripts/dev-sync.js",
     "dev:unlink": "node scripts/dev-unlink.js",
+    "install:local": "node scripts/install-local.js",
     "release": "node scripts/release.js",
     "approve": "node scripts/approve-release.cjs",
     "preversion": "node scripts/no-root-version.js"
