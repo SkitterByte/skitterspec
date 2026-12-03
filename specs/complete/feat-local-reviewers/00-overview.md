@@ -72,3 +72,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-03 — Spec created. Surfaced by LSC: its `env.config.json` is committed and shared, so a reviewer pointing at one machine's script would fail for the whole team.
 - 2026-12-03 — Autonomous run: phase 1 built and committed (8e437288), no stops; ended on pause.
+- 2026-12-03 — Completed; phase done, tests green (5183 passed).
