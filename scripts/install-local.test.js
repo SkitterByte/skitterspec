@@ -22,6 +22,7 @@ function fakeRun({ mac = ['skitterspec'], inVm = ['skitterspec'], vmOn = true, f
     const inner = cmd === 'vm' ? args : [cmd, ...args]
     const where = cmd === 'vm' ? 'vm' : 'mac'
     if (inner[0] === 'npm' && inner[1] === 'ls') return ls(...(where === 'vm' ? inVm : mac))
+    if (cmd === process.execPath) return 'built\n'
     if (inner[0] === 'npm' && inner[1] === 'pack') return JSON.stringify([{ filename: `skitterbyte-${path.basename(opts.cwd)}-1.0.0.tgz` }])
     if (inner[0] === 'npm' && inner[1] === 'i') return failInstall === where ? null : 'added 1 package'
     if (inner[1] === '--version' || inner[0] === '--version' || args[0] === '--version') return '1.0.0 (abc123def456)\n'
@@ -54,6 +55,9 @@ test('installs only the distributions already installed on this machine', () => 
   assert.strictEqual(main([], { run, log: out.log, home: path.dirname(OUT) }), 0)
   const packed = calls.filter((c) => c.args[0] === 'pack').map((c) => path.basename(c.cwd))
   assert.deepStrictEqual(packed, ['skitterspec', 'skitterspec-azure-boards'])
+  assert.ok(calls.filter((c) => c.args[0] === 'pack').every((c) => c.args.includes('--ignore-scripts')), 'prepack would rebuild and pollute --json')
+  const buildAt = calls.findIndex((c) => c.cmd === process.execPath)
+  assert.ok(buildAt >= 0 && buildAt < calls.findIndex((c) => c.args[0] === 'pack'), 'builds once, before packing')
   const install = calls.find((c) => c.cmd === 'npm' && c.args[0] === 'i')
   assert.deepStrictEqual(install.args.slice(2).map((t) => path.basename(t)), ['skitterbyte-skitterspec-1.0.0.tgz', 'skitterbyte-skitterspec-azure-boards-1.0.0.tgz'])
   assert.ok(!calls.some((c) => c.cmd === 'vm'), 'no VM without --vm')
@@ -104,4 +108,13 @@ test('--plan prints and installs nothing', () => {
 test('an unknown argument is refused', () => {
   const { run } = fakeRun()
   assert.strictEqual(main(['--yes'], { run, log: quiet().log, home: path.dirname(OUT) }), 2)
+})
+
+test('a failed build installs nothing', () => {
+  const { run: base, calls } = fakeRun()
+  const run = (cmd, args, opts) => (cmd === process.execPath ? (calls.push({ cmd, args }), null) : base(cmd, args, opts))
+  const out = quiet()
+  assert.strictEqual(main([], { run, log: out.log, home: path.dirname(OUT) }), 1)
+  assert.ok(!calls.some((c) => c.args && c.args[0] === 'pack'))
+  assert.match(out.lines.join('\n'), /build failed/)
 })

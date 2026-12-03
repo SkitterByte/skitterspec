@@ -78,7 +78,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Reviewer findings block a ready PR | ✅ | [01-findings-block-ready.md](01-findings-block-ready.md) |
 | 2 | `--version` names its commit | ✅ | [02-version-commit.md](02-version-commit.md) |
 | 3 | Grill asks for each criterion's proof | ✅ | [03-grill-proof.md](03-grill-proof.md) |
-| 4 | Install a local build globally, Mac and VM | ⬜ | [04-install-local.md](04-install-local.md) |
+| 4 | Install a local build globally, Mac and VM | ✅ | [04-install-local.md](04-install-local.md) |
 
 ## Open questions
 
@@ -89,3 +89,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-03 — Spec created.
 - 2026-12-03 — Phase 1: the reviewer run moved into `cachedReviewerRun`, shared by the page and `disposition --reviewers`, so both key one cache. Branch scope includes uncommitted and untracked files, as the page does.
 - 2026-12-03 — Decided: the reviewer for LSC is a read-only Claude command (Read, Grep, Glob only) reviewing against the spec, not CodeRabbit, which would send client code to a new third party and cannot check against the spec. Configured in LSC, not here.
+- 2026-12-03 — Phase 4: install-local builds once and packs with `--ignore-scripts`, because each distribution's `prepack` rebuilt it and printed into npm pack's `--json` answer. The VM side runs with `VM_DIR=C:\` so `vm` works from a Mac folder off the VM drive.
+- 2026-12-03 — Phase 4's real run was made from this spec's worktree, not the primary checkout, since the script is not on `main` until this lands: Mac and VM both report `25.4.2 (f57af14b82ab+dirty)`, dirty only for this spec's own uncommitted documents. Re-run from `main` after landing for a clean stamp.

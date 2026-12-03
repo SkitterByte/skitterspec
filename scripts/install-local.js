@@ -135,13 +135,19 @@ function main(argv, deps = {}) {
     return 0
   }
 
-  // npm pack runs each distribution's `prepack`, which builds it — and the
-  // build is what stamps the commit `--version` reports.
+  // Build once, here, and pack with --ignore-scripts. Each distribution's
+  // `prepack` would build it again and print to stdout, which corrupts the
+  // `--json` answer npm pack gives. The build is what stamps the commit
+  // `--version` reports.
+  if (run(process.execPath, [path.join(ROOT, 'scripts', 'build-dist.js'), 'all'], { cwd: ROOT }) === null) {
+    log('install-local: the build failed — nothing installed')
+    return 1
+  }
   fs.rmSync(OUT, { recursive: true, force: true })
   fs.mkdirSync(OUT, { recursive: true })
   const tarballs = {}
   for (const d of wanted) {
-    const packed = run('npm', ['pack', '--pack-destination', OUT, '--json'], { cwd: path.join(ROOT, 'packages', d) })
+    const packed = run('npm', ['pack', '--ignore-scripts', '--pack-destination', OUT, '--json'], { cwd: path.join(ROOT, 'packages', d) })
     let file = null
     try {
       file = JSON.parse(packed)[0].filename
