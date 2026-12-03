@@ -71,6 +71,10 @@ not write the spec until this is resolved.
   2. **Scope & non-goals** — explicit out-of-scope items, and the
      **acceptance criteria**: what someone checks, without reading the code,
      to call the work done (they become `## Acceptance criteria`).
+     **Each criterion names its proof**: the test, or the command and what it
+     prints, that shows it holds. A criterion nobody can name a proof for is
+     not finished: ask until it has one, or until it is cut. This is the
+     cheapest place to catch a requirement that was never thought through.
   3. **Affected areas** — concrete files/modules/packages this touches.
   4. **Proposed solution shape** — the chosen approach and the alternatives
      rejected, with the reason (this becomes "Decisions").
@@ -326,7 +330,7 @@ in summary mode this is what the ticket leads with.>
 
 ## Acceptance criteria
 
-- <an observable check, from Phase A item 2 — one per line>
+- <an observable check, from Phase A item 2 — one per line, ending with its proof: (proven by `<test or command>`)>
 
 ## Decisions
 

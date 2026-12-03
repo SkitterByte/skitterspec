@@ -77,7 +77,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Reviewer findings block a ready PR | ✅ | [01-findings-block-ready.md](01-findings-block-ready.md) |
 | 2 | `--version` names its commit | ✅ | [02-version-commit.md](02-version-commit.md) |
-| 3 | Grill asks for each criterion's proof | ⬜ | [03-grill-proof.md](03-grill-proof.md) |
+| 3 | Grill asks for each criterion's proof | ✅ | [03-grill-proof.md](03-grill-proof.md) |
 | 4 | Install a local build globally, Mac and VM | ⬜ | [04-install-local.md](04-install-local.md) |
 
 ## Open questions
