@@ -71,3 +71,4 @@ was never looked for.
   and names its source, and re-parking replaces it. A confirmation would be
   the question this fix removes.
 - 2026-12-03 — Fixed: bare park infers the reason; tests green.
+- 2026-12-03 — Completed; fix done, tests green.
