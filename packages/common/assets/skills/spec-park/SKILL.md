@@ -16,7 +16,7 @@ other skill reads it: `/spec-resume` shows it first, `/spec-next` stops before
 building past it, and `/spec-todo` and the ticket both say *parked* rather than
 *stalled*.
 
-The argument is `"<reason>" [--until YYYY-MM-DD] [--phase N] [<spec>]`.
+The argument is `["<reason>"] [--until YYYY-MM-DD] [--phase N] [<spec>]`.
 
 ## 1. Find the spec
 
@@ -32,9 +32,29 @@ middle of. A spec with no worktree here is still parked, on its branch, after
 `/spec-resume` has put it back on this machine. Say that in `Next` rather
 than writing into a tree that is not there.
 
-**A reason is required.** A bare `/spec-park` asks for one and writes nothing.
-"Blocked" with no reason is the silence this exists to replace. The reason is
-what the person coming back acts on.
+**A line is never written without a reason.** "Blocked" with no reason is the
+silence this exists to replace. The reason is what the person coming back acts
+on. A reason given is used as written.
+
+**Bare, infer the reason before asking for it.** A park usually follows the
+wait being named, so the reason is already known. Look in two places, in this
+order:
+
+1. **This session.** What the reader was just told, or said, the work waits on:
+   "phase 3 needs this released to Test first", "the platform team has to
+   enable it". Keep their words.
+2. **The spec.** The next unfinished phase's open `## Manual steps`, or a wait
+   its tasks or Notes name.
+
+An inferred reason names the thing waited on: a deploy, a release, a team. Where
+the wait plainly holds one phase, park that phase as `--phase N` would.
+Otherwise park the spec. A run that inferred says in `Notes` that the reason was
+inferred and from where, so a wrong one is caught at a glance and re-parking
+replaces it.
+
+**Ask only when neither names one.** Ask once, and write nothing until it is
+answered. **Never invent one.** "Waiting" or "blocked on external work" is the
+missing reason again, in more words.
 
 ## 2. Write the line
 
@@ -81,8 +101,8 @@ End with the block defined in `.claude/rules/spec-reports.md`.
 **Verdicts**
 
 - `✅`: the line is written and committed.
-- `⏸`: refused (not in progress, no reason, no worktree here). Nothing
-  changed.
+- `⏸`: refused (not in progress, no worktree here, or no reason given, found
+  or answered). Nothing changed.
 
 **Fields:** `Tracker` · `Spec` · `Built` · `Notes` · `Untouched` ·
 `Follow-ups` · `Next`

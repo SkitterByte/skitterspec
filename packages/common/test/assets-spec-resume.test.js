@@ -79,12 +79,32 @@ test('every provider\'s intake door offers /spec-resume for an already-adopted t
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'assets', 'skills', name, 'SKILL.md'), 'utf8')
 
-test('/spec-park needs a reason, writes Blocked on:, and keeps the worktree', () => {
+test('/spec-park writes Blocked on: with a reason, and keeps the worktree', () => {
   const park = read('spec-park')
-  assert.match(park, /\*\*A reason is required\.\*\*/)
+  assert.match(park, /\*\*A line is never written without a reason\.\*\*/)
   assert.match(park, /> \*\*Blocked on:\*\* <reason> \(until <YYYY-MM-DD>\)/)
   assert.match(park, /\*\*The worktree stays\.\*\*/)
   assert.doesNotMatch(park, /spec-env down/)
+})
+
+// A bare `/spec-park` typed straight after the session was told what the spec
+// waits on used to ask for the reason it had just been given
+// (bug-park-infers-reason).
+test('/spec-park infers the reason from the session or the spec before it asks', () => {
+  const park = read('spec-park')
+  assert.match(park, /\*\*Bare, infer the reason before asking for it\.\*\*/)
+  assert.match(park, /\*\*Ask only when neither names one\.\*\*/)
+  assert.match(park, /^The argument is `\["<reason>"\] /m)
+  assert.doesNotMatch(park, /A bare `\/spec-park` asks for one/)
+})
+
+// STAYS SILENT: inferring must not become inventing. A wait nothing named is
+// still asked about, and a date is still only ever one the reader gave.
+test('stays silent: /spec-park invents no reason and infers no date', () => {
+  const park = read('spec-park')
+  assert.match(park, /\*\*Never invent one\.\*\*/)
+  assert.match(park, /says in `Notes` that the reason was\s+inferred and from where/)
+  assert.match(park, /Never infer one from "a week"/)
 })
 
 test('/spec-next stops before a blocked phase and names /spec-resume as the exit', () => {
