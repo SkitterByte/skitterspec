@@ -1143,6 +1143,63 @@ function withGapPin(config, dir) {
   return config
 }
 
+// THE MACHINE-LOCAL OVERLAY (feat-local-reviewers). A person's own reviewers,
+// in a file under `.spec-env/`, which every install ignores and which lives
+// beside the registry on this machine only. The committed config is shared, so
+// a reviewer pointing at one machine's script would fail for the whole team.
+const LOCAL_CONFIG_FILE = join('.spec-env', 'env.config.local.json')
+
+// The keys the overlay may carry. One, deliberately: a general overlay would
+// let one machine quietly change team policy (guards, landing).
+const LOCAL_KEYS = { review: ['reviewers'] }
+
+/**
+ * Read the overlay. Never throws. Returns `{ file, reviewers, bad, notes }`:
+ * `reviewers` normalised and ready to append, `bad` the dropped entries as
+ * `{ index, reason }`, `notes` one line each for anything else to say.
+ *
+ * ABSENT IS THE USUAL CASE and says nothing. Everything that goes wrong is the
+ * harmless direction: an unreadable file or a stray key is said once and
+ * contributes nothing, so the committed config is never worse for it.
+ */
+function readLocalOverlay(dir) {
+  const file = join(dir, LOCAL_CONFIG_FILE)
+  const none = { file, reviewers: [], bad: [], notes: [] }
+  let raw
+  try {
+    raw = readFileSync(file, 'utf-8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return none
+    return { ...none, notes: [`could not be read (${error.code || error.message}); ignored`] }
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    return { ...none, notes: [`is not valid JSON (${error.message}); ignored`] }
+  }
+  if (!isObject(parsed)) return { ...none, notes: ['is not a JSON object; ignored'] }
+  const notes = []
+  for (const top of Object.keys(parsed)) {
+    if (!LOCAL_KEYS[top]) {
+      notes.push(`"${top}" is not allowed here (only review.reviewers); ignored`)
+      continue
+    }
+    if (!isObject(parsed[top])) continue
+    for (const sub of Object.keys(parsed[top])) {
+      if (!LOCAL_KEYS[top].includes(sub)) notes.push(`"${top}.${sub}" is not allowed here (only review.reviewers); ignored`)
+    }
+  }
+  const list = isObject(parsed.review) && Array.isArray(parsed.review.reviewers) ? parsed.review.reviewers : []
+  return { file, reviewers: normalizeReviewers(list), bad: collectBadReviewers({ review: { reviewers: list } }), notes }
+}
+
+/** Append the overlay's reviewers after the committed ones. Mutates `config`. */
+function withLocalOverlay(config, local) {
+  if (local.reviewers.length) config.review.reviewers = [...config.review.reviewers, ...local.reviewers]
+  return config
+}
+
 function loadEnvConfig(dir = process.cwd()) {
   const base = defaults()
   const file = join(dir, CONFIG_FILE)
@@ -1152,12 +1209,14 @@ function loadEnvConfig(dir = process.cwd()) {
     raw = readFileSync(file, 'utf-8')
   } catch (error) {
     if (error.code === 'ENOENT') {
+      const local = readLocalOverlay(dir)
       return {
-        config: applyProviderSpecDocs(applyProviderEnvDefaults(base, null), null, dir),
+        config: withLocalOverlay(applyProviderSpecDocs(applyProviderEnvDefaults(base, null), null, dir), local),
         present: false,
         unknown: [],
         deprecated: [],
         badReviewers: [],
+        local,
       }
     }
     throw error
@@ -1170,17 +1229,21 @@ function loadEnvConfig(dir = process.cwd()) {
     throw new Error(`Invalid ${CONFIG_FILE.split(sep).join('/')}: ${error.message}`)
   }
 
+  const local = readLocalOverlay(dir)
   return {
-    config: withGapPin(applyProviderSpecDocs(applyProviderEnvDefaults(mergeConfig(base, parsed), parsed), parsed, dir), dir),
+    config: withLocalOverlay(withGapPin(applyProviderSpecDocs(applyProviderEnvDefaults(mergeConfig(base, parsed), parsed), parsed, dir), dir), local),
     present: true,
     unknown: collectUnknownKeys(parsed),
     deprecated: collectDeprecatedKeys(parsed),
     badReviewers: collectBadReviewers(parsed),
+    local,
   }
 }
 
 module.exports = {
   loadEnvConfig,
+  readLocalOverlay,
+  LOCAL_CONFIG_FILE,
   setProviderEnvDefaults,
   setProviderConfigFile,
   providerConfigured,

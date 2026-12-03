@@ -62,7 +62,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Read local reviewers | 🔄 | [01-local-reviewers.md](01-local-reviewers.md) |
+| 1 | Read local reviewers | ✅ | [01-local-reviewers.md](01-local-reviewers.md) |
 
 ## Open questions
 

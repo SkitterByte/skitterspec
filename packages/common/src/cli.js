@@ -9505,7 +9505,7 @@ async function specEnv(rest) {
   const anchor = primaryAnchor(dir, gitReader(dir))
   dir = anchor.dir
 
-  const { config, present, unknown, deprecated, badReviewers } = loadEnvConfig(dir)
+  const { config, present, unknown, deprecated, badReviewers, local } = loadEnvConfig(dir)
   attachProject(config, anchor)
   // `title` is asked by a hook on every prompt, so "not configured" is an
   // answer in its own shape and never a paragraph of advice.
@@ -9561,6 +9561,14 @@ async function specEnv(rest) {
     process.stderr.write(
       `spec-env: ${ENV_CONFIG_LABEL} — review.reviewers[${bad.index}] ${bad.reason}; it is ignored.\n`,
     )
+  }
+  // The machine-local overlay's own advisories, naming its file so nobody
+  // goes looking for the problem in the committed config.
+  if (local) {
+    for (const note of local.notes) process.stderr.write(`spec-env: .spec-env/env.config.local.json ${note}.\n`)
+    for (const bad of local.bad) {
+      process.stderr.write(`spec-env: .spec-env/env.config.local.json — review.reviewers[${bad.index}] ${bad.reason}; it is ignored.\n`)
+    }
   }
 
   // A `use` NAMING AN ADAPTER THIS BUILD DOES NOT HAVE, said here rather than

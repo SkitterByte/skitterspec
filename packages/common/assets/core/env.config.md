@@ -784,6 +784,16 @@ through to a documented conservative default; see the field notes below.
   //       `command` is a shell line run with the worktree as its cwd.
   // Both take an optional `timeout` in seconds (default 180).
   //
+  // YOUR OWN REVIEWERS, ON THIS MACHINE ONLY. This file is committed and shared,
+  // so a reviewer listed here runs for everyone, and one pointing at a script on
+  // your machine fails for everyone else. List it instead in
+  // `.spec-env/env.config.local.json` in the primary checkout, which no install
+  // commits:
+  //   { "review": { "reviewers": [ { "name": "…", "command": "…" } ] } }
+  // Same entry shapes as here. Local reviewers run after the team's, never
+  // instead of them, from every worktree. That file may carry
+  // `review.reviewers` and nothing else; any other key is reported and ignored.
+  //
   // `format` is the output contract, and today there is one: `rdjsonl` — one
   // JSON object per line, reviewdog's diagnostic shape:
   //   {"path":"src/a.js","range":{"start":{"line":12}},"severity":"ERROR","message":"…"}
