@@ -2,9 +2,9 @@
 github_issue_id: "#442"
 ---
 
-# Phase 1 — Read local reviewers ⬜
+# Phase 1 — Read local reviewers 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
 
 **Goal:** reviewers in `.spec-env/env.config.local.json` run beside the committed ones, proven by `env-config-local.test.js` and a CLI test.
 
