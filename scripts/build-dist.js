@@ -50,6 +50,40 @@ const commonSeams = () => loadFragments(path.join(PKGS, 'common', 'seams'))
 // v1→v2/v2→v3 moves and the Linear provider's v8→v9 remap, and a guide that
 // isn't in the published tarball may as well not exist (it wasn't, and a field
 // report read as "no migration path" as a result).
+// THE BUILD STAMP (feat-review-stopgap). `src/build-info.json` names the
+// commit a distribution was built from, so `skitterspec --version` can tell two
+// local builds apart — the Mac's global install and the VM's, say — where the
+// version number alone cannot. Built output only: `src/` is gitignored.
+//
+// WHAT WOULD FOOL THIS: a build from a tree with uncommitted edits is not that
+// commit, so it is stamped `dirty`. Untracked files count, which can mark a
+// build dirty for a scratch file that never reached it — the harmless
+// direction, since it only asks the reader to look closer. No git at all (a
+// tarball unpacked somewhere) writes no stamp, and `--version` then prints the
+// bare version rather than a guess.
+function buildStamp(root = ROOT, run = execGit) {
+  const commit = run(root, ['rev-parse', '--short=12', 'HEAD'])
+  if (!commit) return null
+  const status = run(root, ['status', '--porcelain'])
+  return { commit, dirty: status === null ? null : status.length > 0 }
+}
+
+function execGit(cwd, args) {
+  try {
+    return require('node:child_process')
+      .execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .trim()
+  } catch {
+    return null
+  }
+}
+
+function writeStamp(srcDir, stamp = buildStamp()) {
+  if (!stamp) return
+  fs.mkdirSync(srcDir, { recursive: true })
+  fs.writeFileSync(path.join(srcDir, 'build-info.json'), `${JSON.stringify(stamp, null, 2)}\n`)
+}
+
 function copyMigrationGuide(out) {
   copyFile(path.join(ROOT, 'MIGRATION.md'), path.join(out, 'MIGRATION.md'))
 }
@@ -200,6 +234,7 @@ function buildBase(out = path.join(PKGS, 'skitterspec')) {
   copyTree(path.join(common, 'bin'), path.join(out, 'bin'))
 
   copyMigrationGuide(out)
+  writeStamp(path.join(out, 'src'))
   guardNoWorkspaceRequires(path.join(out, 'src'))
   guardNoWorkspaceRequires(path.join(out, 'bin'))
   return out
@@ -250,6 +285,7 @@ function buildProvider(providerName, distName, out = path.join(PKGS, distName)) 
   copyTree(path.join(provider, 'bin'), path.join(out, 'bin'), srcRoot)
 
   copyMigrationGuide(out)
+  writeStamp(srcRoot)
   guardNoWorkspaceRequires(srcRoot)
   guardNoWorkspaceRequires(path.join(out, 'bin'))
   return out
@@ -286,6 +322,8 @@ module.exports = {
   // build — a parked dist included, since a stale build can still sit there.
   ALL_DISTS,
   DISTS,
+  buildStamp,
+  writeStamp,
   copyMigrationGuide,
   WORKSPACE_REQUIRE_RE,
   rewriteRequires,

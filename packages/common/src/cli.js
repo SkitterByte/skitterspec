@@ -406,6 +406,27 @@ const {
 
 const pkg = require('../package.json')
 
+/**
+ * The build stamp `build-dist.js` writes beside this file in a distribution:
+ * `{ commit, dirty }`. Null when there is none — running from source, or a
+ * build made without git — and null when it cannot be read, so `--version`
+ * falls back to the bare version and never prints a commit it is unsure of.
+ */
+function readBuildStamp(dir = __dirname) {
+  try {
+    const stamp = JSON.parse(fs.readFileSync(path.join(dir, 'build-info.json'), 'utf8'))
+    return stamp && typeof stamp.commit === 'string' && /^[0-9a-f]{4,40}$/.test(stamp.commit) ? stamp : null
+  } catch {
+    return null
+  }
+}
+
+/** `25.4.2 (abc123def456)`, `… (abc123def456+dirty)`, or the bare version. Pure. */
+function versionLine(version, stamp) {
+  if (!stamp) return version
+  return `${version} (${stamp.commit}${stamp.dirty ? '+dirty' : ''})`
+}
+
 // Commands this (tracker-free) base does NOT ship, and the distribution that
 // does. Without this the base says only "unknown command: spec-sync", which a
 // user correctly reads as "no such feature" — nothing anywhere named the
@@ -9740,7 +9761,7 @@ async function run(argv) {
     return
   }
   if (argv.includes('--version') || argv.includes('-v')) {
-    process.stdout.write(`${pkg.version}\n`)
+    process.stdout.write(`${versionLine(pkg.version, readBuildStamp())}\n`)
     return
   }
 
@@ -9936,6 +9957,8 @@ async function run(argv) {
 }
 
 module.exports = {
+  readBuildStamp,
+  versionLine,
   SPEC_ENV_VERBS,
   run,
   parse,
