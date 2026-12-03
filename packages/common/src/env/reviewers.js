@@ -491,7 +491,36 @@ function asCached(outcomes) {
   return (outcomes || []).map((o) => (o.state === 'findings' || o.state === 'clean' ? { ...o, state: 'cached' } : o))
 }
 
+/**
+ * Run the configured reviewers over a diff, or reuse what they said about the
+ * same diff last time. Shared by the review page and `spec-env disposition
+ * --reviewers`, so a branch reviewed for one is never reviewed again for the
+ * other: both key the same cache, beside the spec's page, on the same hash.
+ *
+ * Returns `{ checks, outcomes, cached }`. Never throws: an unwritable cache
+ * costs a re-run next time, the harmless direction.
+ */
+async function cachedReviewerRun(config, { out, specFolder, files, worktree, base, scope, now, adapters = BUNDLED_ADAPTERS, run = runReviewers }) {
+  const diffHash = diffHashOf(files)
+  const { cache, corrupt } = readChecks(out, specFolder)
+  if (!corrupt && cacheHit(cache, specFolder, diffHash)) {
+    // KEYED ON THE DIFF, NOT A CLOCK. Re-reading unchanged work must not spend
+    // another review against an hourly limit — and any change at all must
+    // re-run, because findings about code that has moved on are worse than no
+    // findings.
+    return { checks: cache.checks, outcomes: asCached(cache.outcomes), cached: true }
+  }
+  const ran = await run(config, { worktree, base, scope, spec: specFolder, adapters })
+  try {
+    writeChecks(out, { version: CHECKS_VERSION, spec: specFolder, diffHash, at: now || new Date().toISOString(), checks: ran.checks, outcomes: ran.outcomes })
+  } catch {
+    /* a cache is an optimisation, never a record */
+  }
+  return { checks: ran.checks, outcomes: ran.outcomes, cached: false }
+}
+
 module.exports = {
+  cachedReviewerRun,
   CHECKS_VERSION,
   CHECKS_SUFFIX,
   OUTCOME_STATES,

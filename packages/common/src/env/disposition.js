@@ -1,5 +1,7 @@
 'use strict'
 
+const crypto = require('node:crypto')
+
 /**
  * Disposition enumeration for `spec-env disposition` — the input to
  * /spec-complete's PR-mode guard.
@@ -16,8 +18,29 @@
  * Pure: the caller reads the files and hands them over, so every shape is
  * unit-testable with no filesystem.
  *
- * @param {object} input { overview, phases: [{ file, content }] }
- * @returns {object} { tasks, phases, followUps, clean }
+ * REVIEWER FINDINGS (feat-review-stopgap). When the caller ran the project's
+ * reviewers over the branch and hands their result over as `reviewers`, an
+ * open `flag` check (severity ERROR) is a loose end like an unticked task: it
+ * keeps the PR from going ready until the operator disposes it. This is the
+ * one place a finding asks for an answer — not a commit gate, which
+ * `judgeVerdict` still never makes of one, but the last seam before anyone can
+ * merge. `confirm` checks are listed as notes and ask for nothing.
+ *
+ * A reviewer that FAILED, TIMED OUT or went MISSING is a loose end too: the
+ * operator configured a judge and did not get one, so silence here would read
+ * as a clean review. No reviewers configured is the opposite case — a project
+ * that never opted in — and adds nothing (`.claude/rules/negative-checks.md`).
+ *
+ * WHAT WOULD FOOL THIS: a finding is matched to its `Finding disposed:` line by
+ * an id hashed from source, file and message. A reviewer that rewords the same
+ * finding on a re-run mints a new id, so a disposed finding can come back.
+ * That direction asks the operator again, which is the harmless one.
+ *
+ * @param {object} input { overview, phases: [{ file, content }], reviewers? }
+ *   reviewers — { checks: [{ level, file, line, note, source }], outcomes:
+ *               [{ name, state, detail }] }, or null when none ran
+ * @returns {object} { tasks, phases, followUps, findings, notes,
+ *   reviewerProblems, clean }
  *   tasks     — unticked `- [ ]` items, per phase file, with line numbers
  *   phases    — phase-index rows whose status is not ✅ or ➖
  *   followUps — Changelog `Follow-up surfaced:` lines (all of them: whether a
@@ -57,7 +80,52 @@ function collectDisposition(input) {
     if (m) followUps.push({ text: m[1].trim() })
   }
 
-  return { tasks, phases, followUps, clean: !tasks.length && !phases.length && !followUps.length }
+  const disposed = new Set()
+  for (const line of overview.split('\n')) {
+    const m = line.match(/Finding disposed:\s*([0-9a-f]{8})\b/)
+    if (m) disposed.add(m[1])
+  }
+
+  const reviewers = input && input.reviewers
+  const findings = []
+  const notes = []
+  const reviewerProblems = []
+  if (reviewers) {
+    for (const c of reviewers.checks || []) {
+      const item = { id: findingId(c), source: c.source || null, file: c.file || null, line: c.line == null ? null : c.line, note: c.note || '' }
+      if (c.level === 'flag') {
+        if (!disposed.has(item.id)) findings.push(item)
+      } else {
+        notes.push(item)
+      }
+    }
+    for (const o of reviewers.outcomes || []) {
+      if (PROBLEM_STATES.includes(o.state)) reviewerProblems.push({ name: o.name || null, state: o.state, detail: o.detail || null })
+    }
+  }
+
+  const clean = !tasks.length && !phases.length && !followUps.length && !findings.length && !reviewerProblems.length
+  return { tasks, phases, followUps, findings, notes, reviewerProblems, clean }
 }
 
-module.exports = { collectDisposition }
+// The outcomes that mean "no review happened", as opposed to `findings`,
+// `clean` and `cached`, which all mean one did.
+const PROBLEM_STATES = ['failed', 'timeout', 'missing']
+
+/**
+ * A finding's id: eight hex characters from its source, file and message.
+ * Pure. Line numbers are left out deliberately — they move with every edit
+ * above the finding, and an id that changed on each re-run could never be
+ * disposed.
+ */
+function findingId(check) {
+  const h = crypto.createHash('sha256')
+  h.update(String((check && check.source) || ''))
+  h.update('\0')
+  h.update(String((check && check.file) || ''))
+  h.update('\0')
+  h.update(String((check && check.note) || '').trim())
+  return h.digest('hex').slice(0, 8)
+}
+
+module.exports = { collectDisposition, findingId, PROBLEM_STATES }

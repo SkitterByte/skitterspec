@@ -4,7 +4,7 @@ github_issue_id: "#425"
 
 # Phase 3 — Grill asks for each criterion's proof ⬜
 
-> Spec: [00-overview.md](00-overview.md)
+> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 
 **Goal:** `/spec` grilling requires every acceptance criterion to name the test or command that proves it, proven by an asset test on the built skill.
 

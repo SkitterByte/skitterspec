@@ -811,6 +811,15 @@ through to a documented conservative default; see the field notes below.
   // that is the counting gate this whole design exists against, and it makes a
   // reviewer's bad day into a wall.
   //
+  // ONE SEAM ASKS, and it is not a commit. When `/spec-pr` readies a PR,
+  // `spec-env disposition --reviewers` runs them over the whole branch, and an
+  // open `ERROR` finding — or a reviewer that did not run — is a loose end the
+  // operator disposes before the PR can go ready: fix it, spin it off, or drop
+  // it with a reason (`Finding disposed: <id> — <how>` in the Changelog). It
+  // asks rather than walls: every exit is one answer. So tell a reviewer to
+  // emit `ERROR` only for what should stop a merge, such as correctness,
+  // security or the spec not being met.
+  //
   // A REVIEWER THAT COULD NOT RUN SAYS SO, rather than staying silent — the one
   // place `.claude/rules/negative-checks.md` inverts. Silence is normally the
   // safe branch; here a rate-limited or unauthenticated reviewer would render

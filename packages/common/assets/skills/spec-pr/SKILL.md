@@ -81,12 +81,22 @@ automations act. Everything that needs a person happens here, in this order.
    reported, no stray uncommitted work, `spec-env checks <name>` relayed into
    `Notes`. Anything genuinely unfinished → stop `⏸`.
 2. **Disposition pass — mandatory, before anything is pushed.** Run
-   `skitterspec spec-env disposition <name> --json`. For every unticked task,
-   non-✅ phase and surfaced follow-up it lists, the user disposes it:
-   **tick** (it was done — name the evidence) · **spin off** (a follow-on
+   `skitterspec spec-env disposition <name> --reviewers --json`. `--reviewers`
+   runs the project's configured reviewers over the whole branch (reusing
+   their findings when the branch has not changed since the last run). For
+   every unticked task, non-✅ phase, surfaced follow-up, open reviewer
+   **finding** (`findings`, severity `ERROR`) and reviewer that did not run
+   (`reviewerProblems`) it lists, the user disposes it:
+   **tick** (it was done — name the evidence; for a finding, fix it and re-run,
+   and it is gone) · **spin off** (a follow-on
    ticket minted now and linked — offer `/spec` or the provider's mint) ·
    **drop** (a dated Changelog line with the reason). Batch the asking; never
    decide for them, never auto-create.
+   **A finding spun off or dropped is recorded by its id**, as a dated
+   Changelog line `Finding disposed: <id> — <spun off as #N | dropped: reason>`,
+   which is what takes it off the next run's list. A reviewer that did not run
+   is re-run, or dropped with a reason; it has no id. `notes` (non-`ERROR`
+   findings) and `reviewersSaid` go in the report's `Notes` and ask nothing.
    **Refuse to ready the PR while anything is undisposed.** `clean` proceeds
    with nothing asked.
 3. **Update the spec, as `/spec-complete` §3 does** — ticks, every phase ✅,

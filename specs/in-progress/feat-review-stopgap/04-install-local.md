@@ -4,7 +4,7 @@ github_issue_id: "#426"
 
 # Phase 4 — Install a local build globally, Mac and VM ⬜
 
-> Spec: [00-overview.md](00-overview.md)
+> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 
 **Goal:** `pnpm install:local [--vm]` puts the current build on the Mac's global install and, with `--vm`, the VM's, proven by `install-local.test.js` and one real run.
 

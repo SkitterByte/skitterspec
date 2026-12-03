@@ -4,7 +4,7 @@ github_issue_id: "#424"
 
 # Phase 2 — `--version` names its commit ⬜
 
-> Spec: [00-overview.md](00-overview.md)
+> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 
 **Goal:** `skitterspec --version` prints `<version> (<short-sha>[+dirty])` for a stamped build, proven by a CLI test and a run after `pnpm build`.
 

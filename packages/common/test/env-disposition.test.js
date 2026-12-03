@@ -50,10 +50,75 @@ test('stays silent on a finished spec: everything ticked and ✅ is clean', () =
     overview: OVERVIEW.replace(/🔄|⬜/g, '✅').replace(/^- .*Follow-up surfaced.*\n/m, ''),
     phases: [{ file: '01-data-model.md', content: '- [x] Done thing\n' }],
   })
-  assert.deepStrictEqual(d, { tasks: [], phases: [], followUps: [], clean: true })
+  assert.deepStrictEqual(d, { tasks: [], phases: [], followUps: [], findings: [], notes: [], reviewerProblems: [], clean: true })
 })
 
 test('empty input is clean, never a throw', () => {
   assert.strictEqual(collectDisposition({}).clean, true)
   assert.strictEqual(collectDisposition(null).clean, true)
+})
+
+/* ==========================================================================
+ * Reviewer findings (feat-review-stopgap)
+ * ========================================================================== */
+
+const { findingId } = require('../src/env/disposition.js')
+
+const FLAG = { level: 'flag', file: 'src/a.js', line: 12, note: 'null deref on empty list', source: 'claude' }
+const CONFIRM = { level: 'confirm', file: 'src/b.js', line: 3, note: 'consider a name', source: 'claude' }
+const DONE_OVERVIEW = `# Spec
+
+## Phases
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | Data model | ✅ | [01-data-model.md](01-data-model.md) |
+`
+
+test('an open flag finding keeps the disposition from being clean', () => {
+  const d = collectDisposition({ overview: DONE_OVERVIEW, phases: [], reviewers: { checks: [FLAG], outcomes: [{ name: 'claude', state: 'findings' }] } })
+  assert.strictEqual(d.findings.length, 1)
+  assert.strictEqual(d.findings[0].id, findingId(FLAG))
+  assert.strictEqual(d.findings[0].file, 'src/a.js')
+  assert.strictEqual(d.clean, false)
+})
+
+test('a finding named by a Finding disposed: line is no longer listed', () => {
+  const overview = `${DONE_OVERVIEW}\n## Changelog\n\n- 2026-12-03 — Finding disposed: ${findingId(FLAG)} — dropped: the list is never empty here.\n`
+  const d = collectDisposition({ overview, phases: [], reviewers: { checks: [FLAG], outcomes: [{ name: 'claude', state: 'findings' }] } })
+  assert.deepStrictEqual(d.findings, [])
+  assert.strictEqual(d.clean, true)
+})
+
+test('a confirm finding is a note and does not block', () => {
+  const d = collectDisposition({ overview: DONE_OVERVIEW, phases: [], reviewers: { checks: [CONFIRM], outcomes: [{ name: 'claude', state: 'findings' }] } })
+  assert.deepStrictEqual(d.findings, [])
+  assert.strictEqual(d.notes.length, 1)
+  assert.strictEqual(d.clean, true)
+})
+
+test('a reviewer that failed, timed out or went missing is an item to dispose', () => {
+  for (const state of ['failed', 'timeout', 'missing']) {
+    const d = collectDisposition({ overview: DONE_OVERVIEW, phases: [], reviewers: { checks: [], outcomes: [{ name: 'claude', state, detail: 'boom' }] } })
+    assert.deepStrictEqual(d.reviewerProblems, [{ name: 'claude', state, detail: 'boom' }], state)
+    assert.strictEqual(d.clean, false, state)
+  }
+})
+
+test('stays silent: no reviewers run, and clean or cached reviewers, add nothing', () => {
+  assert.strictEqual(collectDisposition({ overview: DONE_OVERVIEW, phases: [] }).clean, true)
+  assert.strictEqual(collectDisposition({ overview: DONE_OVERVIEW, phases: [], reviewers: null }).clean, true)
+  const d = collectDisposition({
+    overview: DONE_OVERVIEW,
+    phases: [],
+    reviewers: { checks: [], outcomes: [{ name: 'a', state: 'clean' }, { name: 'b', state: 'cached' }] },
+  })
+  assert.deepStrictEqual(d.reviewerProblems, [])
+  assert.strictEqual(d.clean, true)
+})
+
+test('a finding id survives a line move but not a different message', () => {
+  assert.strictEqual(findingId(FLAG), findingId({ ...FLAG, line: 40 }))
+  assert.notStrictEqual(findingId(FLAG), findingId({ ...FLAG, note: 'something else' }))
+  assert.match(findingId(FLAG), /^[0-9a-f]{8}$/)
 })

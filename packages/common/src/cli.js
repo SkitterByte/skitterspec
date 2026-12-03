@@ -333,6 +333,7 @@ const {
   writeChecks,
   cacheHit,
   asCached,
+  cachedReviewerRun,
 } = require('./env/reviewers.js')
 const { planUp, planCheckoutUp, worktreeSteps } = require('./env/provision.js')
 const { runBootstrap, describeStep } = require('./env/bootstrap.js')
@@ -486,7 +487,9 @@ Usage:
                                                   --docs: under specDocs "branch", publish only
                                 disposition <spec>
                                                   list unticked tasks, open phases and surfaced
-                                                  follow-ups to dispose before a PR goes ready
+                                                  follow-ups to dispose before a PR goes ready;
+                                                  --reviewers: also run the reviewers over the
+                                                  branch and list open ERROR findings
                                 handoff <spec>    plan handing a spec to someone else: publish
                                                   its branch, write the ticket note (--json)
                                 hotfix land <spec>
@@ -3965,7 +3968,7 @@ function specEnvHandoff(dir, config, specArg, flags = {}) {
   process.stdout.write(out.join('\n') + '\n')
 }
 
-function specEnvDisposition(dir, config, specArg, flags = {}) {
+async function specEnvDisposition(dir, config, specArg, flags = {}) {
   const spec = resolveSpecWithWorktree(dir, config, specArg)
   const tree = spec.projectPath && fs.existsSync(spec.projectPath) ? spec.projectPath : dir
   let folder = null
@@ -3982,7 +3985,11 @@ function specEnvDisposition(dir, config, specArg, flags = {}) {
     // A specless (/no-spec) branch, or a legacy bare-file spec: nothing to
     // enumerate is a clean answer, not an error.
     const msg = `spec-env disposition: ${spec.folder} — no spec documents found; nothing to enumerate.`
-    process.stdout.write(flags.json ? JSON.stringify({ spec: spec.folder, tasks: [], phases: [], followUps: [], clean: true }, null, 2) + '\n' : msg + '\n')
+    process.stdout.write(
+      flags.json
+        ? JSON.stringify({ spec: spec.folder, tasks: [], phases: [], followUps: [], findings: [], notes: [], reviewerProblems: [], clean: true }, null, 2) + '\n'
+        : msg + '\n',
+    )
     return
   }
   const overview = fs.readFileSync(path.join(folder, '00-overview.md'), 'utf-8')
@@ -3991,14 +3998,33 @@ function specEnvDisposition(dir, config, specArg, flags = {}) {
     .filter((f) => /^(?!00-)\d{2}-.*\.md$/.test(f))
     .sort()
     .map((f) => ({ file: f, content: fs.readFileSync(path.join(folder, f), 'utf-8') }))
-  const d = collectDisposition({ overview, phases })
+
+  // THE REVIEWERS, only when asked. `reviewersSaid` is one line about the
+  // whole run: why nothing ran, or that a cached run was reused. A project
+  // with none configured is told so and accused of nothing.
+  let reviewers = null
+  let reviewersSaid = null
+  if (flags.reviewers) {
+    const ran = await branchReviewerChecks(dir, config, spec)
+    if (ran.skipped) reviewersSaid = ran.skipped
+    else {
+      reviewers = { checks: ran.checks, outcomes: ran.outcomes }
+      if (ran.cached) reviewersSaid = 'reviewers: reused the findings for this exact branch diff'
+    }
+  }
+
+  const d = collectDisposition({ overview, phases, reviewers })
   if (flags.json) {
-    process.stdout.write(JSON.stringify({ spec: spec.folder, ...d }, null, 2) + '\n')
+    process.stdout.write(JSON.stringify({ spec: spec.folder, ...d, ...(reviewersSaid ? { reviewersSaid } : {}) }, null, 2) + '\n')
     return
   }
+  const said = reviewersSaid ? `  ${reviewersSaid}\n` : ''
   if (d.clean) {
     process.stdout.write(
-      `spec-env disposition: ${spec.folder} — clean (no unticked tasks, no open phases, no surfaced follow-ups).\n`,
+      `spec-env disposition: ${spec.folder} — clean (no unticked tasks, no open phases, no surfaced follow-ups` +
+        `${reviewers ? ', no open reviewer findings' : ''}).\n` +
+        said +
+        notesBlock(d.notes),
     )
     return
   }
@@ -4015,8 +4041,62 @@ function specEnvDisposition(dir, config, specArg, flags = {}) {
     out.push(`  follow-ups surfaced (${d.followUps.length}):`)
     for (const f of d.followUps) out.push(`    ${f.text}`)
   }
+  if (d.findings.length) {
+    out.push(`  open reviewer findings (${d.findings.length}):`)
+    for (const f of d.findings) out.push(`    ${f.id}  ${f.source || 'reviewer'} · ${f.file || '(no file)'}${f.line != null ? `:${f.line}` : ''}  ${f.note}`)
+  }
+  if (d.reviewerProblems.length) {
+    out.push(`  reviewers that did not run (${d.reviewerProblems.length}):`)
+    for (const r of d.reviewerProblems) out.push(`    ${r.name || 'reviewer'} — ${r.state}${r.detail ? `: ${r.detail}` : ''}`)
+  }
+  if (reviewersSaid) out.push(`  ${reviewersSaid}`)
   out.push('  dispose each before the PR goes ready: tick with evidence · spin off a ticket · drop with a reason.')
-  process.stdout.write(out.join('\n') + '\n')
+  if (d.findings.length) out.push('  record a finding\'s disposal in the Changelog: `Finding disposed: <id> — <how>`.')
+  process.stdout.write(out.join('\n') + '\n' + notesBlock(d.notes))
+}
+
+// `confirm` findings: listed for the reader, never counted.
+function notesBlock(notes) {
+  if (!notes || !notes.length) return ''
+  const out = [`  reviewer notes, nothing to dispose (${notes.length}):`]
+  for (const n of notes) out.push(`    ${n.source || 'reviewer'} · ${n.file || '(no file)'}${n.line != null ? `:${n.line}` : ''}  ${n.note}`)
+  return out.join('\n') + '\n'
+}
+
+/**
+ * The configured reviewers' checks for a spec's whole branch, as the `--final`
+ * page would show them, through the same cache. Returns `{ checks, outcomes,
+ * cached }`, or `{ skipped: <one line> }` when nothing could run.
+ *
+ * Cannot-tell is always `skipped`, never an empty result: no worktree or no
+ * merge-base means no diff was read, and an empty checks list would say the
+ * branch was reviewed and found clean.
+ */
+async function branchReviewerChecks(dir, config, spec) {
+  if (!(config.review.reviewers || []).length) {
+    return { skipped: 'reviewers: none configured (review.reviewers) — nothing reviewed, nothing blocks' }
+  }
+  if (!spec.worktreePath || !fs.existsSync(spec.worktreePath)) {
+    return { skipped: `reviewers: not run — ${spec.folder} has no worktree to review` }
+  }
+  const git = rawGitReader(spec.worktreePath)
+  const trimmed = gitReader(spec.worktreePath)
+  const base = spec.baseRef || preferRemoteBase(config, resolveBaseBranch(config, trimmed), trimmed)
+  const mergeBase = trimmed(['merge-base', base, 'HEAD'])
+  if (!mergeBase) {
+    return { skipped: `reviewers: not run — no merge-base between ${base} and ${spec.branch}` }
+  }
+  const now = new Date().toISOString()
+  const data = collectReview({ spec, git, mode: 'branch', ref: mergeBase, base, now, buttons: 'final', project: projectName(config) })
+  return cachedReviewerRun(config, {
+    out: reviewOutPath(dir, spec.folder),
+    specFolder: spec.folder,
+    files: data.files,
+    worktree: spec.worktreePath,
+    base,
+    scope: 'branch',
+    now,
+  })
 }
 
 // The files a land brings into the base branch: `base...branch`, merge-base to
@@ -7540,43 +7620,15 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
   // code these tools read, and spending a rate-limited review on one is waste.
   let reviewerOutcomes = null
   if (flags.runReviewers && !docs && (config.review.reviewers || []).length) {
-    const scope = mode === 'branch' ? 'branch' : 'working'
-    const diffHash = diffHashOf(data.files)
-    const { cache, corrupt } = readChecks(out, spec.folder)
-    let checks
-    let outcomes
-    if (!corrupt && cacheHit(cache, spec.folder, diffHash)) {
-      // KEYED ON THE DIFF, NOT A CLOCK. Re-rendering unchanged work must not
-      // spend another review against an hourly limit — and any change at all
-      // must re-run, because findings about code that has moved on are worse
-      // than no findings.
-      checks = cache.checks
-      outcomes = asCached(cache.outcomes)
-    } else {
-      const ran = await runReviewers(config, {
-        worktree: spec.worktreePath,
-        base: base || reviewBase(),
-        scope,
-        spec: spec.folder,
-        adapters: BUNDLED_ADAPTERS,
-      })
-      checks = ran.checks
-      outcomes = ran.outcomes
-      // Best-effort. A cache that could not be written costs a re-run next
-      // time, which is the harmless direction — it must never fail the render.
-      try {
-        writeChecks(out, {
-          version: CHECKS_VERSION,
-          spec: spec.folder,
-          diffHash,
-          at: now,
-          checks,
-          outcomes,
-        })
-      } catch {
-        /* a cache is an optimisation, never a record */
-      }
-    }
+    const { checks, outcomes } = await cachedReviewerRun(config, {
+      out,
+      specFolder: spec.folder,
+      files: data.files,
+      worktree: spec.worktreePath,
+      base: base || reviewBase(),
+      scope: mode === 'branch' ? 'branch' : 'working',
+      now,
+    })
     reviewerOutcomes = outcomes
     // The written review's checks lead — a person's read is what the reader
     // came for — and the machine's follow, grouped by the reviewer that
@@ -9330,6 +9382,7 @@ async function specEnv(rest) {
     out: null,
     review: null,
     runReviewers: false,
+    reviewers: false,
     notes: null,
     resolve: null,
     outcome: null,
@@ -9361,6 +9414,7 @@ async function specEnv(rest) {
     else if (args[i] === '--out') flags.out = args[++i]
     else if (args[i] === '--review') flags.review = args[++i]
     else if (args[i] === '--run-reviewers') flags.runReviewers = true
+    else if (args[i] === '--reviewers') flags.reviewers = true
     else if (args[i] === '--notes') flags.notes = args[++i]
     else if (args[i] === '--verdict') flags.verdict = args[++i]
     // `--set` keeps an EMPTY STRING rather than coercing it away: empty means
@@ -9571,7 +9625,7 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       specEnvIntegrate(dir, config, positional[0], flags)
       break
     case 'disposition':
-      specEnvDisposition(dir, config, positional[0], flags)
+      await specEnvDisposition(dir, config, positional[0], flags)
       break
     case 'handoff':
       specEnvHandoff(dir, config, positional[0], flags)
