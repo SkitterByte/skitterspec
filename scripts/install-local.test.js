@@ -64,7 +64,10 @@ test('installs only the distributions already installed on this machine', () => 
   assert.ok(out.lines.some((l) => /skitterspec update/.test(l)), 'names the update to run')
 })
 
-test('--vm installs the VM\'s own set from the same tarballs over \\\\Mac\\Home', () => {
+// --vm is driven from the Mac: vmSharePath maps a POSIX path under $HOME onto
+// the Parallels share. On a Windows runner OUT is backslashed, so the mapping
+// refuses (by design) and the run exits 1 before installing anything.
+test('--vm installs the VM\'s own set from the same tarballs over \\\\Mac\\Home', { skip: process.platform === 'win32' && '--vm runs from the Mac host; Windows paths never map onto \\\\Mac\\Home' }, () => {
   const home = path.dirname(path.dirname(OUT))
   const { run, calls } = fakeRun({ mac: ['skitterspec'], inVm: ['skitterspec-azure-boards'] })
   assert.strictEqual(main(['--vm'], { run, log: quiet().log, home }), 0)
