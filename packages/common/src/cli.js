@@ -357,6 +357,7 @@ const {
   reopenLines,
   blockingNext,
   sameRef,
+  waitState,
   parseBlockedOn,
   formatBlockedOn,
   setBlockedOn,
@@ -567,7 +568,9 @@ Usage:
                                                   rewrite a Blocked on: line's dates:
                                                   happened [--on D] turns (after Nd) into
                                                   (until D+N); check --in Nd|--on D sets
-                                                  when to ask again (prints the new line)
+                                                  when to ask again (prints the new line);
+                                                  due: this project's waits to ask about
+                                                  or resume, in one line (--json)
                                 run <action> [spec]  an autonomous run: resolve (mode + ending,
                                                   --auto|--supervised, --then pause|push|pr),
                                                   phase <n> --commit <sha>, stop --reason,
@@ -5937,7 +5940,55 @@ function specEnvResume(dir, config, arg, flags = {}) {
   process.stdout.write(flags.json ? JSON.stringify(r, null, 2) + '\n' : resumeLines(r).join('\n') + '\n')
 }
 
-const WAIT_ACTIONS = Object.freeze(['happened', 'check'])
+const WAIT_ACTIONS = Object.freeze(['happened', 'check', 'due'])
+
+/**
+ * This project's waits that want a person today: each in-progress spec's
+ * blocker on its next build, where that blocker is `ask` or `due`.
+ *
+ * Each spec is read from the copy that speaks for it (`findTarget`'s rank:
+ * its own worktree, then its branch, then this checkout), because the base
+ * branch reads `backlog` for the life of a spec and holds none of its
+ * `Blocked on:` edits.
+ *
+ * WHAT WOULD FOOL THIS: an unfetched branch. A spec parked from another
+ * machine and never fetched here is not seen, so its wait is missed — a
+ * reminder not given, never a false one. Anything that cannot be read is left
+ * out rather than reported (`.claude/rules/negative-checks.md` rule 4).
+ */
+function waitsDue(dir, config, today) {
+  let copies
+  try {
+    copies = specCopies(dir, config)
+  } catch {
+    return []
+  }
+  const identifierField = config.branch && config.branch.identifierField
+  const out = []
+  for (const folder of [...new Set(copies.map((c) => c.folder))].sort()) {
+    const found = findTarget(folder, copies, identifierField)
+    const copy = found.target
+    if (!copy || copy.bucket !== 'in-progress') continue
+    const b = blockingNext(copy)
+    const state = b ? waitState(b, today) : null
+    if (state === 'ask' || state === 'due') out.push({ spec: folder, ...b, state })
+  }
+  // Due first: it is ready to resume, where an ask is only a question.
+  return out.sort((a, b) => (a.state === b.state ? 0 : a.state === 'due' ? -1 : 1))
+}
+
+// The one line a session starts with, or null when nothing is waiting.
+function waitDueLine(waits) {
+  if (!waits.length) return null
+  const first = waits[0]
+  const where = first.where === 'spec' ? '' : ` phase ${first.where}`
+  const what =
+    first.state === 'due'
+      ? `${first.spec}${where} is due — ${first.kind ? `${first.kind}: ` : ''}${first.text}`
+      : `${first.spec}${where}: has ${first.kind ? `${first.kind}: ` : ''}${first.text} happened?`
+  const more = waits.length > 1 ? ` (+${waits.length - 1} more · skitterspec todo)` : ''
+  return `${waits.length} wait${waits.length === 1 ? '' : 's'} to look at: ${what} · /spec-resume ${first.spec}${more}`
+}
 
 /**
  * `skitterspec spec-env wait happened|check <spec> [--phase N] [--on D | --in Nd] [--json]`
@@ -5952,6 +6003,9 @@ const WAIT_ACTIONS = Object.freeze(['happened', 'check'])
  *                       any check date goes, since what it asked is answered.
  *   check --in Nd|--on D   ask again on that date: sets or replaces `(check D)`.
  *
+ *   due                 this project's `ask` and `due` waits, as one line
+ *                       (`--json`: each wait); reads only, always exits 0.
+ *
  * Every refusal writes nothing and exits 1: no such line, no such phase, a
  * date that is not a calendar date, or `happened` on a wait with no
  * `(after Nd)` to start.
@@ -5959,6 +6013,15 @@ const WAIT_ACTIONS = Object.freeze(['happened', 'check'])
 function specEnvWait(dir, config, positional, flags = {}) {
   const [action, specArg] = positional
   const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text + '\n')
+  // `due` reads, writes nothing and always exits 0: a hook asks it at every
+  // session start, and a reminder that fails is a reminder not given.
+  if (action === 'due') {
+    const waits = waitsDue(dir, config, localDay(new Date()))
+    const line = waitDueLine(waits)
+    if (flags.json) say({ ok: true, waits, line }, '')
+    else if (line) process.stdout.write(line + '\n')
+    return
+  }
   const refuse = (reason) => {
     process.exitCode = 1
     say({ ok: false, reason }, `spec-env wait: refused — ${reason}`)

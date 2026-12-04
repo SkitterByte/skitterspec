@@ -109,7 +109,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Wait grammar and state in the engine | ✅ | [01-wait-grammar.md](01-wait-grammar.md) |
 | 2 | Park, resume and the grill write and read it | ✅ | [02-skills.md](02-skills.md) |
-| 3 | Due waits in `/spec-todo` and at session start | ⬜ | [03-reminders.md](03-reminders.md) |
+| 3 | Due waits in `/spec-todo` and at session start | ✅ | [03-reminders.md](03-reminders.md) |
 
 ## Open questions
 
@@ -127,3 +127,8 @@ None.
   or not at all, and `until` beside `after` stays text. The `resume --json`
   fields are proven in `cli-spec-env-wait.test.js`, since
   `cli-spec-env-resume.test.js` covers `up`.
+- 2026-12-04 — Phase 3: the hook prints its line as `systemMessage` (seen by
+  the person) and as `additionalContext` (known to the session), and skips a
+  `/clear` or a compaction, which continue a session rather than start one.
+  Registering it in `env/hooks.js` is what wires it into `init`/`update`;
+  hook scripts ship from `assets/hooks/` with no separate manifest entry.

@@ -46,8 +46,11 @@ What the lines mean:
 - `finished:` — the specs that day completed or cancelled, by name.
 - `blocked:` — a review verdict waiting, a gate armed by a phase that ended
   and still owes an answer, or a spec **parked** on something outside the repo
-  (its `Blocked on:` line, naming `/spec-resume`). A parked spec whose
-  `until` date has arrived says *ready to resume*. Read only for specs in
+  (its `Blocked on:` line, naming `/spec-resume`). A wait whose `until` date
+  has arrived reads `due` and says *ready to resume*. One whose `check` date
+  has arrived, or that counts from an event nobody has recorded, reads `ask`
+  and asks whether it happened. Both come first, ahead of the other
+  `blocked:` lines, because they are today's to do. Read only for specs in
   flight.
 - `ideas:` — how many ideas are waiting for the `(here)` project. It is a count,
   never the next action: `/spec-idea` lists them, and the line is absent when

@@ -163,3 +163,32 @@ test('resume reports no blocker for a fenced example in the body', async () => {
     cleanup(dir)
   }
 })
+
+test('wait due lists ask and due waits from in-progress specs, due first, and exits 0', async () => {
+  const dir = scaffold({ overview: '> **Blocked on:** deploy: Prod (after 5d)\n' })
+  try {
+    write(dir, 'specs/in-progress/feat-y/00-overview.md', `# Y\n\n> **Blocked on:** soak (until ${TODAY})\n`)
+    write(dir, 'specs/in-progress/feat-y/01-one.md', '# Phase 1 ⬜\n')
+    write(dir, 'specs/backlog/feat-z/00-overview.md', `# Z\n\n> **Blocked on:** never started (until ${TODAY})\n`)
+    write(dir, 'specs/backlog/feat-z/01-one.md', '# Phase 1 ⬜\n')
+    const { out, exit } = await cli(['spec-env', 'wait', 'due', '--json', '--dir', dir])
+    assert.strictEqual(exit, undefined)
+    const r = JSON.parse(out)
+    assert.deepStrictEqual(r.waits.map((w) => [w.spec, w.state]), [['feat-y', 'due'], ['feat-x', 'ask']])
+    assert.match(r.line, /^2 waits to look at: feat-y is due — soak · \/spec-resume feat-y/)
+  } finally {
+    cleanup(dir)
+  }
+})
+
+// STAYS SILENT: nothing due is no output and a zero exit.
+test('stays silent: wait due prints nothing when every wait is still waiting', async () => {
+  const dir = scaffold({ overview: `> **Blocked on:** deploy: Prod (until ${addDays(TODAY, 4)})\n` })
+  try {
+    const { out, exit } = await cli(['spec-env', 'wait', 'due', '--dir', dir])
+    assert.strictEqual(exit, undefined)
+    assert.strictEqual(out, '')
+  } finally {
+    cleanup(dir)
+  }
+})

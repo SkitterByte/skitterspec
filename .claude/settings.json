@@ -92,6 +92,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/wait-due.cjs\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

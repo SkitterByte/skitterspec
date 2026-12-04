@@ -145,6 +145,17 @@ const HOOKS = [
     matcher: null,
     timeout: 5,
   },
+  {
+    // Names this project's waits that are due or worth asking about
+    // (feat-wait-reminders), in one line, when a session starts. It reads
+    // every in-progress spec's copy, so it gets the longer timeout; it prints
+    // nothing on any cannot-tell.
+    key: 'wait-due',
+    stem: '.claude/hooks/wait-due',
+    event: 'SessionStart',
+    matcher: null,
+    timeout: HOOK_TIMEOUT,
+  },
 ].map((h) => ({ event: 'PreToolUse', ...h, script: `${h.stem}.cjs`, re: hookStemRe(h.stem) }))
 
 function isObject(value) {

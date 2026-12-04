@@ -341,3 +341,63 @@ test('a repo that never rendered a review still reports its parked specs', () =>
   const out = readBlockers('/nonexistent/reviews', ['feat-a'], true, { 'feat-a': { where: 'spec', text: 'deploy', until: null } })
   assert.deepStrictEqual(out.map((b) => b.kind), ['parked'])
 })
+
+// ── feat-wait-reminders: due and ask waits lead, and say what to do ─────────
+
+test('a wait whose check date has come asks whether its event happened', () => {
+  const now = new Date(2026, 10, 19, 9)
+  const b = { spec: 'feat-a', kind: 'parked', where: 2, text: 'Prod release', until: null, wait: 'deploy', afterDays: 5, check: '2026-11-19' }
+  assert.strictEqual(blockedText(b, now), 'feat-a — ask (phase 2): has deploy: Prod release happened? · /spec-resume feat-a <what happened>')
+})
+
+test('a wait whose until date has come is due and ready to resume', () => {
+  const now = new Date(2026, 10, 19, 9)
+  const b = { spec: 'feat-a', kind: 'parked', where: 'spec', text: 'LSC 4.2', until: '2026-11-18', wait: 'release' }
+  assert.strictEqual(blockedText(b, now), 'feat-a — due: release: LSC 4.2 · until 2026-11-18, now passed — ready to resume · /spec-resume feat-a')
+})
+
+test('a waiting line names its kind and dates as it does today', () => {
+  const now = new Date(2026, 10, 19, 9)
+  const b = { spec: 'feat-a', kind: 'parked', where: 'spec', text: 'Prod', until: null, wait: 'deploy', afterDays: 5, check: '2026-11-22' }
+  assert.strictEqual(blockedText(b, now), 'feat-a — parked: deploy: Prod · 5d after it happens, ask on 2026-11-22 · /spec-resume feat-a')
+})
+
+test('blockersFrom carries the wait fields only when they are set', () => {
+  const out = blockersFrom({
+    specs: ['feat-a'],
+    parked: { 'feat-a': { where: 'spec', text: 'x', until: null, kind: 'deploy', afterDays: 3, check: null, provenBy: 'logs' } },
+  })
+  assert.deepStrictEqual(out, [{ spec: 'feat-a', kind: 'parked', where: 'spec', text: 'x', until: null, wait: 'deploy', afterDays: 3, provenBy: 'logs' }])
+})
+
+test('due and ask waits are listed before everything else in a project', () => {
+  const now = new Date(2026, 10, 19, 9)
+  const text = formatTodo(
+    {
+      leftOff: null,
+      lookbackDays: 14,
+      notes: [],
+      projects: [
+        {
+          name: 'p',
+          repo: '/p',
+          here: true,
+          groups: [],
+          finished: [],
+          today: { commits: 0, moves: 0 },
+          blocked: [
+            { spec: 'feat-w', kind: 'parked', where: 'spec', text: 'later', until: '2026-12-30' },
+            { spec: 'feat-g', kind: 'gate', phase: 2 },
+            { spec: 'feat-d', kind: 'parked', where: 'spec', text: 'soak', until: '2026-11-19' },
+          ],
+        },
+      ],
+    },
+    now,
+  )
+  const lines = text.split('\n').filter((l) => l.startsWith('  blocked:'))
+  assert.deepStrictEqual(
+    lines.map((l) => l.split(' — ')[0].replace('  blocked: ', '')),
+    ['feat-d', 'feat-w', 'feat-g'],
+  )
+})

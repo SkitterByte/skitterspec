@@ -12,6 +12,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const { localDay } = require('./window.js')
+const { waitState } = require('../env/resume.js')
 const { waitingPasses, readGate, gateState } = require('../env/review.js')
 
 // Far enough to bridge a long weekend or a week away; past it, "where did I
@@ -111,7 +112,16 @@ function blockersFrom({ specs, passes = [], gates = {}, parked = {} }) {
   // planned for a later phase holds nothing yet and is not listed.
   for (const spec of specs) {
     const b = parked[spec]
-    if (b) out.push({ spec, kind: 'parked', where: b.where, text: b.text, until: b.until })
+    if (!b) continue
+    // The wait's own fields (feat-wait-reminders) ride along only when set,
+    // so a line written before them reads exactly as it did. `wait` and not
+    // `kind`: `kind` already says what sort of blocker this entry is.
+    const extra = {}
+    if (b.kind) extra.wait = b.kind
+    if (b.afterDays != null) extra.afterDays = b.afterDays
+    if (b.check) extra.check = b.check
+    if (b.provenBy) extra.provenBy = b.provenBy
+    out.push({ spec, kind: 'parked', where: b.where, text: b.text, until: b.until, ...extra })
   }
   return out
 }
@@ -217,14 +227,28 @@ const ageText = (at, now) => {
   return h < 24 ? ` · ${h}h` : ` · ${Math.floor(h / 24)}d`
 }
 
+// Where a parked entry stands today: `due`, `ask` or `waiting`
+// (`env/resume.js` waitState). Compared as local calendar days: a wait "until"
+// a date has run out once that day has begun, not at UTC midnight.
+function parkedState(b, now) {
+  return b && b.kind === 'parked' ? waitState(b, localDay(now)) : null
+}
+
 function blockedText(b, now) {
   if (b.kind === 'parked') {
     const where = b.where === 'spec' ? '' : ` (phase ${b.where})`
-    // Compared as local calendar days: a wait "until" a date has run out once
-    // that day has begun, not at UTC midnight.
-    const due = b.until && b.until <= localDay(now)
-    const until = b.until ? (due ? ` · until ${b.until}, now passed — ready to resume` : ` · until ${b.until}`) : ''
-    return `${b.spec} — parked${where}: ${b.text}${until} · /spec-resume ${b.spec}`
+    const label = `${b.wait ? `${b.wait}: ` : ''}${b.text}`
+    const state = parkedState(b, now)
+    if (state === 'due') {
+      return `${b.spec} — due${where}: ${label} · until ${b.until}, now passed — ready to resume · /spec-resume ${b.spec}`
+    }
+    if (state === 'ask') {
+      return `${b.spec} — ask${where}: has ${label} happened? · /spec-resume ${b.spec} <what happened>`
+    }
+    const dates = [b.until && `until ${b.until}`, b.afterDays != null && `${b.afterDays}d after it happens`, b.check && `ask on ${b.check}`]
+      .filter(Boolean)
+      .join(', ')
+    return `${b.spec} — parked${where}: ${label}${dates ? ` · ${dates}` : ''} · /spec-resume ${b.spec}`
   }
   if (b.kind === 'gate') return `${b.spec} — gate armed${b.phase ? `, phase ${b.phase}` : ''}: a verdict is owed`
   return `${b.spec} — ${b.verdict || 'a'} verdict waiting (${b.code}${b.at ? ageText(b.at, now) : ''})`
@@ -251,7 +275,10 @@ function formatTodo(todo, now = new Date()) {
       if (g.inFlight) out.push(`    in flight: ${g.inFlight.detail}${g.inFlight.next ? ` · next: ${g.inFlight.next}` : ''}`)
     }
     if (p.finished.length) out.push(`  finished: ${p.finished.join(', ')}`)
-    for (const b of p.blocked) out.push(`  blocked: ${blockedText(b, now)}`)
+    // A wait that is due or worth asking about is something to do today, so it
+    // leads; everything else keeps its order (Array sort is stable).
+    const leads = (b) => (['due', 'ask'].includes(parkedState(b, now)) ? 0 : 1)
+    for (const b of [...p.blocked].sort((x, y) => leads(x) - leads(y))) out.push(`  blocked: ${blockedText(b, now)}`)
     if (p.ideas) out.push(`  ideas: ${p.ideas} waiting · /spec-idea lists them`)
     if (p.today.commits || p.today.moves) {
       const parts = [p.today.commits && `${p.today.commits} commit${p.today.commits === 1 ? '' : 's'}`, p.today.moves && `${p.today.moves} move${p.today.moves === 1 ? '' : 's'}`]
