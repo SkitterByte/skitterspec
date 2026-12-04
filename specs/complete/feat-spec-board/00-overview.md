@@ -125,3 +125,4 @@ None.
   config cannot be read has no category, so it is out of scope rather than
   a `cannot tell` line; `--all-projects` shows it. This is the tada digest's
   existing scoping, kept so the two agree.
+- 2026-12-04 — Completed; all phases done, tests green.
