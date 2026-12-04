@@ -16,6 +16,7 @@
 
 const path = require('node:path')
 const { specRelPath } = require('./specroots.js')
+const { headerRaw } = require('./header.js')
 const { openStepsBlock, phaseOpenStepsBlock } = require('./manual-steps.js')
 
 // The two delimiter styles. `comment` is invisible where the tracker keeps
@@ -145,10 +146,10 @@ function touches(sections) {
   return [...new Set(named)].join(' · ')
 }
 
-// The value of a `> **Field:** value` header line, or ''.
+// The value of a `> **Field:** value` header line, or ''. The header block
+// only (`header.js`, bug-header-block-readers).
 function headerValue(body, field) {
-  const m = String(body || '').match(new RegExp(`^>\\s*\\*\\*${field}:\\*\\*\\s*(.+)$`, 'm'))
-  return m ? m[1].trim() : ''
+  return headerRaw(body, field) || ''
 }
 
 // The acceptance criteria as a checklist: every list item becomes `- [ ]`,

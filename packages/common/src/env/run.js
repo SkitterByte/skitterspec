@@ -36,11 +36,9 @@ const RUN_VERSION = 1
 // index page's toggle, or a `--auto`/`--supervised` flag on resolve.
 const SWITCH_VIA = Object.freeze(['command', 'page', 'flag'])
 
-// Same grammar as `resume.js`'s headerValue: a blockquote `**Field:**` line.
-function headerValue(text, field) {
-  const m = new RegExp(`^>\\s*\\*\\*${field}:\\*\\*[ \\t]*(.*)$`, 'm').exec(String(text || ''))
-  return m ? m[1].trim() : null
-}
+// The header block only (`resume.js`), so a `> **Run:** auto` quoted in a
+// spec's body never makes a run autonomous (bug-header-block-readers).
+const { headerValue } = require('./resume.js')
 
 /**
  * The spec's own opt in/out: `> **Run:** auto` or `> **Run:** supervised`.

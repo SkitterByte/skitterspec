@@ -36,13 +36,10 @@ const defaultIo = {
 }
 
 // A header line's value, or null when the line is absent, empty, or the `—`
-// placeholder the templates write before anyone is named.
-function header(text, field) {
-  const m = new RegExp(`^>\\s*\\*\\*${field}:\\*\\*[ \\t]*(.*)$`, 'm').exec(text)
-  if (!m) return null
-  const value = m[1].trim()
-  return value && value !== '—' && value !== '-' ? value : null
-}
+// placeholder the templates write before anyone is named. Read from the header
+// block only (`resume.js`): a header quoted in the body is an example, not the
+// spec's own (bug-header-block-readers).
+const { headerValue: header } = require('./resume.js')
 
 // Inline phases, for the legacy overview with no phase files: `## Phase N …`
 // headings carrying the same emoji the phase files do. Nothing countable is

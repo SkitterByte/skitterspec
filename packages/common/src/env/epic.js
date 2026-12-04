@@ -32,13 +32,9 @@ const { IMPLICIT_ROOT, matchSpecPath } = require('../products.js')
 
 const BUCKETS = ['backlog', 'in-progress', 'complete', 'cancelled']
 
-// A header value off an overview's blockquote block, or null when absent.
-function header(text, name) {
-  const m = new RegExp(`^>\\s*\\*\\*${name}:\\*\\*[ \\t]*(.*)$`, 'm').exec(text || '')
-  if (!m) return null
-  const value = m[1].trim()
-  return value && value !== '—' && value !== '-' ? value : null
-}
+// A header value off an overview's blockquote block, or null when absent —
+// the header block only (`resume.js`, bug-header-block-readers).
+const { headerValue: header } = require('./resume.js')
 
 const unquote = (value) => (value == null ? value : value.replace(/^`(.*)`$/, '$1').trim())
 

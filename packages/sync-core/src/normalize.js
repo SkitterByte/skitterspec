@@ -18,6 +18,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { siblingRoots } = require('./specroots.js')
 const { dialectOf } = require('./dialect.js')
+const { headerRaw } = require('./header.js')
 const { descriptionMode, wrapBlock, specBlockInner, phaseBlockInner } = require('./summary.js')
 const { fieldsOf } = require('./fields.js')
 const { fenceMask, findTaskBlocks, collapse, collapseHyphenAware } = require('./task-block.js')
@@ -459,10 +460,9 @@ function specHeaders(snapshotDir, config) {
   } catch {
     return { severity: null, incident: null, epic: null, waitsOn: [], lanes: null, product: null }
   }
-  const read = (name) => {
-    const m = new RegExp(`^>\\s*\\*\\*${name}:\\*\\*\\s*(.+)$`, 'm').exec(raw)
-    return m ? m[1].trim() : null
-  }
+  // The header block only (`header.js`): a header quoted in the body is an
+  // example, not this spec's (bug-header-block-readers).
+  const read = (name) => headerRaw(raw, name) || null
   return {
     severity: read('Severity'),
     incident: read('Incident'),

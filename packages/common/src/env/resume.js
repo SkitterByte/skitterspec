@@ -537,6 +537,7 @@ module.exports = {
   addDays,
   calendarDate,
   headerValue,
+  headerLines,
   KINDS,
   findTarget,
   planResume,
