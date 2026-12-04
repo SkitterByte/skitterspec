@@ -68,3 +68,4 @@ _No external surface changes — internal refactor only._
 - 2026-12-04 — Bug reproduced; failing test added (red).
 - 2026-12-04 — Fixed: both header walks split on `\r?\n`; test green, and
   `pnpm test` is green (5315 pass).
+- 2026-12-04 — Completed; fix done, tests green.
