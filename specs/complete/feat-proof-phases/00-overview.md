@@ -123,3 +123,4 @@ None.
   rather than re-running the command. The phase template's `## Proof` command
   placeholder is allowlisted in `assets-fences.test.js`, as a template for the
   author rather than a fenced message to the reader.
+- 2026-12-04 — Completed; all phases done, tests green.
