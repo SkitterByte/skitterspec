@@ -73,3 +73,4 @@ _No external surface changes — internal refactor only._
   through `resume.js` in common and a twin `header.js` in sync-core; test
   green. Two sync-core readers matched `\s*(.+)`, which on an empty value
   could take the next line; the shared reader stops at the line end.
+- 2026-12-04 — Completed; fix done, tests green.
