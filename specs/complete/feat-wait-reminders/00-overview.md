@@ -132,3 +132,6 @@ None.
   `/clear` or a compaction, which continue a session rather than start one.
   Registering it in `env/hooks.js` is what wires it into `init`/`update`;
   hook scripts ship from `assets/hooks/` with no separate manifest entry.
+- 2026-12-04 — Completed; all phases done, tests green.
+- 2026-12-04 — Follow-up surfaced: `env/run.js` has its own `headerValue`
+  that still reads the whole file; not in scope here.
