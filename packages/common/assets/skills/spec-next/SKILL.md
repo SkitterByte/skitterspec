@@ -254,7 +254,10 @@ leaves it out.
 
 - **`blocking: null`**: carry on in silence. This is the usual case.
 - **Anything else**: stop with the `⏸` block before marking anything started.
-  `Why` quotes the blocker, with its `until` date where it has one. `Next` is
+  `Why` quotes the blocker: its `kind` where it has one, its text, its dates
+  (`until`, `after Nd`, `check`) and its `state` when that is `ask` or `due`.
+  Where it has a `provenBy`, quote that too, in a `Notes` row, as what to
+  look for before resuming. `Next` is
   `/spec-resume <spec> <what happened>`, which is the exit. It hears that the
   condition is met, clears the line on the record, and builds.
 

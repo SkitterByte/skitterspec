@@ -111,8 +111,21 @@ Each spec has one of seven kinds, recorded twice: in the header
 - `> **Run:**`: optional: `auto` or `supervised`, only where the spec differs
   from `auto.default` in `env.config.json`. A flag on the command overrides it.
 - `> **Blocked on:**`: on a spec or a phase file: a wait outside the repo, in
-  free text, optionally with `(until YYYY-MM-DD)`. Only a person can judge it
-  met. `/spec-resume` clears it.
+  free text. Only a person can judge it met. `/spec-resume` clears it.
+  - An optional **kind** prefix, from a closed set: `release:`, `deploy:` or
+    `manual:`. Any other word before a colon is just text.
+  - One optional trailing **bracket**, its parts comma-separated:
+    `(until YYYY-MM-DD)` the wait is over on that date; `(after Nd)` it is
+    over N days after the event the text names, not yet happened;
+    `(check YYYY-MM-DD)` ask a person on that date whether it has. A bracket
+    with a part that does not parse is read as text.
+  - `skitterspec spec-env wait happened|check` rewrites the dates; nobody
+    writes a `check` or turns `after` into `until` by hand.
+  - Example: `> **Blocked on:** deploy: Prod release carrying phase 2 (after 5d, check 2026-12-10)`.
+- `> **Proven by:**`: directly under a `Blocked on:` line: the evidence that
+  closes the wait, in free text. Shown by `/spec-resume` before it clears.
+- Both are read from the header block only: above the first `## ` heading and
+  outside any fence. A line quoted further down is not a wait.
 
 **Under a provider's default `pull`**, `Status:`, `Developer:` and the State log
 are the tracker's: write none of them, and add `> **Tracker:** <url>` instead.

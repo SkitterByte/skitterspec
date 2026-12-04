@@ -134,9 +134,11 @@ If it names anything else, stop with `❌`, print the path, and write nothing.
 
 Before acting on the message, read the spec's `00-overview.md` and the phase
 file for `progress.current` (else the first unfinished one). Then put any
-`blockers` in front of the reader, one per line, with the `until` date where it
-has one. A blocker is the most important thing a resumed spec can say: it is
-why the spec stopped.
+`blockers` in front of the reader, one per line: its `kind` where it has one,
+the text, its dates (`until`, `after Nd`, `check`), its `state` when that is
+`ask` or `due`, and its `provenBy` on the line under it. A blocker is the most
+important thing a resumed spec can say: it is why the spec stopped, and its
+`Proven by:` is what tells whoever comes back how to know it is over.
 
 ## 4. Act on the message
 
@@ -148,10 +150,31 @@ This is judgment, not a template. A message is usually one of these, and can
 be several:
 
 - **A blocker's condition is met.** For example: "LSC is released", "it has
-  been live a week". Where the message plainly says so, remove that
-  `> **Blocked on:**` line and add a dated Changelog line naming what cleared
-  it. Where you cannot tell whether it is met, **ask once**: "this was blocked
+  been live a week". Where the message plainly says so, and the blocker has a
+  `Proven by:`, **show it before clearing** and ask what was seen: "this
+  closes on `<provenBy>`. What did you see?". A message that already says
+  what was seen answers that. Then remove the `> **Blocked on:**` line and its
+  `> **Proven by:**` line, and add a dated Changelog line naming what cleared
+  it and quoting what was seen: `- <date> — Unblocked: <text>. Seen: <answer>`.
+  Where you cannot tell whether it is met, **ask once**: "this was blocked
   on `<text>`, is that done?". Never clear a blocker in silence.
+- **The event an `(after Nd)` wait counts from has happened.** For example:
+  "the Prod deploy went out on Tuesday". That starts the wait; it does not
+  end it. Run
+
+  ```
+  skitterspec spec-env wait happened <spec> [--phase N] [--on <YYYY-MM-DD>]
+  ```
+
+  with `--on` when the message names the day, and without it for today. The
+  engine turns `(after Nd)` into `(until <date + N>)` and prints the line.
+  **The spec stays parked**: say when the wait is now over, and build
+  nothing. Never do the date arithmetic yourself.
+- **"Not yet", on a wait that was due to be asked about** (`state: "ask"`).
+  Ask when to check again, once, and run
+  `skitterspec spec-env wait check <spec> [--phase N] --in <N>d` (or
+  `--on <YYYY-MM-DD>`). There is no repeating reminder: each "not yet" sets
+  the next date. An answer with no date leaves the line as it is.
 - **A question about the spec.** For example: "now LSC is out, what do we need
   to test?". Answer it from the spec's own phases, tasks and Decisions, and
   quote the tasks rather than paraphrasing them. Write nothing.

@@ -16,7 +16,8 @@ other skill reads it: `/spec-resume` shows it first, `/spec-next` stops before
 building past it, and `/spec-todo` and the ticket both say *parked* rather than
 *stalled*.
 
-The argument is `["<reason>"] [--until YYYY-MM-DD] [--phase N] [<spec>]`.
+The argument is `["<reason>"] [--kind release|deploy|manual] [--until YYYY-MM-DD]
+[--after Nd] [--check Nd|YYYY-MM-DD] [--proof "<text>"] [--phase N] [<spec>]`.
 
 ## 1. Find the spec
 
@@ -59,21 +60,58 @@ missing reason again, in more words.
 ## 2. Write the line
 
 ```
-> **Blocked on:** <reason> (until <YYYY-MM-DD>)
+> **Blocked on:** <kind>: <reason> (until <YYYY-MM-DD>)
+> **Proven by:** <what shows the wait is over>
 ```
 
-The `(until …)` is optional, and is the only part anything reads as data: past
-that date `/spec-todo` says the wait has run out. Write a date only when one
-was given. Never infer one from "a week".
+Every part but the reason is optional. `.claude/rules/spec-format.md` has the
+whole grammar; what each flag writes:
+
+- **`--kind release|deploy|manual`** — the prefix. It says what sort of thing
+  is awaited, and the board groups by it.
+  **Bare, infer the kind only when the reason names a release or a deploy in so many words**
+  ("LSC 4.2 is
+  released", "the Prod deploy of phase 2"). Anything else gets no kind:
+  `manual:` is never guessed, and a wrong kind is worse than none.
+- **`--until YYYY-MM-DD`** — the wait is over on that date. Written as given.
+  Never infer one from "a week".
+- **`--after Nd`** — the wait is over N days after the event the reason names,
+  which has not happened yet: "five days of logs after the Prod deploy". It is
+  written as `(after Nd)`, and `/spec-resume` starts the clock when the event
+  is reported. Never with `--until`: one wait has one end.
+- **`--check Nd|YYYY-MM-DD`** — when to ask again whether it has happened
+  ("remind me in 3 days"). **The engine writes the date, never you**: write
+  the line without it, then run
+
+  ```
+  skitterspec spec-env wait check <spec> [--phase N] --in <N>d
+  skitterspec spec-env wait check <spec> [--phase N] --on <YYYY-MM-DD>
+  ```
+
+  It does the arithmetic and prints the line as it now reads. A skill adding
+  days by hand gets a month end wrong.
+- **`--proof "<text>"`** — the `Proven by:` line, directly under
+  `Blocked on:`: the evidence that closes the wait. `/spec-resume` shows it
+  before clearing. Infer it the way the reason is inferred (§1) where the
+  session or the spec names one; otherwise leave it out rather than ask.
+
+Where the date parts go: `(until …)` and `(after …)` are written with the
+line; `(check …)` only ever through `spec-env wait check`. Past an `until`
+date `/spec-todo` says the wait is due; past a `check` date, or on an
+`(after Nd)` wait with no check date ahead, it says to ask.
 
 - **No `--phase`:** the line goes in `00-overview.md`'s header block, after
   the last `> **…:**` line. It holds every phase.
 - **`--phase N`:** it goes in `0N-<slug>.md`'s header, under the
   `> Spec: …` line. It holds that phase only. Earlier phases still build.
 
-**A line already there is replaced, not doubled.** Say in `Notes` what it
-said before. That is history worth keeping, so it also gets a dated Changelog
-line: `- <date> — Parked: <reason>` (or `Re-parked: …, was <old>`).
+**The header block only.** The engine reads these lines above the first `## `
+heading and outside any fence; a line written lower down is not a wait.
+
+**A line already there is replaced, not doubled**, and so is its `Proven by:`.
+Say in `Notes` what it said before. That is history worth keeping, so it also
+gets a dated Changelog line: `- <date> — Parked: <reason>` (or
+`Re-parked: …, was <old>`).
 
 ## 3. Commit it on the spec's branch
 
@@ -107,6 +145,9 @@ End with the block defined in `.claude/rules/spec-reports.md`.
 **Fields:** `Tracker` · `Spec` · `Built` · `Notes` · `Untouched` ·
 `Follow-ups` · `Next`
 
-`Built` quotes the line as written and where it went (spec, or phase N). `Next`
+`Built` quotes the lines as written (the `Blocked on:` line as the engine
+printed it after any `wait check`, and the `Proven by:` line) and where they
+went (spec, or phase N). `Notes` says when the kind or the proof was inferred,
+and from where. `Next`
 is `/spec-resume <spec> <what happened>` for whoever comes back, written the way
 they would type it.

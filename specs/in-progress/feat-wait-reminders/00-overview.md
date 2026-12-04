@@ -108,7 +108,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Wait grammar and state in the engine | ✅ | [01-wait-grammar.md](01-wait-grammar.md) |
-| 2 | Park, resume and the grill write and read it | ⬜ | [02-skills.md](02-skills.md) |
+| 2 | Park, resume and the grill write and read it | ✅ | [02-skills.md](02-skills.md) |
 | 3 | Due waits in `/spec-todo` and at session start | ⬜ | [03-reminders.md](03-reminders.md) |
 
 ## Open questions

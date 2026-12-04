@@ -132,8 +132,10 @@ compaction summary when there is one.
 
 On the run's end, and on every stop, send a push notification where the
 harness has one (Claude Code: `PushNotification`). Keep it to one line: the
-spec, what happened, and what it is waiting for. A harness without one sends
-nothing. The block, and the banner when waiting, follow as usual.
+spec, what happened, and what it is waiting for. A stop on a blocker names its
+kind and its `Proven by:` where it has them ("parked on deploy: Prod release;
+proven by five days of traces"), the same words the `Why` row quotes.
+A harness without one sends nothing. The block, and the banner when waiting, follow as usual.
 
 ## Report
 

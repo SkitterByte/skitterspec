@@ -104,11 +104,16 @@ not write the spec until this is resolved.
   10. **Waits outside the repo**: does any phase only make sense once
       something happens elsewhere? For example, an earlier phase deployed and
       running for logs, another project's release, or a soak of N days. Each
-      becomes that phase file's `> **Blocked on:**` line (template below),
-      with `(until YYYY-MM-DD)` only when a date was given. `/spec-next` stops
-      before building that phase, and `/spec-resume` is how it goes on. This
-      is free text, a condition only a person can judge, which is what sets it
-      apart from an epic member's `Waits on:`. With no such wait, write none.
+      becomes that phase file's `> **Blocked on:**` line (template below).
+      For each wait, ask three things: **its kind** (`release:`, `deploy:`,
+      `manual:`, or none), **what proves it passed** (the `Proven by:` line:
+      the logs, the dashboard, the sign-off), and
+      **whether it needs an offset or a check-in date**: `(after Nd)` for "N days after the deploy",
+      `(check YYYY-MM-DD)` for when to ask again, `(until YYYY-MM-DD)` only
+      when a date was given. `/spec-next` stops before building that phase,
+      and `/spec-resume` is how it goes on. This is free text, a condition
+      only a person can judge, which is what sets it apart from an epic
+      member's `Waits on:`. With no such wait, write none.
   11. **Run mode** *(only when `specs/.core/env.config.json` exists)*: should
       this spec build autonomously, every phase committed with no stop for
       review, or stop on every phase's page? Offer the project's `auto.default`
@@ -395,8 +400,10 @@ order). Each phase file uses this template:
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 > **Blocked on:** <only when this phase waits on something outside the repo
-> (Phase A item 10) — the condition, plus "(until YYYY-MM-DD)" if dated.
-> Omit the line entirely otherwise>
+> (Phase A item 10) — an optional kind ("release:", "deploy:", "manual:"),
+> the condition, then one bracket of "until YYYY-MM-DD", "after Nd" and
+> "check YYYY-MM-DD" where they apply. Omit the line entirely otherwise>
+> **Proven by:** <only under a Blocked on: line — what shows the wait is over>
 
 **Goal:** <one line — what this phase delivers and how it's proven>.
 
