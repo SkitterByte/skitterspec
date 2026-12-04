@@ -149,3 +149,69 @@ test('steps still count as tasks, so progress is unchanged by the section', () =
   const { phases } = readSnapshot(specDir(body), neutralConfig())
   assert.strictEqual(phases[0].blocks.filter((b) => b.checkbox).length, 2)
 })
+
+// --- the `## Proof` section (feat-proof-phases) ------------------------------
+
+const { parseProofStep, openStepsSection } = require('../src/manual-steps.js')
+
+const PROOF_BODY = [
+  '# Phase 2 — Prove it 🔄',
+  '',
+  '## Tasks',
+  '',
+  '- [x] Ship it',
+  '',
+  '## Proof',
+  '',
+  '**Hypothesis:** p95 under 300 ms',
+  '**Expected:** p95 under 300 ms for 5 days',
+  '**Actual:** —',
+  '',
+  '```sh',
+  'az monitor app-insights query --analytics-query "$(cat q.kql)"',
+  '```',
+  '',
+  '- [ ] Passed',
+  '',
+].join('\n')
+
+const proofOf = (text) => parseProofStep(text.split('\n'))
+
+test('an unpassed proof is one open step, carrying its command', () => {
+  assert.deepStrictEqual(proofOf(PROOF_BODY), {
+    text: 'Proof: p95 under 300 ms — run it, read the result, tick Passed',
+    mark: ' ',
+    done: false,
+    code: [{ lang: 'sh', body: 'az monitor app-insights query --analytics-query "$(cat q.kql)"' }],
+    proof: true,
+  })
+  assert.strictEqual(proofOf(PROOF_BODY.replace('- [ ] Passed', '- [x] Passed')).done, true)
+})
+
+test('a nested Passed box leaves the proof open', () => {
+  assert.strictEqual(proofOf(PROOF_BODY.replace('- [ ] Passed', '- earlier:\n  - [x] Passed')).done, false)
+})
+
+test('readSnapshot lists the open proof after the manual steps, and the parent shows it', () => {
+  const body = PROOF_BODY.replace('## Proof', '## Manual steps\n\n- [x] Deploy it\n\n## Proof')
+  const dir = specDir(body)
+  const { phases } = readSnapshot(dir, neutralConfig())
+  assert.deepStrictEqual(
+    phases[0].manualSteps.map((s) => [s.text.slice(0, 6), s.done]),
+    [
+      ['Deploy', true],
+      ['Proof:', false],
+    ],
+  )
+  const section = openStepsSection(phases)
+  assert.match(section, /Proof: p95 under 300 ms/)
+  assert.ok(!section.includes('Deploy it'))
+})
+
+test('STAYS SILENT: no Proof section, one inside a fence, and `## Proof of concept` yield nothing', () => {
+  assert.strictEqual(proofOf('# Phase 1 🔄\n\n- [ ] Do it\n'), null)
+  assert.strictEqual(proofOf('# Phase 1 🔄\n\n````\n' + PROOF_BODY + '````\n'), null)
+  assert.strictEqual(proofOf('# Phase 1 🔄\n\n## Proof of concept\n\n- [ ] Passed\n'), null)
+  const { phases } = readSnapshot(specDir('# Phase 1 — Engine 🔄\n\n## Tasks\n\n- [x] Build it\n'), neutralConfig())
+  assert.deepStrictEqual(phases[0].manualSteps, [])
+})

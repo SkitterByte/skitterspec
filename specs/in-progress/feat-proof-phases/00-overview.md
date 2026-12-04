@@ -103,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Parse the section and hold the phase open | ⬜ | [01-format.md](01-format.md) |
+| 1 | Parse the section and hold the phase open | ✅ | [01-format.md](01-format.md) |
 | 2 | `/spec-next` runs it; the grill writes it | ⬜ | [02-skills.md](02-skills.md) |
 
 ## Open questions
@@ -113,3 +113,8 @@ None.
 ## Changelog
 
 - 2026-12-03 — Spec created.
+- 2026-12-04 — Phase 1: `phaseIsDone` lives in `resolve.js`, not `phases.js`;
+  `readProof` sits in `phases.js` and `phaseProgress` honours it too, so the
+  handoff count agrees with `/spec-next`. sync-core shares no code with
+  common, so it carries a twin parser (`parseProofStep`); an open proof never
+  hoists the `## Manual steps` section.

@@ -104,12 +104,57 @@ function parseManualSteps(lines) {
   })
 }
 
+// --- the `## Proof` section ---------------------------------------------------
+//
+// A phase can carry a proof instead of (or as well as) manual steps: a
+// hypothesis, a command, the expected result, and a `- [ ] Passed` box only a
+// person ticks (feat-proof-phases). Until it is ticked it is the one step left
+// on the phase, so it is reported as one, with its command as the step's code.
+// The twin of common's `readProof`; the two packages share no code.
+
+const PROOF_RE = /^##\s+Proof\s*$/i
+
+/**
+ * The proof as a step — `{ text, mark, done, code, proof: true }` — or null
+ * when the phase has no `## Proof` section. `## Proof of concept` is some other
+ * section, and a heading inside a fence is an example.
+ */
+function parseProofStep(lines) {
+  const inFence = fenceMask(lines)
+  const start = lines.findIndex((l, i) => !inFence[i] && PROOF_RE.test(l))
+  if (start === -1) return null
+  let end = start + 1
+  while (end < lines.length && (inFence[end] || !SECTION_END_RE.test(lines[end]))) end++
+  let hypothesis = null
+  let mark = ' '
+  const code = []
+  for (let i = start + 1; i < end; ) {
+    if (inFence[i] && FENCE_OPEN_RE.test(lines[i])) {
+      const { block, next } = fenceAt(lines, i)
+      // The command is the first block; later ones are the author's notes.
+      if (!code.length) code.push(block)
+      i = next
+      continue
+    }
+    const h = /^\*\*Hypothesis:\*\*(.*)$/i.exec(lines[i])
+    if (h && h[1].trim() && !/^[—–-]$/.test(h[1].trim())) hypothesis = h[1].trim()
+    // Only a box at the left margin: a nested `- [x] Passed` is a note.
+    const box = /^-\s*\[([^\]])\]\s*Passed\b/i.exec(lines[i])
+    if (box) mark = box[1]
+    i++
+  }
+  const done = mark === 'x' || mark === 'X'
+  const text = `Proof${hypothesis ? `: ${hypothesis}` : ''} — run it, read the result, tick Passed`
+  return { text, mark: done ? 'x' : ' ', done, code, proof: true }
+}
+
 // --- projection ---------------------------------------------------------------
 
 // The heading the open steps carry on a ticket, in place of the author's.
 const OPEN_HEADING = 'Manual steps (open)'
 
-const hasOpenStep = (phase) => ((phase && phase.manualSteps) || []).some((s) => !s.done)
+// A proof is not part of the `## Manual steps` section, so it never moves it.
+const hasOpenStep = (phase) => ((phase && phase.manualSteps) || []).some((s) => !s.done && !s.proof)
 
 // A phase that has started (🔄) or finished (✅). Only these put steps on the
 // parent: a step in a phase nobody has started is not actionable, and a Prod
@@ -211,6 +256,7 @@ function hoistOrder(lines, phase) {
 module.exports = {
   OPEN_HEADING,
   parseManualSteps,
+  parseProofStep,
   manualStepsRange,
   renderSteps,
   openStepsByPhase,

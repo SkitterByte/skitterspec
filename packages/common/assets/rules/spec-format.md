@@ -142,6 +142,38 @@ above it. A step is done when ticked `[x]`. Steps count as tasks, as before.
 Manual steps written inline among a phase's tasks, as older specs do, stay
 valid, but nothing recognises them as manual steps.
 
+## Proof
+
+A check that a change worked once it is deployed goes in a phase file's
+`## Proof` section: what should be true, a query file kept in the repo, the
+command that runs it, and the result expected.
+
+````
+## Proof
+
+**Hypothesis:** inbox count p95 drops below 300 ms after phase 2.
+**Query:** `queries/inbox-count-p95.kql`
+**Expected:** p95 under 300 ms over 5 working days; before was 1,900 ms.
+**Actual:** —
+**Evidence:** —
+
+```sh
+az monitor app-insights query --app <app-id> --analytics-query "$(cat queries/inbox-count-p95.kql)"
+```
+
+- [ ] Passed
+````
+
+The first fenced block is the command; skitterspec does not know the tool
+behind it. `/spec-next` runs it and writes `Actual`, and saves the output to
+`evidence/<phase>-<date>.txt` in the spec's folder and names that file in
+`Evidence`. Only a person ticks `Passed`.
+**A phase whose proof is not passed is not done**, whatever its tasks, status
+line or emoji say. Until then the
+tracker lists the proof as an open manual step. Only the `- [ ] Passed` box at
+the section's left margin counts. A phase usually pairs a proof with a
+`> **Blocked on:**` line naming the deploy it waits for.
+
 ## State log
 
 A table of folder and status transitions. Each lifecycle skill appends exactly

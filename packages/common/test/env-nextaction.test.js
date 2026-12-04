@@ -252,3 +252,17 @@ test('actionText words each verb once, for every rendering', () => {
   assert.strictEqual(actionText(nextAction(flying({ dirty: 2 }))), 'building — nothing to run yet')
   assert.strictEqual(actionText({ verb: 'done', command: null, why: null }), '—')
 })
+
+test('readPhases: a ✅ phase whose proof is not passed is not done, so /spec-next', () => {
+  const root = tmpTree()
+  const dir = path.join(root, 'specs', 'in-progress', 'feat-a')
+  fs.writeFileSync(path.join(dir, '02-two.md'), '# Phase 2 ✅\n\n> **Status:** Done\n\n## Proof\n\n**Hypothesis:** it works\n\n- [ ] Passed\n')
+  const read = readPhases(root, 'in-progress', 'feat-a')
+  assert.deepStrictEqual(read[1], { n: 2, done: false, cancelled: false })
+  const a = nextAction(flying({ phases: read }))
+  assert.strictEqual(a.command, '/spec-next')
+  assert.strictEqual(a.why, 'phase 2')
+
+  fs.writeFileSync(path.join(dir, '02-two.md'), '# Phase 2 ✅\n\n> **Status:** Done\n\n## Proof\n\n**Hypothesis:** it works\n\n- [x] Passed\n')
+  assert.strictEqual(nextAction(flying({ phases: readPhases(root, 'in-progress', 'feat-a') })).command, '/spec-complete')
+})

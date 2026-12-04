@@ -21,7 +21,7 @@ const { dialectOf } = require('./dialect.js')
 const { descriptionMode, wrapBlock, specBlockInner, phaseBlockInner } = require('./summary.js')
 const { fieldsOf } = require('./fields.js')
 const { fenceMask, findTaskBlocks, collapse, collapseHyphenAware } = require('./task-block.js')
-const { parseManualSteps, hoistOrder, openStepsSection, OPEN_HEADING } = require('./manual-steps.js')
+const { parseManualSteps, parseProofStep, hoistOrder, openStepsSection, OPEN_HEADING } = require('./manual-steps.js')
 
 // --- markdown / frontmatter parsing -----------------------------------------
 
@@ -278,7 +278,8 @@ function readPhaseFiles(snapshotDir, config) {
         blocks,
         // The `## Manual steps` section's steps, `[]` when it has none. Also
         // still ordinary task blocks above, so progress counts them as before.
-        manualSteps: parseManualSteps(lines),
+        // An unpassed `## Proof` is one more step, last (feat-proof-phases).
+        manualSteps: [...parseManualSteps(lines), parseProofStep(lines)].filter(Boolean),
       }
     })
 }

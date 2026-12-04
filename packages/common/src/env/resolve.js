@@ -18,6 +18,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { primaryAnchor, repoRootOf, prefixOf, projectIn } = require('./project.js')
 const { BUCKETS, findInRoots, listSpecFolders, expandProductToken } = require('../products.js')
+const { proofIsOpen } = require('./phases.js')
 
 // Find the spec folder under specs/<bucket>/<name>. `specArg` may be a bare
 // folder name or a path — only its basename is matched against the buckets.
@@ -318,6 +319,10 @@ function impactRows(section) {
  * and the emoji is the half a reader's eye skips.
  */
 function phaseIsDone(text) {
+  // A PROOF NOBODY HAS PASSED HOLDS THE PHASE OPEN, whatever its status line,
+  // emoji or task boxes say: the build can finish while the check it exists
+  // for is still unread (feat-proof-phases). No section, no change.
+  if (proofIsOpen(text)) return false
   const status = /^>.*\*\*Status:\*\*\s*(.+)$/m.exec(text)
   if (status) return /^done\b/i.test(status[1].trim())
   return /^#\s.*✅\s*$/m.test(text)

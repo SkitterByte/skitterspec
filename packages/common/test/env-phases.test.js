@@ -166,3 +166,96 @@ test('stays silent: an unreadable spec adds no key to the page data', () => {
     drop(empty)
   }
 })
+
+// ── the `## Proof` section (feat-proof-phases) ───────────────────────────────
+
+const { readProof, phaseProgress } = require('../src/env/phases.js')
+
+const PROOF = [
+  '# Phase 3 — Prove it ✅',
+  '',
+  '> **Status:** Done',
+  '',
+  '## Tasks',
+  '',
+  '- [x] Ship it',
+  '',
+  '## Proof',
+  '',
+  '**Hypothesis:** inbox count p95 drops below 300 ms.',
+  '**Query:** `queries/inbox-count-p95.kql`',
+  '**Expected:** p95 under 300 ms over 5 working days.',
+  '**Actual:** —',
+  '**Evidence:** —',
+  '',
+  '```sh',
+  'az monitor app-insights query --analytics-query "$(cat queries/inbox-count-p95.kql)"',
+  '```',
+  '',
+  '- [ ] Passed',
+  '',
+].join('\n')
+
+const passed = (text) => text.replace('- [ ] Passed', '- [x] Passed')
+
+test('readProof: every field, the command, and an unticked Passed', () => {
+  assert.deepStrictEqual(readProof(PROOF), {
+    hypothesis: 'inbox count p95 drops below 300 ms.',
+    query: 'queries/inbox-count-p95.kql',
+    expected: 'p95 under 300 ms over 5 working days.',
+    actual: null,
+    evidence: null,
+    command: 'az monitor app-insights query --analytics-query "$(cat queries/inbox-count-p95.kql)"',
+    passed: false,
+  })
+  assert.strictEqual(readProof(passed(PROOF)).passed, true)
+})
+
+test('readProof: a filled-in Actual and Evidence are read as written', () => {
+  const text = PROOF.replace('**Actual:** —', '**Actual:** p95 240 ms').replace(
+    '**Evidence:** —',
+    '**Evidence:** `evidence/03-2026-12-04.txt`',
+  )
+  const proof = readProof(text)
+  assert.strictEqual(proof.actual, 'p95 240 ms')
+  assert.strictEqual(proof.evidence, 'evidence/03-2026-12-04.txt')
+})
+
+test('an unpassed proof holds a ✅ phase open, and a passed one lets it close', () => {
+  assert.strictEqual(phaseIsDone(PROOF), false)
+  assert.strictEqual(phaseIsDone(passed(PROOF)), true)
+  assert.strictEqual(phaseProgress([{ file: '03.md', content: PROOF }]).done, 0)
+  assert.strictEqual(phaseProgress([{ file: '03.md', content: passed(PROOF) }]).done, 1)
+})
+
+test('a section with no Passed box at all is still open', () => {
+  const text = PROOF.replace('- [ ] Passed\n', '')
+  assert.strictEqual(readProof(text).passed, false)
+  assert.strictEqual(phaseIsDone(text), false)
+})
+
+test('a Passed box nested under another bullet does not pass the proof', () => {
+  const text = PROOF.replace('- [ ] Passed', '- Ran it on 1 Dec:\n  - [x] Passed (on Test, not Prod)')
+  assert.strictEqual(readProof(text).passed, false)
+  assert.strictEqual(phaseIsDone(text), false)
+})
+
+// Stays silent: the healthy but unusual cases that must read as no proof.
+
+test('stays silent: a phase with no Proof section reads exactly as before', () => {
+  const text = '# Phase 1 — a phase ✅\n\n> **Status:** Done\n\n- [x] Do it\n'
+  assert.strictEqual(readProof(text), null)
+  assert.strictEqual(phaseIsDone(text), true)
+})
+
+test('stays silent: a Proof section shown inside a fenced block is an example', () => {
+  const text = ['# Phase 1 — Document it ✅', '', '> **Status:** Done', '', '````', PROOF, '````', ''].join('\n')
+  assert.strictEqual(readProof(text), null)
+  assert.strictEqual(phaseIsDone(text), true)
+})
+
+test('stays silent: a `## Proof of concept` heading is some other section', () => {
+  const text = '# Phase 1 — Spike ✅\n\n> **Status:** Done\n\n## Proof of concept\n\n- [ ] Passed\n'
+  assert.strictEqual(readProof(text), null)
+  assert.strictEqual(phaseIsDone(text), true)
+})
