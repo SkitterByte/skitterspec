@@ -2,9 +2,9 @@
 github_issue_id: "#449"
 ---
 
-# Phase 2 — Encode on send, accuse on compare, repair on re-push 🔄
+# Phase 2 — Encode on send, accuse on compare, repair on re-push ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** placeholders reach Boards intact, a dropped one fails verify, and an
 already-mirrored spec is repaired by an ordinary push. Proven by
@@ -49,13 +49,16 @@ already-mirrored spec is repaired by an ordinary push. Proven by
 
 ## Manual steps
 
-- [ ] From the ereqs checkout's root, re-push the spec that showed the loss
+- [x] From the ereqs checkout's root, re-push the spec that showed the loss
       with this branch's built CLI. Confirm it updates AB#1272 and that verify
       prints no `character(s) lost`:
 
   ```sh
-  node /Users/reubengreaves/code/skitterspec-wt/azure-placeholder-stripping/packages/skitterspec-azure-boards/bin/skitterspec-azure-boards.js spec-sync apply chore-release-changed-products
+  AB=/Users/reubengreaves/code/skitterspec-wt/azure-placeholder-stripping/packages/skitterspec-azure-boards/bin/skitterspec-azure-boards.js
+  node $AB spec-sync states --json > /tmp/ab-states.json
+  node $AB spec-sync plan chore-release-changed-products --workspace-states /tmp/ab-states.json --json > /tmp/ab1272.plan.json
+  node $AB spec-sync apply chore-release-changed-products --plan /tmp/ab1272.plan.json
   ```
 
-- [ ] Open AB#1272 in the Boards UI and confirm
+- [x] Open AB#1272 in the Boards UI and confirm
       `release.cjs --changed --<product> <level|x.y.z> [--skip <p>]` reads in full.

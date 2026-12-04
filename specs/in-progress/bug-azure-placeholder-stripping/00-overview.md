@@ -122,7 +122,7 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Measure what Boards stores and renders for each encoding | ✅ | [01-encoding-probe.md](01-encoding-probe.md) |
-| 2 | Encode on send, accuse on compare, repair on re-push | 🔄 | [02-encode-and-verify.md](02-encode-and-verify.md) |
+| 2 | Encode on send, accuse on compare, repair on re-push | ✅ | [02-encode-and-verify.md](02-encode-and-verify.md) |
 
 ## Open questions
 
@@ -142,3 +142,10 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
   a warning that never blocks `apply`, and it appears at most once: the repair
   push records a fresh snapshot. The fix neither widens nor narrows it, and a
   test pins that. Decision 6 holds for every token the old regex covered.
+- 2026-12-04 — Phase 2 checked live: re-pushing chore-release-changed-products
+  from ereqs updated AB#1272, verify reported `1 description(s) round-tripped
+  intact`, and the Boards UI shows
+  `release.cjs --changed --<product> <level|x.y.z> … [--skip <p>]` in full,
+  with `<pm>` and `<version>` back in their code spans. The one-time "edited on Boards" warning
+  appeared as predicted. The manual step's command was corrected to plan with
+  `--workspace-states` first.
