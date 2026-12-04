@@ -111,4 +111,86 @@ function formatInFlight(rows, { dir }) {
   return out.join('\n') + '\n'
 }
 
-module.exports = { collectInFlight, detailOf, disagreeing, formatInFlight, isInFlight }
+/* --------------------------------------------------------------------------
+ * The board (feat-spec-board): every row in exactly one of four groups
+ * ------------------------------------------------------------------------ */
+
+const GROUPS = Object.freeze([
+  { key: 'needsYou', heading: 'Needs you' },
+  { key: 'running', heading: 'Running' },
+  { key: 'waiting', heading: 'Waiting' },
+  { key: 'done', heading: 'Done today' },
+])
+
+const NEEDS_YOU = new Set(['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'start', 'cannot-tell'])
+const RUNNING = new Set(['building'])
+const WAITING = new Set(['held', 'blocked', 'parked'])
+
+/**
+ * Which group a row belongs to (Decision 4). Pure, and total: every row lands
+ * in exactly one.
+ *
+ * ANYTHING UNRECOGNISED IS "NEEDS YOU". A row whose copy could not be read, or
+ * whose verb this table does not know, is listed where a person looks first —
+ * leaving it out would read as "nothing there" (Decision 5). A `/no-spec`
+ * worktree has no document to read by design, and is work under way.
+ */
+function groupOf(row) {
+  if (row.specless) return 'running'
+  if (row.found && FINISHED.has(row.bucket)) return 'done'
+  const verb = row.next && row.next.verb
+  if (verb === 'done') return 'done'
+  if (RUNNING.has(verb)) return 'running'
+  if (WAITING.has(verb)) return 'waiting'
+  return 'needsYou'
+}
+
+// What a board row says after its name: the state, then the action in words.
+function boardText(row) {
+  if (row.specless) return '(no spec)'
+  if (!row.next) return row.found ? row.bucket : `cannot tell — ${row.reason || 'its copy could not be read'}`
+  const words = actionText(row.next)
+  const state = row.next.verb === 'cannot-tell' ? null : row.next.state
+  return [state, words === '—' ? null : words].filter(Boolean).join(' · ')
+}
+
+/** The rows split into the four groups, in board order, as data. */
+function boardGroups(rows) {
+  const groups = Object.fromEntries(GROUPS.map((g) => [g.key, []]))
+  for (const r of rows) groups[groupOf(r)].push(r)
+  return groups
+}
+
+/**
+ * The board as text: a heading per group that has rows, empty ones omitted.
+ * Under Needs you, the rows that cannot be told sit beneath their own
+ * sub-line, so a reader can tell "act on this" from "look at this".
+ * `prefixOf(row)` leads each row when given — the project, across projects.
+ */
+function formatBoard(rows, { prefixOf = null } = {}) {
+  if (!rows.length) return 'no specs in flight\n'
+  const groups = boardGroups(rows)
+  const prefix = (r) => (prefixOf ? `${prefixOf(r)}  ` : '')
+  const pw = prefixOf ? Math.max(...rows.map((r) => prefix(r).length)) : 0
+  const width = Math.max(...rows.map((r) => r.spec.length))
+  const line = (r, indent) => `${indent}${prefix(r).padEnd(pw)}${r.spec.padEnd(width)}  ${boardText(r)}`
+  const out = []
+  for (const g of GROUPS) {
+    const list = groups[g.key]
+    if (!list.length) continue
+    out.push(g.heading)
+    const unknown = (r) => !r.specless && (!r.next || r.next.verb === 'cannot-tell') && !(r.found && FINISHED.has(r.bucket))
+    const sure = g.key === 'needsYou' ? list.filter((r) => !unknown(r)) : list
+    for (const r of sure) out.push(line(r, '  '))
+    if (g.key === 'needsYou') {
+      const told = list.filter(unknown)
+      if (told.length) {
+        out.push('  cannot tell')
+        for (const r of told) out.push(line(r, '    '))
+      }
+    }
+  }
+  return out.join('\n') + '\n'
+}
+
+module.exports = { collectInFlight, detailOf, disagreeing, formatInFlight, isInFlight, groupOf, boardGroups, boardText, formatBoard, GROUPS }

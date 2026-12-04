@@ -96,7 +96,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Status reads waits and groups one project | ⬜ | [01-groups.md](01-groups.md) |
+| 1 | Status reads waits and groups one project | ✅ | [01-groups.md](01-groups.md) |
 | 2 | Across projects, and the `/spec-board` command | ⬜ | [02-across-projects.md](02-across-projects.md) |
 
 ## Open questions
@@ -106,3 +106,10 @@ None.
 ## Changelog
 
 - 2026-12-03 — Spec created.
+- 2026-12-04 — Phase 1: branch rebased onto main before building; it had
+  forked before feat-wait-reminders landed, so `waitState` was missing.
+- 2026-12-04 — Phase 1: `--board` lists in-flight specs only. A finished
+  spec whose worktree was kept says nothing about today, so Done today is
+  filled from the tada digest in phase 2, not from left-behind worktrees.
+- 2026-12-04 — Phase 1: `due` and `ask` also join the epic plan's in-tab
+  steps, after `complete` and before `next`, since both carry a command.

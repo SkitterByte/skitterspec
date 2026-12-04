@@ -138,3 +138,64 @@ test('a spec with no countable phases says nothing about phases', () => {
   const row = found('backlog', { phasesDone: null, phasesTotal: null, currentPhase: null })
   assert.strictEqual(detailOf(row), 'backlog')
 })
+
+// ── the board (feat-spec-board) ──────────────────────────────────────────────
+
+const { groupOf, boardGroups, formatBoard } = require('../src/env/inflight.js')
+
+const row = (spec, verb, over = {}) => ({
+  spec,
+  worktree: `/wt/${spec}`,
+  specless: false,
+  ...found('in-progress'),
+  next: verb ? { verb, state: 'phase 2 of 3', command: null, link: null, why: `${verb} why` } : undefined,
+  ...over,
+})
+
+test('groupOf maps every verb to exactly one group (Decision 4)', () => {
+  const table = {
+    needsYou: ['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'cannot-tell'],
+    running: ['building'],
+    waiting: ['held', 'blocked', 'parked'],
+    done: ['done'],
+  }
+  for (const [group, verbs] of Object.entries(table)) {
+    for (const v of verbs) assert.strictEqual(groupOf(row('feat-x', v)), group, v)
+  }
+})
+
+test('groupOf: an unreadable copy or an unknown verb is listed under Needs you, never dropped', () => {
+  assert.strictEqual(groupOf({ spec: 'feat-x', found: false, reason: 'nope', specless: false }), 'needsYou')
+  assert.strictEqual(groupOf(row('feat-x', 'some-new-verb')), 'needsYou')
+  assert.strictEqual(groupOf({ spec: 'chore-x', specless: true }), 'running')
+})
+
+test('boardGroups puts every row in exactly one group', () => {
+  const rows = [row('a', 'next'), row('b', 'building'), row('c', 'parked'), row('d', 'cannot-tell'), { spec: 'e', specless: true }]
+  const groups = boardGroups(rows)
+  const all = Object.values(groups).flat()
+  assert.strictEqual(all.length, rows.length)
+  assert.deepStrictEqual(new Set(all.map((r) => r.spec)), new Set(rows.map((r) => r.spec)))
+})
+
+test('formatBoard: four headings in order, empty groups omitted, cannot-tell under its own sub-line', () => {
+  const text = formatBoard([row('feat-park', 'parked'), row('feat-go', 'next'), row('feat-odd', 'cannot-tell'), row('feat-run', 'building')])
+  const lines = text.trimEnd().split('\n')
+  assert.deepStrictEqual(
+    lines.filter((l) => !l.startsWith(' ')),
+    ['Needs you', 'Running', 'Waiting'],
+  )
+  assert.ok(!text.includes('Done today'))
+  const sub = lines.indexOf('  cannot tell')
+  assert.ok(sub > lines.findIndex((l) => l.includes('feat-go')))
+  assert.match(lines[sub + 1], /^ {4}feat-odd/)
+})
+
+test('formatBoard: a prefix leads each row when given', () => {
+  const text = formatBoard([row('feat-go', 'next', { project: 'ereqs' })], { prefixOf: (r) => r.project })
+  assert.match(text, /^ {2}ereqs {2}feat-go/m)
+})
+
+test('stays silent: nothing in flight is a plain answer', () => {
+  assert.strictEqual(formatBoard([]), 'no specs in flight\n')
+})

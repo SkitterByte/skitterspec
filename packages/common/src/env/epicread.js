@@ -18,6 +18,7 @@ const { isEpic } = require('./resolve.js')
 const { epicStatus, epicHeaders, indexSpecTree } = require('./epic.js')
 const { epicRows, epicPlan, readNextInputs } = require('./nextaction.js')
 const { reviewOutPath } = require('./review.js')
+const { localDay } = require('../tada/window.js')
 const { IMPLICIT_ROOT, rootsAtRef, specRoots, rootDirs } = require('../products.js')
 
 /**
@@ -153,6 +154,10 @@ function memberReaders({ dir, config, worktrees, linkFor = () => null, git }) {
         outPath: reviewOutPath(dir, spec),
         required: config ? config.review.required : true,
         git: git(w.root),
+        // Run records sit in the primary checkout's state folder, beside the
+        // registry; with no config there is no run to read.
+        stateDir: config && config.registry ? path.join(dir, path.posix.dirname(config.registry) || '.spec-env') : null,
+        today: localDay(new Date()),
       })
     },
     tabFor: (spec) => (own.has(spec) ? path.relative(path.dirname(dir), own.get(spec).root) : null),

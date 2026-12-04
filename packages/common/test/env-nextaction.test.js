@@ -266,3 +266,119 @@ test('readPhases: a ✅ phase whose proof is not passed is not done, so /spec-ne
   fs.writeFileSync(path.join(dir, '02-two.md'), '# Phase 2 ✅\n\n> **Status:** Done\n\n## Proof\n\n**Hypothesis:** it works\n\n- [x] Passed\n')
   assert.strictEqual(nextAction(flying({ phases: readPhases(root, 'in-progress', 'feat-a') })).command, '/spec-complete')
 })
+
+// ── waits: a parked spec is not `/spec-next` (feat-spec-board) ──────────────
+
+const blocker = (over = {}) => ({ where: 'spec', text: 'Prod release carrying phase 2', kind: 'deploy', until: null, afterDays: null, check: null, state: 'waiting', ...over })
+
+test('a waiting blocker is parked: no /spec-next, and the row says what it waits on', () => {
+  const a = nextAction(flying({ blocker: blocker({ until: '2099-01-01' }) }))
+  assert.strictEqual(a.verb, 'parked')
+  assert.strictEqual(a.command, null)
+  assert.match(a.why, /deploy: Prod release carrying phase 2 \(until 2099-01-01\)/)
+})
+
+test('a due blocker names /spec-resume and says what is due', () => {
+  const a = nextAction(flying({ blocker: blocker({ state: 'due', where: 2 }) }))
+  assert.strictEqual(a.verb, 'due')
+  assert.strictEqual(a.command, '/spec-resume feat-a')
+  assert.match(a.why, /^due: deploy: Prod release/)
+  assert.match(a.state, /phase 2$/)
+})
+
+test('an ask blocker asks whether the event happened', () => {
+  const a = nextAction(flying({ blocker: blocker({ state: 'ask', afterDays: 5 }) }))
+  assert.strictEqual(a.verb, 'ask')
+  assert.strictEqual(a.command, '/spec-resume feat-a')
+  assert.match(a.why, /has deploy: Prod release carrying phase 2 happened\?/)
+})
+
+test('an unreadable blocker is cannot-tell, never /spec-next', () => {
+  const a = nextAction(flying({ blocker: null }))
+  assert.strictEqual(a.verb, 'cannot-tell')
+  assert.match(a.why, /Blocked on/)
+})
+
+test('stays silent: no blocker, or a caller that reads none, is still /spec-next', () => {
+  assert.strictEqual(nextAction(flying({ blocker: false })).verb, 'next')
+  assert.strictEqual(nextAction(flying()).verb, 'next')
+})
+
+test('a pass and a page still come before a parked line', () => {
+  assert.strictEqual(nextAction(flying({ blocker: blocker(), passes: ['123456'] })).verb, 'claim')
+  assert.strictEqual(nextAction(flying({ blocker: blocker(), gate: 'armed' })).verb, 'verdict')
+})
+
+test('an active autonomous run is running on a clean tree', () => {
+  const a = nextAction(flying({ running: true }))
+  assert.strictEqual(a.verb, 'building')
+  assert.match(a.why, /autonomous run/)
+})
+
+// ── the disk half of waits ───────────────────────────────────────────────────
+
+function parkedTree({ overview = '# A\n', one = '# Phase 1 ✅\n', two = '# Phase 2 🔄\n', three = null } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nextaction-wait-'))
+  const dir = path.join(root, 'specs', 'in-progress', 'feat-a')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, '00-overview.md'), overview)
+  fs.writeFileSync(path.join(dir, '01-one.md'), one)
+  fs.writeFileSync(path.join(dir, '02-two.md'), two)
+  if (three) fs.writeFileSync(path.join(dir, '03-three.md'), three)
+  return root
+}
+const inputsAt = (root, over = {}) =>
+  readNextInputs({ folder: 'feat-a', bucket: 'in-progress', worktree: root, outPath: path.join(root, '.spec-env', 'reviews', 'feat-a.html'), required: true, git: () => '', today: '2026-12-04', ...over })
+
+test('readNextInputs: the next phase\'s Blocked on: line, dated on today', () => {
+  const root = parkedTree({ two: '# Phase 2 🔄\n\n> **Blocked on:** release: LSC release N (until 2026-12-01)\n' })
+  const inputs = inputsAt(root)
+  assert.strictEqual(inputs.blocker.where, 2)
+  assert.strictEqual(inputs.blocker.kind, 'release')
+  assert.strictEqual(inputs.blocker.state, 'due')
+  assert.strictEqual(nextAction({ spec: 'feat-a', ...inputs }).verb, 'due')
+})
+
+test('stays silent: a spec blocked only on a later phase still says next', () => {
+  const root = parkedTree({ three: '# Phase 3 ⬜\n\n> **Blocked on:** deploy: Prod (after 5d)\n' })
+  const inputs = inputsAt(root)
+  assert.strictEqual(inputs.blocker, false)
+  assert.strictEqual(nextAction({ spec: 'feat-a', ...inputs }).verb, 'next')
+})
+
+test('stays silent: a done phase\'s stale Blocked on: line is ignored', () => {
+  const root = parkedTree({ one: '# Phase 1 ✅\n\n> **Blocked on:** deploy: Test (until 2026-11-01)\n' })
+  const inputs = inputsAt(root)
+  assert.strictEqual(inputs.blocker, false)
+  assert.strictEqual(nextAction({ spec: 'feat-a', ...inputs }).verb, 'next')
+})
+
+test('readNextInputs: a phase file that cannot be read leaves the blocker unknown', () => {
+  const root = parkedTree()
+  const io = {
+    readdir: (d) => fs.readdirSync(d),
+    readFile: (f) => {
+      if (f.endsWith('02-two.md')) throw new Error('EACCES')
+      return fs.readFileSync(f, 'utf8')
+    },
+  }
+  assert.strictEqual(inputsAt(root, { io }).blocker, null)
+})
+
+test('readNextInputs: an active run is running; a stopped one, an ended one or none is not', () => {
+  const root = parkedTree()
+  const stateDir = path.join(root, '.spec-env')
+  fs.mkdirSync(path.join(stateDir, 'runs'), { recursive: true })
+  const write = (record) => fs.writeFileSync(path.join(stateDir, 'runs', 'feat-a.json'), JSON.stringify(record))
+  assert.strictEqual(inputsAt(root, { stateDir }).running, false)
+  write({ active: true, phases: [], stops: [] })
+  assert.strictEqual(inputsAt(root, { stateDir }).running, true)
+  write({ active: true, phases: [{ n: 1, at: '2026-12-04T10:00:00Z' }], stops: [{ phase: 2, at: '2026-12-04T11:00:00Z' }] })
+  assert.strictEqual(inputsAt(root, { stateDir }).running, false)
+  write({ active: true, phases: [{ n: 2, at: '2026-12-04T12:00:00Z' }], stops: [{ phase: 2, at: '2026-12-04T11:00:00Z' }] })
+  assert.strictEqual(inputsAt(root, { stateDir }).running, true)
+  write({ active: false, phases: [], stops: [] })
+  assert.strictEqual(inputsAt(root, { stateDir }).running, false)
+  fs.writeFileSync(path.join(stateDir, 'runs', 'feat-a.json'), '{nope')
+  assert.strictEqual(inputsAt(root, { stateDir }).running, false)
+})

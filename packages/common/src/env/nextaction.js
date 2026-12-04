@@ -22,6 +22,8 @@ const path = require('node:path')
 const { phaseIsDone, phaseIsCancelled } = require('./resolve.js')
 const { readGate, readPending, gateState } = require('./review.js')
 const { dirtyPaths } = require('./classify.js')
+const { blockingNext, waitState } = require('./resume.js')
+const { readRun } = require('./run.js')
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -61,6 +63,12 @@ function backlogAction(spec, { waits = [], freeLanes = null, clashWith = [] }) {
  *   - `dirty`     uncommitted paths in its worktree, or null when git could
  *                 not answer
  *   - `syncWaits` `[{ phase, state, raw }]` — this spec's phase-level waits
+ *   - `blocker`   the `Blocked on:` line in front of the next build, with its
+ *                 `state` (`waiting` · `ask` · `due`); `false` when none
+ *                 stands there; null when the spec could not be read for one.
+ *                 Absent (undefined) is a caller that does not read blockers,
+ *                 and is treated as none
+ *   - `running`   an autonomous run is active and not stopped
  *   - `waits`     its start waits, resolved — a backlog member's only
  *   - `freeLanes` the epic's free lanes, or null with no cap
  *   - `clashWith` in-flight members whose `Area:` meets this one's
@@ -110,6 +118,12 @@ function nextAction(a) {
   if (a.dirty > 0) {
     return { verb: 'building', state: `${progress} · ${plural(a.dirty, 'file')} uncommitted`, command: null, link: null, why: 'building — nothing to run yet' }
   }
+  // An autonomous run commits each phase as it ends, so its tree is clean
+  // between phases while the run is very much going. The record says so; a
+  // clean tree alone never would.
+  if (a.running === true) {
+    return { verb: 'building', state: progress, command: null, link: null, why: 'autonomous run in progress' }
+  }
 
   // A spec with no phase files yet has nothing for `/spec-next` to build;
   // naming the command would send the operator to a refusal.
@@ -119,6 +133,13 @@ function nextAction(a) {
   }
 
   const next = phases.find((p) => !p.done).n
+
+  // A PARKED SPEC IS NOT `/spec-next`. That skill refuses a blocked build, so
+  // naming it sends the operator straight into the refusal. A blocker that
+  // could not be read is cannot-tell, never `next` (negative-checks rule 4).
+  if (a.blocker === null) return tell(progress, 'its Blocked on: line could not be read')
+  if (a.blocker) return parkedAction(spec, progress, next, a.blocker)
+
   const held = (a.syncWaits || []).filter((w) => w.phase === next)
   const unmet = held.filter((w) => w.state === 'unmet')
   if (unmet.length) {
@@ -132,6 +153,30 @@ function nextAction(a) {
     link: null,
     why: unknown.length ? `phase ${next} · cannot tell whether ${unknown.map((w) => w.raw).join(', ')} has landed` : `phase ${next}`,
   }
+}
+
+// The words for a wait: its kind, its text, and the date it turns on.
+function waitWords(b) {
+  const when = b.until ? ` (until ${b.until})` : b.afterDays != null ? ` (${b.afterDays}d after it happens)` : b.check ? ` (check ${b.check})` : ''
+  return `${b.kind ? `${b.kind}: ` : ''}${b.text}${when}`
+}
+
+/**
+ * A spec held by its own `Blocked on:` line (feat-wait-reminders): `due` when
+ * its date has come, `ask` when someone should say whether the event
+ * happened, `parked` otherwise. Only the first two want a person, and the
+ * way back for both is `/spec-resume`, which hears that the wait is over.
+ */
+function parkedAction(spec, progress, next, b) {
+  const where = b.where === 'spec' ? '' : ` · phase ${b.where}`
+  const what = `${b.kind ? `${b.kind}: ` : ''}${b.text}`
+  if (b.state === 'due') {
+    return { verb: 'due', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `due: ${what}` }
+  }
+  if (b.state === 'ask') {
+    return { verb: 'ask', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `ask: has ${what} happened?` }
+  }
+  return { verb: 'parked', state: `${progress}${where}`, command: null, link: null, why: `waits on ${waitWords(b)}` }
 }
 
 /**
@@ -165,6 +210,17 @@ function tryRead(fn) {
  * is true for a spec being built; the base branch still files it in backlog.
  */
 function readPhases(root, bucket, folder, io = defaultIo) {
+  const copy = readCopy(root, bucket, folder, io)
+  if (!copy || copy.phases === null) return null
+  return copy.phases.map((p) => ({ n: p.n, done: phaseIsDone(p.text), cancelled: phaseIsCancelled(p.text) }))
+}
+
+/**
+ * A spec's own copy as text: `{ overview, phases: [{ n, text }] }`, or null
+ * when its folder could not be read. `phases` is null when any phase file
+ * could not be read, and `overview` null when the overview could not.
+ */
+function readCopy(root, bucket, folder, io = defaultIo) {
   // The first specs root (`products.js`) that holds this bucket/folder.
   let dirs = ['specs']
   try {
@@ -180,15 +236,51 @@ function readPhases(root, bucket, folder, io = defaultIo) {
     if (files) break
   }
   if (!files) return null
-  const out = []
+  let phases = []
   for (const f of files.filter((x) => /^(?!00-)\d{2}-.*\.md$/.test(x)).sort()) {
     const text = tryRead(() => io.readFile(path.join(dir, f)))
     // One unreadable phase makes the count a guess, and a guess here is what
     // would print `/spec-complete` for a spec with a phase left to build.
-    if (text === null) return null
-    out.push({ n: Number(f.slice(0, 2)), done: phaseIsDone(text), cancelled: phaseIsCancelled(text) })
+    if (text === null) {
+      phases = null
+      break
+    }
+    phases.push({ n: Number(f.slice(0, 2)), text })
   }
-  return out
+  return { overview: tryRead(() => io.readFile(path.join(dir, '00-overview.md'))), phases }
+}
+
+/**
+ * The blocker in front of the next build, with its state on `today`; `false`
+ * when there is none; null when the copy could not be read for one.
+ *
+ * WHAT WOULD FOOL THIS: a `Blocked on:` line written somewhere other than a
+ * header block (`resume.js` headerLines) is not read, so a spec parked by hand
+ * below its first `##` heading reads as not parked and is offered `/spec-next`
+ * — which then reads the same header block and builds. The two agree.
+ */
+function readBlocker(copy, today) {
+  if (!copy || copy.overview === null || copy.phases === null) return null
+  const b = blockingNext(copy)
+  return b ? { ...b, state: waitState(b, today) } : false
+}
+
+/**
+ * Whether an autonomous run is going: an active record whose last stop, if
+ * any, came before its last committed phase.
+ *
+ * WHAT WOULD FOOL THIS: a run resumed after a stop reads as stopped until it
+ * commits its next phase — the record notes a resume nowhere else. A corrupt
+ * record reads as no run: the harmless reading, since it only decides whether
+ * a clean tree is called running.
+ */
+function runIsActive(stateDir, spec) {
+  if (!stateDir) return false
+  const { record } = readRun(stateDir, spec)
+  if (!record || !record.active) return false
+  const last = (list) => (list || []).map((x) => String(x.at || '')).sort().pop() || ''
+  const stopped = last(record.stops)
+  return !stopped || last(record.phases) > stopped
 }
 
 /**
@@ -203,8 +295,10 @@ function readPhases(root, bucket, folder, io = defaultIo) {
  *                 and the pending store sit beside it
  *   - `required`  `review.required` from the project config
  *   - `git`       a reader for the worktree, `argv → stdout | null`
+ *   - `stateDir`  the primary checkout's state folder, where run records sit
+ *   - `today`     YYYY-MM-DD, local — dates each wait's state
  */
-function readNextInputs({ folder, bucket, worktree, outPath, required, git, io = defaultIo }) {
+function readNextInputs({ folder, bucket, worktree, outPath, required, git, stateDir = null, today = null, io = defaultIo }) {
   const gateRead = readGate(outPath, folder)
   const g = gateState({ ...gateRead, required })
   // `unknown` covers three readings and only one is a fault: the project
@@ -213,9 +307,12 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, io =
   const pending = readPending(outPath, folder)
   const passes = pending.corrupt ? null : pending.pending.passes.filter((p) => p && p.code).map((p) => p.code)
   const dirty = dirtyPaths(git)
+  const copy = bucket ? readCopy(worktree, bucket, folder, io) : null
   return {
     bucket,
-    phases: bucket ? readPhases(worktree, bucket, folder, io) : null,
+    phases: copy && copy.phases ? copy.phases.map((p) => ({ n: p.n, done: phaseIsDone(p.text), cancelled: phaseIsCancelled(p.text) })) : null,
+    blocker: readBlocker(copy, today),
+    running: runIsActive(stateDir, folder),
     gate,
     passes,
     dirty: dirty === null ? null : dirty.length,
@@ -274,8 +371,9 @@ function epicRows(status, { inputsFor = () => null, tabFor = () => null, linkFor
 }
 
 // In-flight actions before starts, and among those the one a person is
-// already holding first: a pass, then a page, then a finish, then a build.
-const TAB_ORDER = ['claim', 'verdict', 'complete', 'next']
+// already holding first: a pass, then a page, then a finish, then a wait
+// whose date has come, then a build.
+const TAB_ORDER = ['claim', 'verdict', 'complete', 'due', 'ask', 'next']
 
 /**
  * What the epic view is laid out from (spec feat-spec-epic-commands,
@@ -350,4 +448,4 @@ function epicPlan(status, { rows = [], next = null } = {}) {
   return { progress, groups, steps }
 }
 
-module.exports = { nextAction, epicNext, epicRows, epicPlan, actionText, readNextInputs, readPhases }
+module.exports = { nextAction, epicNext, epicRows, epicPlan, actionText, readNextInputs, readPhases, readCopy, readBlocker, runIsActive }

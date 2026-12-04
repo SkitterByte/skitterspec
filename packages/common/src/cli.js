@@ -368,7 +368,7 @@ const {
 const { parseRemote, prFor, prPlanCommand, prAbandonCommand, preferRemoteBase, mergedAtHead } = require('./env/host.js')
 const { collectDisposition } = require('./env/disposition.js')
 const { planHandoff } = require('./env/handoff.js')
-const { collectInFlight, detailOf, formatInFlight, isInFlight } = require('./env/inflight.js')
+const { collectInFlight, detailOf, formatInFlight, isInFlight, boardGroups, boardText, formatBoard } = require('./env/inflight.js')
 const {
   epicStatus,
   formatEpicStatus,
@@ -943,6 +943,7 @@ function inFlightStatus(argv) {
   const at = argv.indexOf('--dir')
   const from = path.resolve(at !== -1 && argv[at + 1] ? argv[at + 1] : process.cwd())
   const { anchor, present, rows } = inFlightRows(from)
+  if (argv.includes('--board')) return boardStatus({ anchor, present, rows, json })
   if (json) {
     const specs = rows.map((r) => ({ ...r, inFlight: isInFlight(r) }))
     process.stdout.write(JSON.stringify({ isolation: present, specs }, null, 2) + '\n')
@@ -953,6 +954,27 @@ function inFlightStatus(argv) {
     return
   }
   process.stdout.write(projectLine(anchor) + formatInFlight(rows, { dir: anchor.dir }))
+}
+
+/**
+ * `skitterspec status --board` — the same rows in four groups (feat-spec-board).
+ *
+ * Only specs in flight are on it: a finished spec whose worktree was kept says
+ * nothing about today, so it is not filed under Done today. Exits 0 always.
+ */
+function boardStatus({ anchor, present, rows, json }) {
+  const live = rows.filter(isInFlight).concat(rows.filter((r) => r.specless))
+  if (json) {
+    const groups = boardGroups(live)
+    const out = Object.fromEntries(Object.entries(groups).map(([k, list]) => [k, list.map((r) => ({ ...r, text: boardText(r) }))]))
+    process.stdout.write(JSON.stringify({ isolation: present, groups: out }, null, 2) + '\n')
+    return
+  }
+  if (!present) {
+    process.stdout.write('no specs in flight — isolation is not enabled here, so no spec has a worktree.\n')
+    return
+  }
+  process.stdout.write(projectLine(anchor) + formatBoard(live))
 }
 
 /**
@@ -980,6 +1002,8 @@ function inFlightRows(from) {
               outPath: reviewOutPath(dir, r.spec),
               required: config.review.required,
               git: gitReader(r.worktree),
+              stateDir: path.join(dir, stateDirLabel(config)),
+              today: localDay(new Date()),
             }),
           }),
         }
