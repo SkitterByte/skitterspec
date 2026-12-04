@@ -255,3 +255,25 @@ test('recording sub-issue streams cannot make a push pending', () => {
   const projection = { description: DESCRIPTION, status: 'in-progress', subIssues: [{ id: '#8', ref: '01-a', name: 'A', goal: PHASE, state: 'in-progress' }] }
   assert.ok(isEmptyPlan(planChanges(projection, snapshotOf(projection, CFG))))
 })
+
+// ── remoteHoldsBody (bug-partial-apply-phantom-edit) ─────────────────────────
+
+const { remoteHoldsBody } = require('../index.js')
+
+test('remoteHoldsBody: the body this push is about to write is recognised', () => {
+  const body = '**Goal:** do one, then two.\n\n- [ ] First'
+  assert.strictEqual(remoteHoldsBody({ description: body }, body, CFG), true)
+  // Whitespace and punctuation the tracker reflows are not a difference.
+  assert.strictEqual(remoteHoldsBody({ description: 'Goal: do one then two\n- [ ] First' }, body, CFG), true)
+})
+
+test('remoteHoldsBody: a different body is not ours', () => {
+  assert.strictEqual(remoteHoldsBody({ description: 'rewritten on the board' }, 'do one', CFG), false)
+})
+
+test('remoteHoldsBody: cannot tell without both sides', () => {
+  assert.strictEqual(remoteHoldsBody({ description: 'x' }, undefined, CFG), null)
+  assert.strictEqual(remoteHoldsBody({ description: 'x' }, '', CFG), null)
+  assert.strictEqual(remoteHoldsBody({}, 'do one', CFG), null)
+  assert.strictEqual(remoteHoldsBody(null, 'do one', CFG), null)
+})

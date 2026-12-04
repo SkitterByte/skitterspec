@@ -60,6 +60,7 @@ const {
   fieldsOf,
   remoteDescriptionEdited,
   remoteSubIssueEdited,
+  remoteHoldsBody,
   listPhaseFiles,
   descriptionMode,
   spliceBlock,
@@ -197,11 +198,18 @@ async function applyInner({
     // SOMEONE ELSE EDITED THE DESCRIPTION SINCE THE LAST PUSH, and this write
     // replaces it. A WARNING AND NEVER A REFUSAL: one-way sync means the repo
     // wins; what was wrong was winning silently.
-    if (remoteDescriptionEdited(readBase(dir, identifier, config), existing, config) === true) {
+    //
+    // A body that already IS what this push writes is not someone else's: it
+    // is this push's own write from an attempt that failed before recording
+    // its snapshot (bug-partial-apply-phantom-edit).
+    const issue = plan.issue ? spliced(plan.issue, 'description', existing, config, identifier, lines) : null
+    if (
+      remoteDescriptionEdited(readBase(dir, identifier, config), existing, config) === true &&
+      !(issue && remoteHoldsBody(existing, issue.description, config) === true)
+    ) {
       lines.push(ops.remoteEditedLine(identifier))
     }
-    if (plan.issue) {
-      const issue = spliced(plan.issue, 'description', existing, config, identifier, lines)
+    if (issue) {
       await ops.updateIssue(existing, issue)
       lines.push(`  issue updated: ${identifier}`)
     }
@@ -267,8 +275,12 @@ async function applyInner({
     // Summary mode always reads the live body: the block is spliced into it.
     if (compare || (summary && sub.goal != null)) {
       const before = await adapter.readIssue(sub.id)
-      if (compare && remoteSubIssueEdited(base, sub.id, before, config) === true) lines.push(ops.remoteEditedLine(sub.id))
       sub = spliced(sub, 'goal', before, config, sub.id, lines)
+      // The same exemption as the spec issue: a body that already holds this
+      // write is a failed attempt's, not a teammate's.
+      if (compare && remoteSubIssueEdited(base, sub.id, before, config) === true && remoteHoldsBody(before, sub.goal, config) !== true) {
+        lines.push(ops.remoteEditedLine(sub.id))
+      }
     }
     await ops.updateSubIssue(sub)
     if (sub.state != null) sent.subIssues.add(String(sub.id))

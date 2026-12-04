@@ -14,7 +14,7 @@
  */
 
 const { ownsField, ownershipOf, normalizeLocal, LIFECYCLE_BUCKETS, lintPhases, readSnapshot, parseFrontmatter, remoteWorkflowState, remoteStateReading, stateNamesFor, titleFromText, validateStates, stateSuggestions, effectiveStates, specHeaders, parseWaitsOn, linkedIncident, linkedEpic, phaseModeFor } = require('./src/normalize.js')
-const { planChanges, snapshotOf, isEmptyPlan, hashField, stableStringify, remoteDescriptionEdited, remoteSubIssueEdited } = require('./src/compare.js')
+const { planChanges, snapshotOf, isEmptyPlan, hashField, stableStringify, remoteDescriptionEdited, remoteSubIssueEdited, remoteHoldsBody } = require('./src/compare.js')
 const { readBase, writeBase } = require('./src/base.js')
 const { push, recordPush, projectionOf } = require('./src/push.js')
 const { writeFrontmatter, deleteFrontmatter, stampSubIssueId, stampIssueId, findPhaseFileByTitle, listPhaseFiles } = require('./src/write.js')
@@ -85,6 +85,7 @@ module.exports = {
   // Three-valued; `null` is cannot-tell and must never be reported as drift.
   remoteDescriptionEdited,
   remoteSubIssueEdited,
+  remoteHoldsBody,
   // Provider seams: the frontmatter field vocabulary and the markdown dialect
   // a provider's config supplies (`config.fields` / `config.dialect`).
   fieldsOf,

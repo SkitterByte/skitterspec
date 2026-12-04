@@ -165,6 +165,33 @@ function remoteSubIssueEdited(snapshot, id, remote, config) {
   if (typeof recorded !== 'string' || !recorded) return null
   return remoteDescriptionEdited({ issueFields: { descriptionStream: recorded } }, remote, config)
 }
+/**
+ * Does the tracker ALREADY hold `body` — the body this push is about to write?
+ * Compared exactly as `remoteDescriptionEdited` compares, so a tracker's
+ * reserialisation and a summary block spliced among the team's text both read
+ * as the same body.
+ *
+ * It is what keeps a retried push from accusing the tracker
+ * (bug-partial-apply-phantom-edit): a push that wrote a body and then failed
+ * before recording its snapshot leaves the snapshot describing the body from
+ * BEFORE the write, so the retry sees a difference. Where the difference is
+ * exactly what the retry would write, the edit was this push's own.
+ *
+ * WHAT WOULD FOOL THIS: a teammate who, by hand, typed exactly the body the
+ * repo was about to send. Then there is nothing of theirs to overwrite, so
+ * staying silent loses nothing.
+ *
+ * `null` when it cannot tell (no body to compare, or a remote with none).
+ */
+function remoteHoldsBody(remote, body, config) {
+  if (typeof body !== 'string' || !body) return null
+  const mine = comparableDescription(body, config)
+  if (typeof mine !== 'string') return null
+  const recorded = hashField(stream(mine, config))
+  const edited = remoteDescriptionEdited({ issueFields: { descriptionStream: recorded } }, remote, config)
+  return edited === null ? null : !edited
+}
+
 // A phase SUB-ISSUE: its name, goal and state (all repo-owned).
 const subIssueHash = (s) => hashField({ name: s.name ?? null, goal: s.goal ?? null, state: s.state ?? null })
 
@@ -439,6 +466,7 @@ module.exports = {
   planChanges,
   remoteDescriptionEdited,
   remoteSubIssueEdited,
+  remoteHoldsBody,
   issueChanges,
   specIssueFieldHashes,
   snapshotOf,
