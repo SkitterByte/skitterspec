@@ -142,8 +142,19 @@ async function buildDigest({ root, window, here = null, home = null, repoOf = gi
   const homeRepo = home ? resolve(path.isAbsolute(home) ? home : path.resolve(home)).repo || null : null
 
   const want = category ? fold(category) : null
+  const unscoped = []
   const reported = list
     .map((p) => ({ p, f: p.repo && facts ? facts(p.repo) : null }))
+    // A config that could not be read has a category nobody can tell, which
+    // is not the same fact as having none: it is named, never dropped in
+    // silence (bug-unreadable-config-scope).
+    .filter(({ p, f }) => {
+      if (!want || !f || !f.configError) return true
+      const name = f.name || p.name
+      unscoped.push({ repo: p.repo, name, reason: f.configError })
+      notes.push(`cannot tell: ${name} — ${f.configError}; its category is unknown, so it is not in this report`)
+      return false
+    })
     // Scoped by category: a project counts only when its own config carries
     // the same one. Uncategorised projects — and repos with no skitterspec
     // config, which have nowhere to declare one — are left out entirely.
@@ -169,6 +180,7 @@ async function buildDigest({ root, window, here = null, home = null, repoOf = gi
     window: { since: window.since.toISOString(), until: window.until.toISOString() },
     ...(category ? { category } : {}),
     projects: reported,
+    ...(unscoped.length ? { unscoped } : {}),
     notes: [...new Set(notes)],
   }
 }

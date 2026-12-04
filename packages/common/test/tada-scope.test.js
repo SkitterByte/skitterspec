@@ -108,3 +108,21 @@ test('each project is shown by its project.name, falling back to its folder', as
   assert.strictEqual(acme.name, 'Acme Portal')
   assert.strictEqual(acme.category, 'work')
 })
+
+// --- bug-unreadable-config-scope: an unreadable config is cannot-tell ----------
+
+test('a category keeps a project whose config cannot be read as unscoped, and says so', async () => {
+  const broken = (repo) =>
+    repo === '/plain'
+      ? { ...facts(repo), category: null, skitterspec: true, configError: 'Invalid specs/.core/env.config.json: bad JSON' }
+      : facts(repo)
+  const d = await buildDigest({ root: transcripts(), window: WINDOW, repoOf, facts: broken, chat: true, category: 'work' })
+  assert.deepStrictEqual(names(d), ['Acme Portal', 'work-b'], 'its category is unknown, so it is not reported as in scope')
+  assert.deepStrictEqual(d.unscoped, [{ repo: '/plain', name: 'plain', reason: 'Invalid specs/.core/env.config.json: bad JSON' }])
+  assert.ok(d.notes.some((n) => /^cannot tell: plain — /.test(n)), 'a note names it')
+})
+
+test('stays silent: a readable config with no category is still left out without a word', async () => {
+  const d = await buildDigest({ root: transcripts(), window: WINDOW, repoOf, facts, chat: true, category: 'work' })
+  assert.deepStrictEqual(d.unscoped || [], [])
+})

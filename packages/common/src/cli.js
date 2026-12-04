@@ -988,6 +988,9 @@ async function boardStatus(argv, from) {
     const lookback = { since: new Date(today.since.getFullYear(), today.since.getMonth(), today.since.getDate() - LOOKBACK_DAYS), until: today.until }
     const scan = await tadaDigest(lookback, flags, { chat: true, open: false, cwd: from, light: true })
     for (const p of scan.projects) if (p.repo && p.skitterspec) add(p.repo, p.name)
+    // In scope or not cannot be told for these; reading their rows fails the
+    // same way, and that failure is their cannot-tell line.
+    for (const u of scan.unscoped || []) add(u.repo, u.name)
   }
 
   // Done today: a spec moved to complete/ or cancelled/ in today's commits.
@@ -1254,17 +1257,21 @@ async function tadaDigest(window, flags, { chat = flags.chat, open = true, cwd =
     chat,
     facts: (repo) => {
       let config = {}
+      let configError = null
       try {
         config = loadEnvConfig(repo).config
-      } catch {
+      } catch (e) {
         // An unreadable config is the repo's to fix, not this report's — the
         // defaults still read its commits; only a custom branch.pattern is lost.
+        // Its category is lost too, and that is said: the digest names the
+        // project as cannot-tell under a category rather than dropping it.
+        configError = String(e.message || e).split('\n')[0]
       }
       // `light`: who the project is and nothing else — no commits, no
       // lifecycle moves. Reading a fortnight of history to learn a name is
       // what made a board over the lookback take minutes.
-      if (light) return lightRepoFacts(repo, config)
-      return readRepoFacts({ repo, git: gitReader(repo), config, window })
+      const facts = light ? lightRepoFacts(repo, config) : readRepoFacts({ repo, git: gitReader(repo), config, window })
+      return configError ? { ...facts, configError } : facts
     },
     openFor: open ? openSpecsIn : null,
   })

@@ -384,3 +384,16 @@ test('stays silent: --here reads this project alone, and an idle one says so pla
     for (const d of [a, b]) cleanup(d)
   }
 })
+
+test('status --board in category scope: a project whose config cannot be read is a cannot-tell line', async () => {
+  const a = boardProject('alpha-proj', 'work')
+  const b = boardProject('broken-proj', 'work')
+  try {
+    fs.writeFileSync(path.join(b, 'specs', '.core', 'env.config.json'), '{not json')
+    const out = await boardRun(['status', '--board', '--dir', a], transcriptsFor([b]))
+    assert.match(out, /^cannot tell: skitterspec-board-broken-proj-\S+ — Invalid specs\/\.core\/env\.config\.json/m)
+    assert.strictEqual((out.match(/^cannot tell:/gm) || []).length, 1)
+  } finally {
+    for (const d of [a, b]) cleanup(d)
+  }
+})
