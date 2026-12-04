@@ -2,9 +2,9 @@
 github_issue_id: "#448"
 ---
 
-# Phase 1 — Measure what Boards stores and renders for each encoding 🔄
+# Phase 1 — Measure what Boards stores and renders for each encoding ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** know which encoding of `<` survives Azure's sanitiser and renders as
 `<` in prose, a code span and a fenced block, recorded in Decisions.
@@ -44,7 +44,7 @@ github_issue_id: "#448"
   node /Users/reubengreaves/code/skitterspec-wt/azure-placeholder-stripping/scripts/spikes/azure-placeholder-encoding.js read
   ```
 
-- [ ] Delete the scratch item:
+- [x] Delete the scratch item:
 
   ```sh
   node /Users/reubengreaves/code/skitterspec-wt/azure-placeholder-stripping/scripts/spikes/azure-placeholder-encoding.js clean

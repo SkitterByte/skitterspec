@@ -121,7 +121,7 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Measure what Boards stores and renders for each encoding | 🔄 | [01-encoding-probe.md](01-encoding-probe.md) |
+| 1 | Measure what Boards stores and renders for each encoding | ✅ | [01-encoding-probe.md](01-encoding-probe.md) |
 | 2 | Encode on send, accuse on compare, repair on re-push | ⬜ | [02-encode-and-verify.md](02-encode-and-verify.md) |
 
 ## Open questions
