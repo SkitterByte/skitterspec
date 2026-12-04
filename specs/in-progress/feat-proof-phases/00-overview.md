@@ -104,7 +104,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Parse the section and hold the phase open | ✅ | [01-format.md](01-format.md) |
-| 2 | `/spec-next` runs it; the grill writes it | ⬜ | [02-skills.md](02-skills.md) |
+| 2 | `/spec-next` runs it; the grill writes it | ✅ | [02-skills.md](02-skills.md) |
 
 ## Open questions
 
@@ -118,3 +118,8 @@ None.
   handoff count agrees with `/spec-next`. sync-core shares no code with
   common, so it carries a twin parser (`parseProofStep`); an open proof never
   hoists the `## Manual steps` section.
+- 2026-12-04 — Phase 2: evidence is cut at 200 KB, the size Decision 5 left
+  unstated. A later `/spec-next` that finds `Actual` filled re-lists the proof
+  rather than re-running the command. The phase template's `## Proof` command
+  placeholder is allowlisted in `assets-fences.test.js`, as a template for the
+  author rather than a fenced message to the reader.

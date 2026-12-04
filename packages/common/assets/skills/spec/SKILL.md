@@ -83,7 +83,14 @@ not write the spec until this is resolved.
      permission and coordination).
   6. **Security & multi-tenancy** — authz, tenant scoping, untrusted input.
   7. **Edge cases & failure modes.**
-  8. **Testing approach** — what proves each phase correct.
+  8. **Testing approach** — what proves each phase correct. Then ask
+      **whether anything is proven only after a deploy**: a latency that
+      drops in production, an error rate, a row count. If so, that check is a
+      **proof phase** — its `## Proof` section (template below) carries the
+      hypothesis, a query file kept in the repo (`queries/<name>.<ext>`), the
+      command that runs it and the result expected. Ask for its
+      `> **Blocked on:**` line in the same breath (item 10): a proof waits for
+      the deploy it measures.
   9. **Release gating** *(only when `specs/.core/gating.config.json` exists)* —
       should this ship behind a feature flag, or land live?
       **Offer, don't impose**: the user decides and you raise it, so a spec
@@ -409,10 +416,30 @@ order). Each phase file uses this template:
   <its script, when it has one: sql, kql, sh, …>
   ```
 
+## Proof
+
+**Hypothesis:** <what should be true once this is deployed — omit the
+section when nothing is proven after a deploy>
+**Query:** `<queries/name.kql — a file in the repo>`
+**Expected:** <the result that would confirm it, with the before value>
+**Actual:** —
+**Evidence:** —
+
+```sh
+<the command that runs the query: az, psql, curl, …>
+```
+
+- [ ] Passed
+
 ## Notes
 
 <Phase-specific decisions, gotchas, or context. Delete if empty.>
 ````
+
+**A check made after a deploy goes under `## Proof`.** `/spec-next` runs the
+command, writes `Actual` and saves the output under `evidence/`; only a person
+ticks `Passed`, and the phase is not done until they do. Leave the section out
+when a phase has no such check.
 
 **Steps only a person can do go under `## Manual steps`, never among the tasks.**
 That covers SQL on Prod or Demo, a KQL query, a shell command on a

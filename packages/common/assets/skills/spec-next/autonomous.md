@@ -84,6 +84,7 @@ when the tests stay red:
 | Tests red after `maxFixAttempts` fix attempts | §3, after each try |
 | A `Blocked on:` line, or an unmet epic `Waits on:` | §3's `resume` and `epic check` |
 | The phase has steps only a person can do | §3 *Manual steps* |
+| The phase has a `## Proof` whose `Passed` box is not ticked | §3 *Proof* |
 | A decision the spec left open, with more than one defensible answer | while building |
 
 On a stop:

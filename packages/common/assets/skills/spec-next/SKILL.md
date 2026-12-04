@@ -396,6 +396,42 @@ phase did not end: **skip §4's done-marking and §5's committing render** — o
 an answer, no page, no arm, no wait. End `⚠️` and name `/spec-next` in `Next`;
 it re-lists the same unticked steps, a row each, copied from the phase file.
 
+### Proof — run it, write it down, let a person pass it
+
+A phase with a `## Proof` section (`.claude/rules/spec-format.md`) is a check
+made after a deploy. **The agent gathers and a person decides.** Build the
+tasks before the section as usual, to green, then:
+
+1. **Show the command and confirm it, once per phase.** It reaches a
+   production system, so print the first fenced block of the section verbatim
+   and ask before running it. A later `/spec-next` on the same phase runs it
+   without asking again. The secret guard applies to it like any other
+   command, and a command it refuses is a command that cannot run (step 3).
+2. **Run it and write down what came back.** Save the whole output to
+   `evidence/<phase>-<YYYY-MM-DD>.txt` in the spec's folder, cut at 200 KB with
+   a last line saying it was cut and how much was dropped. Write `Actual` as
+   one line summing the result up, and set `Evidence` to that file's path.
+   You may say in `Notes` whether actual matches expected.
+   **Never tick `Passed`**, whatever it says.
+3. **A command that cannot run is cannot-tell, not a failure.** Not logged in,
+   the tool missing, a non-zero exit, a refusal: write that into `Actual`
+   (`could not run — <why>`), save what output there was, and stop. Nothing is
+   marked failed, and the proof stays open
+   (`.claude/rules/negative-checks.md` rule 4).
+4. **Stop for the person.** Render the page with
+   `skitterspec spec-env review <spec> --buttons manual`, as a manual step
+   does, and wait under its banner. End `⚠️`, `Why` the phase stopped at its
+   proof. `Next` names **the `Passed` box** in the phase file as the open step,
+   with `Actual` and the evidence path beside it, then
+   *tick Passed if it holds, then `/spec-next`*.
+
+**An unpassed proof leaves the phase `🔄`.** The engine does not count it done
+until `Passed` is ticked, so skip §4's done-marking and §5's committing render,
+exactly as an unconfirmed manual step does. A later `/spec-next` that finds
+`Passed` ticked marks the phase done and carries on. One that finds `Actual`
+already filled and `Passed` still open re-lists it rather than running the
+command again, unless the operator asks for a fresh run.
+
 ## 4. Record progress
 
 - In the **phase file**: tick completed tasks (`- [x]`), flip its heading to `✅`,
@@ -403,6 +439,8 @@ it re-lists the same unticked steps, a row each, copied from the phase file.
 - In **`00-overview.md`**: flip the matching phase-index row to `✅`.
 - A manual step answered **Some failed** keeps its box unticked with its note,
   and the phase is not marked done (§3, *Manual steps*).
+- A `## Proof` whose `Passed` box is unticked keeps the phase open, and it is
+  not marked done (§3, *Proof*).
 - If anything changed from the plan (a decision, a deviation, a discovered
   constraint), add a dated **Changelog** entry in `00-overview.md`.
 - If new work surfaced, add it as tasks to the appropriate phase file (or add a
