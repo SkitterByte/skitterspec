@@ -80,3 +80,4 @@ None.
 - 2026-12-03 — Spec created.
 - 2026-12-04 — Branch rebased onto main before phase 1: it was cut 23
   commits back, before feat-wait-reminders and feat-proof-phases landed.
+- 2026-12-04 — Completed; all phases done, tests green.
