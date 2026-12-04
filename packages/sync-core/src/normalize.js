@@ -972,6 +972,14 @@ function normalizeLocal(snapshotDir, config) {
     // every downstream reader treats that as "the field is not in play".
     assignee: assigneeFor(workflowState, frontmatter, config),
   }
+  // The dialect's send encoding goes on LAST, over the assembled bodies, so a
+  // line appended after `canonicalize` (inline phases, the incident and epic
+  // lines) cannot slip past it. Everything downstream (the snapshot's hashes,
+  // the plan, verify's `sent`) reads this projection, so what is hashed is
+  // exactly what is sent.
+  const encode = (text) => (typeof text === 'string' ? dialect.encodeForSend(text) : text)
+  extracted.description = encode(extracted.description)
+  for (const s of extracted.subIssues) s.goal = encode(s.goal)
   return toFieldSet(extracted, config)
 }
 

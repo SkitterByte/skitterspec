@@ -2,8 +2,8 @@
 
 // Open manual steps on a Boards work item (feat-manual-steps-on-ticket): the
 // User Story and the phase Task both carry the SQL as a fenced block, and the
-// read-back Boards returns — HTML specials entity-encoded, tag-shaped tokens
-// stripped — compares intact, before and after the steps are ticked.
+// read-back Boards returns (`_azure-stores.js`) compares intact, before and
+// after the steps are ticked.
 
 const { test } = require('node:test')
 const assert = require('node:assert')
@@ -35,7 +35,7 @@ function specTree(mark) {
 }
 
 // What Boards hands back for a markdown description it stored.
-const boardsStored = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const { azureStores: boardsStored } = require('./_azure-stores.js')
 
 for (const mode of ['spec', 'summary']) {
   test(`${mode} mode: the Story and the Task carry the SQL as a fenced block`, () => {

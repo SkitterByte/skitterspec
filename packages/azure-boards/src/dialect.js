@@ -19,6 +19,8 @@
  *   - `canonicalForCompare` — the shared markdown-form reduction (kit
  *     `src/md-compare.js`), so a read-back differing only in list markers or
  *     table separators never reads as drift.
+ *   - `encodeForSend` — entity-encodes every tag-opening `<`, because Boards'
+ *     sanitiser deletes tag-shaped tokens on store, even inside code.
  *
  * `htmlToText` is the READ-side half: a work item created in the Boards UI
  * before anyone chose markdown — every intake-adopted item — comes back as
@@ -89,21 +91,45 @@ function htmlToText(html) {
     .trim()
 }
 
-// Azure's storage transform, observed live (phase: bug-azure-boards-adoption-
-// fixes): a markdown description comes back with stray HTML specials
-// entity-encoded, and TAG-SHAPED TOKENS STRIPPED ENTIRELY — `<bucket>` and
-// `<name>` vanish from `specs/<bucket>/<name>/…` even inside a backtick code
-// span. Both transforms are applied to BOTH sides here, so an intact mirror
-// compares clean: decoding is symmetric noise on already-decoded text, and
-// stripping the sent side's tokens matches the sanitiser's deletions.
+// Azure's storage transform, observed live (bug-azure-boards-adoption-fixes,
+// then measured on AB#1322 by bug-azure-placeholder-stripping): a markdown
+// description's TAG-SHAPED TOKENS ARE DELETED — `<name>`, `<level|x.y.z>` —
+// in prose, code spans and fenced blocks alike, and stray HTML specials come
+// back entity-encoded (`>` → `&gt;`).
 //
-// BLIND SPOT, named deliberately: a Boards-side edit that only adds or removes
-// a tag-shaped token is invisible to the compare — the same trade the
-// word-character stream already makes for punctuation, and the same safe
-// direction (`.claude/rules/negative-checks.md` rule 4).
+// So the send side encodes: a `<` that could open a tag (followed by a letter,
+// `/` or `?`) goes as `&lt;`. Boards decodes entities inside code spans and
+// fences as well as in prose — unlike CommonMark — so `&lt;name>` displays as
+// `<name>` everywhere and one encoding covers every context. A zero-width
+// space and a backslash were both measured and both stripped.
+//
+// Left alone, deliberately: `a < b` and `<=` (no tag opens there, and the
+// sanitiser keeps them), `<!-- … -->` (the summary block's comment delimiter
+// must stay a comment), and `>` (Boards encodes it itself; encoding it here
+// would break blockquotes).
+const TAG_OPENING_LT = /<(?=[A-Za-z/?])/g
+
+function encodeForSend(text) {
+  if (text == null) return text
+  return String(text).replace(TAG_OPENING_LT, '&lt;')
+}
+
+// Compare decodes entities on BOTH sides and does nothing else Azure-specific:
+// the encoded send and the decoded read-back then agree, and a token the
+// sanitiser deleted is lost word characters, reported as loss.
+//
+// It used to strip tag-shaped tokens from both sides too, to match the
+// sanitiser — which made verify blind to exactly the loss it exists for
+// (bug-azure-placeholder-stripping).
+//
+// WHAT WOULD FOOL THIS: a body sent raw by some other path — an older CLI, a
+// hand edit through the API — still loses its tokens, and this reports that
+// loss against what WE sent, which is the right accusation for the wrong
+// sender. And decoding on the sent side means a spec that literally writes
+// `&lt;` compares equal to one that writes `<`; that is punctuation, which the
+// word-character stream ignores anyway.
 function azureCanonicalForCompare(text) {
-  const decoded = decodeEntities(String(text == null ? '' : text))
-  return markdownCanonicalForCompare(decoded.replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*>/g, ''))
+  return markdownCanonicalForCompare(decodeEntities(String(text == null ? '' : text)))
 }
 
 const dialect = Object.freeze({
@@ -112,6 +138,7 @@ const dialect = Object.freeze({
   // reshape for. The hook stays so sync-core can call it unconditionally.
   flattenTables: (text) => text,
   canonicalForCompare: azureCanonicalForCompare,
+  encodeForSend,
 })
 
-module.exports = { dialect, canonicalizeMarkdown, htmlToText, looksLikeHtml, decodeEntities }
+module.exports = { dialect, canonicalizeMarkdown, htmlToText, looksLikeHtml, decodeEntities, encodeForSend }

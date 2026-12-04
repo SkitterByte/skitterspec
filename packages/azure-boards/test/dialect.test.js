@@ -40,17 +40,10 @@ test('looksLikeHtml fires on tags and stays silent on markdown', () => {
 
 // --- the adoption handoff fixes (bug-azure-boards-adoption-fixes) -------------
 
-// What Azure DevOps actually does to a stored markdown description, observed
-// live (AB#57, AB#194): tag-shaped tokens are stripped — even inside backtick
-// code spans — and stray HTML specials are entity-encoded.
-function azureStores(text) {
-  return text
-    .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*>/g, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
+// What Azure DevOps does to a stored description: tag-shaped tokens deleted,
+// entities kept, stray specials encoded (`_azure-stores.js`). A sent body is
+// always `encodeForSend`-ed first, as the projection does.
+const { azureStores } = require('./_azure-stores.js')
 
 const { compareStored } = require('@skitterbyte/skitterspec-sync-core')
 
@@ -68,12 +61,14 @@ const SENT = [
 ].join('\n')
 
 test('a stored round-trip through Azure\'s encoding verifies clean', () => {
-  const r = compareStored(SENT, azureStores(SENT), { dialect })
+  const sent = dialect.encodeForSend(SENT)
+  const r = compareStored(sent, azureStores(sent), { dialect })
   assert.strictEqual(r.ok, true, `first difference at ${r.at}: ${r.sentContext} vs ${r.storedContext}`)
 })
 
 test('a real Boards-side edit is still reported', () => {
-  const edited = azureStores(SENT).replace('chips', 'chipolatas')
-  const r = compareStored(SENT, edited, { dialect })
+  const sent = dialect.encodeForSend(SENT)
+  const edited = azureStores(sent).replace('chips', 'chipolatas')
+  const r = compareStored(sent, edited, { dialect })
   assert.strictEqual(r.ok, false)
 })

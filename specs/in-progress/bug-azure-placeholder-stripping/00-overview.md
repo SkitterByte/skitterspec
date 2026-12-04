@@ -122,7 +122,7 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Measure what Boards stores and renders for each encoding | ✅ | [01-encoding-probe.md](01-encoding-probe.md) |
-| 2 | Encode on send, accuse on compare, repair on re-push | ⬜ | [02-encode-and-verify.md](02-encode-and-verify.md) |
+| 2 | Encode on send, accuse on compare, repair on re-push | 🔄 | [02-encode-and-verify.md](02-encode-and-verify.md) |
 
 ## Open questions
 
@@ -137,3 +137,8 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
 - 2026-12-04 — Phase 1 measured on AB#1322: `&lt;` renders as `<` in prose,
   code spans and fences, so Decision 4 is now one encoding everywhere. The
   zero-width-space, backslash and guillemet candidates were all rejected.
+- 2026-12-04 — Phase 2: a token the old compare never stripped but Azure did
+  (`<level|x.y.z>`) already made its mirror read as edited on Boards. That is
+  a warning that never blocks `apply`, and it appears at most once: the repair
+  push records a fresh snapshot. The fix neither widens nor narrows it, and a
+  test pins that. Decision 6 holds for every token the old regex covered.
