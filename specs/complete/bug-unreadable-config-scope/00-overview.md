@@ -74,3 +74,4 @@ category" reach the filter as the same fact.
 - 2026-12-04 — Fixed: facts carry `configError`, the digest lists such a
   project under `unscoped` with a `cannot tell:` note, and the board turns it
   into its cannot-tell line; tests green.
+- 2026-12-04 — Completed; fix done, tests green.
