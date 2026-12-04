@@ -91,10 +91,12 @@ failure, but they do not fail the suite this branch commits under.
    `?`. `a < b`, `<=` and the summary `<!-- skitterspec:begin -->` delimiter
    are untouched. `>` is left alone: Azure already entity-encodes a stray `>`,
    and escaping it would break blockquotes.
-4. **Measure before choosing the code-span encoding.** In CommonMark, `&lt;`
-   inside a code span renders literally. Phase 1 pushes the candidates (`&lt;`,
-   a zero-width space after `<`, `‹ ›`) to a scratch item and a person looks at
-   the UI. The choice is recorded here before phase 2 builds it.
+4. **`&lt;` in every context, measured.** Phase 1 (AB#1322) showed that Boards
+   decodes entities inside code spans and fenced blocks as well as in prose,
+   so `&lt;name>` displays as `<name>` everywhere. A zero-width space and a
+   backslash were both stripped, and `‹ ›` survives but is the wrong character.
+   CommonMark would show `&lt;` literally inside a code span, but Boards
+   departs from it here, so the encoder needs no context detection.
 5. **Verify keeps decoding entities and stops stripping tags.** Decoding is
    still needed because Azure encodes specials on store and the read path
    decodes them. Stripping goes, so a lost token is lost word characters.
@@ -124,7 +126,7 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
 
 ## Open questions
 
-- None. The code-span encoding is phase 1's to measure (Decision 4).
+- None.
 
 ## Changelog
 
@@ -132,3 +134,6 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
   `/spec` with Decisions 2–4 agreed in the grill. The fix is split into two
   phases because the code-span encoding has to be measured live first, so it
   stays red for `/spec-next`.
+- 2026-12-04 — Phase 1 measured on AB#1322: `&lt;` renders as `<` in prose,
+  code spans and fences, so Decision 4 is now one encoding everywhere. The
+  zero-width-space, backslash and guillemet candidates were all rejected.

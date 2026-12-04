@@ -21,23 +21,23 @@ github_issue_id: "#448"
       as the control) in prose, in a code span and in a fenced block.
 - [x] `read` prints the stored `System.Description` raw and entity-decoded, one
       line per candidate and context.
-- [ ] Record the stored forms in this phase's Notes, and the chosen encoding per
+- [x] Record the stored forms in this phase's Notes, and the chosen encoding per
       context in the overview's Decisions and Changelog.
 
 ## Manual steps
 
-- [ ] From the ereqs checkout's root, create the probe item. It prints the
+- [x] From the ereqs checkout's root, create the probe item. It prints the
       item's number and a link to open it:
 
   ```sh
   node /Users/reubengreaves/code/skitterspec-wt/azure-placeholder-stripping/scripts/spikes/azure-placeholder-encoding.js create
   ```
 
-- [ ] Open the item in the Boards UI and note, for each candidate in each
+- [x] Open the item in the Boards UI and note, for each candidate in each
       context, whether it shows `<name>` exactly. For the zero-width-space
       candidate, also note whether copying it from a code span pastes a clean
       `<name>`.
-- [ ] From the same root, print what Boards stored, and paste the output back
+- [x] From the same root, print what Boards stored, and paste the output back
       here along with what the UI showed:
 
   ```sh
@@ -52,10 +52,23 @@ github_issue_id: "#448"
 
 ## Notes
 
-Checked offline against a fake that strips tags as 5.4.2 saw live: the
-three commands run, `read` lines each candidate up by label, and `clean`
-removes the state file. Nothing has touched a real Boards org yet.
+Measured 2026-12-04 on AB#1322 (ereqs org):
 
-Prefer `&lt;` everywhere if code spans render it as `<`. A zero-width space
-looks right but breaks copy-paste of commands, so it is chosen only if nothing
-else renders.
+| Candidate | Stored | UI (prose · span · fence) |
+|-----------|--------|---------------------------|
+| raw `<name>` | stripped in all three contexts | gone · gone · gone |
+| `&lt;name>` | `&lt;name&gt;` in all three | `<name>` · `<name>` · `<name>` |
+| `&lt;name&gt;` | `&lt;name&gt;` in all three | `<name>` in all three |
+| `<` + U+200B + `name>` | stripped, zero-width space included | gone in all three |
+| `\<name>` | `\` left, token stripped | `\` only |
+| `‹name›` | verbatim | `‹name›`, the wrong character |
+
+- **Boards decodes entities inside code spans and fences**, unlike
+  CommonMark, so `&lt;` shows as `<` everywhere. One encoding covers every
+  context, so phase 2 needs no code-span detection.
+- The sanitiser runs before any zero-width or backslash escape could help,
+  so both fail outright.
+- Boards itself turns a stray `>` into `&gt;` on store, which confirms that
+  only `<` needs encoding (Decision 3).
+- Even the probe's own prose line lost its `<name>` ("should read exactly ."),
+  which is the bug as a reader sees it.

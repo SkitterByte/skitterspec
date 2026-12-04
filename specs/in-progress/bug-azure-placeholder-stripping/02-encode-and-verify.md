@@ -17,8 +17,8 @@ already-mirrored spec is repaired by an ordinary push. Proven by
       description and every sub-issue body at the end of `normalizeLocal`,
       before anything is hashed.
 - [ ] Implement it in the Azure dialect: encode a tag-opening `<` (followed by
-      a letter, `/` or `?`) with phase 1's per-context choice for prose, code
-      spans and fenced blocks.
+      a letter, `/` or `?`) as `&lt;`, the same in every context
+      (Decision 4).
 - [ ] Remove the tag strip from `azureCanonicalForCompare` but keep the entity
       decode. Rewrite its comment, replacing the old BLIND SPOT note with what
       could fool the check now.
