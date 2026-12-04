@@ -17,7 +17,7 @@
 function headerLines(text) {
   const out = []
   let fence = null
-  for (const line of String(text || '').split('\n')) {
+  for (const line of String(text || '').split(/\r?\n/)) {
     const f = /^\s*(```|~~~)/.exec(line)
     if (fence) {
       if (f && f[1] === fence) fence = null

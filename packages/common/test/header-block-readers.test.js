@@ -108,3 +108,22 @@ test('the common and sync-core readers agree, line for line', () => {
     }
   }
 })
+
+// bug-crlf-header-block: a Windows checkout under core.autocrlf=true hands
+// every reader CRLF text. The header-block walk split on '\n' alone, so each
+// line kept its '\r' and no `(.*)$` match could cross it — every header read
+// null. The same real header, CRLF, must read exactly as it does with LF.
+test('a CRLF header block is read by every reader', () => {
+  const lf = '# X\n\n> **Run:** auto\n> **Epic:** epic-a\n> **Waits on:** feat-b\n> **Gating:** flag-x\n> **Blocked on:** ops\n\n## Summary\n'
+  const crlf = lf.replace(/\n/g, '\r\n')
+  assert.strictEqual(epicHeaders(crlf).epic, 'epic-a')
+  assert.deepStrictEqual(epicHeaders(crlf).waitsOn, epicHeaders(lf).waitsOn)
+  assert.deepStrictEqual(parseRunHeader(crlf), parseRunHeader(lf))
+  const common = require('../src/env/resume.js')
+  const core = require('../../sync-core/src/header.js')
+  assert.strictEqual(common.headerValue(crlf, 'Epic'), 'epic-a')
+  assert.strictEqual(core.headerRaw(crlf, 'Gating'), 'flag-x')
+  const inner = specBlockInner({ snapshotDir: '/tmp/specs/in-progress/feat-x', sections: {}, body: crlf, phases: [] })
+  assert.match(inner, /\*\*Gating\*\* flag-x/)
+  assert.match(inner, /\*\*Blocked on\*\* ops/)
+})
