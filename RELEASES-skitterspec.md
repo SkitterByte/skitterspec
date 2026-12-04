@@ -5,6 +5,47 @@ What's new for users of skitterspec. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 25.5.0 — 4 Dec 2026
+
+**Highlights:** Specs can now prove a change worked in production. Write a hypothesis, a saved query and the expected result into a phase, and /spec-next runs the query, records what came back with the evidence, and waits for you to mark it passed.
+
+### Headers
+- **Fixed** — A spec that quotes a header such as Run: auto in a code example no longer takes that value; only the header block at the top of the spec is read.
+
+### Install
+- **New** — skitterspec --version now shows the commit a build came from, so two installs built from different code can be told apart at a glance.
+
+### Park
+- **Fixed** — A bare /spec-park now works out why the spec is waiting from what the session was just told or from the spec itself, and asks you for a reason only when it cannot find one.
+
+### Review
+- **New** — You can now add code reviewers that run only on your own machine, in .spec-env/env.config.local.json, without changing the config your team shares.
+- **New** — When you ready a pull request, any reviewer finding marked as an error now has to be fixed, spun off or dropped with a reason first, so a serious finding can no longer slip through unread.
+
+### Spec
+- **New** — When a change crosses two services or two repos, /spec now offers a contract-first phase 1 and writes the consuming side's wait on the other repo's release in a form the board can group.
+- **New** — A phase can now carry a Proof section, a hypothesis, a saved query and the result you expect. The phase stays open, and the ticket lists it as a step to do, until a person ticks Passed.
+- **New** — /spec now asks for the test or command that proves each acceptance criterion, so a requirement nobody can check is caught before any code is written.
+
+### Spec Env
+- **New** — A parked spec can now say what kind of wait it is, what proves it is over, and when to ask again; spec-env resume reports whether each wait is waiting, worth asking about, or due.
+
+### Spec Next
+- **New** — Specs can now prove a change worked in production. Write a hypothesis, a saved query and the expected result into a phase, and /spec-next runs the query, records what came back with the evidence, and waits for you to mark it passed.
+
+### Spec Park
+- **New** — Parking a spec can now record what kind of wait it is, when to ask again and what proves it is over; resuming shows that proof and can start a wait's clock when the deploy it waits on goes out.
+
+### Spec Todo
+- **New** — Waits that are due, or worth asking about, now come to
+
+### Status
+- **New** — /spec-board shows every spec in flight across your projects in four groups: Needs you, Running, Waiting and Done today.
+- **New** — skitterspec status no longer offers /spec-next for a parked spec; it says what the spec waits on, and --board groups your specs into Needs you, Running and Waiting.
+
+### Tada
+- **Fixed** — A project whose config cannot be read now shows as "cannot tell" in /spec-board, tada and todo instead of vanishing.
+
 ## 25.4.2 — 2 Dec 2026
 
 ### Title
