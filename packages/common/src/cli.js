@@ -49,6 +49,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'status',
   'resolve',
   'resume',
+  'wait',
   'run',
   'base',
   'nospec',
@@ -348,7 +349,21 @@ const {
 } = require('./env/mainguard.js')
 const { planIntegrate, planIntegrateCheckout, planIntegratePr, planIntegrateDocs } = require('./env/integrate.js')
 const { specBranchDocs, preferBranches } = require('./env/specbranches.js')
-const { findTarget, planResume, planReopen, resumeLines, reopenLines, blockingNext, sameRef } = require('./env/resume.js')
+const {
+  findTarget,
+  planResume,
+  planReopen,
+  resumeLines,
+  reopenLines,
+  blockingNext,
+  sameRef,
+  parseBlockedOn,
+  formatBlockedOn,
+  setBlockedOn,
+  headerValue: specHeaderValue,
+  addDays,
+  calendarDate,
+} = require('./env/resume.js')
 const { parseRemote, prFor, prPlanCommand, prAbandonCommand, preferRemoteBase, mergedAtHead } = require('./env/host.js')
 const { collectDisposition } = require('./env/disposition.js')
 const { planHandoff } = require('./env/handoff.js')
@@ -548,6 +563,11 @@ Usage:
                                                   (prints commands; creates nothing)
                                                   --reopen: a completed spec, re-opened on a
                                                   fresh branch from the base
+                                wait happened|check <spec> [--phase N]
+                                                  rewrite a Blocked on: line's dates:
+                                                  happened [--on D] turns (after Nd) into
+                                                  (until D+N); check --in Nd|--on D sets
+                                                  when to ask again (prints the new line)
                                 run <action> [spec]  an autonomous run: resolve (mode + ending,
                                                   --auto|--supervised, --then pause|push|pr),
                                                   phase <n> --commit <sha>, stop --reason,
@@ -5911,9 +5931,99 @@ function specEnvResume(dir, config, arg, flags = {}) {
     remoteBranch: git(['show-ref', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`]) !== null,
     remote,
     identifierField,
+    today: localDay(new Date()),
   })
   if (!r.ok) process.exitCode = 1
   process.stdout.write(flags.json ? JSON.stringify(r, null, 2) + '\n' : resumeLines(r).join('\n') + '\n')
+}
+
+const WAIT_ACTIONS = Object.freeze(['happened', 'check'])
+
+/**
+ * `skitterspec spec-env wait happened|check <spec> [--phase N] [--on D | --in Nd] [--json]`
+ * (feat-wait-reminders)
+ *
+ * Rewrites the dates on one `Blocked on:` line — the spec's, or phase N's —
+ * and prints the new line. The engine does the arithmetic (Decision 4); the
+ * skill commits the file.
+ *
+ *   happened [--on D]   the event the wait counts from happened on D (today
+ *                       when omitted): `(after Nd)` becomes `(until D+N)`, and
+ *                       any check date goes, since what it asked is answered.
+ *   check --in Nd|--on D   ask again on that date: sets or replaces `(check D)`.
+ *
+ * Every refusal writes nothing and exits 1: no such line, no such phase, a
+ * date that is not a calendar date, or `happened` on a wait with no
+ * `(after Nd)` to start.
+ */
+function specEnvWait(dir, config, positional, flags = {}) {
+  const [action, specArg] = positional
+  const say = (obj, text) => process.stdout.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text + '\n')
+  const refuse = (reason) => {
+    process.exitCode = 1
+    say({ ok: false, reason }, `spec-env wait: refused — ${reason}`)
+  }
+  if (!WAIT_ACTIONS.includes(action)) return refuse(`unknown action ${action || '(none)'} — use ${WAIT_ACTIONS.join(' or ')}`)
+  let spec
+  try {
+    spec = resolveSpecWithWorktree(dir, config, specArg)
+  } catch (err) {
+    return refuse(`cannot tell which spec — ${err.message}`)
+  }
+  const today = localDay(new Date())
+  let on = null
+  if (flags.on !== undefined) {
+    on = calendarDate(String(flags.on))
+    if (!on) return refuse(`--on ${flags.on} is not a calendar date (YYYY-MM-DD)`)
+  }
+  let file = path.join(spec.path, '00-overview.md')
+  let where = 'spec'
+  if (flags.phase !== undefined) {
+    if (!/^\d+$/.test(String(flags.phase))) return refuse(`--phase ${flags.phase} is not a phase number`)
+    const n = Number(flags.phase)
+    let names = []
+    try {
+      names = fs.readdirSync(spec.path)
+    } catch {
+      // An unreadable folder has no phase files; refused below.
+    }
+    const name = names.find((f) => /^\d{2}-.*\.md$/.test(f) && !f.startsWith('00-') && Number(f.slice(0, 2)) === n)
+    if (!name) return refuse(`${spec.folder} has no phase ${n}`)
+    file = path.join(spec.path, name)
+    where = n
+  }
+  let text
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return refuse(`cannot read ${file}`)
+  }
+  const label = where === 'spec' ? spec.folder : `${spec.folder} phase ${where}`
+  const b = parseBlockedOn(specHeaderValue(text, 'Blocked on'))
+  if (!b) return refuse(`${label} has no Blocked on: line`)
+  let next
+  if (action === 'happened') {
+    if (b.afterDays == null) return refuse(`${label} waits on no (after Nd) — nothing to start counting`)
+    next = { ...b, until: addDays(on || today, b.afterDays), afterDays: null, check: null }
+  } else {
+    let when = on
+    if (flags.in !== undefined) {
+      if (on) return refuse('give --in or --on, not both')
+      const m = /^(\d+)d$/.exec(String(flags.in))
+      if (!m) return refuse(`--in ${flags.in} is not a number of days (e.g. 3d)`)
+      when = addDays(today, Number(m[1]))
+    }
+    if (!when) return refuse('check needs --in Nd or --on D')
+    next = { ...b, check: when }
+  }
+  const value = formatBlockedOn(next)
+  const updated = setBlockedOn(text, value)
+  if (updated === null) return refuse(`${label} has no Blocked on: line`)
+  fs.writeFileSync(file, updated)
+  say(
+    { ok: true, spec: spec.folder, where, file, line: `> **Blocked on:** ${value}`, blocker: next },
+    `spec-env wait ${action}: ${label}\n  file:  ${file}\n  line:  > **Blocked on:** ${value}`,
+  )
 }
 
 // A spec folder's overview and phase files, or null when it has no overview.
@@ -9458,6 +9568,8 @@ async function specEnv(rest) {
     else if (args[i] === '--offered') flags.offered = true
     else if (args[i] === '--allow-migrations') flags.allowMigrations = true
     else if (args[i] === '--phase') flags.phase = args[++i]
+    else if (args[i] === '--on') flags.on = args[++i] ?? ''
+    else if (args[i] === '--in') flags.in = args[++i] ?? ''
     else if (args[i] === '--record-primary') flags.recordPrimary = true
     else if (args[i] === '--docs') flags.docs = true
     else if (args[i] === '--plan') flags.plan = true
@@ -9673,6 +9785,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'resume':
       specEnvResume(dir, config, positional[0], flags)
+      break
+    case 'wait':
+      specEnvWait(dir, config, positional, flags)
       break
     case 'run':
       specEnvRun(dir, config, positional, flags)

@@ -93,7 +93,9 @@ test('a branch-only spec resolves by ticket from the primary checkout, with an a
     assert.strictEqual(r.spec, 'feat-x')
     assert.strictEqual(r.bucket, 'in-progress')
     assert.strictEqual(r.source, 'branch')
-    assert.deepStrictEqual(r.blockers, [{ where: 'spec', text: 'waiting on LSC release', until: null }])
+    assert.deepStrictEqual(r.blockers, [
+      { where: 'spec', text: 'waiting on LSC release', kind: null, until: null, afterDays: null, check: null, provenBy: null, state: 'waiting' },
+    ])
     // The engine's own quoting, so the expectation holds on Windows too.
     assert.deepStrictEqual(r.commands, [`git worktree add ${shellPath(worktree)} feat/x`])
     assert.deepStrictEqual(r.then, ['skitterspec spec-env bootstrap feat-x'])

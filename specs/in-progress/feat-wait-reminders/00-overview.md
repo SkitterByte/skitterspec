@@ -36,7 +36,7 @@ again. And a due wait is visible only if `/spec-todo` happens to be run.
 - A line `> **Blocked on:** deploy: Prod release carrying phase 2 (after 5d, check 2026-12-10)` parses to kind `deploy`, offset 5 days and check date 2026-12-10 (proven by `node --test packages/common/test/env-resume.test.js`)
 - An existing line with no kind, or with a colon in its text such as `LSC release N on Test: the embedding slot`, parses exactly as it does today (proven by the stays-silent cases in `env-resume.test.js`)
 - `skitterspec spec-env wait happened <spec> --phase 2 --on 2026-12-01` rewrites `(after 5d)` to `(until 2026-12-06)` and prints the new line (proven by `node --test packages/common/test/cli-spec-env-wait.test.js`)
-- `skitterspec spec-env resume <spec> --json` reports each blocker's `kind`, `provenBy`, and a `state` of `waiting`, `ask` or `due` (proven by `cli-spec-env-resume.test.js`)
+- `skitterspec spec-env resume <spec> --json` reports each blocker's `kind`, `provenBy`, and a `state` of `waiting`, `ask` or `due` (proven by `node --test packages/common/test/cli-spec-env-wait.test.js`)
 - `skitterspec todo` prints an `ask` or `due` wait as a `blocked:` line saying what to do, and a `waiting` one as today (proven by `node --test packages/common/test/tada-todo.test.js`)
 - Starting a session in a project with one due wait prints one line naming it; with none, or with the wait unreadable, it prints nothing (proven by `node --test packages/common/test/hook-wait-due.test.js`)
 - `/spec-park`, `/spec-resume` and the grill name the new flags and lines (proven by `node --test packages/common/test/assets-spec-resume.test.js` after `pnpm build`)
@@ -107,7 +107,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Wait grammar and state in the engine | ⬜ | [01-wait-grammar.md](01-wait-grammar.md) |
+| 1 | Wait grammar and state in the engine | ✅ | [01-wait-grammar.md](01-wait-grammar.md) |
 | 2 | Park, resume and the grill write and read it | ⬜ | [02-skills.md](02-skills.md) |
 | 3 | Due waits in `/spec-todo` and at session start | ⬜ | [03-reminders.md](03-reminders.md) |
 
@@ -118,3 +118,12 @@ None.
 ## Changelog
 
 - 2026-12-03 — Spec created.
+- 2026-12-04 — `/spec-next` refused phase 1 as parked: `headerValue` in
+  `resume.js` matched the fenced example under Solution overview. Phase 1
+  now reads the wait headers from the header block only.
+- 2026-12-04 — Phase 1: `wait happened` also drops any `(check D)`, and
+  `waitState` ignores `check` once an `until` is set; the event it asked
+  about is recorded, so asking again would be noise. A bracket is read whole
+  or not at all, and `until` beside `after` stays text. The `resume --json`
+  fields are proven in `cli-spec-env-wait.test.js`, since
+  `cli-spec-env-resume.test.js` covers `up`.

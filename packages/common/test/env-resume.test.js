@@ -7,6 +7,11 @@ const { blockers, blockingNext, parseBlockedOn, findTarget, planResume, planReop
 
 // The engine behind `spec-env resume` (feat-spec-resume), pure half.
 
+// A blocker as the engine returns it: every field present, null when unset.
+const W = (o) => ({ kind: null, until: null, afterDays: null, check: null, provenBy: null, ...o })
+// A parsed value, which carries no `where` or `provenBy`.
+const P = (o) => ({ kind: null, until: null, afterDays: null, check: null, ...o })
+
 const overview = (extra = '', fm = '') => `${fm ? `---\n${fm}\n---\n\n` : ''}# X\n\n> **Type:** Feature\n${extra}`
 
 test('Blocked on: is read from the overview and from each phase file, in phase order', () => {
@@ -18,8 +23,8 @@ test('Blocked on: is read from the overview and from each phase file, in phase o
     ],
   })
   assert.deepStrictEqual(found, [
-    { where: 'spec', text: 'waiting on LSC release', until: null },
-    { where: 4, text: '7 days in prod', until: '2026-12-01' },
+    W({ where: 'spec', text: 'waiting on LSC release' }),
+    W({ where: 4, text: '7 days in prod', until: '2026-12-01' }),
   ])
 })
 
@@ -30,8 +35,8 @@ test('a spec with no Blocked on: line has no blockers, and a placeholder dash is
 })
 
 test('an until that is not a real date stays text and is never read as one', () => {
-  assert.deepStrictEqual(parseBlockedOn('soak (until 2026-02-31)'), { text: 'soak (until 2026-02-31)', until: null })
-  assert.deepStrictEqual(parseBlockedOn('soak (until next week)'), { text: 'soak (until next week)', until: null })
+  assert.deepStrictEqual(parseBlockedOn('soak (until 2026-02-31)'), P({ text: 'soak (until 2026-02-31)' }))
+  assert.deepStrictEqual(parseBlockedOn('soak (until next week)'), P({ text: 'soak (until next week)' }))
 })
 
 const copy = (folder, bucket, origin, extra = {}) => ({
@@ -203,7 +208,7 @@ const ph = (n, mark, blocked) => ({ n, text: `# Phase ${n} ${mark}\n${blocked ? 
 
 test('the next unfinished phase\'s own blocker holds the next build', () => {
   const b = blockingNext({ overview: overview(), phases: [ph(1, '✅'), ph(2, '⬜', 'prod deploy of phase 1')] })
-  assert.deepStrictEqual(b, { where: 2, text: 'prod deploy of phase 1', until: null })
+  assert.deepStrictEqual(b, W({ where: 2, text: 'prod deploy of phase 1' }))
 })
 
 test('a spec-level blocker holds whichever phase is next', () => {
@@ -223,7 +228,7 @@ test('with every phase done there is nothing left to block', () => {
 test('the resume answer carries the blocker that holds the next build, and the text marks it', () => {
   const target = copy('feat-x', 'in-progress', 'worktree', { phases: [ph(1, '✅'), ph(2, '⬜', 'deploy')] })
   const r = planResume(target, { ...ENV, worktreeExists: true })
-  assert.deepStrictEqual(r.blocking, { where: 2, text: 'deploy', until: null })
+  assert.deepStrictEqual(r.blocking, W({ where: 2, text: 'deploy', state: 'waiting' }))
   assert.match(resumeLines(r).join('\n'), /phase 2 — deploy {2}← holds the next build/)
 })
 
@@ -309,4 +314,129 @@ test('a standing worktree or an unresolvable base refuses', () => {
   const c = copy('feat-x', 'complete', 'here')
   assert.match(planReopen(c, { ...REOPEN, worktreeExists: true }).refused, /still exists at \/wt\/x/)
   assert.match(planReopen(c, { ...REOPEN, base: null }).refused, /base branch cannot be resolved/)
+})
+
+// ── feat-wait-reminders: kinds, brackets, Proven by, state ──────────────────
+
+const { waitState, formatBlockedOn, setBlockedOn, addDays } = require('../src/env/resume.js')
+const { localDay } = require('../src/tada/window.js')
+
+const TODAY = localDay(new Date())
+const later = (n) => addDays(TODAY, n)
+
+test('a kind prefix and a combined bracket are read as data', () => {
+  const check = later(6)
+  assert.deepStrictEqual(
+    parseBlockedOn(`deploy: Prod release carrying phase 2 (after 5d, check ${check})`),
+    P({ text: 'Prod release carrying phase 2', kind: 'deploy', afterDays: 5, check }),
+  )
+  assert.deepStrictEqual(parseBlockedOn('release: LSC 4.2 (until 2026-12-01)'), P({ text: 'LSC 4.2', kind: 'release', until: '2026-12-01' }))
+  assert.deepStrictEqual(parseBlockedOn('manual: sign-off from ops'), P({ text: 'sign-off from ops', kind: 'manual' }))
+})
+
+// STAYS SILENT: every line written before kinds existed parses as it did.
+test('no kind, a colon in the text, or an unknown kind word leaves the text whole', () => {
+  assert.deepStrictEqual(parseBlockedOn('waiting on LSC release'), P({ text: 'waiting on LSC release' }))
+  assert.deepStrictEqual(
+    parseBlockedOn('LSC release N on Test: the embedding slot'),
+    P({ text: 'LSC release N on Test: the embedding slot' }),
+  )
+  assert.deepStrictEqual(parseBlockedOn('soak: a week in prod'), P({ text: 'soak: a week in prod' }))
+  assert.deepStrictEqual(parseBlockedOn('Deploy: capitalised is not a kind'), P({ text: 'Deploy: capitalised is not a kind' }))
+})
+
+// STAYS SILENT: a bracket is read whole or not at all.
+test('a bracket with a bad part, a repeated part, or until beside after stays text', () => {
+  for (const v of [
+    'x (after 5d, check 2026-02-31)',
+    'x (after five days)',
+    'x (check 2026-12-01, check 2026-12-02)',
+    'x (until 2026-12-01, after 5d)',
+    'LSC release (v2)',
+  ]) {
+    const b = parseBlockedOn(v)
+    assert.deepStrictEqual(b, P({ text: v }), v)
+    assert.strictEqual(waitState(b, TODAY), 'waiting', v)
+  }
+})
+
+test('formatBlockedOn writes back what parseBlockedOn read', () => {
+  for (const v of ['deploy: Prod (after 5d, check 2026-12-10)', 'release: LSC (until 2026-12-01)', 'plain text', 'x (check 2026-12-01)']) {
+    assert.strictEqual(formatBlockedOn(parseBlockedOn(v)), v)
+  }
+})
+
+test('waitState: until arrived is due, check arrived is ask, otherwise waiting', () => {
+  assert.strictEqual(waitState(parseBlockedOn(`x (until ${TODAY})`), TODAY), 'due')
+  assert.strictEqual(waitState(parseBlockedOn(`x (until ${later(-3)})`), TODAY), 'due')
+  assert.strictEqual(waitState(parseBlockedOn(`x (until ${later(1)})`), TODAY), 'waiting')
+  assert.strictEqual(waitState(parseBlockedOn(`x (check ${TODAY})`), TODAY), 'ask')
+  assert.strictEqual(waitState(parseBlockedOn(`x (check ${later(2)})`), TODAY), 'waiting')
+})
+
+test('waitState: an unrecorded event is ask unless a check date is still ahead', () => {
+  assert.strictEqual(waitState(parseBlockedOn('x (after 5d)'), TODAY), 'ask')
+  assert.strictEqual(waitState(parseBlockedOn(`x (after 5d, check ${later(-1)})`), TODAY), 'ask')
+  assert.strictEqual(waitState(parseBlockedOn(`x (after 5d, check ${later(4)})`), TODAY), 'waiting')
+})
+
+test('waitState: a recorded until makes a check date moot', () => {
+  assert.strictEqual(waitState({ text: 'x', until: later(3), afterDays: null, check: later(-1) }, TODAY), 'waiting')
+})
+
+// STAYS SILENT: what cannot be read is never due.
+test('waitState is waiting for no blocker, no today, or a today that is not a date', () => {
+  const due = parseBlockedOn(`x (until ${later(-1)})`)
+  assert.strictEqual(waitState(null, TODAY), 'waiting')
+  assert.strictEqual(waitState(due, undefined), 'waiting')
+  assert.strictEqual(waitState(due, '2026-02-31'), 'waiting')
+})
+
+test('addDays crosses month and year ends', () => {
+  assert.strictEqual(addDays('2026-12-29', 5), '2027-01-03')
+  assert.strictEqual(addDays('2028-02-27', 2), '2028-02-29')
+})
+
+test('Proven by: rides with the Blocked on: line of the same file', () => {
+  const found = blockers({
+    overview: overview('> **Blocked on:** deploy: Prod (after 5d)\n> **Proven by:** five days of traces\n'),
+    phases: [{ n: 2, text: '# Phase 2 ⬜\n\n> **Blocked on:** manual: ops sign-off\n' }],
+  })
+  assert.strictEqual(found[0].provenBy, 'five days of traces')
+  assert.strictEqual(found[1].provenBy, null)
+})
+
+// STAYS SILENT: a spec that documents the grammar is not parked by its own
+// example. This is the case that held feat-wait-reminders' first build.
+test('a fenced example below the header block is not a wait', () => {
+  const text = overview(
+    '\n## Solution overview\n\n```\n> **Blocked on:** deploy: Prod (after 5d, check 2026-12-10)\n> **Proven by:** traces\n```\n',
+  )
+  assert.deepStrictEqual(blockers({ overview: text, phases: [ph(1, '⬜')] }), [])
+  assert.strictEqual(blockingNext({ overview: text, phases: [ph(1, '⬜')] }), null)
+})
+
+test('a fence inside the header block is skipped too, and a header below ## is not read', () => {
+  assert.deepStrictEqual(blockers({ overview: overview('~~~\n> **Blocked on:** example\n~~~\n') }), [])
+  assert.deepStrictEqual(blockers({ overview: overview('\n## Notes\n\n> **Blocked on:** quoted later\n') }), [])
+})
+
+test('setBlockedOn replaces only the header line, keeping the rest and CRLF', () => {
+  const text = '# X\r\n\r\n> **Type:** Feature\r\n> **Blocked on:** deploy: Prod (after 5d)\r\n\r\n## Body\r\n\r\n> **Blocked on:** example\r\n'
+  const out = setBlockedOn(text, 'deploy: Prod (until 2026-12-06)')
+  assert.strictEqual(out, text.replace('deploy: Prod (after 5d)', 'deploy: Prod (until 2026-12-06)'))
+  assert.strictEqual(setBlockedOn('# X\n\n## Body\n\n> **Blocked on:** example\n', 'y'), null)
+  assert.strictEqual(setBlockedOn('# X\n\n> **Blocked on:** —\n', 'y'), null)
+})
+
+test('resume text shows the kind, a non-waiting state, and the proof', () => {
+  const target = copy('feat-x', 'in-progress', 'worktree', {
+    overview: overview('> **Blocked on:** deploy: Prod (after 5d)\n> **Proven by:** traces\n'),
+    phases: [ph(1, '⬜')],
+  })
+  const r = planResume(target, { ...ENV, worktreeExists: true, today: TODAY })
+  assert.strictEqual(r.blocking.state, 'ask')
+  const text = resumeLines(r).join('\n')
+  assert.match(text, /spec — deploy: Prod \(after 5d\) {2}\[ask\]/)
+  assert.match(text, /proven by: traces/)
 })

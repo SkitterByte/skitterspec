@@ -5,7 +5,7 @@ in-progress spec).
 Provisioning is folded into `/spec-start`, teardown into `/spec-complete` ·
 `/spec-cancel`, trying a spec on your usual ports is `/spec-live`, and reading a
 spec's diff is `/spec-diff`; the `skitterspec spec-env
-<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|ide|code|review|stage|checks|status|resolve|resume|run|base|title>` CLI is
+<up|bootstrap|nospec|main|project|down|prune|dev|connect|integrate|disposition|handoff|hotfix|live|ide|code|review|stage|checks|status|resolve|resume|wait|run|base|title>` CLI is
 the engine beneath them.
 
 **Once this file is present, isolation is the default policy:** `/spec-start` gives

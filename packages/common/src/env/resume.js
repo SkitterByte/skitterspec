@@ -23,12 +23,46 @@
 const { phaseProgress } = require('./phases.js')
 const { shellPath } = require('./project.js')
 
-// Same grammar as `specstate.js`'s header(): a blockquote `**Field:**` line.
+/**
+ * The lines a header can live on: everything before the first `## ` heading,
+ * with fenced blocks left out.
+ *
+ * WHAT WOULD FOOL A WHOLE-FILE READ: a spec that documents the grammar. A
+ * fenced example of `> **Blocked on:** …` under `## Solution overview` read as
+ * the spec's own wait and held its first build (feat-wait-reminders). A header
+ * written below the first `## ` is not read — the header block is where
+ * `/spec-park` writes and where `spec-format.md` puts every header.
+ */
+function headerLines(text) {
+  const out = []
+  let fence = null
+  for (const line of String(text || '').split('\n')) {
+    const f = /^\s*(```|~~~)/.exec(line)
+    if (fence) {
+      if (f && f[1] === fence) fence = null
+      continue
+    }
+    if (f) {
+      fence = f[1]
+      continue
+    }
+    if (/^##\s/.test(line)) break
+    out.push(line)
+  }
+  return out
+}
+
+// Same grammar as `specstate.js`'s header(): a blockquote `**Field:**` line,
+// read from the header block only (`headerLines`).
 function headerValue(text, field) {
-  const m = new RegExp(`^>\\s*\\*\\*${field}:\\*\\*[ \\t]*(.*)$`, 'm').exec(String(text || ''))
-  if (!m) return null
-  const value = m[1].trim()
-  return value && value !== '—' && value !== '-' ? value : null
+  const re = new RegExp(`^>\\s*\\*\\*${field}:\\*\\*[ \\t]*(.*)$`)
+  for (const line of headerLines(text)) {
+    const m = re.exec(line)
+    if (!m) continue
+    const value = m[1].trim()
+    return value && value !== '—' && value !== '-' ? value : null
+  }
+  return null
 }
 
 // A real calendar date, or null. `2026-02-31` is not one, and a malformed
@@ -39,32 +73,154 @@ function calendarDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null
 }
 
+// The closed set of kinds (Decision 1). A word outside it is text, so a line
+// such as `LSC release N on Test: the embedding slot` keeps its colon.
+const KINDS = Object.freeze(['release', 'deploy', 'manual'])
+
+// One part of the trailing bracket, or null when it is not one this grammar
+// reads. A part that is not a real date or a whole number of days is null too.
+function bracketPart(part) {
+  const m = /^(until|check|after)\s+(\S+)$/.exec(part.trim())
+  if (!m) return null
+  if (m[1] === 'after') {
+    const d = /^(\d+)d$/.exec(m[2])
+    return d ? { key: 'afterDays', value: Number(d[1]) } : null
+  }
+  const date = calendarDate(m[2])
+  return date ? { key: m[1], value: date } : null
+}
+
 /**
- * One `Blocked on:` value → `{ text, until }`. A trailing `(until YYYY-MM-DD)`
- * is the only part read as data; anything else — including an `until` that is
- * not a real date — stays in `text`, so a typo is shown rather than obeyed.
+ * One `Blocked on:` value → `{ text, kind, until, afterDays, check }`.
+ *
+ * An optional kind prefix (`release:`, `deploy:`, `manual:`) and one trailing
+ * bracket of comma-separated parts — `until D`, `after Nd`, `check D` — are
+ * read as data. A bracket is read whole or not at all: a part that does not
+ * parse, a part given twice, or `until` beside `after` leaves the bracket in
+ * `text`, so a typo is shown rather than obeyed. A line written before kinds
+ * existed parses exactly as it did.
  */
 function parseBlockedOn(value) {
   if (!value) return null
-  const m = /^(.*?)\s*\(until\s+([^)]*)\)\s*$/.exec(value)
-  const until = m ? calendarDate(m[2].trim()) : null
-  return until ? { text: m[1].trim() || value, until } : { text: value, until: null }
+  let rest = value
+  let kind = null
+  const k = /^([a-z]+):\s*(.*)$/.exec(rest)
+  if (k && KINDS.includes(k[1]) && k[2].trim()) {
+    kind = k[1]
+    rest = k[2]
+  }
+  const out = { text: rest.trim(), kind, until: null, afterDays: null, check: null }
+  const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(rest)
+  if (!m) return out
+  const parts = m[2].split(',').map(bracketPart)
+  if (parts.some((p) => !p)) return out
+  const seen = {}
+  for (const p of parts) {
+    if (p.key in seen) return out
+    seen[p.key] = p.value
+  }
+  if ('until' in seen && 'afterDays' in seen) return out
+  return {
+    text: m[1].trim() || rest.trim(),
+    kind,
+    until: seen.until || null,
+    afterDays: 'afterDays' in seen ? seen.afterDays : null,
+    check: seen.check || null,
+  }
+}
+
+/** A parsed blocker back to its line value — the inverse of `parseBlockedOn`. */
+function formatBlockedOn(b) {
+  const parts = []
+  if (b.until) parts.push(`until ${b.until}`)
+  if (b.afterDays != null) parts.push(`after ${b.afterDays}d`)
+  if (b.check) parts.push(`check ${b.check}`)
+  return `${b.kind ? `${b.kind}: ` : ''}${b.text}${parts.length ? ` (${parts.join(', ')})` : ''}`
+}
+
+// D + N days, as a calendar date. UTC arithmetic: a date has no time zone,
+// and a local-time sum would skip or repeat a day across a clock change.
+function addDays(date, n) {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Where a wait stands on `today` (Decision 5): `due`, `ask` or `waiting`.
+ *
+ *   due      its `until` date has arrived;
+ *   ask      no `until`, and a `check` date has arrived — or it counts from an
+ *            event (`after Nd`) nobody has recorded, with no check date still
+ *            ahead to wait for;
+ *   waiting  everything else.
+ *
+ * An `until` makes `check` moot: the event it was asking about is recorded.
+ *
+ * WHAT WOULD FOOL THIS: the clock. `today` is the caller's local date, so a
+ * machine on the wrong date or zone shows a wait due a day early or late.
+ * Anything that cannot be read — no blocker, a `today` that is not a date —
+ * is `waiting`, never `due`, because a false `due` sends someone to act.
+ */
+function waitState(blocker, today) {
+  if (!blocker || !calendarDate(String(today || ''))) return 'waiting'
+  if (blocker.until) return blocker.until <= today ? 'due' : 'waiting'
+  if (blocker.check && blocker.check <= today) return 'ask'
+  if (blocker.afterDays != null && !(blocker.check && blocker.check > today)) return 'ask'
+  return 'waiting'
+}
+
+/**
+ * Replace the value of a text's `Blocked on:` header line, or null when the
+ * header block holds none. Only that line changes; everything else, line
+ * endings included, is kept.
+ */
+function setBlockedOn(text, value) {
+  const lines = String(text).split('\n')
+  const re = /^(>\s*\*\*Blocked on:\*\*[ \t]*)(.*?)(\r?)$/
+  // The same walk as headerLines, kept by index so the line can be replaced.
+  let fence = null
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const f = /^\s*(```|~~~)/.exec(line)
+    if (fence) {
+      if (f && f[1] === fence) fence = null
+      continue
+    }
+    if (f) {
+      fence = f[1]
+      continue
+    }
+    if (/^##\s/.test(line)) break
+    const m = re.exec(line)
+    if (m && m[2].trim() && !['—', '-'].includes(m[2].trim())) {
+      lines[i] = `${m[1]}${value}${m[3]}`
+      return lines.join('\n')
+    }
+  }
+  return null
 }
 
 /**
  * Every blocker a spec records: the overview's (`where: 'spec'`), then each
- * phase file's (`where: <phase number>`), in phase order.
+ * phase file's (`where: <phase number>`), in phase order. Each carries the
+ * `Proven by:` header of the same file as `provenBy` (Decision 7).
  *
  * @param {{ overview: string, phases?: Array<{ n: number, text: string }> }} copy
- * @returns {Array<{ where: 'spec'|number, text: string, until: string|null }>}
+ * @returns {Array<{ where: 'spec'|number, text: string, kind: string|null, until: string|null,
+ *   afterDays: number|null, check: string|null, provenBy: string|null }>}
  */
 function blockers(copy) {
   const out = []
-  const spec = parseBlockedOn(headerValue(copy && copy.overview, 'Blocked on'))
+  const read = (text) => {
+    const b = parseBlockedOn(headerValue(text, 'Blocked on'))
+    return b ? { ...b, provenBy: headerValue(text, 'Proven by') } : null
+  }
+  const spec = read(copy && copy.overview)
   if (spec) out.push({ where: 'spec', ...spec })
   const phases = ((copy && copy.phases) || []).filter((p) => p && typeof p.text === 'string')
   for (const p of [...phases].sort((a, b) => a.n - b.n)) {
-    const b = parseBlockedOn(headerValue(p.text, 'Blocked on'))
+    const b = read(p.text)
     if (b) out.push({ where: p.n, ...b })
   }
   return out
@@ -164,6 +320,10 @@ function findTarget(arg, copies, identifierField) {
   return { target: best(byRef), by: 'ref' }
 }
 
+function withState(b, today) {
+  return b ? { ...b, state: waitState(b, today) } : null
+}
+
 /**
  * The full answer for a found copy.
  *
@@ -171,7 +331,8 @@ function findTarget(arg, copies, identifierField) {
  * @param {object} env     what the caller could see:
  *   `{ branch, base, onBase, worktreePath, worktreeExists, localBranch, remoteBranch, remote, identifierField }`
  *   — `onBase` is whether the checkout the command ran from stands on `base`;
- *   anything but `true` is read as no.
+ *   anything but `true` is read as no. `today` (YYYY-MM-DD, local) dates each
+ *   blocker's `state`; without it every wait reads `waiting`.
  */
 function planResume(target, env) {
   const progress = phaseProgress((target.phases || []).map((p) => ({ content: p.text })))
@@ -182,8 +343,8 @@ function planResume(target, env) {
     branch: env.branch,
     identifier: frontmatterField(target.overview, env.identifierField),
     progress: { done: progress.done, total: progress.total, current: progress.current },
-    blockers: blockers(target),
-    blocking: blockingNext(target),
+    blockers: blockers(target).map((b) => ({ ...b, state: waitState(b, env.today) })),
+    blocking: withState(blockingNext(target), env.today),
     worktree: { path: env.worktreePath, present: Boolean(env.worktreeExists) },
   }
   if (target.bucket !== 'in-progress') {
@@ -334,7 +495,8 @@ function reopenLines(r) {
 
 function blockerLine(b) {
   const where = b.where === 'spec' ? 'spec' : `phase ${b.where}`
-  return `${where} — ${b.text}${b.until ? ` (until ${b.until})` : ''}`
+  const state = b.state && b.state !== 'waiting' ? `  [${b.state}]` : ''
+  return `${where} — ${formatBlockedOn(b)}${state}`
 }
 
 /** The text report — what `spec-env resume` prints without `--json`. */
@@ -346,7 +508,10 @@ function resumeLines(r) {
   lines.push(
     `  phases:    ${total ? `${done} of ${total} done${current ? `, phase ${current} in progress` : ''}` : 'no phase files'}`,
   )
-  for (const b of r.blockers) lines.push(`  blocked:   ${blockerLine(b)}${r.blocking && b.where === r.blocking.where ? '  ← holds the next build' : ''}`)
+  for (const b of r.blockers) {
+    lines.push(`  blocked:   ${blockerLine(b)}${r.blocking && b.where === r.blocking.where ? '  ← holds the next build' : ''}`)
+    if (b.provenBy) lines.push(`  proven by: ${b.provenBy}`)
+  }
   if (!r.ok) {
     lines.push(`  refused:   ${r.refused}`)
     if (r.offer) lines.push(`  offer:     ${r.offer.label} — ${r.offer.command}`)
@@ -366,6 +531,13 @@ module.exports = {
   blockers,
   blockingNext,
   parseBlockedOn,
+  formatBlockedOn,
+  setBlockedOn,
+  waitState,
+  addDays,
+  calendarDate,
+  headerValue,
+  KINDS,
   findTarget,
   planResume,
   planReopen,
