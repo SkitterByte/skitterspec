@@ -122,6 +122,9 @@ Each spec has one of seven kinds, recorded twice: in the header
   - `skitterspec spec-env wait happened|check` rewrites the dates; nobody
     writes a `check` or turns `after` into `until` by hand.
   - Example: `> **Blocked on:** deploy: Prod release carrying phase 2 (after 5d, check 2026-12-10)`.
+  - A wait on another repo's spec is written
+    `release: <repo>/<spec> phase N`, so a reader can find the other spec.
+    It stays a person's judgement: nothing reads the other checkout.
 - `> **Proven by:**`: directly under a `Blocked on:` line: the evidence that
   closes the wait, in free text. Shown by `/spec-resume` before it clears.
 - Both are read from the header block only: above the first `## ` heading and

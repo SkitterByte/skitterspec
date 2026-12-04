@@ -81,6 +81,16 @@ not write the spec until this is resolved.
   5. **Data / API impact** — schema/model changes, new endpoints, and
      **backward compatibility** (additive = safe; breaking = needs explicit
      permission and coordination).
+     Then ask **whether the change crosses a service or repo boundary**: two
+     repos, or two services in one. If it does, ask who builds the other side
+     and when they can build against it, and
+     **recommend a contract-first phase 1**: the schema or OpenAPI change plus a consumer stub test, agreed
+     before either side is built. **Offer, don't impose**, and record the
+     answer in Decisions either way. The consuming side's wait on the other
+     repo becomes its phase's `> **Blocked on:** release: <repo>/<spec> phase N`
+     (item 10). Two epic members in one repo wait with `Waits on:` instead,
+     and get no `Blocked on:` line. When one service owns both sides, skip
+     this question in silence.
   6. **Security & multi-tenancy** — authz, tenant scoping, untrusted input.
   7. **Edge cases & failure modes.**
   8. **Testing approach** — what proves each phase correct. Then ask
@@ -402,7 +412,10 @@ order). Each phase file uses this template:
 > **Blocked on:** <only when this phase waits on something outside the repo
 > (Phase A item 10) — an optional kind ("release:", "deploy:", "manual:"),
 > the condition, then one bracket of "until YYYY-MM-DD", "after Nd" and
-> "check YYYY-MM-DD" where they apply. Omit the line entirely otherwise>
+> "check YYYY-MM-DD" where they apply. Omit the line entirely otherwise.
+> A wait on another repo's spec (Phase A item 5) is written
+> "release: <repo>/<spec> phase N"; a wait on another epic member in this
+> repo is that spec's "Waits on:" header, never a Blocked on: line>
 > **Proven by:** <only under a Blocked on: line — what shows the wait is over>
 
 **Goal:** <one line — what this phase delivers and how it's proven>.

@@ -69,7 +69,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Grill question, template line and test | ⬜ | [01-grill.md](01-grill.md) |
+| 1 | Grill question, template line and test | ✅ | [01-grill.md](01-grill.md) |
 
 ## Open questions
 
@@ -78,3 +78,5 @@ None.
 ## Changelog
 
 - 2026-12-03 — Spec created.
+- 2026-12-04 — Branch rebased onto main before phase 1: it was cut 23
+  commits back, before feat-wait-reminders and feat-proof-phases landed.
