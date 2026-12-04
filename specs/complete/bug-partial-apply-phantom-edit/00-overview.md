@@ -84,3 +84,4 @@ node --test packages/provider-kit/test/apply-partial-retry.test.js
 - 2026-12-04 — Fixed: the remote-edit warning skips a body that already
   equals what this push writes (`remoteHoldsBody`), for the spec issue and
   each sub-issue; test green, 5208 passed.
+- 2026-12-04 — Completed; fix done, tests green.
