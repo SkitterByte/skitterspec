@@ -149,3 +149,4 @@ Status: ⬜ not started · 🔄 in progress · ✅ done · ➖ cancelled.
   with `<pm>` and `<version>` back in their code spans. The one-time "edited on Boards" warning
   appeared as predicted. The manual step's command was corrected to plan with
   `--workspace-states` first.
+- 2026-12-04 — Completed; all phases done, tests green.
