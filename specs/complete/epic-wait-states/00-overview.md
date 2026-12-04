@@ -70,3 +70,4 @@ None.
 ## Changelog
 
 - 2026-12-03 — Epic created with four members.
+- 2026-12-04 — Completed; all four members complete.
