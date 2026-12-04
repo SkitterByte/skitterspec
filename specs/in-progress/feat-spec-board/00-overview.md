@@ -13,7 +13,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/436"
 > **Area:** packages/common/src/env/{nextaction,inflight}.js, packages/common/src/cli.js, packages/common/src/tada, packages/common/assets/commands
 > **Epic:** epic-wait-states
 > **Waits on:** feat-wait-reminders
-> **Docs:** reference
+> **Docs:** reference, index
 
 ## Summary
 
@@ -97,7 +97,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Status reads waits and groups one project | ✅ | [01-groups.md](01-groups.md) |
-| 2 | Across projects, and the `/spec-board` command | ⬜ | [02-across-projects.md](02-across-projects.md) |
+| 2 | Across projects, and the `/spec-board` command | ✅ | [02-across-projects.md](02-across-projects.md) |
 
 ## Open questions
 
@@ -113,3 +113,15 @@ None.
   filled from the tada digest in phase 2, not from left-behind worktrees.
 - 2026-12-04 — Phase 1: `due` and `ask` also join the epic plan's in-tab
   steps, after `complete` and before `next`, since both carry a command.
+- 2026-12-04 — Phase 2: project discovery reads only each project's name and
+  category over the lookback. The full digest read a fortnight of commits
+  per project and took minutes; only today's window reads lifecycle moves,
+  for Done today. A board now takes seconds.
+- 2026-12-04 — Phase 2: `/spec-board`'s tests live in
+  `assets-board-command.test.js`, beside `/spec-epic`'s, rather than
+  `products-skills.test.js`. `docs/index.html` and the three READMEs list
+  it too, since the published-docs test requires every shipped command.
+- 2026-12-04 — Phase 2: under the default category scope, a project whose
+  config cannot be read has no category, so it is out of scope rather than
+  a `cannot tell` line; `--all-projects` shows it. This is the tada digest's
+  existing scoping, kept so the two agree.

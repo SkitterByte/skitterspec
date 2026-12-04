@@ -283,7 +283,12 @@ test('a due blocker names /spec-resume and says what is due', () => {
   assert.strictEqual(a.verb, 'due')
   assert.strictEqual(a.command, '/spec-resume feat-a')
   assert.match(a.why, /^due: deploy: Prod release/)
-  assert.match(a.state, /phase 2$/)
+  assert.strictEqual(a.state, 'phase 2 of 3', 'the next phase is named once, by the progress')
+})
+
+test('a blocker on a phase the progress does not name says which', () => {
+  const a = nextAction(flying({ blocker: blocker({ where: 7 }) }))
+  assert.strictEqual(a.state, 'phase 2 of 3 · phase 7')
 })
 
 test('an ask blocker asks whether the event happened', () => {

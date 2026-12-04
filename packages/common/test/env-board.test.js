@@ -1,0 +1,55 @@
+'use strict'
+
+/**
+ * `assembleBoard` (feat-spec-board, phase 2): rows across projects, pure.
+ */
+
+const { test } = require('node:test')
+const assert = require('node:assert')
+
+const { assembleBoard, formatProjectsBoard, boardJson } = require('../src/env/board.js')
+
+const row = (spec, verb, command = null) => ({
+  spec,
+  worktree: `/wt/${spec}`,
+  specless: false,
+  found: true,
+  bucket: 'in-progress',
+  next: { verb, state: 'phase 1 of 2', command, link: null, why: null },
+})
+
+test('this project leads as (here) and keeps its commands; another loses them, keeps its words', () => {
+  const { rows } = assembleBoard({
+    projects: [
+      { name: 'zeta', repo: '/z', rows: [row('feat-z', 'next', '/spec-next')] },
+      { name: 'alpha', repo: '/a', here: true, rows: [row('feat-a', 'next', '/spec-next')] },
+    ],
+  })
+  assert.deepStrictEqual(rows.map((r) => [r.project, r.spec, r.next.command]), [
+    ['(here)', 'feat-a', '/spec-next'],
+    ['zeta', 'feat-z', null],
+  ])
+})
+
+test('an unreadable project is cannot-tell and contributes no rows', () => {
+  const board = assembleBoard({ projects: [{ name: 'lsc', repo: '/l', rows: null, reason: 'config unreadable' }] })
+  assert.deepStrictEqual(board.rows, [])
+  assert.deepStrictEqual(board.cannotTell, [{ project: 'lsc', reason: 'config unreadable' }])
+  assert.strictEqual(formatProjectsBoard(board), 'cannot tell: lsc — config unreadable\n')
+})
+
+test('Done today lists finished specs once, and never a spec still in flight', () => {
+  const { rows } = assembleBoard({
+    projects: [{ name: 'p', repo: '/p', here: true, rows: [row('feat-a', 'next')], done: ['feat-b', 'feat-b', 'feat-a'] }],
+  })
+  const json = boardJson({ rows, cannotTell: [] })
+  assert.deepStrictEqual(json.groups.done.map((r) => r.spec), ['feat-b'])
+  assert.deepStrictEqual(json.groups.needsYou.map((r) => r.spec), ['feat-a'])
+})
+
+test('stays silent: a finished spec whose worktree was kept is not on the board', () => {
+  const kept = { ...row('feat-old', 'done'), bucket: 'complete' }
+  const { rows } = assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [kept] }] })
+  assert.deepStrictEqual(rows, [])
+  assert.strictEqual(formatProjectsBoard({ rows, cannotTell: [] }), 'no specs in flight\n')
+})

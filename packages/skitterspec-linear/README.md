@@ -110,6 +110,7 @@ them. Your `specs/` content and live `.core` config are never touched.
 | `/spec-commands` | Every slash command, skill and CLI verb here, with what it does and how to run it — Claude may run this one too, since it changes nothing |
 | `/spec-skip` | Move on from a phase without a verdict, reason recorded — yours to run, never Claude's |
 | `/spec-epic` | What every member of an epic needs next, in which tab, and the epic page |
+| `/spec-board` | Every spec in flight across your projects: Needs you, Running, Waiting, Done today |
 | `/spec-push` | Repo → Linear, one-way |
 | `/spec-status` | Read-only report: what would push, and any edited description |
 | `/spec-list` | What the tracker holds, with each spec's folder name |

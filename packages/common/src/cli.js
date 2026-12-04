@@ -368,7 +368,8 @@ const {
 const { parseRemote, prFor, prPlanCommand, prAbandonCommand, preferRemoteBase, mergedAtHead } = require('./env/host.js')
 const { collectDisposition } = require('./env/disposition.js')
 const { planHandoff } = require('./env/handoff.js')
-const { collectInFlight, detailOf, formatInFlight, isInFlight, boardGroups, boardText, formatBoard } = require('./env/inflight.js')
+const { collectInFlight, detailOf, formatInFlight, isInFlight } = require('./env/inflight.js')
+const { assembleBoard, formatProjectsBoard, boardJson } = require('./env/board.js')
 const {
   epicStatus,
   formatEpicStatus,
@@ -583,6 +584,9 @@ Usage:
   skitterspec status          What is in flight here: every spec with a worktree,
                               its bucket and phase progress read from that
                               worktree (--json). Offline; always exits 0.
+                              --board groups every spec in flight across your
+                              projects: Needs you, Running, Waiting, Done
+                              today. Scoped as todo (--here, --all-projects).
   skitterspec epic status <epic>
                               An epic's members, from their Epic: and Waits on:
                               headers: ready now, blocked and on what, cannot
@@ -942,8 +946,8 @@ function inFlightStatus(argv) {
   const json = argv.includes('--json')
   const at = argv.indexOf('--dir')
   const from = path.resolve(at !== -1 && argv[at + 1] ? argv[at + 1] : process.cwd())
+  if (argv.includes('--board')) return boardStatus(argv, from)
   const { anchor, present, rows } = inFlightRows(from)
-  if (argv.includes('--board')) return boardStatus({ anchor, present, rows, json })
   if (json) {
     const specs = rows.map((r) => ({ ...r, inFlight: isInFlight(r) }))
     process.stdout.write(JSON.stringify({ isolation: present, specs }, null, 2) + '\n')
@@ -957,24 +961,64 @@ function inFlightStatus(argv) {
 }
 
 /**
- * `skitterspec status --board` — the same rows in four groups (feat-spec-board).
+ * `skitterspec status --board` — every spec in flight across the projects in
+ * scope, in four groups (feat-spec-board). Scoped as `/spec-todo` is: this
+ * project's category by default, `--here` for this repo alone,
+ * `--all-projects` for everything. Projects are the tada digest's, so the two
+ * cannot disagree about which exist. Read-only, and exits 0 always.
  *
- * Only specs in flight are on it: a finished spec whose worktree was kept says
- * nothing about today, so it is not filed under Done today. Exits 0 always.
+ * WHAT WOULD FOOL THE DISCOVERY: a project counts once a Claude session has
+ * worked in it within the lookback (`LOOKBACK_DAYS`). One left alone longer is
+ * not on the board — the same horizon `/spec-todo` has. The project this runs
+ * from is always on it.
  */
-function boardStatus({ anchor, present, rows, json }) {
-  const live = rows.filter(isInFlight).concat(rows.filter((r) => r.specless))
+async function boardStatus(argv, from) {
+  const json = argv.includes('--json')
+  const flags = { on: null, since: null, all: argv.includes('--all-projects'), chat: false, here: argv.includes('--here') }
+  const home = primaryAnchor(from, gitReader(from)).dir
+  const now = new Date()
+  const today = windowFor({}, now)
+
+  const repos = new Map()
+  const add = (repo, name) => {
+    if (repo && !repos.has(repo)) repos.set(repo, name || path.basename(repo))
+  }
+  add(home, null)
+  if (!flags.here) {
+    const lookback = { since: new Date(today.since.getFullYear(), today.since.getMonth(), today.since.getDate() - LOOKBACK_DAYS), until: today.until }
+    const scan = await tadaDigest(lookback, flags, { chat: true, open: false, cwd: from, light: true })
+    for (const p of scan.projects) if (p.repo && p.skitterspec) add(p.repo, p.name)
+  }
+
+  // Done today: a spec moved to complete/ or cancelled/ in today's commits.
+  const doneIn = new Map()
+  try {
+    const day = await tadaDigest(today, flags, { open: false, cwd: from })
+    for (const p of day.projects) {
+      const done = p.groups.flatMap((g) => g.events.filter((e) => e.kind === 'completed' || e.kind === 'cancelled').map((e) => e.spec))
+      if (done.length) doneIn.set(p.repo, done)
+    }
+  } catch {
+    // No transcripts to read is no Done today, never a failed board.
+  }
+
+  const projects = [...repos].map(([repo, name]) => {
+    const here = repo === home
+    try {
+      const { present, rows, config } = inFlightRows(repo)
+      const label = projectName(config) || name
+      // Isolation off is a project with no worktrees: a true empty answer.
+      return { name: label, repo, here, rows: present ? rows : [], done: doneIn.get(repo) || [] }
+    } catch (e) {
+      return { name, repo, here, rows: null, reason: e.message.split('\n')[0], done: [] }
+    }
+  })
+  const board = assembleBoard({ projects })
   if (json) {
-    const groups = boardGroups(live)
-    const out = Object.fromEntries(Object.entries(groups).map(([k, list]) => [k, list.map((r) => ({ ...r, text: boardText(r) }))]))
-    process.stdout.write(JSON.stringify({ isolation: present, groups: out }, null, 2) + '\n')
+    process.stdout.write(JSON.stringify({ scope: flags.here ? 'here' : flags.all ? 'all' : 'category', ...boardJson(board) }, null, 2) + '\n')
     return
   }
-  if (!present) {
-    process.stdout.write('no specs in flight — isolation is not enabled here, so no spec has a worktree.\n')
-    return
-  }
-  process.stdout.write(projectLine(anchor) + formatBoard(live))
+  process.stdout.write(formatProjectsBoard(board))
 }
 
 /**
@@ -1009,7 +1053,7 @@ function inFlightRows(from) {
         }
       : r,
   )
-  return { anchor, present, rows }
+  return { anchor, present, rows, config }
 }
 
 /**
@@ -1200,13 +1244,13 @@ async function tadaCommand(argv) {
  * `--here`, and the run's own cwd as home. `open: false` skips the in-flight
  * rows, for a scan that only asks when something happened.
  */
-async function tadaDigest(window, flags, { chat = flags.chat, open = true } = {}) {
+async function tadaDigest(window, flags, { chat = flags.chat, open = true, cwd = process.cwd(), light = false } = {}) {
   return buildDigest({
     root: defaultRoot(),
     window,
-    here: flags.here ? process.cwd() : null,
-    home: process.cwd(),
-    category: flags.all ? null : runningCategory(process.cwd()),
+    here: flags.here ? cwd : null,
+    home: cwd,
+    category: flags.all ? null : runningCategory(cwd),
     chat,
     facts: (repo) => {
       let config = {}
@@ -1216,10 +1260,27 @@ async function tadaDigest(window, flags, { chat = flags.chat, open = true } = {}
         // An unreadable config is the repo's to fix, not this report's — the
         // defaults still read its commits; only a custom branch.pattern is lost.
       }
+      // `light`: who the project is and nothing else — no commits, no
+      // lifecycle moves. Reading a fortnight of history to learn a name is
+      // what made a board over the lookback take minutes.
+      if (light) return lightRepoFacts(repo, config)
       return readRepoFacts({ repo, git: gitReader(repo), config, window })
     },
     openFor: open ? openSpecsIn : null,
   })
+}
+
+function lightRepoFacts(repo, config) {
+  return {
+    name: projectName(config) || path.basename(repo),
+    category: projectCategory(config),
+    skitterspec: fs.existsSync(path.join(repo, 'specs', '.core')),
+    toSpec: () => null,
+    ticket: () => null,
+    commits: [],
+    events: [],
+    notes: [],
+  }
 }
 
 function openSpecsIn(repo) {
@@ -9991,7 +10052,7 @@ async function run(argv) {
   }
 
   if (cmd === 'status') {
-    inFlightStatus(rest)
+    await inFlightStatus(rest)
     return
   }
 

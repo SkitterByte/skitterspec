@@ -168,7 +168,9 @@ function waitWords(b) {
  * way back for both is `/spec-resume`, which hears that the wait is over.
  */
 function parkedAction(spec, progress, next, b) {
-  const where = b.where === 'spec' ? '' : ` · phase ${b.where}`
+  // The phase is named only when it is not the one the progress already
+  // names; a blocker on the next phase is the usual case and says it once.
+  const where = b.where === 'spec' || b.where === next ? '' : ` · phase ${b.where}`
   const what = `${b.kind ? `${b.kind}: ` : ''}${b.text}`
   if (b.state === 'due') {
     return { verb: 'due', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `due: ${what}` }

@@ -299,3 +299,88 @@ test('stays silent: spec-env status keeps every line it printed, and adds detail
     cleanup(dir)
   }
 })
+
+// --- `skitterspec status --board` across projects (feat-spec-board) ---------
+//
+// Projects are found the way tada finds them — a session that worked there —
+// so each fixture gets a transcript under a temporary CLAUDE_CONFIG_DIR.
+
+function boardProject(name, category) {
+  return makeRepo({ name: `skitterspec-board-${name}-`, prefix: '', config: { baseBranch: 'main', project: { name, category } } }).dir
+}
+
+function transcriptsFor(cwds) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-board-claude-'))
+  const folder = path.join(home, 'projects', '-board')
+  fs.mkdirSync(folder, { recursive: true })
+  const at = new Date().toISOString()
+  cwds.forEach((cwd, i) =>
+    fs.writeFileSync(path.join(folder, `s${i}.jsonl`), JSON.stringify({ type: 'user', cwd, gitBranch: 'main', timestamp: at, message: { content: 'hi' } }) + '\n'),
+  )
+  return home
+}
+
+// A subprocess, not runQuiet: the board awaits the digest, and the test
+// runner's own events reach a patched stdout while it waits.
+async function boardRun(argv, home) {
+  const bin = path.join(__dirname, '..', 'bin', 'skitterspec.js')
+  return execFileSync('node', [bin, ...argv], { env: { ...process.env, CLAUDE_CONFIG_DIR: home } }).toString()
+}
+
+test('status --board lists both projects in the category, (here) first, other projects with no command', async () => {
+  const a = boardProject('alpha-proj', 'work')
+  const b = boardProject('beta-proj', 'work')
+  const c = boardProject('gamma-proj', 'home')
+  try {
+    addBacklogSpec(a, 'feat-alpha')
+    startInWorktree(addWorktree(a, 'feat-alpha'), 'feat-alpha', ['✅', '⬜'])
+    addBacklogSpec(b, 'feat-beta')
+    const bwt = addWorktree(b, 'feat-beta')
+    startInWorktree(bwt, 'feat-beta', ['⬜'], '> **Blocked on:** deploy: Prod release (until 2099-01-01)\n')
+    addBacklogSpec(b, 'feat-gamma')
+    startInWorktree(addWorktree(b, 'feat-gamma'), 'feat-gamma', ['✅', '⬜'])
+    addBacklogSpec(c, 'feat-other')
+    addWorktree(c, 'feat-other')
+    const home = transcriptsFor([b, c])
+    const out = await boardRun(['status', '--board', '--dir', a], home)
+    // Worktree files are uncommitted in these fixtures, so the specs read as
+    // building; what is pinned here is scope, order, prefix and commands.
+    assert.match(out, /^ {2}\(here\) +feat-alpha/m, 'this project is (here)')
+    assert.match(out, /^ {2}beta-proj +feat-beta /m, 'another project is prefixed with its name')
+    assert.doesNotMatch(out, /gamma-proj|feat-other/, 'a project in another category is not on the board')
+    assert.ok(out.indexOf('(here)') < out.indexOf('beta-proj'), '(here) leads')
+    assert.doesNotMatch(out.split('\n').filter((l) => l.includes('beta-proj')).join('\n'), /\/spec-/, 'other projects carry no command')
+  } finally {
+    for (const d of [a, b, c]) cleanup(d)
+  }
+})
+
+test('status --board: an unreadable project is one cannot-tell line, never counted as empty', async () => {
+  const a = boardProject('alpha-proj', 'work')
+  const b = boardProject('broken-proj', 'work')
+  try {
+    fs.writeFileSync(path.join(b, 'specs', '.core', 'env.config.json'), '{not json')
+    const home = transcriptsFor([b])
+    const out = await boardRun(['status', '--board', '--all-projects', '--dir', a], home)
+    assert.match(out, /^cannot tell: skitterspec-board-broken-proj-\S+ — Invalid specs\/\.core\/env\.config\.json/m)
+    assert.strictEqual((out.match(/^cannot tell:/gm) || []).length, 1)
+    const body = JSON.parse(await boardRun(['status', '--board', '--all-projects', '--json', '--dir', a], home))
+    assert.strictEqual(body.scope, 'all')
+    assert.strictEqual(body.cannotTell.length, 1)
+  } finally {
+    for (const d of [a, b]) cleanup(d)
+  }
+})
+
+test('stays silent: --here reads this project alone, and an idle one says so plainly', async () => {
+  const a = boardProject('alpha-proj', 'work')
+  const b = boardProject('beta-proj', 'work')
+  try {
+    addBacklogSpec(b, 'feat-beta')
+    addWorktree(b, 'feat-beta')
+    const out = await boardRun(['status', '--board', '--here', '--dir', a], transcriptsFor([b]))
+    assert.strictEqual(out, 'no specs in flight\n', 'a subprocess that exited non-zero would have thrown')
+  } finally {
+    for (const d of [a, b]) cleanup(d)
+  }
+})
