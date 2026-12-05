@@ -43,6 +43,11 @@ function makeRepo({ name = 'skitterspec-', prefix = nestedPrefix(), config = {},
   git(root, 'init', '-q', '-b', 'main')
   git(root, 'config', 'user.email', 'test@example.com')
   git(root, 'config', 'user.name', 'Test')
+  // Every commit otherwise starts a detached `git maintenance run --auto`, which
+  // can write under .git after a test has deleted or replaced it and bring the
+  // directory back: a CI-only EISDIR (bug-test-repo-maintenance).
+  git(root, 'config', 'maintenance.auto', 'false')
+  git(root, 'config', 'gc.auto', '0')
   fs.mkdirSync(path.join(dir, 'specs', '.core'), { recursive: true })
   if (config !== null) {
     fs.writeFileSync(path.join(dir, 'specs', '.core', 'env.config.json'), JSON.stringify(config, null, 2))
