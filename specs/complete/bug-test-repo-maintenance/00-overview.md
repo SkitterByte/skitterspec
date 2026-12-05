@@ -62,3 +62,4 @@ _No external surface changes — internal refactor only._
 
 - 2026-12-05 — Bug reproduced; failing test added (red).
 - 2026-12-05 — Fixed: makeRepo turns off auto maintenance and gc; test green, `pnpm test` green.
+- 2026-12-05 — Completed; fix done, tests green.
