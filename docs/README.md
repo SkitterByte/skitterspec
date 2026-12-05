@@ -4,13 +4,14 @@ Marketing + docs site for **skitterspec** and the **skitterspec-linear**,
 **skitterspec-jira**, **skitterspec-github** and **skitterspec-azure-boards**
 supersets.
 
-Seven pages, each self-contained — no build step, no dependencies, all CSS/JS
+Eight pages, each self-contained — no build step, no dependencies, all CSS/JS
 and the favicon inlined:
 
 | Page | Owns |
 |------|------|
 | `index.html` | The landing page and the **tracker-free base**: the loop, the walkthrough, the review teaser, and getting started with no tracker. |
 | `review.html` | The **review system** in full (arrives with the restructure's phase 2): the page, the verdicts, the local/network/remote tiers, and the pass-back. |
+| `runbook.html` | The **autonomous runbook**: two human touches per feature, the board's four groups, the wait grammar (`Blocked on:` kinds, dates, `Proven by:`), proof phases, and the periodic check. Generic, with no project's details. |
 | `reference.html` | The **command reference**, whole on one page: every lifecycle skill and every `spec-env` engine verb, so one page still answers "what are all the commands?". |
 | `linear.html` | The **Linear superset**, end to end: a new team, `/spec-linear-setup`, the API key, checking with `spec-sync doctor`, and repairing a renamed team with `spec-sync retarget`. |
 | `github.html` | The **GitHub superset**, end to end: the Projects v2 board that carries workflow state, the classic token, `/spec-github-setup`, `spec-sync doctor`, and CI-driven GitHub Releases. |
