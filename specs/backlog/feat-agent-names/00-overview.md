@@ -1,0 +1,107 @@
+---
+github_identifier: "#458"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/458"
+---
+
+# Agent names: a fixed name per session, and a heartbeat
+
+> **Type:** Feature
+> **Name:** feat-agent-names (the spec folder name — the handle you paste into `/spec-start`)
+> **Author:** Reuben Greaves
+> **Raised:** 2026-12-07
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/458
+> **Area:** packages/common/src/env/title.js, packages/common/src/hub/{agents,data,page}.js, packages/common/assets/hooks/{session-title,agent-beat}.cjs, packages/common/src/env/{hooks,config}.js, packages/common/src/settings/, docs/
+> **Epic:** epic-hub
+> **Waits on:** feat-hub-page
+> **Docs:** hub, reference
+
+## Summary
+
+A project can give each session a fixed name, such as `SKS otter`, as its tab
+title. The name never changes, so `/clear` and spec switches cannot leave it
+stale. The hub shows which agent holds each spec and whether it is working or
+waiting.
+
+## Problem
+
+Tab titles follow the spec. That helped, but the title is only as fresh as
+the last prompt: after `/clear`, a tidy-up or a spec switch it can name work
+the tab no longer holds. With runs going unattended, the reader also cannot
+tell which tab has stopped and wants them without visiting each one.
+
+## Acceptance criteria
+
+- With `session.title` set to `agent`, a session's title is `<code> <name>`
+  from its first prompt and is the same after `/clear` and after a spec
+  switch (proven by `node --test packages/common/test/agent-names.test.js`).
+- Two live sessions on one machine never share a name (proven by
+  `agent-names.test.js`).
+- With the setting unset, titles behave exactly as before (proven by the
+  existing `title` tests passing unchanged).
+- A session that stops and waits is shown as waiting on the hub within one
+  page load, with the agent name on its spec's row (proven by
+  `hub-agents.test.js`).
+- A heartbeat older than its limit is shown with its age and never as
+  working (proven by `hub-agents.test.js`, with the fresh case as its pair).
+
+## Decisions
+
+1. **Opt-in: `session.title: "agent"`** in `env.config.json`. The default
+   stays spec-following. Rejected: replacing spec-following titles, a
+   breaking change for projects that do not run the hub.
+2. **The title is `<session.code> <name>`**, falling back to the project name
+   where no code is set. Rejected: the name alone, which hides the project in
+   a tab list.
+3. **Names come from a fixed list of short words**, allocated per machine and
+   recorded in `~/.skitterspec/hub/agents.json` against the session id. A name
+   returns to the pool when its session ends or its heartbeat is a day old.
+4. **The name is applied on the first prompt.** The harness does not apply a
+   title a `SessionStart` hook returns (measured in
+   `bug-title-stale-after-spec`), so allocation happens at `SessionStart` and
+   the existing `UserPromptSubmit` hook sets it.
+5. **A hand-chosen title still wins.** `/spec-tab <name>` and `/rename` keep
+   the meaning they have today.
+6. **The heartbeat is a file per session** in `~/.skitterspec/hub/agents/`,
+   written by hooks: name, project, working directory, state (`working`,
+   `waiting`, `ended`) and the time. The hub derives the spec from the
+   working directory, as a bare `spec-env resolve` does.
+7. **A heartbeat is a claim with an age, never a fact.** A crashed session
+   writes no `ended`. The hub shows the age, and past the limit says
+   `not seen since`, never `working`.
+8. **Every cannot-tell in the hooks is silence**, as in `session-title.cjs`.
+
+## Solution overview
+
+`title.js` gains an agent mode that answers the recorded name or `null`. A
+new `agent-beat.cjs` hook writes the heartbeat on `SessionStart`,
+`UserPromptSubmit`, `Stop`, `Notification` and `SessionEnd`. `hub/agents.js`
+reads the files and `hub/data.js` joins them to the board's rows.
+
+## Impact
+
+| Surface | Change | Detail |
+|---------|--------|--------|
+| Config key | add | `session.title: "spec" \| "agent"` |
+| Hook | add | `agent-beat.cjs` |
+| Hook | update | `session-title.cjs` (agent mode) |
+| State file | add | `~/.skitterspec/hub/agents.json`, `agents/<session>.json` |
+| Route/UI | update | hub rows carry agent and state; an Agents list |
+
+## Phases
+
+Each phase lives in its own file in this folder. Status: ⬜ not started ·
+🔄 in progress · ✅ done · ➖ cancelled.
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | Fixed names as titles | ⬜ | [01-names.md](01-names.md) |
+| 2 | The heartbeat | ⬜ | [02-heartbeat.md](02-heartbeat.md) |
+| 3 | Agents on the hub | ⬜ | [03-hub-agents.md](03-hub-agents.md) |
+
+## Open questions
+
+None.
+
+## Changelog
+
+- 2026-12-07 — Spec created.
