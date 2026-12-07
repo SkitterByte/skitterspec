@@ -585,8 +585,9 @@ Usage:
                               its bucket and phase progress read from that
                               worktree (--json). Offline; always exits 0.
                               --board groups every spec in flight across your
-                              projects: Needs you, Running, Waiting, Done
-                              today. Scoped as todo (--here, --all-projects).
+                              projects: Needs you, Running, Parked, Done
+                              today, Backlog. Scoped as todo (--here,
+                              --all-projects).
   skitterspec epic status <epic>
                               An epic's members, from their Epic: and Waits on:
                               headers: ready now, blocked and on what, cannot

@@ -112,23 +112,25 @@ function formatInFlight(rows, { dir }) {
 }
 
 /* --------------------------------------------------------------------------
- * The board (feat-spec-board): every row in exactly one of four groups
+ * The board (feat-spec-board): every row in exactly one of five groups
  * ------------------------------------------------------------------------ */
 
 const GROUPS = Object.freeze([
   { key: 'needsYou', heading: 'Needs you' },
   { key: 'running', heading: 'Running' },
-  { key: 'waiting', heading: 'Waiting' },
+  { key: 'parked', heading: 'Parked' },
   { key: 'done', heading: 'Done today' },
+  { key: 'backlog', heading: 'Backlog' },
 ])
 
-const NEEDS_YOU = new Set(['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'start', 'cannot-tell'])
+const NEEDS_YOU = new Set(['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'cannot-tell'])
 const RUNNING = new Set(['building'])
-const WAITING = new Set(['held', 'blocked', 'parked'])
+const PARKED = new Set(['held', 'parked'])
+const BACKLOG = new Set(['start', 'blocked'])
 
 /**
- * Which group a row belongs to (Decision 4). Pure, and total: every row lands
- * in exactly one.
+ * Which group a row belongs to (Decision 4; regrouped in feat-hub-restyle,
+ * decision 5). Pure, and total: every row lands in exactly one.
  *
  * ANYTHING UNRECOGNISED IS "NEEDS YOU". A row whose copy could not be read, or
  * whose verb this table does not know, is listed where a person looks first —
@@ -141,8 +143,112 @@ function groupOf(row) {
   const verb = row.next && row.next.verb
   if (verb === 'done') return 'done'
   if (RUNNING.has(verb)) return 'running'
-  if (WAITING.has(verb)) return 'waiting'
+  if (PARKED.has(verb)) return 'parked'
+  if (BACKLOG.has(verb)) return 'backlog'
   return 'needsYou'
+}
+
+/**
+ * The action types (feat-hub-restyle, decision 5): what a Needs you row asks
+ * of the reader, so a page draws it without mapping verbs itself. `question`
+ * and `steps` are reserved for verbs that do not exist yet
+ * (feat-spec-page-questions). `ask` is the engine's "has this wait ended?",
+ * a Check, never a Question.
+ */
+const ACTION_TYPES = Object.freeze(['question', 'review', 'steps', 'pickup', 'continue', 'complete', 'check', 'look'])
+const TYPE_OF = Object.freeze({ verdict: 'review', claim: 'pickup', next: 'continue', complete: 'complete', due: 'check', ask: 'check' })
+
+/**
+ * A Needs you row's action type; null for a row in any other group.
+ * Anything this table does not name, an unreadable copy included, is `look`:
+ * skitterspec could not say what it wants, so a person should look.
+ */
+function actionTypeOf(row) {
+  if (groupOf(row) !== 'needsYou') return null
+  const verb = row.next && row.next.verb
+  return TYPE_OF[verb] || 'look'
+}
+
+// One argument for a POSIX shell: as it is when it is plainly safe, else in
+// single quotes with any single quote closed, escaped and reopened.
+function shellArg(s) {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`
+}
+
+/**
+ * The whole line that starts an agent on this row (feat-hub-restyle, phase
+ * 3): the folder, `claude`, and the slash command as its first prompt.
+ *
+ * `command` is the row's own slash command, read BEFORE the board strips
+ * another project's (board.js, Decision 7): this line opens a new session in
+ * that project, so it is advice any tab can take.
+ *
+ * It starts in the spec's worktree where there is one, because a bare
+ * `/spec-next` there resolves to that spec; in the primary checkout it would
+ * refuse as soon as two specs are provisioned. A backlog spec has no
+ * worktree yet and starts from the project.
+ *
+ * Null where there is nothing to start: a finished spec, a backlog spec that
+ * is blocked, or no folder known to start in.
+ */
+function startLine(row, { repo = null, command = null } = {}) {
+  const verb = row.next && row.next.verb
+  if (verb === 'done' || verb === 'blocked') return null
+  if (row.found && FINISHED.has(row.bucket)) return null
+  const dir = verb === 'start' ? repo || null : row.worktree || repo
+  if (!dir) return null
+  let slash = command
+  if (verb === 'due' || verb === 'ask') slash = `/spec-resume ${row.spec} <what happened>`
+  else if (!slash && !row.specless) slash = verb === 'start' ? `/spec-start ${row.spec}` : `/spec-resume ${row.spec}`
+  return `cd ${shellArg(dir)} && claude${slash ? ` ${shellArg(slash)}` : ''}`
+}
+
+const sentenceCase = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
+const ending = (s) => (/[.?!]$/.test(s) ? s : `${s}.`)
+
+/**
+ * The row in plain words (feat-hub-restyle, decision 9): a sentence a card
+ * carries in place of the board's shorthand ("7 of 7 ✅ · clean"). The
+ * terminal board keeps `boardText`; this is for a page.
+ */
+function sentenceOf(row) {
+  if (row.specless) return 'Work with no spec, in its own worktree.'
+  if (row.found && FINISHED.has(row.bucket)) return row.bucket === 'cancelled' ? 'Cancelled today.' : 'Finished today.'
+  const n = row.next
+  if (!n) return ending(`Cannot tell: ${row.reason || 'its copy could not be read'}`)
+  const m = /phase (\d+) of (\d+)/.exec(n.state || '')
+  const phase = m ? `Phase ${m[1]} of ${m[2]}` : 'The phase'
+  const why = n.why ? ` ${ending(sentenceCase(n.why))}` : ''
+  switch (n.verb) {
+    case 'verdict':
+      return `${phase} is built and waits for your verdict.`
+    case 'claim':
+      return /passes waiting/.test(n.state || '') ? 'Verdicts are waiting to be picked up.' : 'A verdict is waiting to be picked up.'
+    case 'complete':
+      return 'Every phase is done.'
+    case 'next':
+      return `${phase} is ready to build.${n.why && /cannot tell/.test(n.why) ? why : ''}`
+    case 'due':
+      return ending(`Its wait should be over: ${n.why.replace(/^due: /, '')}`)
+    case 'ask':
+      return ending(sentenceCase(n.why.replace(/^ask: /, '')))
+    case 'idle':
+      return 'It has no phases to build yet.'
+    case 'building':
+      return n.why === 'autonomous run in progress' ? `${phase} is being built by an autonomous run.` : `${phase} is being built.`
+    case 'held':
+    case 'parked':
+    case 'blocked':
+      return ending(sentenceCase(n.why || 'Waiting'))
+    case 'start':
+      return `Ready to start.${why}`
+    case 'done':
+      return 'Finished today.'
+    case 'cannot-tell':
+      return ending(`Cannot tell: ${n.why || 'skitterspec could not read it'}`)
+    default:
+      return ending(`Skitterspec does not know "${n.verb}"; look at it`)
+  }
 }
 
 // What a board row says after its name: the state, then the action in words.
@@ -154,7 +260,7 @@ function boardText(row) {
   return [state, words === '—' ? null : words].filter(Boolean).join(' · ')
 }
 
-/** The rows split into the four groups, in board order, as data. */
+/** The rows split into the five groups, in board order, as data. */
 function boardGroups(rows) {
   const groups = Object.fromEntries(GROUPS.map((g) => [g.key, []]))
   for (const r of rows) groups[groupOf(r)].push(r)
@@ -193,4 +299,4 @@ function formatBoard(rows, { prefixOf = null } = {}) {
   return out.join('\n') + '\n'
 }
 
-module.exports = { collectInFlight, detailOf, disagreeing, formatInFlight, isInFlight, groupOf, boardGroups, boardText, formatBoard, GROUPS }
+module.exports = { collectInFlight, detailOf, disagreeing, formatInFlight, isInFlight, groupOf, actionTypeOf, startLine, sentenceOf, shellArg, boardGroups, boardText, formatBoard, GROUPS, ACTION_TYPES }

@@ -4,7 +4,7 @@ covers:
   - packages/common/src/hub/**
   - packages/common/assets/commands/spec-hub.md
   - packages/common/src/env/board.js
-verified: 4288024cf57f
+verified: 8cd1e6cd5079
 -->
 <html lang="en">
 <head>
@@ -584,7 +584,7 @@ verified: 4288024cf57f
       <li><b>Day.</b> Where each project was left on the last day you worked, what is in the way, and today so far. This is <span class="m">skitterspec todo --all-projects</span>, and the header says when it was read separately from the board, because it is read less often.</li>
     </ol>
     <div class="reveal">
-      <p class="lede"><b>Backlog specs sit apart.</b> The terminal board lists every spec that is ready to start under Needs you. On the page they are in their own closed group, <b>Ready to start</b>, at the bottom, so the things actually waiting on you are not buried.</p>
+      <p class="lede"><b>Backlog specs sit apart.</b> The board files specs not started yet under <b>Backlog</b>, and a spec held by a wait under <b>Parked</b>. On the page backlog specs are in their own closed group, <b>Ready to start</b>, at the bottom, and parked ones under <b>Waiting</b>, so the things actually waiting on you are not buried.</p>
       <p class="lede"><b>One layout rule.</b> At 760 pixels and wider, Status is three columns: the Needs you list, a detail pane for the row you picked, and the quieter groups. Below that it is one column in the same order. There is no script on the page: the views and the pane are links, so it works with JavaScript off.</p>
       <p class="lede"><b>A row leads to its page when there is one.</b> Picking a Needs you row shows it in the pane, with a button to its page on that project's review server, through the same door you used to reach the hub. Where that server is not running, the pane says so and names the command that starts it. Other rows link straight to their page. The hub starts nothing itself, and the pane has nothing to answer with: verdicts are given on the spec's own page.</p>
       <p class="lede"><b>It shows the last read, at once.</b> Reading every project takes time: tens of seconds for the board, minutes for the day. The hub keeps the last answer in memory, serves it immediately with the time it was read, and reads again in the background. The header says <i>reading again</i> while it does; reload to see the new one.</p>

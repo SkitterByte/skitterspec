@@ -1,3 +1,7 @@
+---
+github_issue_id: "#478"
+---
+
 # Phase 5 — Spec pages inside the shell ⬜
 
 > Spec: [00-overview.md](00-overview.md)

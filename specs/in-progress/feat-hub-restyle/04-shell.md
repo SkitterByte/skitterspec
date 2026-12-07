@@ -1,3 +1,7 @@
+---
+github_issue_id: "#477"
+---
+
 # Phase 4 — The shell and four places ⬜
 
 > Spec: [00-overview.md](00-overview.md)

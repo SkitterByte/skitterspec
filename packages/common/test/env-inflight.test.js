@@ -152,11 +152,12 @@ const row = (spec, verb, over = {}) => ({
   ...over,
 })
 
-test('groupOf maps every verb to exactly one group (Decision 4)', () => {
+test('groupOf maps every verb to exactly one group (Decision 4, feat-hub-restyle decision 5)', () => {
   const table = {
-    needsYou: ['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'cannot-tell'],
+    needsYou: ['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'cannot-tell'],
     running: ['building'],
-    waiting: ['held', 'blocked', 'parked'],
+    parked: ['held', 'parked'],
+    backlog: ['start', 'blocked'],
     done: ['done'],
   }
   for (const [group, verbs] of Object.entries(table)) {
@@ -178,12 +179,12 @@ test('boardGroups puts every row in exactly one group', () => {
   assert.deepStrictEqual(new Set(all.map((r) => r.spec)), new Set(rows.map((r) => r.spec)))
 })
 
-test('formatBoard: four headings in order, empty groups omitted, cannot-tell under its own sub-line', () => {
-  const text = formatBoard([row('feat-park', 'parked'), row('feat-go', 'next'), row('feat-odd', 'cannot-tell'), row('feat-run', 'building')])
+test('formatBoard: headings in order, empty groups omitted, cannot-tell under its own sub-line', () => {
+  const text = formatBoard([row('feat-new', 'start', { bucket: 'backlog' }), row('feat-park', 'parked'), row('feat-go', 'next'), row('feat-odd', 'cannot-tell'), row('feat-run', 'building')])
   const lines = text.trimEnd().split('\n')
   assert.deepStrictEqual(
     lines.filter((l) => !l.startsWith(' ')),
-    ['Needs you', 'Running', 'Waiting'],
+    ['Needs you', 'Running', 'Parked', 'Backlog'],
   )
   assert.ok(!text.includes('Done today'))
   const sub = lines.indexOf('  cannot tell')
@@ -194,6 +195,60 @@ test('formatBoard: four headings in order, empty groups omitted, cannot-tell und
 test('formatBoard: a prefix leads each row when given', () => {
   const text = formatBoard([row('feat-go', 'next', { project: 'ereqs' })], { prefixOf: (r) => r.project })
   assert.match(text, /^ {2}ereqs {2}feat-go/m)
+})
+
+// ── action types, start lines and sentences (feat-hub-restyle, phase 3) ─────
+
+const { actionTypeOf, startLine, sentenceOf, ACTION_TYPES } = require('../src/env/inflight.js')
+
+test('actionTypeOf: each Needs you verb has its type, and no other group has one', () => {
+  const table = { verdict: 'review', claim: 'pickup', next: 'continue', complete: 'complete', due: 'check', ask: 'check', idle: 'look', 'cannot-tell': 'look' }
+  for (const [verb, type] of Object.entries(table)) {
+    assert.strictEqual(actionTypeOf(row('feat-x', verb)), type, verb)
+    assert.ok(ACTION_TYPES.includes(type))
+  }
+  for (const verb of ['building', 'held', 'parked', 'start', 'blocked', 'done']) assert.strictEqual(actionTypeOf(row('feat-x', verb)), null, verb)
+  assert.ok(ACTION_TYPES.includes('question') && ACTION_TYPES.includes('steps'), 'reserved for feat-spec-page-questions')
+})
+
+test('actionTypeOf: an unknown verb or an unreadable copy stays in Needs you, as look', () => {
+  assert.strictEqual(actionTypeOf(row('feat-x', 'some-new-verb')), 'look')
+  assert.strictEqual(actionTypeOf({ spec: 'feat-x', found: false, reason: 'nope', specless: false }), 'look')
+})
+
+test('startLine: a spec in flight starts in its worktree with its own command', () => {
+  assert.strictEqual(startLine(row('feat-x', 'next'), { repo: '/p', command: '/spec-next' }), "cd /wt/feat-x && claude /spec-next")
+  assert.strictEqual(startLine(row('feat-x', 'verdict'), { repo: '/p' }), "cd /wt/feat-x && claude '/spec-resume feat-x'")
+})
+
+test('startLine: a due wait leaves the blank for the reader; a backlog spec starts from the project', () => {
+  assert.strictEqual(startLine(row('feat-x', 'due'), { repo: '/p', command: '/spec-resume feat-x' }), "cd /wt/feat-x && claude '/spec-resume feat-x <what happened>'")
+  assert.strictEqual(startLine(row('feat-y', 'start', { bucket: 'backlog', worktree: undefined }), { repo: '/p', command: '/spec-start feat-y' }), "cd /p && claude '/spec-start feat-y'")
+})
+
+test('startLine: a folder or a spec name with a space or a quote is quoted for the shell', () => {
+  const line = startLine(row("feat-it's", 'next', { worktree: '/my code/wt' }), { command: "/spec-resume feat-it's" })
+  assert.strictEqual(line, "cd '/my code/wt' && claude '/spec-resume feat-it'\\''s'")
+})
+
+test('startLine: stays silent where there is nothing to start', () => {
+  assert.strictEqual(startLine(row('feat-x', 'done'), { repo: '/p' }), null)
+  assert.strictEqual(startLine(row('feat-x', 'blocked', { bucket: 'backlog' }), { repo: '/p' }), null)
+  assert.strictEqual(startLine(row('feat-x', 'start', { bucket: 'backlog' }), {}), null)
+  assert.strictEqual(startLine({ spec: 'chore-x', specless: true, worktree: '/wt/chore-x' }, {}), 'cd /wt/chore-x && claude')
+})
+
+test('sentenceOf: plain words in place of the shorthand', () => {
+  assert.strictEqual(sentenceOf(row('feat-x', 'complete', { next: { verb: 'complete', state: '7 of 7 ✅ · clean' } })), 'Every phase is done.')
+  assert.strictEqual(sentenceOf(row('feat-x', 'verdict')), 'Phase 2 of 3 is built and waits for your verdict.')
+  assert.strictEqual(sentenceOf(row('feat-x', 'next')), 'Phase 2 of 3 is ready to build.')
+  assert.strictEqual(sentenceOf(row('feat-x', 'parked', { next: { verb: 'parked', state: 'phase 2 of 3', why: 'waits on deploy: prod' } })), 'Waits on deploy: prod.')
+  assert.strictEqual(sentenceOf(row('feat-x', 'ask', { next: { verb: 'ask', state: 'phase 2 of 3', why: 'ask: has the deploy happened?' } })), 'Has the deploy happened?')
+  assert.strictEqual(sentenceOf({ spec: 'feat-x', found: false, reason: 'its copy is gone', specless: false }), 'Cannot tell: its copy is gone.')
+  assert.match(sentenceOf(row('feat-x', 'some-new-verb')), /does not know "some-new-verb"/)
+  for (const r of [row('a', 'claim'), row('b', 'building'), row('c', 'idle'), row('d', 'cannot-tell'), { spec: 'e', specless: true }]) {
+    assert.doesNotMatch(sentenceOf(r), /✅|·/, 'no shorthand in a sentence')
+  }
 })
 
 test('stays silent: nothing in flight is a plain answer', () => {

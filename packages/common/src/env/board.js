@@ -8,7 +8,7 @@
  * one's rows; this file only assembles and words them.
  */
 
-const { boardGroups, boardText, formatBoard, isInFlight } = require('./inflight.js')
+const { boardGroups, boardText, formatBoard, isInFlight, actionTypeOf, startLine, sentenceOf } = require('./inflight.js')
 
 /**
  * @param {object} a
@@ -20,7 +20,9 @@ const { boardGroups, boardText, formatBoard, isInFlight } = require('./inflight.
  *
  * OTHER PROJECTS' ROWS CARRY NO COMMAND (Decision 7). A session acts on its own
  * project, so a `/spec-next` printed for another one would be advice this tab
- * cannot take; the action stays, as words.
+ * cannot take; the action stays, as words. Its `start` line is kept, because
+ * that opens a new session IN that project, which any tab can do
+ * (feat-hub-restyle, phase 3).
  *
  * AN UNREADABLE PROJECT IS NAMED, NEVER EMPTY. A checkout or config that
  * cannot be read says nothing about whether specs are in flight there, so it
@@ -38,15 +40,16 @@ function assembleBoard({ projects }) {
     }
     const live = p.rows.filter((r) => isInFlight(r) || r.specless)
     for (const r of live) {
+      const start = startLine(r, { repo: p.repo || null, command: r.next ? r.next.command : null })
       const next = r.next && !p.here ? { ...r.next, command: null } : r.next
-      rows.push({ ...r, next, project, repo: p.repo })
+      rows.push({ ...r, next, project, repo: p.repo, start })
     }
     // Done today: finished by a move recorded today. A spec still listed in
     // flight is not also listed done — a row sits in exactly one group.
     const flying = new Set(live.map((r) => r.spec))
     for (const spec of [...new Set(p.done || [])]) {
       if (flying.has(spec)) continue
-      rows.push({ spec, specless: false, found: true, bucket: 'complete', next: { verb: 'done', state: 'done today', command: null, link: null, why: null }, project, repo: p.repo })
+      rows.push({ spec, specless: false, found: true, bucket: 'complete', next: { verb: 'done', state: 'done today', command: null, link: null, why: null }, project, repo: p.repo, start: null })
     }
   }
   return { rows, cannotTell }
@@ -58,14 +61,30 @@ function formatProjectsBoard({ rows, cannotTell }) {
   return out + cannotTell.map((c) => `cannot tell: ${c.project} — ${c.reason}\n`).join('')
 }
 
-/** The board as data, for `--json`. */
+/**
+ * The board as data, for `--json`. Each row carries what a page draws without
+ * mapping verbs itself (feat-hub-restyle, decision 5): `type`, the action type
+ * of a Needs you row (null elsewhere); `start`, the whole line that starts an
+ * agent on it; and `sentence`, the row in plain words. `text` stays the
+ * terminal board's shorthand.
+ */
 function boardJson({ rows, cannotTell }) {
   const groups = boardGroups(rows)
   return {
     groups: Object.fromEntries(
       // `repo` is the project's primary checkout: what a reader of this JSON needs
       // to find that project's own pages (feat-hub-page). Null where unknown.
-      Object.entries(groups).map(([k, list]) => [k, list.map((r) => ({ project: r.project, repo: r.repo || null, spec: r.spec, verb: r.next ? r.next.verb : null, command: r.next ? r.next.command : null, text: boardText(r) }))]),
+      Object.entries(groups).map(([k, list]) => [k, list.map((r) => ({
+          project: r.project,
+          repo: r.repo || null,
+          spec: r.spec,
+          verb: r.next ? r.next.verb : null,
+          type: actionTypeOf(r),
+          command: r.next ? r.next.command : null,
+          start: r.start === undefined ? null : r.start,
+          text: boardText(r),
+          sentence: sentenceOf(r),
+        }))]),
     ),
     cannotTell,
   }

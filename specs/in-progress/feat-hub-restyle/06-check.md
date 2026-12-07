@@ -1,3 +1,7 @@
+---
+github_issue_id: "#479"
+---
+
 # Phase 6 — Check and Parked ⬜
 
 > Spec: [00-overview.md](00-overview.md)

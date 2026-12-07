@@ -101,7 +101,12 @@ const KIND = Object.freeze({
   done: 'done',
 })
 
-const GROUP_ORDER = ['needsYou', 'running', 'waiting', 'done']
+// The board's groups as this page draws them, until phase 4 of
+// feat-hub-restyle redraws the page to the board's own five. The engine's
+// Parked is this page's Waiting, and its Backlog this page's Ready to start
+// — except a blocked backlog spec, which was always drawn as waiting.
+const GROUP_ORDER = ['needsYou', 'running', 'parked', 'waiting', 'done', 'backlog']
+const PAGE_GROUP = Object.freeze({ parked: 'waiting', backlog: 'ready' })
 
 /**
  * The board as the page draws it. PURE — `board` is `readBoard`'s answer and
@@ -134,7 +139,7 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
   const byProject = new Map()
   for (const key of GROUP_ORDER) {
     for (const r of Array.isArray(groups[key]) ? groups[key] : []) {
-      const group = key === 'needsYou' && r.verb === 'start' ? 'ready' : key
+      const group = r.verb === 'start' ? 'ready' : r.verb === 'blocked' ? 'waiting' : PAGE_GROUP[key] || key
       const srv = r.repo ? server(r.repo) : null
       // A link is offered only where it can open: the project's server is up,
       // and it is reachable from where this page was asked for.

@@ -1,5 +1,5 @@
 ---
-description: Every spec in flight across your projects, in four groups — Needs you, Running, Waiting, Done today. --here for this repo, --all-projects for every category
+description: Every spec in flight across your projects, in five groups — Needs you, Running, Parked, Done today, Backlog. --here for this repo, --all-projects for every category
 argument-hint: "[--here | --all-projects]"
 allowed-tools: Bash(pnpm exec skitterspec status --board:*)
 disable-model-invocation: true

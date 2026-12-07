@@ -48,7 +48,7 @@ are **slash commands that only a person can run**:
 - `/spec-live` pre-runs one `spec-env` verb.
 - `/spec-epic` pre-runs `skitterspec epic status`.
 - `/spec-board` pre-runs `skitterspec status --board`: every spec in flight
-  across your projects, in four groups.
+  across your projects, in five groups.
 - `/spec-hub` pre-runs `skitterspec hub url`: the links to the hub, one page
   for every project on this machine.
 - `/spec-tab <name>` names the session's tab, and bare hands it back.

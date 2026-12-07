@@ -122,7 +122,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The stylesheet, served | ✅ | [01-stylesheet.md](01-stylesheet.md) |
 | 2 | The hub in the design | ✅ | [02-hub-markup.md](02-hub-markup.md) |
-| 3 | Groups and action types | ⬜ | [03-action-types.md](03-action-types.md) |
+| 3 | Groups and action types | ✅ | [03-action-types.md](03-action-types.md) |
 | 4 | The shell and four places | ⬜ | [04-shell.md](04-shell.md) |
 | 5 | Spec pages inside the shell | ⬜ | [05-spec-pages.md](05-spec-pages.md) |
 | 6 | Check and Parked | ⬜ | [06-check.md](06-check.md) |
@@ -149,3 +149,6 @@ None.
   (decision 6). Decisions 3 to 7 rewritten to the second design; `design/`
   replaced. Phase 2 closed with its manual check superseded, and phases 3 to
   6 added rather than reworking it in place.
+- 2026-12-07 — Phase 3: the start line opens in the spec's worktree rather
+  than the project, so a bare `/spec-next` resolves there; the terminal
+  board's groups are now Needs you, Running, Parked, Done today, Backlog.

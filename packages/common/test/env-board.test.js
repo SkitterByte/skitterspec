@@ -53,3 +53,29 @@ test('stays silent: a finished spec whose worktree was kept is not on the board'
   assert.deepStrictEqual(rows, [])
   assert.strictEqual(formatProjectsBoard({ rows, cannotTell: [] }), 'no specs in flight\n')
 })
+
+test('the JSON row carries its type, its start line and a sentence; another project keeps its start line', () => {
+  const board = assembleBoard({
+    projects: [
+      { name: 'zeta', repo: '/z', rows: [row('feat-z', 'next', '/spec-next')] },
+      { name: 'alpha', repo: '/a', here: true, rows: [row('feat-a', 'verdict')] },
+    ],
+  })
+  const json = boardJson(board)
+  const [a, z] = json.groups.needsYou
+  assert.deepStrictEqual([a.spec, a.type, a.start, a.sentence], ['feat-a', 'review', "cd /wt/feat-a && claude '/spec-resume feat-a'", 'Phase 1 of 2 is built and waits for your verdict.'])
+  assert.deepStrictEqual([z.spec, z.command, z.type, z.start], ['feat-z', null, 'continue', 'cd /wt/feat-z && claude /spec-next'])
+})
+
+test('a backlog spec is Backlog and a parked one Parked, each with no type', () => {
+  const ready = { ...row('feat-new', 'start', '/spec-start feat-new'), bucket: 'backlog', worktree: undefined }
+  const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [ready, row('feat-p', 'parked')] }] }))
+  assert.deepStrictEqual(json.groups.backlog.map((r) => [r.spec, r.type, r.start]), [['feat-new', null, "cd /p && claude '/spec-start feat-new'"]])
+  assert.deepStrictEqual(json.groups.parked.map((r) => [r.spec, r.type]), [['feat-p', null]])
+  assert.deepStrictEqual(json.groups.needsYou, [])
+})
+
+test('a Done today row has no start line', () => {
+  const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [], done: ['feat-b'] }] }))
+  assert.deepStrictEqual(json.groups.done.map((r) => [r.spec, r.start, r.sentence]), [['feat-b', null, 'Finished today.']])
+})

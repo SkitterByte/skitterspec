@@ -11,7 +11,7 @@ covers:
   - packages/common/src/env/resume.js
   - packages/common/src/env/disposition.js
   - packages/common/src/tada/todo.js
-verified: f7894a6478f3
+verified: 8cd1e6cd5079
 -->
 <html lang="en">
 <head>
@@ -621,13 +621,14 @@ verified: f7894a6478f3
     <div class="section-head reveal">
       <div class="eyebrow">The day</div>
       <h2>Check in, don't watch.</h2>
-      <p class="lede">Every spec in flight is in one of four groups. You only ever act on the first.</p>
+      <p class="lede">Every spec is in one of five groups. You only ever act on the first.</p>
     </div>
     <div class="groups reveal">
       <div class="g you"><h3>Needs you</h3><p>A verdict to press, a phase to build, a wait that is due or needs asking about, or a spec nobody can read, which is listed rather than hidden.</p></div>
       <div class="g"><h3>Running</h3><p>An autonomous run in progress. Leave it alone.</p></div>
-      <div class="g"><h3>Waiting</h3><p>Parked on a release, a deploy, a date or a person, each with what it waits on.</p></div>
+      <div class="g"><h3>Parked</h3><p>Parked on a release, a deploy, a date or a person, each with what it waits on.</p></div>
       <div class="g"><h3>Done today</h3><p>Completed or cancelled today.</p></div>
+      <div class="g"><h3>Backlog</h3><p>Not started yet: ready to start, or waiting on another spec to land.</p></div>
     </div>
     <div class="reveal" style="margin-top:22px;">
       <p class="lede"><b>A few fixed check-ins a day</b> (morning, after lunch, late afternoon): run <span class="m">/spec-board</span>, which covers this category of projects, or <span class="m">/spec-board --all-projects</span> for all of them, and handle only <em>Needs you</em>. In the morning, <span class="m">/spec-todo</span> also says where each project was left. A session that starts in a project with a wait now due prints one line naming it, so a due wait shows up even when you don't open the board.</p>
