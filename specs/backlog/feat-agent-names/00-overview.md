@@ -41,6 +41,9 @@ tell which tab has stopped and wants them without visiting each one.
 - A session that stops and waits is shown as waiting on the hub within one
   page load, with the agent name on its spec's row (proven by
   `hub-agents.test.js`).
+- A session started under Remote Control is marked as such on the hub, and
+  one with no signal carries no marker (proven by `agent-beat.test.js` and
+  `hub-agents.test.js`).
 - A heartbeat older than its limit is shown with its age and never as
   working (proven by `hub-agents.test.js`, with the fresh case as its pair).
 
@@ -69,6 +72,19 @@ tell which tab has stopped and wants them without visiting each one.
    writes no `ended`. The hub shows the age, and past the limit says
    `not seen since`, never `working`.
 8. **Every cannot-tell in the hooks is silence**, as in `session-title.cjs`.
+
+9. **The heartbeat says whether the session is on Remote Control.** The
+   engine already reads `CLAUDE_CODE_BRIDGE_SESSION_ID` to tell a bridged
+   session (`detectReader`, `env/review.js`). The hook reads the same signal
+   on every beat and writes `remote: on` or `remote: unknown`. Never `off`:
+   the variable is an undocumented harness internal, so its absence proves
+   nothing. The hub shows a marker on agents that are on, and nothing
+   otherwise.
+10. **It updates on the next beat, not on the change.** No hook fires when
+    Remote Control is switched, so the hub learns of it at the session's next
+    prompt, stop or notification. Phase 2 measures whether a hook's
+    environment changes at all when it is switched mid-session; if it does
+    not, the marker reflects how the session started, and the page says so.
 
 ## Solution overview
 
@@ -105,3 +121,5 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created.
+- 2026-12-07 — Decisions 9 and 10 added: the heartbeat carries whether the
+  session is on Remote Control, read from the signal `detectReader` uses.

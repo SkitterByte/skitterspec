@@ -16,6 +16,8 @@ github_issue_id: "#461"
       so, and an agent with no spec is listed on its own
 - [ ] Render agent, state and age to the phase 1 design of `feat-hub-page`;
       past the limit print `not seen since <time>`
+- [ ] Mark an agent whose heartbeat says `remote: on`; show nothing for
+      `unknown`
 - [ ] Add `packages/common/test/hub-agents.test.js`: waiting shown, stale
       never shown as working, fresh shown as working, no agents at all
 - [ ] Update `docs/hub.html` and `docs/reference.html` and run

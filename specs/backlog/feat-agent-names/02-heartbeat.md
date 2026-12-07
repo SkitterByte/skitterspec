@@ -17,6 +17,11 @@ the hook's tests.
       `Notification` are `waiting`, `SessionEnd` is `ended`
 - [ ] Wire the hook in `env/hooks.js` for the five events, only where
       `session.title` is `agent`
+- [ ] Write `remote: on` when `CLAUDE_CODE_BRIDGE_SESSION_ID` is set in the
+      hook's environment, else `remote: unknown`; share the check with
+      `detectReader` so the two cannot drift
+- [ ] Measure whether a hook's environment changes when Remote Control is
+      switched on or off mid-session, and record the answer in `Notes`
 - [ ] Keep it fast and silent: no engine spawn, one file write, every failure
       swallowed
 - [ ] Return a name to the pool on `ended`, or when its file is a day old
