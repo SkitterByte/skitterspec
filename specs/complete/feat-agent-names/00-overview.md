@@ -158,3 +158,5 @@ None.
   agent join; staleness is 2h for working and a day for waiting; the
   no-agent line is said only where a project's sessions beat. The resume
   line uses the session id, not the name (see `03-hub-agents.md` Notes).
+- 2026-12-07 — Completed; all phases done, tests green. The hub's Agents
+  view has not yet been looked at in a browser.
