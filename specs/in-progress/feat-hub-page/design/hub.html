@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hub — design mock-up</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<main>
+
+<header class="top">
+  <div class="top-row">
+    <h1>Hub</h1>
+    <span class="muted small">Mon 7 Dec</span>
+    <span class="muted small when">read 10:42 · <a href="#">refresh</a></span>
+  </div>
+  <div class="tabs" role="tablist" aria-label="View">
+    <button role="tab" aria-selected="true" data-tab="status">By status <span class="n hot">4</span></button>
+    <button role="tab" aria-selected="false" data-tab="project">By project</button>
+    <button role="tab" aria-selected="false" data-tab="day">Yesterday &amp; today</button>
+    <button role="tab" aria-selected="false" data-tab="agents">Agents <span class="n">5</span></button>
+    <button role="tab" aria-selected="false" data-tab="states">Other states</button>
+  </div>
+</header>
+
+<!-- ───────────── By status: the default, Needs you first ───────────── -->
+<section role="tabpanel" id="status">
+
+  <h2>Needs you <span class="n">4</span></h2>
+  <div class="rows">
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">LSC</span><span class="spec">feat-tendering-demo</span><span class="chip needs">manual steps · 3 open</span></div>
+      <div class="row-what">Step 2 of 4: run the two health checks and paste the results</div>
+      <div class="row-meta"><span>LSC heron · waiting 6m</span><span>phase 5 of 6</span></div>
+    </a>
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">SKS</span><span class="spec">feat-hub-page</span><span class="chip needs">review</span></div>
+      <div class="row-what">Phase 1 is built: 3 files, +412 −0</div>
+      <div class="row-meta"><span>SKS otter · waiting 2m</span><span>phase 1 of 3</span></div>
+    </a>
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">SKL</span><span class="spec">feat-batch-import</span><span class="chip needs">question</span></div>
+      <div class="row-what">“The import can keep or drop rows with no supplier id. Which?”</div>
+      <div class="row-meta"><span>SKL wren · waiting 41m</span><span>autonomous run, stopped at phase 3 of 5</span></div>
+    </a>
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">SKS</span><span class="spec">bug-health-probe-timeout</span><span class="chip needs">complete</span></div>
+      <div class="row-what">Every phase is done and committed. Ready to land.</div>
+      <div class="row-meta"><span>no agent · last seen Fri 16:20</span><span>3 of 3</span></div>
+    </a>
+  </div>
+
+  <h2>Running <span class="n">2</span></h2>
+  <div class="rows">
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">SKS</span><span class="spec">chore-docs-catch-up</span><span class="chip">building</span></div>
+      <div class="row-what">Phase 2 of 4: re-read the review page</div>
+      <div class="row-meta"><span>SKS finch · working 3m</span><span>autonomous · ends on pause</span></div>
+    </a>
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">LSC</span><span class="spec">feat-ask-data-boundary</span><span class="chip">building</span></div>
+      <div class="row-what">Phase 3 of 3: tests</div>
+      <div class="row-meta"><span>LSC stoat · working 1m</span></div>
+    </a>
+  </div>
+
+  <h2>Waiting <span class="n">3</span></h2>
+  <div class="rows">
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">LSC</span><span class="spec">feat-audit-export</span><span class="chip wait">due today</span></div>
+      <div class="row-what">deploy: phase 2 on Demo for five days · proven by the export log showing no timeouts</div>
+      <div class="row-meta"><span>parked Wed 2 Dec</span><span>after 5d</span></div>
+    </a>
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">SKL</span><span class="spec">feat-rate-limits</span><span class="chip wait">ask · check was Fri</span></div>
+      <div class="row-what">release: skitterspec 25.6 published</div>
+      <div class="row-meta"><span>parked Mon 30 Nov</span></div>
+    </a>
+    <a class="row" href="spec.html">
+      <div class="row-head"><span class="chip">SKS</span><span class="spec">feat-agent-names</span><span class="chip">waits on feat-hub-page</span></div>
+      <div class="row-what">Epic member: starts once the hub page lands</div>
+      <div class="row-meta"><span>epic-hub</span></div>
+    </a>
+  </div>
+
+  <h2>Done today <span class="n">2</span></h2>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="chip">SKS</span><span class="spec">bug-test-repo-maintenance</span><span class="chip good">complete</span></div></div>
+    <div class="row"><div class="row-head"><span class="chip">LSC</span><span class="spec">chore-quiet-build-noise</span><span class="chip good">complete</span></div></div>
+  </div>
+</section>
+
+<!-- ───────────── By project: same rows, grouped the other way ───────────── -->
+<section role="tabpanel" id="project" hidden>
+  <div class="project-head"><span class="chip">SKS</span><h3>skitterspec</h3><span class="muted small">2 need you · 1 running · 1 waiting</span></div>
+  <div class="rows">
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-hub-page</span><span class="chip needs">review</span></div><div class="row-meta"><span>SKS otter · waiting 2m</span><span>phase 1 of 3</span></div></a>
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">bug-health-probe-timeout</span><span class="chip needs">complete</span></div><div class="row-meta"><span>no agent</span></div></a>
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">chore-docs-catch-up</span><span class="chip">building</span></div><div class="row-meta"><span>SKS finch · working 3m</span><span>phase 2 of 4</span></div></a>
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-agent-names</span><span class="chip">waits on feat-hub-page</span></div></a>
+  </div>
+
+  <div class="project-head"><span class="chip">LSC</span><h3>LSC App</h3><span class="muted small">1 needs you · 1 running · 1 waiting</span></div>
+  <div class="rows">
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-tendering-demo</span><span class="chip needs">manual steps · 3 open</span></div><div class="row-meta"><span>LSC heron · waiting 6m</span><span>phase 5 of 6</span></div></a>
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-ask-data-boundary</span><span class="chip">building</span></div><div class="row-meta"><span>LSC stoat · working 1m</span></div></a>
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-audit-export</span><span class="chip wait">due today</span></div><div class="row-meta"><span>parked Wed 2 Dec</span></div></a>
+  </div>
+
+  <div class="project-head"><span class="chip">SKL</span><h3>skitterload</h3><span class="muted small">1 needs you · 1 waiting</span></div>
+  <div class="rows">
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-batch-import</span><span class="chip needs">question</span></div><div class="row-meta"><span>SKL wren · waiting 41m</span></div></a>
+    <a class="row" href="spec.html"><div class="row-head"><span class="spec">feat-rate-limits</span><span class="chip wait">ask · check was Fri</span></div></a>
+  </div>
+</section>
+
+<!-- ───────────── Yesterday & today: the recap and the pick-up ───────────── -->
+<section role="tabpanel" id="day" hidden>
+  <h2>Start here</h2>
+  <div class="rows">
+    <div class="row"><div class="row-what"><strong>1.</strong> <span class="mono">feat-tendering-demo</span> — three manual steps are open and an agent is waiting on them</div></div>
+    <div class="row"><div class="row-what"><strong>2.</strong> <span class="mono">feat-audit-export</span> — its five days on Demo are up today; check the export log</div></div>
+    <div class="row"><div class="row-what"><strong>3.</strong> <span class="mono">feat-hub-page</span> — phase 1 is waiting for a verdict</div></div>
+  </div>
+
+  <h2>Friday <span class="muted" style="text-transform:none;letter-spacing:0">the last day you worked</span></h2>
+  <div class="project-head"><span class="chip">SKS</span><h3>skitterspec</h3></div>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="spec">bug-test-repo-maintenance</span><span class="chip good">landed</span></div><div class="row-what">Background maintenance no longer runs in test repos</div></div>
+    <div class="row"><div class="row-head"><span class="spec">bug-health-probe-timeout</span><span class="chip">left in flight</span></div><div class="row-what">All three phases built; not completed</div></div>
+  </div>
+  <div class="project-head"><span class="chip">LSC</span><h3>LSC App</h3></div>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="spec">feat-tendering-demo</span><span class="chip">left in flight</span></div><div class="row-what">Phases 1 to 4 landed; phase 5 stopped at its manual steps</div></div>
+  </div>
+
+  <h2>Standup</h2>
+  <div class="rows">
+    <div class="row"><div class="row-what"><strong>Did:</strong> landed the test-repo fix; built the tendering demo up to its manual steps</div></div>
+    <div class="row"><div class="row-what"><strong>Doing:</strong> tendering demo DNS and checks; hub page design</div></div>
+    <div class="row"><div class="row-what"><strong>Blocked:</strong> DNS records, waiting on the CTO</div></div>
+  </div>
+</section>
+
+<!-- ───────────── Agents: which tab is which ───────────── -->
+<section role="tabpanel" id="agents" hidden>
+  <h2>Waiting on you</h2>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="spec">LSC heron</span><span class="chip needs">waiting 6m</span></div><div class="row-meta"><span>feat-tendering-demo</span></div></div>
+    <div class="row"><div class="row-head"><span class="spec">SKS otter</span><span class="chip needs">waiting 2m</span></div><div class="row-meta"><span>feat-hub-page</span></div></div>
+    <div class="row"><div class="row-head"><span class="spec">SKL wren</span><span class="chip needs">waiting 41m</span></div><div class="row-meta"><span>feat-batch-import</span></div></div>
+  </div>
+  <h2>Working</h2>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="spec">SKS finch</span><span class="chip">working 3m</span></div><div class="row-meta"><span>chore-docs-catch-up</span></div></div>
+    <div class="row"><div class="row-head"><span class="spec">LSC stoat</span><span class="chip">working 1m</span></div><div class="row-meta"><span>feat-ask-data-boundary</span></div></div>
+  </div>
+  <h2>Not seen for a while</h2>
+  <div class="rows">
+    <div class="row cannot"><div class="row-head"><span class="spec">SKS vole</span><span class="chip">not seen since Fri 16:20</span></div><div class="row-meta"><span>no spec · its tab may be closed</span></div></div>
+  </div>
+</section>
+
+<!-- ───────────── States that are easy to forget ───────────── -->
+<section role="tabpanel" id="states" hidden>
+  <h2>Nothing in flight</h2>
+  <div class="empty">Nothing is in flight in any project. The last spec finished Fri 4 Dec.</div>
+
+  <h2>A project that cannot be read</h2>
+  <div class="rows">
+    <div class="row cannot">
+      <div class="row-head"><span class="chip">ERQ</span><span class="spec">ereqs</span><span class="chip">cannot tell</span></div>
+      <div class="row-what">Its checkout could not be read, so this says nothing about what is in flight there.</div>
+    </div>
+  </div>
+
+  <h2>A spec whose review server is down</h2>
+  <div class="rows">
+    <div class="row">
+      <div class="row-head"><span class="chip">SKL</span><span class="spec">feat-batch-import</span><span class="chip needs">review</span></div>
+      <div class="row-what">Its page is not being served. In that project, run:</div>
+      <div class="row-what mono">skitterspec spec-env review serve --host 0.0.0.0</div>
+    </div>
+  </div>
+
+  <h2>A wait that is due</h2>
+  <div class="rows">
+    <div class="row">
+      <div class="row-head"><span class="chip">LSC</span><span class="spec">feat-audit-export</span><span class="chip wait">due today</span></div>
+      <div class="row-what">deploy: phase 2 on Demo for five days</div>
+      <div class="row-meta"><span>proven by: the export log showing no timeouts</span></div>
+    </div>
+  </div>
+
+  <h2>A board the hub could not read at all</h2>
+  <div class="banner"><strong>The board could not be read.</strong> <span class="mono">skitterspec status --board --json</span> exited 1. Rows below are from the last read, 10:31.</div>
+</section>
+
+<div class="mock-note">
+  Design mock-up for <span class="mono">feat-hub-page</span> phase 1. Static: every row links to
+  <a href="spec.html">spec.html</a>, and the data is invented.
+</div>
+
+</main>
+<script>
+document.querySelectorAll('[role="tablist"]').forEach(function (list) {
+  list.addEventListener('click', function (e) {
+    var tab = e.target.closest('[role="tab"]'); if (!tab) return;
+    list.querySelectorAll('[role="tab"]').forEach(function (t) { t.setAttribute('aria-selected', String(t === tab)); });
+    document.querySelectorAll('[role="tabpanel"]').forEach(function (p) { p.hidden = p.id !== tab.dataset.tab; });
+    window.scrollTo(0, 0);
+  });
+});
+</script>
+</body>
+</html>

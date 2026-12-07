@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>feat-tendering-demo — design mock-up</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<main>
+
+<header class="top">
+  <div class="top-row">
+    <a href="hub.html" class="small">‹ Hub</a>
+    <span class="chip">LSC</span>
+    <h1 class="mono" style="font-size:1.05rem">feat-tendering-demo</h1>
+  </div>
+  <div class="top-row small muted" style="margin-top:4px">
+    <span>phase 5 of 6</span><span>·</span><span>LSC heron · waiting 6m</span>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" aria-selected="true" data-tab="steps">Steps <span class="n hot">3</span></button>
+    <button role="tab" aria-selected="false" data-tab="questions">Questions <span class="n hot">1</span></button>
+    <button role="tab" aria-selected="false" data-tab="summary">Summary</button>
+    <button role="tab" aria-selected="false" data-tab="review">Review</button>
+    <button role="tab" aria-selected="false" data-tab="history">History</button>
+  </div>
+</header>
+
+<!-- ───────────── Steps: the guide ───────────── -->
+<section role="tabpanel" id="steps">
+  <p class="muted small" style="margin-top:14px">Phase 5 — Put Demo on its own domain. 1 of 4 done. The agent is waiting on these and reads each result as you send it.</p>
+
+  <details class="step done">
+    <summary><span class="num">✓</span><span class="title">Create the Front Door endpoint for Demo</span><span class="chip good">done 10:12</span></summary>
+    <div class="step-body">
+      <dl><dt>Where</dt><dd>Azure portal → Front Door → Endpoints</dd><dt>Result</dt><dd class="mono">endpoint host: demo-tendering-a1b2.z01.azurefd.net</dd></dl>
+    </div>
+  </details>
+
+  <details class="step" open>
+    <summary><span class="num">2</span><span class="title">Check the Demo API is up and refuses a bad token</span><span class="chip needs">open</span></summary>
+    <div class="step-body">
+      <dl>
+        <dt>Where</dt><dd>Any terminal. Neither check needs DNS.</dd>
+        <dt>Expect</dt><dd>The first shows <span class="mono">"version":"0.2.1"</span>. The second prints <span class="mono">401</span>.</dd>
+      </dl>
+
+      <div class="script">
+        <div class="script-head"><span class="lang">sh</span><span>health</span><button class="btn quiet" data-copy>Copy</button></div>
+        <pre>curl -s https://tendering-api-demo.example.net/health</pre>
+      </div>
+      <div class="result">
+        <label for="r1">Paste what it printed</label>
+        <textarea id="r1">{"status":"healthy","timestamp":"2026-12-07T10:36:07.187Z","version":"0.2.1","nodeEnv":"production"}</textarea>
+        <div class="verdict pass"><strong>Pass.</strong> Version is 0.2.1 and status is healthy.</div>
+      </div>
+
+      <div class="script">
+        <div class="script-head"><span class="lang">sh</span><span>bad token</span><button class="btn quiet" data-copy>Copy</button></div>
+        <pre>curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer wrong' \
+  https://tendering-api-demo.example.net/session</pre>
+      </div>
+      <div class="result">
+        <label for="r2">Paste what it printed</label>
+        <textarea id="r2" placeholder="Paste the output here"></textarea>
+        <div class="hint">What you send is saved with the spec and committed. Leave out anything that should not be in git.</div>
+        <div class="btns"><button class="btn primary">Send result</button></div>
+      </div>
+
+      <div class="btns"><button class="btn">Mark step done</button><button class="btn quiet">It failed — say what happened</button></div>
+    </div>
+  </details>
+
+  <details class="step waiting">
+    <summary><span class="num">3</span><span class="title">Ask the CTO to add two DNS records</span><span class="chip wait">waiting on the CTO</span></summary>
+    <div class="step-body">
+      <dl>
+        <dt>Where</dt><dd>Teams, to the CTO. They hold the GoDaddy account.</dd>
+        <dt>Fill in</dt><dd>The two highlighted values, from step 1's result and the portal's validation page.</dd>
+      </dl>
+      <div class="script">
+        <div class="script-head"><span class="lang">message</span><span>to send</span><button class="btn quiet" data-copy>Copy</button></div>
+        <pre>Hi, could you add two DNS records in GoDaddy for example.co.uk?
+They point the new Tendering Demo site at Azure Front Door:
+
+CNAME  demo-tendering           <mark>&lt;endpoint host&gt;</mark>.azurefd.net   TTL 1 hour
+TXT    _dnsauth.demo-tendering  <mark>&lt;validation token&gt;</mark>           TTL 1 hour
+
+The TXT record proves to Azure that we own the domain so it can
+issue the certificate. I'll need the same pair for prod-tendering
+shortly. Thanks!</pre>
+      </div>
+      <p class="small muted">Sent 10:34. Steps that do not depend on this stay open below.</p>
+      <div class="btns"><button class="btn primary">The records are added</button></div>
+    </div>
+  </details>
+
+  <details class="step">
+    <summary><span class="num">4</span><span class="title">Check the custom domain serves no-store</span><span class="chip">after step 3</span></summary>
+    <div class="step-body">
+      <dl>
+        <dt>Where</dt><dd>Any terminal, once the domain shows Approved in the portal.</dd>
+        <dt>Expect</dt><dd>A <span class="mono">cache-control</span> line containing <span class="mono">no-store</span>.</dd>
+      </dl>
+      <div class="script">
+        <div class="script-head"><span class="lang">sh</span><button class="btn quiet" data-copy>Copy</button></div>
+        <pre>curl -sI https://demo-tendering.example.co.uk/tendering-mfe.js | grep -i cache-control</pre>
+      </div>
+      <div class="result">
+        <label for="r4">Paste what it printed</label>
+        <textarea id="r4" placeholder="Paste the output here"></textarea>
+        <div class="btns"><button class="btn primary">Send result</button></div>
+      </div>
+    </div>
+  </details>
+
+  <h2>Proof <span class="muted" style="text-transform:none;letter-spacing:0">phase 6, after the deploy</span></h2>
+  <details class="step">
+    <summary><span class="num">P</span><span class="title">Tender searches answer in under 400 ms on Demo</span><span class="chip wait">after 3d</span></summary>
+    <div class="step-body">
+      <dl>
+        <dt>Where</dt><dd>Azure portal → Application Insights (Demo) → Logs</dd>
+        <dt>Expect</dt><dd>p95 under 400 ms. It was 1,180 ms before.</dd>
+        <dt>Actual</dt><dd class="muted">—</dd>
+      </dl>
+      <div class="script">
+        <div class="script-head"><span class="lang">kql</span><span class="path">queries/tender-search-p95.kql</span><button class="btn quiet" data-copy>Copy</button></div>
+        <pre>requests
+| where timestamp > ago(3d)
+| where name == "GET /tenders/search"
+| summarize p95 = percentile(duration, 95), calls = count() by bin(timestamp, 1d)
+| order by timestamp asc</pre>
+      </div>
+      <div class="result">
+        <label for="r5">Paste the result table</label>
+        <textarea id="r5" placeholder="Paste the rows here"></textarea>
+        <div class="btns"><button class="btn primary">Send result</button><button class="btn" disabled>Passed</button></div>
+        <div class="hint">Passed is yours to press, and only once a result is in.</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ───────────── Questions ───────────── -->
+<section role="tabpanel" id="questions" hidden>
+  <div class="question">
+    <p><strong>Prod uses the same role script as Demo, but the resource group name differs. Which should the script target?</strong></p>
+    <p class="small">Asked 10:40 by LSC heron, before starting the Prod steps.</p>
+    <div class="btns">
+      <button class="btn">rg-tendering-prod (Recommended)</button>
+      <button class="btn">rg-shared-prod</button>
+    </div>
+    <input type="text" placeholder="Or type another answer" aria-label="Another answer">
+    <div class="btns"><button class="btn primary">Send answer</button></div>
+  </div>
+
+  <h2>Answered</h2>
+  <div class="answered">
+    <p><strong>Keep the old demo URL working during the switch?</strong></p>
+    <p class="small"><span class="chip good">Yes, for a week</span> <span class="muted">answered on this page, Fri 15:02</span></p>
+  </div>
+  <div class="answered">
+    <p><strong>Commit first, then go live</strong> <span class="muted small">— offered because the worktree had uncommitted changes</span></p>
+    <p class="small"><span class="chip">Cancel</span> <span class="muted">answered in the tab, Thu 11:47</span></p>
+  </div>
+</section>
+
+<!-- ───────────── Summary: the last report block, as data ───────────── -->
+<section role="tabpanel" id="summary" hidden>
+  <div class="banner" style="background:var(--confirm-bg);color:var(--confirm-fg)"><strong>⚠️ Phase 5 stopped at its manual steps</strong> feat-tendering-demo, 5 of 6</div>
+  <h2>Last report</h2>
+  <div class="rows"><div class="row" style="padding:2px 6px">
+    <table class="kv">
+      <tr><th>Tracker</th><td><a href="#">#212</a> · phase 5 in progress</td></tr>
+      <tr><th>Why</th><td>Three steps only a person can do are open</td></tr>
+      <tr><th>Branch</th><td class="mono">feat/tendering-demo · 9 commits, clean</td></tr>
+      <tr><th>Built</th><td>Front Door routing rules, role script for Demo</td></tr>
+      <tr><th>Tests</th><td>214 passed · pnpm test</td></tr>
+      <tr><th>Follow-ups</th><td>none</td></tr>
+      <tr><th>Next</th><td>Work the open steps: <a href="#" data-goto="steps">Steps</a></td></tr>
+    </table>
+  </div></div>
+
+  <h2>Phases</h2>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="chip good">✅</span><span>1 · Tendering API on Demo</span></div></div>
+    <div class="row"><div class="row-head"><span class="chip good">✅</span><span>2 · Front Door profile</span></div></div>
+    <div class="row"><div class="row-head"><span class="chip good">✅</span><span>3 · Role script</span></div></div>
+    <div class="row"><div class="row-head"><span class="chip good">✅</span><span>4 · Cache headers</span></div></div>
+    <div class="row"><div class="row-head"><span class="chip needs">🔄</span><span>5 · Demo on its own domain</span><span class="muted small">1 of 4 steps done</span></div></div>
+    <div class="row"><div class="row-head"><span class="chip">⬜</span><span>6 · Prove search latency</span><span class="muted small">blocked on: deploy, after 3d</span></div></div>
+  </div>
+</section>
+
+<!-- ───────────── Review: the existing diff page ───────────── -->
+<section role="tabpanel" id="review" hidden>
+  <p class="muted" style="margin-top:14px">The diff page as it is today sits here unchanged: files, notes, checks and the verdict buttons.</p>
+  <div class="rows">
+    <div class="row"><div class="row-head"><span class="mono">infra/frontdoor/rules.bicep</span><span class="chip good">+48</span><span class="chip bad">−3</span></div></div>
+    <div class="row"><div class="row-head"><span class="mono">scripts/assign-roles.sh</span><span class="chip good">+31</span></div></div>
+    <div class="row"><div class="row-head"><span class="mono">specs/in-progress/feat-tendering-demo/05-demo-domain.md</span><span class="chip good">+22</span><span class="chip bad">−4</span></div></div>
+  </div>
+  <div class="btns"><button class="btn primary">Commit</button><button class="btn">Request changes</button><button class="btn">Discuss</button></div>
+  <p class="small muted">Commit &amp; Continue is not offered: the phase is stopped at its manual steps.</p>
+</section>
+
+<!-- ───────────── History ───────────── -->
+<section role="tabpanel" id="history" hidden>
+  <ul class="timeline" style="margin-top:18px">
+    <li><div class="when">Mon 10:40</div>Question asked: which resource group for Prod</li>
+    <li><div class="when">Mon 10:36</div>Step 2, health: result sent · <span class="chip good">pass</span></li>
+    <li><div class="when">Mon 10:34</div>Step 3: message sent to the CTO</li>
+    <li><div class="when">Mon 10:12</div>Step 1 marked done</li>
+    <li><div class="when">Fri 16:05</div>Phase 5 stopped at its manual steps · <a href="#">report</a></li>
+    <li><div class="when">Fri 15:02</div>Question answered on the page: keep the old demo URL for a week</li>
+    <li><div class="when">Fri 14:20</div>Phase 4 built · verdict <span class="chip good">commit-continue</span> · <a href="#">report</a></li>
+    <li><div class="when">Thu 16:48</div>Phase 3 built · verdict <span class="chip">changes</span>, 2 notes, then <span class="chip good">commit</span> · <a href="#">report</a></li>
+    <li><div class="when">Thu 11:47</div>Offer declined in the tab: commit first, then go live</li>
+    <li><div class="when">Wed 09:30</div>Started</li>
+  </ul>
+</section>
+
+<div class="mock-note">
+  Design mock-up for <span class="mono">feat-hub-page</span> phase 1; built by
+  <span class="mono">feat-spec-page-questions</span>. Static: buttons other than the tabs and Copy do nothing.
+</div>
+
+</main>
+<script>
+function show(id) {
+  document.querySelectorAll('[role="tab"]').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === id)); });
+  document.querySelectorAll('[role="tabpanel"]').forEach(function (p) { p.hidden = p.id !== id; });
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', function (e) {
+  var tab = e.target.closest('[role="tab"]'); if (tab) return show(tab.dataset.tab);
+  var go = e.target.closest('[data-goto]'); if (go) { e.preventDefault(); return show(go.dataset.goto); }
+  var copy = e.target.closest('[data-copy]');
+  if (copy) {
+    var text = copy.closest('.script').querySelector('pre').innerText;
+    if (navigator.clipboard) navigator.clipboard.writeText(text);
+    copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy'; }, 1500);
+  }
+});
+// One step open at a time.
+document.querySelectorAll('.step').forEach(function (d) {
+  d.addEventListener('toggle', function () {
+    if (d.open) document.querySelectorAll('.step[open]').forEach(function (o) { if (o !== d) o.open = false; });
+  });
+});
+</script>
+</body>
+</html>
