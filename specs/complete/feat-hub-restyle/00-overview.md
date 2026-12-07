@@ -168,3 +168,4 @@ None.
   Parked's Until a date becomes a calendar by day, with a countdown
   coloured by how near it is; due Checks join it and the Due now column
   goes. The engine's next action now carries the day a wait turns (`on`).
+- 2026-12-07 — Completed; all phases done, tests green.
