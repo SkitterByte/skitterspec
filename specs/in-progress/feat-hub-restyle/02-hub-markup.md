@@ -2,11 +2,9 @@
 github_issue_id: "#475"
 ---
 
-# Phase 2 — The hub in the design 🔄
+# Phase 2 — The hub in the design ✅
 
 > Spec: [00-overview.md](00-overview.md)
-> **Blocked on:** manual: the design is having another look at the hub's phone layout and at the flow between the hub, review and spec pages; the revised handoff is expected in `tmp/hub-design/` of the primary checkout
-> **Proven by:** Reuben saying the revised design is back
 
 **Goal:** the hub's three views are drawn as designed on phone and desktop,
 proven by `hub-page.test.js` and a look at both widths.
@@ -32,8 +30,10 @@ proven by `hub-page.test.js` and a look at both widths.
 
 ## Manual steps
 
-- [ ] Open the hub on a desktop browser and on the phone, in light and dark,
-      and compare each view with its drawing in `design/pages/`
+- [x] ~~Open the hub on a desktop browser and on the phone, in light and dark,
+      and compare each view with its drawing in `design/pages/`~~ —
+      superseded 2026-12-07: the second handoff replaces these drawings,
+      and phases 3 to 6 rebuild the views
 
 ## Notes
 

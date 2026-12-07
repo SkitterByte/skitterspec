@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step: the proof</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../hub.css">
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column}</style>
+</head>
+<body class="hub c">
+<div style="max-width:390px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:2px 4px"><a class="ib" style="display:inline-flex" href="NPNow.html" aria-label="Back to Now"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg></a><span class="mu" style="font-size:14px">Now</span><span class="nav">8 of 9<button class="ib" aria-label="Previous"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg></button><button class="ib" aria-label="Next"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></button></span></div><div class="rh"><div class="a"><span class="tag">LSC 1</span><h1>feat-tendering-demo</h1></div><div class="mu" style="font-size:14px">Waiting 6m. Phase 5 of 6</div></div><div style="padding:12px 16px 0"><a class="sw" href="NPMenu.html">Steps<svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></a></div><div class="bd" style="padding-top:8px"><div class="ac mu" style="font-size:14px">Proof<button class="b gh" style="margin-left:auto">Back</button><button class="b gh">Next</button></div><div><h2 class="h">Tender searches answer in under 400 ms</h2><p class="mu">Azure portal, Application Insights (Demo), Logs.</p></div><div class="sx"><div class="t">kql<button class="b gh" style="margin-left:auto;color:var(--accent)">Copy</button></div><pre>requests
+| where timestamp &gt; ago(3d)
+| where name == &quot;GET /tenders/search&quot;
+| summarize p95 = percentile(duration, 95),
+    calls = count() by bin(timestamp, 1d)
+| order by timestamp asc</pre></div><p class="mu">Every day should be under 400 ms. It was 1,180 before.</p><div class="sx"><div class="t">Your result, Thu 10:36</div><pre>timestamp    p95   calls
+2026-12-14   318    1204
+2026-12-15   305     266
+2026-12-16   312     241</pre></div><div class="vd pass"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.300 3.300L13 4.700"></path></svg><div>Looks like a pass. The highest day is 318 ms.<span class="mu">LSC 1, 10:37. Advice only</span></div></div><div class="sec"><p>Only you can pass this.</p><div class="ac"><button class="b good">Passed</button><button class="b">Not passed</button></div></div></div></div>
+</body>
+</html>

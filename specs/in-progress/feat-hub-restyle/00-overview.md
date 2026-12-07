@@ -10,17 +10,18 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/473"
 > **Author:** Reuben Greaves
 > **Raised:** 2026-12-07
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/473
-> **Area:** packages/common/assets/hub/ (new), packages/common/src/hub/{page,server,data}.js, scripts/build-dist.js, docs/hub.html
+> **Area:** packages/common/assets/hub/, packages/common/src/hub/{page,server,data,state}.js, packages/common/src/env/inflight.js, docs/hub.html
 > **Epic:** epic-hub
 > **Waits on:** feat-hub-page
-> **Docs:** hub
+> **Docs:** hub, reference
 
 ## Summary
 
-The hub takes the design agreed after it was first built. It gains a desktop
-layout beside the phone one, a shared stylesheet the spec page will also use,
-and a clearer row: the kind of thing first, then the spec. Nothing it shows
-or links to changes.
+The hub takes the design agreed after it was first built, in its second
+round: one list and one open item, the same everywhere, like email. Four
+places (Now, Today, Parked, Projects) in a sidebar on a desktop and a bar at
+the foot of a phone; one card on every page; each Needs you row named by one
+of eight action types; and a spec's own pages shown inside the hub's shell.
 
 ## Problem
 
@@ -29,65 +30,88 @@ full design came back afterwards: a token set, one stylesheet, and phone and
 desktop screens for every page in the epic. The three specs still to build
 all draw on that stylesheet, so it has to land once, first, in one place.
 On a desktop the built page is a phone column in the middle of a wide screen.
+Phase 2 drew the first design; a second round (2026-12-07) found it too
+bold, repetitive, and three different looks across the hub, review and spec
+pages, which live on different servers.
 
 ## Acceptance criteria
 
 - The hub page links one stylesheet, served by the hub, and carries
-  `class="hub"` on its body (proven by
-  `node --test packages/common/test/hub-page.test.js`).
-- At 760px and wider, By status shows the list beside a detail pane, and By
-  project shows the matrix; below 760px each is one column (proven by
-  `hub-style.test.js` reading the breakpoint from the stylesheet, and the
-  phase 2 manual step).
-- Every token is defined on bare `:root` before any theme block, and the
-  neutrals and blue equal the review page's in both themes (proven by
-  `hub-style.test.js`).
-- A row leads with a tile naming its kind, and the Ready to start group is
-  still present, closed, after Done today (proven by `hub-page.test.js`).
-- The Day view shows its own read time, separate from the board's (proven by
+  `class="hub c"` on its body (proven by `hub-page.test.js`).
+- Every token is defined on bare `:root` before any theme block, the
+  neutrals and blue equal the review page's in both themes, and the one
+  breakpoint is 760px (proven by `hub-style.test.js`).
+- Every board row carries its group (Needs you, Running, Parked, Backlog,
+  Done today) and every Needs you row exactly one action type; an unknown
+  verb is Needs you, as Look (proven by `env-board.test.js`).
+- Every row carries a full start command: folder, `claude`, slash command
+  (proven by `env-board.test.js`).
+- The hub draws Now, Today, Parked and a project board, with the sidebar and
+  the bottom bar both rendered and chosen by width, and the count in the
+  page title (proven by `hub-page.test.js` and phase 4's manual step).
+- A spec's pages from its project's review server open inside the hub's
+  shell, at the hub's address; a project server that cannot be reached is
+  drawn as cannot tell, never as empty (proven by `hub-server.test.js`).
+- Check's Ask later and Yes are kept in the hub's own state; the hub
+  accepts no other write (proven by `hub-server.test.js`).
+- Today shows its own read time, separate from the board's (proven by
   `hub-page.test.js`).
-- The hub page still carries no script and still refuses every write (proven
-  by `hub-page.test.js` and `hub-server.test.js`, unchanged).
 
 ## Decisions
 
-1. **The design is `design/` in this folder**, copied from the handoff:
-   `tokens.css`, `hub.css`, `HANDOFF.md` and the eight hub screens. The pages
-   are drawings with invented data. Markup and class names are taken from
-   them; they are never shipped.
+1. **The design is `design/` in this folder**, copied from the second
+   handoff (`hub-design-2.zip`, 2026-12-07): `tokens.css`, `hub.css`,
+   `HANDOFF.md` and the `N…`/`NP…` screens. The pages are drawings with
+   invented data. Markup and class names are taken from them; they are never
+   shipped. `hub.css` was generated with later rules overriding earlier
+   ones: flatten it as it is copied.
 2. **The stylesheet ships as an asset and is served, not inlined.**
    `packages/common/assets/hub/{tokens,hub}.css`, served at
-   `/<token>/_hub.css` as one file. The spec page, on each project's review
-   server, will need the same file, and an inlined copy per page would drift.
-   Rejected: keeping the CSS string in `page.js`.
-3. **The hub stays links only.** The desktop detail pane shows the selected
-   row's detail and a link to its page. The pane's answer buttons and note
-   field belong to `feat-hub-verdicts`, and are left out here.
-4. **The detail pane is chosen by address** (`?row=<project>/<spec>`), so it
-   works with no script. The first Needs you row is shown when none is named.
-5. **One layout rule: one column below 760px.** This replaces layout choice 1
-   in `feat-hub-page`'s phase 1 notes.
-6. **Ready to start is kept**, closed, after Done today. The design does not
-   draw it; the handoff says to keep it.
-7. **The session badge slot is drawn but empty** until `feat-agent-names`
-   fills it, so that spec changes data, not layout.
-8. **No web fonts, icon library or emoji**, as the handoff's rules say.
+   `/<token>/_hub.css` as one file. Rejected: keeping the CSS in `page.js`.
+3. **One shell, served by the hub.** The hub fetches a spec's pages from its
+   project's review server and shows them inside its own shell: one address,
+   one look. Writes still go to the project's server, as `feat-hub-verdicts`
+   forwards answers. Rejected: the same shell on both servers, linked
+   across, because the address changes on every open. (Settled 2026-12-07.)
+4. **Four places: Now, Today, Parked, Projects.** They replace phase 2's
+   Status, Projects matrix and Day. Sidebar and bottom bar are separate
+   markup, both rendered, chosen at 760px.
+5. **The action type is the engine's, not the page's.** `inflight.js` puts
+   it on each Needs you row (`question`, `review`, `steps`, `pickup`,
+   `continue`, `complete`, `check`, `look`), so the page maps no verbs.
+   `start` and `blocked` move to Backlog, `held` and `parked` to Parked.
+   `question` and `steps` have no verb yet and are reserved.
+6. **The hub keeps its own state** in `~/.skitterspec/hub/`: a Check's Ask
+   later date and a Yes on a parked spec with no agent. It only decides what
+   the page draws; the spec changes when `/spec-resume` hears it. This is
+   the hub's second write route, beside the forwarded answers. (Settled
+   2026-12-07.)
+7. **Ready to start is kept** as Backlog, closed.
+8. **No web fonts, icon library or emoji.** Groups are `details`, so they
+   fold with no script.
+9. **Plain words.** Cards carry sentences ("Every phase is done"), not the
+   board's shorthand ("7 of 7 ✅ · clean").
 
 ## Solution overview
 
-`build-dist.js` already copies `assets/`; the server reads the two files once
-at start and serves them joined. `page.js` drops its CSS string, emits the
-design's markup (`top`, `segs`, `group`, `row`, `tile`, `split`, the matrix)
-and takes `row` from the route for the pane. `data.js` gains nothing but the
-selected row lookup.
+`inflight.js` regroups the board and stamps each row with its action type,
+a start command and a sentence (phase 3). `page.js` is rewritten to the
+shell: four places, one card, the project board (phase 4). `server.js`
+gains a read-only forward to each project's review server and wraps what
+comes back in the shell (phase 5). A small `hub/state.js` keeps Check's
+answers, behind the hub's one new write route (phase 6).
 
 ## Impact
 
 | Surface | Change | Detail |
 |---------|--------|--------|
-| Asset | add | `assets/hub/tokens.css`, `assets/hub/hub.css` |
-| Route | add | GET `/<token>/_hub.css` |
-| Route/UI | update | hub page: design markup, desktop split and matrix, `?row=` |
+| Asset | update | `assets/hub/{tokens,hub}.css` to the second design |
+| Engine | update | `inflight.js` groups, action type, start command, sentence |
+| CLI | update | `status --board` shows Parked and Backlog for Waiting |
+| Route/UI | update | hub page: Now, Today, Parked, Projects; sidebar and bottom bar |
+| Route | add | GET `/<token>/p/<project>/<spec>/…`, forwarded and wrapped |
+| Route | add | POST `/<token>/check/<project>/<spec>`, hub state only |
+| Store | add | `~/.skitterspec/hub/` check answers |
 
 ## Phases
 
@@ -97,7 +121,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The stylesheet, served | ✅ | [01-stylesheet.md](01-stylesheet.md) |
-| 2 | The hub in the design | 🔄 | [02-hub-markup.md](02-hub-markup.md) |
+| 2 | The hub in the design | ✅ | [02-hub-markup.md](02-hub-markup.md) |
+| 3 | Groups and action types | ⬜ | [03-action-types.md](03-action-types.md) |
+| 4 | The shell and four places | ⬜ | [04-shell.md](04-shell.md) |
+| 5 | Spec pages inside the shell | ⬜ | [05-spec-pages.md](05-spec-pages.md) |
+| 6 | Check and Parked | ⬜ | [06-check.md](06-check.md) |
 
 ## Open questions
 
@@ -113,3 +141,11 @@ None.
   (ages, session numbers, here-or-desk, the Day view's standup); each is
   listed with its owner in 02-hub-markup.md. The phone's bottom bar is not
   built. Decision 4 as built: a Needs you row opens the pane at every width.
+- 2026-12-07 — Unblocked: the design's second look at the phone layout and
+  the flow between pages. Seen: the second handoff, `hub-design-2.zip`,
+  agreed by Reuben apart from four points to settle.
+- 2026-12-07 — Settled from the handoff: the hub proxies a spec's pages into
+  its own shell (decision 3); Check's answers live in the hub's own state
+  (decision 6). Decisions 3 to 7 rewritten to the second design; `design/`
+  replaced. Phase 2 closed with its manual check superseded, and phases 3 to
+  6 added rather than reworking it in place.
