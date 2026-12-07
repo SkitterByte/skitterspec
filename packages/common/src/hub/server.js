@@ -1,0 +1,267 @@
+'use strict'
+
+/**
+ * The hub server (feat-hub-page, phase 2): one HTTP server per MACHINE, at a
+ * link that survives a restart.
+ *
+ * Every other server here belongs to a project and mints a token per start
+ * (`env/serve.js`). The hub belongs to no project and is meant to be
+ * bookmarked, on this machine and on a phone, so its state lives in a
+ * machine-level directory (`~/.skitterspec/hub/`) and its token is minted
+ * ONCE and kept.
+ *
+ * READ-ONLY, AND THAT IS ENFORCED HERE rather than left to the page: every
+ * request that is not a GET or a HEAD is refused before anything is rendered.
+ * The hub links out to each project's own pages for verdicts; the one write
+ * route it will ever have is `feat-hub-verdicts`' business, not this file's.
+ *
+ * Dependency-free, in the shape of `env/serve.js`: pure functions for the
+ * route, the settings and the addresses, an injectable render callback, and a
+ * `require.main` entry point the CLI supervises as a detached process.
+ */
+
+const http = require('node:http')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const crypto = require('node:crypto')
+
+const SETTINGS_FILE = 'settings.json'
+const DEFAULT_PORT = 7790
+const DEFAULT_HOST = '0.0.0.0'
+const TOKEN_SHAPE = /^[0-9a-f]{32}$/
+
+/**
+ * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
+ * which is how a test (or a second hub) stays out of the real home directory.
+ */
+function hubStateDir({ override = null, env = process.env, home = os.homedir() } = {}) {
+  if (override) return path.resolve(override)
+  if (env.SKITTERSPEC_HUB_DIR) return path.resolve(env.SKITTERSPEC_HUB_DIR)
+  return path.join(home, '.skitterspec', 'hub')
+}
+
+/**
+ * 128 bits from `crypto`. The review server's token is 48, and is replaced on
+ * every start; this one may sit in a bookmark for months, so the longer life is
+ * paid for with a longer token.
+ */
+function mintHubToken() {
+  return crypto.randomBytes(16).toString('hex')
+}
+
+/**
+ * Read the settings file. Three states, never two: absent, readable, corrupt.
+ *
+ * WHAT WOULD FOOL THIS: a file that parses but carries no usable token — an
+ * empty object, a hand edit, a half-written file — is `corrupt`, not `absent`.
+ * Reading it as absent would mint a new token over it, which silently kills
+ * every bookmark; refusing costs one command (`hub rotate --force` is not
+ * offered: deleting the file is the deliberate act).
+ */
+function readHubSettings(stateDir) {
+  const file = path.join(stateDir, SETTINGS_FILE)
+  let raw
+  try {
+    raw = fs.readFileSync(file, 'utf-8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return { present: false, corrupt: false, settings: null, file }
+    return { present: true, corrupt: true, settings: null, file, why: error.message }
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    return { present: true, corrupt: true, settings: null, file, why: `not JSON (${error.message})` }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !TOKEN_SHAPE.test(String(parsed.token || ''))) {
+    return { present: true, corrupt: true, settings: null, file, why: 'it holds no token' }
+  }
+  const port = Number.isInteger(parsed.port) && parsed.port > 0 && parsed.port < 65536 ? parsed.port : DEFAULT_PORT
+  const host = typeof parsed.host === 'string' && parsed.host ? parsed.host : DEFAULT_HOST
+  return { present: true, corrupt: false, settings: { token: parsed.token, port, host }, file }
+}
+
+function writeHubSettings(stateDir, settings) {
+  fs.mkdirSync(stateDir, { recursive: true })
+  const file = path.join(stateDir, SETTINGS_FILE)
+  fs.writeFileSync(file, JSON.stringify({ token: settings.token, port: settings.port, host: settings.host }, null, 2) + '\n', { mode: 0o600 })
+  return file
+}
+
+/**
+ * The settings to run with: the ones on disk, or freshly minted ones when
+ * there are none. `port` and `host` override what is stored and are kept.
+ *
+ * A corrupt file is cannot-tell and nothing is written
+ * (`.claude/rules/negative-checks.md` rule 4): `{ ok: false, reason }`.
+ */
+function ensureHubSettings(stateDir, { port = null, host = null, mint = mintHubToken } = {}) {
+  const read = readHubSettings(stateDir)
+  if (read.corrupt) {
+    return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it; a new token would break every saved link` }
+  }
+  const base = read.settings || { token: mint(), port: DEFAULT_PORT, host: DEFAULT_HOST }
+  const settings = { token: base.token, port: port || base.port, host: host || base.host }
+  const changed = !read.settings || settings.port !== base.port || settings.host !== base.host
+  if (changed) writeHubSettings(stateDir, settings)
+  return { ok: true, settings, minted: !read.settings, changed, file: read.file }
+}
+
+/** Replace the token and nothing else. The old link stops working, on purpose. */
+function rotateHubToken(stateDir, { mint = mintHubToken } = {}) {
+  const read = readHubSettings(stateDir)
+  if (read.corrupt) return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it first` }
+  const base = read.settings || { port: DEFAULT_PORT, host: DEFAULT_HOST }
+  const settings = { token: mint(), port: base.port, host: base.host }
+  writeHubSettings(stateDir, settings)
+  return { ok: true, settings, file: read.file }
+}
+
+/**
+ * Parse a request into what to serve. PURE.
+ *
+ * The token is checked BEFORE the method, so a POST without it is `notfound`
+ * like any other probe: answering 405 there would confirm a server is here to
+ * whoever is scanning ports, which is the one thing the token withholds.
+ */
+function routeFor(url, { token, method = 'GET' } = {}) {
+  const rawPath = String(url || '/').split('?')[0]
+  let segments
+  try {
+    segments = rawPath.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return { kind: 'notfound' }
+  }
+  if (!token || segments[0] !== token) return { kind: 'notfound' }
+  const verb = String(method || 'GET').toUpperCase()
+  if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
+  if (segments.length === 1) return { kind: 'index' }
+  return { kind: 'notfound' }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+}
+
+/** What the hub serves until phase 3 gives it a page. */
+function renderPlaceholder() {
+  return [
+    '<!doctype html>',
+    '<html lang="en"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<title>Hub</title></head>',
+    '<body style="font: 16px/1.45 system-ui, sans-serif; margin: 2rem">',
+    '<h1>Hub</h1>',
+    `<p>${escapeHtml('The hub server is running. Its page arrives with the next phase.')}</p>`,
+    '</body></html>',
+  ].join('\n')
+}
+
+/**
+ * The server. `render` returns the index page's HTML and may be async; a
+ * render that throws answers 500 and the server stays up.
+ */
+function createHubServer({ token, render = renderPlaceholder } = {}) {
+  return http.createServer(async (req, res) => {
+    const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
+      res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    }
+    const route = routeFor(req.url, { token, method: req.method })
+    if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
+    if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+    try {
+      return send(200, await render())
+    } catch (error) {
+      return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+    }
+  })
+}
+
+function startHubServer(server, { port, host = '127.0.0.1' }) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, host, () => resolve(server.address()))
+  })
+}
+
+function isLoopbackHost(host) {
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1'
+}
+
+/**
+ * The three doors, in the review server's order and words: `local` the
+ * loopback URL, `network` the LAN one, `remote` the tailnet one. PURE —
+ * `addresses` is this machine's offerable addresses, best first, and
+ * `isTailnet` says which of them is a tailnet address.
+ *
+ * A tier that is off keeps its line and says what turns it on, so a reader
+ * never has to work out why a link is missing.
+ */
+function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
+  const at = (address) => `http://${address}:${settings.port}/${settings.token}/`
+  const tiers = [{ tier: 'local', url: at('127.0.0.1') }]
+  if (isLoopbackHost(settings.host)) {
+    const on = 'skitterspec hub start --host 0.0.0.0'
+    tiers.push({ tier: 'network', url: null, note: `off — ${on} turns it on` })
+    tiers.push({ tier: 'remote', url: null, note: `off — ${on} turns it on` })
+    return tiers
+  }
+  const lan = addresses.filter((a) => !isTailnet(a))
+  const tailnet = addresses.filter((a) => isTailnet(a))
+  tiers.push(lan.length ? { tier: 'network', url: at(lan[0]) } : { tier: 'network', url: null, note: 'no network address on this machine' })
+  tiers.push(
+    tailnet.length ? { tier: 'remote', url: at(tailnet[0]), label: 'tailnet' } : { tier: 'remote', url: null, note: 'no tailnet address on this machine' },
+  )
+  return tiers
+}
+
+/** The tiers as the lines the CLI prints. */
+function formatTiers(tiers) {
+  return tiers.map((t) => `  ${(t.tier + ':').padEnd(9)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`)
+}
+
+// Entry point: run detached by the CLI with the state directory as its one
+// argument. The settings are read here, at start, so a rotate is a rewrite of
+// the file followed by a restart.
+if (require.main === module) {
+  const stateDir = process.argv[2]
+  if (!stateDir) {
+    process.stderr.write('hub: usage: node server.js <stateDir>\n')
+    process.exit(1)
+  }
+  const read = readHubSettings(stateDir)
+  if (!read.settings) {
+    process.stderr.write(`hub: ${read.file} ${read.corrupt ? `cannot be read (${read.why})` : 'is missing'}\n`)
+    process.exit(1)
+  }
+  const server = createHubServer({ token: read.settings.token })
+  startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(
+    () => {},
+    (err) => {
+      process.stderr.write(`hub: ${err.message}\n`)
+      process.exit(1)
+    },
+  )
+  const shutdown = () => server.close(() => process.exit(0))
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
+}
+
+module.exports = {
+  DEFAULT_PORT,
+  DEFAULT_HOST,
+  SETTINGS_FILE,
+  hubStateDir,
+  mintHubToken,
+  readHubSettings,
+  ensureHubSettings,
+  rotateHubToken,
+  routeFor,
+  renderPlaceholder,
+  createHubServer,
+  startHubServer,
+  hubTiers,
+  formatTiers,
+}

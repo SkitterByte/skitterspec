@@ -1,0 +1,181 @@
+'use strict'
+
+/**
+ * `skitterspec hub <start|stop|status|url|rotate>` (feat-hub-page, phase 2).
+ *
+ * The pidfile in the state directory is the single source of truth for
+ * whether the hub is running, as it is for the review server: `status` cannot
+ * claim a server that died, and `stop` cannot kill something it did not start.
+ *
+ * Everything the outside world supplies is injected — the stream, the
+ * machine's addresses, the state directory — so a test drives the real
+ * command against a temp directory and a free port.
+ */
+
+const path = require('node:path')
+
+const { startProcess, stopProcess, readPid, isAlive } = require('../env/supervise.js')
+const { portsInUseOn, waitListening } = require('../env/ports.js')
+const { hubStateDir, readHubSettings, ensureHubSettings, rotateHubToken, hubTiers, formatTiers } = require('./server.js')
+
+const SERVER_SCRIPT = path.join(__dirname, 'server.js')
+const USAGE =
+  'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json]\n'
+
+function procFor(stateDir) {
+  return {
+    name: 'hub',
+    // node itself, no shell: a Windows session may have no `sh` on PATH.
+    argv: [process.execPath, SERVER_SCRIPT, stateDir],
+    command: `node ${SERVER_SCRIPT} ${stateDir}`,
+    env: {},
+    logFile: 'hub.log',
+    pidFile: 'hub.pid',
+  }
+}
+
+function parseArgs(args) {
+  const flags = { port: null, host: null, stateDir: null, json: false }
+  const rest = []
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i]
+    if (a === '--json') flags.json = true
+    else if (a === '--port') flags.port = args[(i += 1)]
+    else if (a === '--host') flags.host = args[(i += 1)]
+    else if (a === '--state-dir') flags.stateDir = args[(i += 1)]
+    else rest.push(a)
+  }
+  return { sub: rest[0] || null, extra: rest.slice(1), flags }
+}
+
+/** The pid the pidfile names, only while that process is alive. */
+function runningPid(stateDir) {
+  const pid = readPid(path.resolve(stateDir, procFor(stateDir).pidFile))
+  return pid && isAlive(pid) ? pid : null
+}
+
+async function startHub(stateDir, settings) {
+  const proc = procFor(stateDir)
+  const loopback = settings.host === '127.0.0.1' || settings.host === 'localhost'
+  const busy = await portsInUseOn(settings.port, [settings.host, '127.0.0.1'])
+  if (busy.length) return { error: `port ${settings.port} is in use — pick another with --port <n>` }
+  const res = startProcess(proc, { cwd: stateDir, rootDir: stateDir })
+  if (res.error) return { error: `could not start the hub (${res.error})` }
+  const up = await waitListening([settings.port], { host: loopback ? settings.host : '127.0.0.1' })
+  // A port answering is not proof OUR process is answering it: the process we
+  // spawned still being alive is the specific evidence (see `cli.js`, the
+  // review server's start).
+  if (!up || !isAlive(res.pid)) {
+    await stopProcess(proc, { rootDir: stateDir })
+    return { error: `the hub did not come up — see ${path.join(stateDir, proc.logFile)}` }
+  }
+  return { pid: res.pid }
+}
+
+/**
+ * Run one `hub` verb. Returns the exit code; writes to `out`.
+ *
+ * `addresses` is this machine's offerable addresses, best first, and
+ * `isTailnet` tells a tailnet address from a LAN one — both supplied by the
+ * CLI, which already ranks them for the review server.
+ */
+async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env } = {}) {
+  const { sub, flags } = parseArgs(args)
+  const say = (s) => out.write(s)
+  if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {
+    say(USAGE)
+    return sub ? 1 : 0
+  }
+  let port = null
+  if (flags.port !== null) {
+    port = Number(flags.port)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      say(`skitterspec hub: --port wants a number from 1 to 65535, got ${JSON.stringify(flags.port)}\n`)
+      return 1
+    }
+  }
+  const stateDir = hubStateDir({ override: flags.stateDir, env })
+  const proc = procFor(stateDir)
+  const tiersOf = (settings) => hubTiers({ settings, addresses, isTailnet })
+  const report = (head, settings, extra = {}) => {
+    if (flags.json) {
+      say(JSON.stringify({ ...extra, stateDir, tiers: settings ? tiersOf(settings) : [] }, null, 2) + '\n')
+      return
+    }
+    say(`skitterspec hub: ${head}\n`)
+    if (settings) say(formatTiers(tiersOf(settings)).join('\n') + '\n')
+  }
+
+  if (sub === 'stop') {
+    const res = await stopProcess(proc, { rootDir: stateDir })
+    say(`skitterspec hub: ${res.stopped ? `stopped (pid ${res.pid})` : 'not running'}\n`)
+    return 0
+  }
+
+  if (sub === 'status' || sub === 'url') {
+    const read = readHubSettings(stateDir)
+    if (read.corrupt) {
+      say(`skitterspec hub: ${read.file} cannot be read (${read.why})\n`)
+      return 1
+    }
+    const pid = runningPid(stateDir)
+    if (!read.settings) {
+      report('not started yet — skitterspec hub start', null, { running: false })
+      return 0
+    }
+    report(pid ? `running (pid ${pid})` : 'not running — skitterspec hub start', read.settings, { running: Boolean(pid), pid })
+    return 0
+  }
+
+  if (sub === 'rotate') {
+    const wasRunning = runningPid(stateDir)
+    const rotated = rotateHubToken(stateDir)
+    if (!rotated.ok) {
+      say(`skitterspec hub: ${rotated.reason}\n`)
+      return 1
+    }
+    if (wasRunning) {
+      await stopProcess(proc, { rootDir: stateDir })
+      const started = await startHub(stateDir, rotated.settings)
+      if (started.error) {
+        say(`skitterspec hub: token rotated, but ${started.error}\n`)
+        return 1
+      }
+      report(`token rotated; restarted (pid ${started.pid}). Old links no longer open.`, rotated.settings, { running: true, pid: started.pid, rotated: true })
+      return 0
+    }
+    report('token rotated. Old links no longer open.', rotated.settings, { running: false, rotated: true })
+    return 0
+  }
+
+  // start
+  const already = runningPid(stateDir)
+  if (already) {
+    const read = readHubSettings(stateDir)
+    if (!read.settings) {
+      say(`skitterspec hub: running (pid ${already}), but ${read.file} cannot be read\n`)
+      return 1
+    }
+    const asked = (port && port !== read.settings.port) || (flags.host && flags.host !== read.settings.host)
+    report(
+      `already running (pid ${already})${asked ? ' — stop it first to change its port or host' : ''}`,
+      read.settings,
+      { running: true, pid: already, started: false },
+    )
+    return 0
+  }
+  const ensured = ensureHubSettings(stateDir, { port, host: flags.host })
+  if (!ensured.ok) {
+    say(`skitterspec hub: ${ensured.reason}\n`)
+    return 1
+  }
+  const started = await startHub(stateDir, ensured.settings)
+  if (started.error) {
+    say(`skitterspec hub: ${started.error}\n`)
+    return 1
+  }
+  report(`started (pid ${started.pid})`, ensured.settings, { running: true, pid: started.pid, started: true })
+  return 0
+}
+
+module.exports = { hubCommand, parseArgs, USAGE }

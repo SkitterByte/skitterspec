@@ -97,7 +97,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Design the hub and the per-spec page | ✅ | [01-design.md](01-design.md) |
-| 2 | The hub server | ⬜ | [02-hub-server.md](02-hub-server.md) |
+| 2 | The hub server | ✅ | [02-hub-server.md](02-hub-server.md) |
 | 3 | The hub page | ⬜ | [03-hub-page.md](03-hub-page.md) |
 
 ## Open questions
@@ -107,6 +107,9 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created.
+- 2026-12-07 — Phase 2: the reference page documents `skitterspec hub` now,
+  ahead of phase 3, because the docs-claims test requires every top-level
+  command to be named on the site.
 - 2026-12-07 — Phase 1: the hub is tabs over one list and the spec page is
   tabs, with steps as an accordion (01-design.md, Notes). The spec page's
   Steps tab was added to the design after `feat-spec-page-questions` gained

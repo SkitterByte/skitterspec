@@ -646,6 +646,11 @@ Usage:
                               waiting and gates armed, and today so far. Same
                               scope as tada (--here, --all-projects), --json,
                               --page [--summary <recap.md>].
+  skitterspec hub <start|stop|status|url|rotate>
+                              One page for every project on this machine, at a
+                              link that survives a restart (--port, --host,
+                              --state-dir, --json). url prints local, network
+                              and remote; rotate mints a new link.
   skitterspec idea <cmd>      Ideas not specced yet, where the team can see them:
                               in the tracker when the provider holds ideas, else
                               specs/ideas.md landed on the base branch (never
@@ -10075,6 +10080,16 @@ async function run(argv) {
 
   if (cmd === 'todo') {
     await todoCommand(rest)
+    return
+  }
+
+  if (cmd === 'hub') {
+    // The hub belongs to the machine, not to a project, so nothing here reads
+    // the checkout: only the addresses the review server already ranks.
+    process.exitCode = await require('./hub/command.js').hubCommand(rest, {
+      addresses: offerableLanAddresses(),
+      isTailnet: isTailnetAddress,
+    })
     return
   }
 
