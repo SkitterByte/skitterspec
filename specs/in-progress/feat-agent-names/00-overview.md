@@ -114,7 +114,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Fixed names as titles | ⬜ | [01-names.md](01-names.md) |
+| 1 | Fixed names as titles | ✅ | [01-names.md](01-names.md) |
 | 2 | The heartbeat | ⬜ | [02-heartbeat.md](02-heartbeat.md) |
 | 3 | Agents on the hub | ⬜ | [03-hub-agents.md](03-hub-agents.md) |
 
@@ -131,3 +131,10 @@ None.
   code (`LSC 1`), not named from a word list (decisions 2 and 3); the title
   never carries the spec name; the hub draws the name as a badge. Waits on
   `feat-hub-restyle`, which draws the empty badge slot. Screens in `design/`.
+- 2026-12-07 — Phase 1: the number is allocated on the first prompt, not at
+  `SessionStart` (decision 4 amended). The start hook fires only on `/clear`,
+  and the title is applied on the first prompt anyway. A `/clear` keeps its
+  number by the carried title, not an id (see `01-names.md` Notes).
+- 2026-12-07 — Phase 1: the code is the project's (the default product's),
+  never a spec's product, so a spec switch across products cannot rename a
+  session. Branch rebased onto `main` for the hub code it builds on.

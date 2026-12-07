@@ -403,7 +403,10 @@ function decideTitle({ wanted = null, current = null, spec = null, entry = null,
  * The whole answer for one prompt: read the record, decide, write it back.
  *
  * ctx: { rootDir, config, project, spec, phases, sessionId, current, prompt,
- *        code, ticket, finished, pinned, now }
+ *        code, ticket, finished, pinned, agent, now }
+ *
+ * `agent` is the session's fixed name (`env/agents.js`), read only when
+ * `session.title` is `"agent"`.
  *
  * `pinned` is the spec folder to remember as the one a command named, when
  * `spec` came from a prompt or from that memory rather than from where the
@@ -427,6 +430,7 @@ function sessionTitle(ctx) {
     ticket = null,
     finished = null,
     pinned = null,
+    agent = null,
   } = ctx
   const now = ctx.now || new Date()
   if (!config || !config.session || config.session.title === false) return null
@@ -472,7 +476,12 @@ function sessionTitle(ctx) {
   // left on the record is dropped the same way.
   const kept = entry && typeof entry.label === 'string' && !isNotice(entry.label) ? entry.label : null
   const label = handBack ? NO_SPEC : (!fresh && kept) || (isNotice(prompt) ? null : labelOf(prompt))
-  const wanted = titleFor({ project, spec, phases, label, code, ticket, finished })
+  // AGENT MODE (feat-agent-names): the title is the session's fixed name and
+  // nothing else, so no spec, phase or finish moves it. No name is no title:
+  // a spec title in its place would be the very staleness the mode exists to
+  // end. A hand title and `/spec-tab` still win, through `decideTitle`.
+  const agentMode = config.session.title === 'agent'
+  const wanted = agentMode ? agent || null : titleFor({ project, spec, phases, label, code, ticket, finished })
   const decided = decideTitle({ wanted, current, spec, entry, handBack, now })
   decided.entry.label = label || null
   // A HAND RENAME GETS THE PREFIX TOO, a prompt late (feat-spec-tab decision
@@ -494,7 +503,7 @@ function sessionTitle(ctx) {
   }
   // Noted only when the finished title is the one shown, so a hands-off
   // session's next prompt does not lose its label to a finish it never showed.
-  if (finished && spec && decided.entry.titles.includes(wanted)) decided.entry.finished = true
+  if (!agentMode && finished && spec && decided.entry.titles.includes(wanted)) decided.entry.finished = true
   else delete decided.entry.finished
   // THE SPEC A COMMAND NAMED STAYS THE SESSION'S (bug-title-names-spec), so
   // the prompts after `/spec-review #983` in the primary checkout still read

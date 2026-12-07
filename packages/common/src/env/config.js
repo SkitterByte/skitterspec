@@ -368,9 +368,10 @@ const DEFAULT_CONFIG = Object.freeze({
   // one that last set this project up. The hook reads this file directly.
   update: Object.freeze({ detect: true }),
   // `title` (default true): the `session-title` hook names each Claude Code
-  // session after its project, spec and phase (`env/title.js`). False stops
-  // it for this project; a title somebody set by hand is never touched either
-  // way.
+  // session after its project, spec and phase (`env/title.js`). `"agent"`
+  // names it `<code> <number>` for its whole life instead (`env/agents.js`).
+  // False stops it for this project; a title somebody set by hand is never
+  // touched either way.
   // `code` (default null, derived): the three letters titles lead with in
   // place of the project's name (`env/code.js`); false puts the name back at
   // the end. `session.colour` is retired: its `false` is read as `code: false`.
@@ -953,7 +954,13 @@ function mergeConfig(base, parsed) {
   }
 
   if (isObject(parsed.session)) {
-    assign(base.session, parsed.session, 'title', 'boolean')
+    // `title`: true (or "spec") follows the spec; "agent" gives each session a
+    // fixed number (feat-agent-names); false stops the hook. Anything else
+    // keeps the default, as a typo must not switch titles off.
+    const title = parsed.session.title
+    if (typeof title === 'boolean') base.session.title = title
+    else if (title === 'spec') base.session.title = true
+    else if (title === 'agent') base.session.title = 'agent'
     // A code is three letters, stored upper-case; anything else is derived.
     const code = parsed.session.code
     if (code === false) base.session.code = false

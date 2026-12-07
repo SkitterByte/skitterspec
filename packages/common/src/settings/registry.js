@@ -28,6 +28,14 @@ const oneOf = (values) => (raw) => {
   return values.includes(s) ? { ok: true, value: s } : { ok: false, reason: `expects one of ${values.join(', ')}` }
 }
 
+// `session.title`: a boolean as before, or the mode by name.
+const sessionTitle = (raw) => {
+  const s = String(raw).trim().toLowerCase()
+  if (s === 'spec' || s === 'agent') return { ok: true, value: s }
+  const b = bool(s)
+  return b.ok ? b : { ok: false, reason: 'expects spec, agent or false' }
+}
+
 const text = (raw) => {
   const s = String(raw).trim()
   return s ? { ok: true, value: s } : { ok: false, reason: 'expects a value — use --unset to clear it' }
@@ -94,10 +102,12 @@ const ENTRIES = [
     class: 'plain',
     store: 'env',
     path: ['session', 'title'],
-    parse: bool,
-    values: 'true, false',
-    help: 'Retitle Claude Code sessions with the spec and its progress',
-    detail: 'The session-title hook names each session `SKS 🔄 1/4 <spec>`. false leaves titles alone.',
+    parse: sessionTitle,
+    values: 'spec, agent, false',
+    help: 'Retitle Claude Code sessions with the spec, or a fixed number',
+    detail:
+      'spec (or true) names each session `SKS 🔄 1/4 <spec>`. agent names it `SKS 1` for its whole life, ' +
+      'so /clear and a spec switch cannot leave it stale. false leaves titles alone.',
   },
   {
     name: 'my.run',

@@ -481,6 +481,12 @@ through to a documented conservative default; see the field notes below.
   // ticket) unless you add `--no-prefix`. Handed back
   // outside a spec, it reads `SKS · No spec`. false stops all of it for this
   // project.
+  // `title: "agent"` names each session `SKS 1`, `SKS 2`… instead: a fixed
+  // number for its whole life, so a /clear or a spec switch never leaves it
+  // stale. The number is the lowest one free for the code on this machine,
+  // kept in ~/.skitterspec/hub/agents.json, and returns to the pool when its
+  // session ends or is a day unseen. A name you give still wins, and a bare
+  // `/spec-tab` brings the number back. "spec" is the same as true.
   "session": {
     "title": true,
     "code": "SKS"

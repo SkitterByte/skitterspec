@@ -93,6 +93,7 @@ const {
 } = require('./env/resolve.js')
 const { branchToSpec } = require('./tada/specs.js')
 const { sessionTitle, markCleared, finishOf, tabOf, namedSpecOf, readTitles } = require('./env/title.js')
+const { agentName } = require('./env/agents.js')
 const { readLocal } = require('./env/ide.js')
 
 const { ensureCode, codeFor, normaliseCode } = require('./env/code.js')
@@ -5334,6 +5335,25 @@ function ticketForTitle(spec, config) {
 }
 
 /**
+ * The session's agent name (feat-agent-names), or null. The code is the
+ * project's — its default product's under products.json — never a spec's, so
+ * a spec in another product does not rename the session. No code falls back
+ * to the project name. `--state-dir` keeps a test out of the real hub dir.
+ */
+function agentForTitle(dir, config, flags) {
+  const code = sessionCode(dir, config, null) || projectName(config)
+  // Required here, not at the top: the hub server's module is only wanted on
+  // the prompts of a project that asked for agent names.
+  const { hubStateDir } = require('./hub/server.js')
+  return agentName({
+    stateDir: hubStateDir({ override: typeof flags.stateDir === 'string' ? flags.stateDir : null }),
+    code,
+    sessionId: flags.session,
+    current: flags.current,
+  })
+}
+
+/**
  * `skitterspec spec-env title --dir <cwd> --session <id> [--current <title>]
  * [--prompt <text>] [--cleared] --json` (feat-session-titles)
  *
@@ -5400,6 +5420,7 @@ function specEnvTitle(dir, config, flags = {}, invokedFrom = dir) {
         code: sessionCode(dir, config, spec),
         finished,
         pinned,
+        agent: config.session.title === 'agent' ? agentForTitle(dir, config, flags) : null,
       })
     }
   } catch {
@@ -9743,6 +9764,7 @@ async function specEnv(rest) {
     else if (args[i] === '--current') flags.current = args[++i]
     else if (args[i] === '--prompt') flags.prompt = args[++i]
     else if (args[i] === '--cleared') flags.cleared = true
+    else if (args[i] === '--state-dir') flags.stateDir = args[++i]
     else if (args[i] === '--tab') flags.tab = args[++i] ?? ''
     else if (args[i] === '--path') flags.path = args[++i]
     else if (args[i] === '--cwd') flags.cwd = args[++i]
