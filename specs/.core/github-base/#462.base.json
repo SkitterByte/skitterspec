@@ -1,0 +1,22 @@
+{
+  "issue": "b4dcb4cc62871382a717f887e6d8c4a39f8a09c3",
+  "issueFields": {
+    "description": "3fa15958878e779a1d66033e24422c452180480d",
+    "state": "5767f380fa5d574444763a1753c78be1df8d9037",
+    "descriptionStream": "1b6ac6ad6f0deb6905e7c08ed9765679396b91f7"
+  },
+  "subIssues": {
+    "#463": "22be9cba9119db2101c5d7aad9726b4a705ea0c6",
+    "#464": "bd385c0db1d4cbd18d01c0a98be6b8fbf883814e",
+    "#465": "1cf45b53f867ed7782f3b276e9bec7a043a9ab11",
+    "#466": "8709c636d9ba2c27c6fa13d61114f96d88468482",
+    "#470": "35c636fc46de16b9d1e8016df9631d5823e08813"
+  },
+  "subIssueStreams": {
+    "#463": "14eac3caf4ad9f853dfa22caeaaed9c59bd7aff9",
+    "#464": "5b59753f37fa8aa2195946d074d21560da8d8509",
+    "#465": "e75022b0858cd941ae7983bc4e2518d88bd13ca8",
+    "#466": "45aaf158f7be400cffba3baeff390117493232bb",
+    "#470": "5e919add0e99267cf1d7d46236ada60427d54f74"
+  }
+}

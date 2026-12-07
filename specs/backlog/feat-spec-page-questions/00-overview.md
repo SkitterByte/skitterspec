@@ -1,0 +1,168 @@
+---
+github_identifier: "#462"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/462"
+---
+
+# One page per spec: questions answered and manual steps worked on it
+
+> **Type:** Feature
+> **Name:** feat-spec-page-questions (the spec folder name — the handle you paste into `/spec-start`)
+> **Author:** Reuben Greaves
+> **Raised:** 2026-12-07
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/462
+> **Area:** packages/common/src/env/{serve,review,report,runpage}.js, packages/common/src/env/ask.js (new), packages/common/src/hub/{data,page}.js, packages/common/src/cli.js, packages/common/assets/{review,skills,rules}, docs/
+> **Epic:** epic-hub
+> **Waits on:** feat-hub-page
+> **Docs:** review, hub, reference
+
+## Summary
+
+Each spec has one page holding its summary, its review, its manual steps,
+its open questions and its history. Manual steps read as a guide: one step at
+a time, each script shown in full to copy, with a box to paste the result
+back against the query that produced it. When a skill needs a decision part-way through, the question
+appears on that page with its options. An answer given there goes back to the
+waiting agent, as a review verdict does today. The hub lists every open
+question.
+
+## Problem
+
+A review can be answered from a phone. A question cannot: it sits in a
+terminal tab until someone finds it. For an unattended run that is the whole
+cost of the stop. The report block's rows are already stored beside the
+review, but the page shows only the latest, and there is no one place that
+says what a spec has done and what it needs.
+
+The worst served part is manual steps. A phase that stops for them says so,
+and the reader is sent to a phase file to find the steps. A proof names its
+query by file path, so the script has to be opened somewhere else before it
+can be run, and the result has no way back except a paste into a terminal.
+
+## Acceptance criteria
+
+- Every open manual step of a spec is on its page as a numbered guide, in
+  phase order, with each step's script shown in full and a copy control
+  (proven by `node --test packages/common/test/spec-steps.test.js`).
+- A proof whose `Query:` names a file shows that file's text inline, never
+  only its path (proven by `spec-steps.test.js`).
+- A result pasted under a script is stored against that step and that script,
+  and `spec-env steps <spec> --json` returns it (proven by
+  `spec-steps.test.js`).
+- A step marked done on the page is ticked in the phase file by the next
+  `/spec-next` or `/spec-resume`, and a posted result is written under that
+  step (proven by `spec-steps.test.js` for the engine half, and the phase 5
+  manual step).
+- A spec with no manual steps shows no Steps section (proven by
+  `spec-steps.test.js`).
+
+- `spec-env ask` posts a question, and an answer POSTed to the spec's page is
+  returned by `spec-env ask wait` and claimed once (proven by
+  `node --test packages/common/test/ask.test.js`).
+- An answer recorded from the tab closes the question on the page, and a
+  later page answer is refused as already answered (proven by `ask.test.js`).
+- Two answers arriving inside one wait are not chosen between (proven by
+  `ask.test.js`, as the review claim's test does).
+- The spec page shows Summary, Review, Steps, Questions and History, with every
+  phase's report rows under History (proven by `spec-page.test.js`).
+- A spec with no question shows none, and its page says nothing is open
+  (proven by `spec-page.test.js`).
+- The hub lists each open question under Needs you with a link to its page
+  (proven by `hub-page.test.js`).
+
+## Decisions
+
+1. **A question is a sidecar, like a pass.** `<spec>.questions.json` sits
+   beside the notes and the pending store, with the same validation: it is
+   text that arrived through a browser.
+2. **The agent posts, then ends its turn waiting**, under a banner, as a
+   review does. Rejected: raising the terminal picker at the same time. An
+   open picker blocks the turn, so a page answer could not reach the agent
+   until the picker was dismissed.
+3. **Both places still work.** The banner prints the question and its
+   options; a reply typed in the tab is recorded with `spec-env ask answer`,
+   which closes it on the page. The first answer wins and the second is
+   refused, never merged.
+4. **Only skill decision points are routed**: an offered unblock, a follow-up
+   offer, an autonomous run's stop, and the grill's questions. Permission
+   prompts and free-form questions stay in the tab. Rejected: every question,
+   which nothing can enforce.
+5. **An offered bypass keeps its contract.** It is still offered once, still
+   recorded when raised, and the page shows the engine's label verbatim with
+   Cancel (`.claude/rules/offered-unblocks.md`).
+6. **The wait is the review wait's code, generalised**, with its re-arm
+   handling. Phase 1 proves that before anything is built on it.
+7. **The spec page is the review server's page for that spec**, grown to the
+   design from `feat-hub-page` phase 1. No second server per project.
+8. **History is derived**, from the report sidecar, the notes and the
+   answered questions. Nothing new is stored for it.
+
+9. **Manual steps are a guide, not a list.** The page shows every open step
+   of the spec in phase order, numbered, each with what to do, where, and
+   what a good result looks like. Rejected: a link to the phase file, which
+   is today's behaviour in a new place.
+10. **A script is always shown in full, inline, with a copy control.** That
+    holds for a fenced block under a step and for a file a proof's `Query:`
+    names. The path is a caption, never the content.
+11. **A result goes back against the script that produced it.** A step that
+    wants one carries a `Result:` line in the phase file. The page shows a
+    paste box under that script and posts it to a `<spec>.steps.json`
+    sidecar, keyed by phase, step and script.
+12. **The page never writes the repo.** A press of Done and a posted result
+    wait in the sidecar. The agent's next run ticks the step, writes the
+    result under its `Result:` line (or a proof's `Actual` and `evidence/`),
+    and commits it, saying the tick was the reader's. `Passed` on a proof is
+    still only ever the reader's press.
+13. **A result is untrusted and may be sensitive.** It is size-bounded,
+    escaped and never run. The box says that a posted result is committed
+    with the spec, so production data is a choice the reader makes knowingly.
+14. **The authoring side changes too.** `/spec` and the format rule ask each
+    manual step for where, what and the expected result, and whether a result
+    is wanted back.
+
+## Solution overview
+
+`env/ask.js` holds the question store and the claim, sharing the pending
+store's helpers. `spec-env ask <spec> --file <q.json>`, `ask wait`,
+`ask answer` and `ask --claim-since` mirror the review verbs. `serve.js`
+renders the grown page and receives an answer on the route that receives a
+pass. `env/steps.js` reads the open steps, their scripts and query files,
+and holds the results store. The skills call `ask` at their decision points; the wording lives in
+one shared file the skills point at.
+
+## Impact
+
+| Surface | Change | Detail |
+|---------|--------|--------|
+| CLI command | add | `spec-env ask <spec>`, `ask wait`, `ask answer`, `ask --claim-since` |
+| Sidecar | add | `<spec>.questions.json` |
+| Route/UI | update | spec page: Summary, Review, Steps, Questions, History |
+| CLI command | add | `spec-env steps <spec> --json` |
+| Sidecar | add | `<spec>.steps.json` (done presses and results) |
+| Route | add | POST a step's result or done press on the review server |
+| Spec format | update | a `Result:` line under a manual step |
+| Route | add | POST answer on the review server |
+| Skill/rule | update | decision points in the lifecycle skills; a shared `ask-wait.md` |
+| Route/UI | update | hub lists open questions |
+
+## Phases
+
+Each phase lives in its own file in this folder. Status: ⬜ not started ·
+🔄 in progress · ✅ done · ➖ cancelled.
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | The question store and its wait | ⬜ | [01-ask-engine.md](01-ask-engine.md) |
+| 2 | The spec page | ⬜ | [02-spec-page.md](02-spec-page.md) |
+| 3 | Skills ask through the page | ⬜ | [03-skills-ask.md](03-skills-ask.md) |
+| 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
+| 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
+
+## Open questions
+
+None.
+
+## Changelog
+
+- 2026-12-07 — Spec created.
+- 2026-12-07 — Added manual steps as a guide (decisions 9 to 14, phase 5)
+  before the first verdict: scripts inline, results posted back per script.
