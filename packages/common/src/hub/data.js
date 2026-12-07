@@ -16,6 +16,7 @@
  */
 
 const fs = require('node:fs')
+const { localDate } = require('./state.js')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
 
@@ -98,8 +99,8 @@ const TYPES = new Set(['question', 'review', 'steps', 'pickup', 'continue', 'com
  * engine's (decision 5): this maps no verbs. A Needs you row with no type —
  * an older engine, or a verb this page does not know — is `look`.
  */
-function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = new Date() }) {
-  const model = { readAt: now.toISOString(), ok: false, reason: null, groups: Object.fromEntries(GROUP_ORDER.map((k) => [k, []])), projects: [], cannotTell: [] }
+function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = new Date(), checks = null, today = null }) {
+  const model = { readAt: now.toISOString(), ok: false, reason: null, groups: Object.fromEntries(GROUP_ORDER.map((k) => [k, []])), projects: [], cannotTell: [], checksUnreadable: null }
   if (!board || !board.ok) {
     model.reason = (board && board.reason) || 'the board could not be read'
     return model
@@ -149,9 +150,56 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
       byProject.get(row.project).push(row)
     }
   }
+  applyChecks(model, checks, today || localDate(now))
   model.projects = [...byProject.entries()].map(([name, rows]) => ({ name, rows }))
   model.cannotTell = Array.isArray(data.cannotTell) ? data.cannotTell.map((c) => ({ project: c.project, reason: c.reason })) : []
   return model
+}
+
+/**
+ * What the reader said on a Check (`state.js`), applied to the rows it is
+ * about (decision 6). Only a row that is a Check now is touched: an answer
+ * left over from an earlier wait is ignored, never applied to a new one.
+ *
+ *   - `yes`              the card becomes Continue, with its start line
+ *   - `later` until a day after today: out of Needs you, into Parked
+ *   - `later` that day has come: a Check again, as asked
+ *   - `stop`             into Parked, with no reminder
+ *
+ * A checks file that cannot be read applies nothing and is said once on the
+ * page: every Check is shown as the engine has it.
+ */
+function applyChecks(model, checks, today) {
+  if (!checks) return
+  if (!checks.ok) {
+    model.checksUnreadable = checks.why || 'it could not be read'
+    return
+  }
+  const keep = []
+  for (const row of model.groups.needsYou) {
+    const answer = row.type === 'check' ? checks.checks[`${row.project}/${row.spec}`] : null
+    if (!answer) {
+      keep.push(row)
+      continue
+    }
+    row.check = answer
+    if (answer.answer === 'yes') {
+      row.type = 'continue'
+      row.sentence = 'You said its wait is over. Carry on.'
+      keep.push(row)
+    } else if (answer.answer === 'later' && answer.until > today) {
+      row.group = 'parked'
+      row.type = null
+      row.sentence = `${row.sentence} Asking again on ${answer.until}.`
+      model.groups.parked.push(row)
+    } else if (answer.answer === 'stop') {
+      row.group = 'parked'
+      row.type = null
+      row.sentence = `${row.sentence} Not asking again.`
+      model.groups.parked.push(row)
+    } else keep.push(row)
+  }
+  model.groups.needsYou = keep
 }
 
 /**

@@ -128,7 +128,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | Groups and action types | ✅ | [03-action-types.md](03-action-types.md) |
 | 4 | The shell and four places | ✅ | [04-shell.md](04-shell.md) |
 | 5 | Spec pages inside the shell | ✅ | [05-spec-pages.md](05-spec-pages.md) |
-| 6 | Check and Parked | ⬜ | [06-check.md](06-check.md) |
+| 6 | Check and Parked | 🔄 | [06-check.md](06-check.md) |
 
 ## Open questions
 

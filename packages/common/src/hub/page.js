@@ -18,12 +18,14 @@
  * its buttons are drawn hidden: with script off there is nothing to press
  * and everything else still works.
  *
- * LINKS ONLY. The item says what a row needs, how to start an agent on it
- * and where its page is. Answering from here is `feat-hub-verdicts`'; the
- * spec's own pages inside this shell are phase 5's.
+ * ONE KIND OF ANSWER IS THE HUB'S OWN: a Check (phase 6). Its Yes, Ask later
+ * and Stop asking are plain forms that post to `./check/<project>/<spec>`,
+ * kept in the hub's state and never in a project, so they work with script
+ * off. Everything else the item does is show the spec's own page (phase 5).
  */
 
 const { blockedText } = require('../tada/todo.js')
+const { addDays, nextMonday, localDate } = require('./state.js')
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -252,6 +254,34 @@ function barHtml(model, place) {
 
 /* ----------------------------------------------------------------- places */
 
+/** A form that posts one Check answer; `extra` carries the date for Ask later. */
+function answerForm(r, answer, label, { cls = 'b', extra = '' } = {}) {
+  return `<form method="post" action="${esc(checkAction(r))}" style="display:inline"><input type="hidden" name="answer" value="${answer}">${extra}<button class="${cls}" type="submit">${esc(label)}</button></form>`
+}
+const checkAction = (r) => `./check/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
+
+/**
+ * What the reader can say on a Check, or has said (decision 6). A Check asks
+ * Yes, Ask later or Stop asking; an answered one says what was said and can
+ * be undone. Nothing here changes the spec: `/spec-resume` does that.
+ */
+function checkHtml(r, now) {
+  const undo = (label) => `<div>${answerForm(r, 'undo', label, { cls: 'b gh' })}</div>`
+  if (r.check && r.check.answer === 'yes') {
+    return `<div class="sec"><h3 style="font-weight:500">Ready to carry on</h3><p class="mu">You said its wait is over. Start an agent with the line below; this moves to Running once it is on it.</p></div>${undo('Undo: it has not happened')}`
+  }
+  if (r.check && r.check.answer === 'later' && r.group === 'parked') return `<p class="mu">Asking again on ${esc(r.check.until)}.</p>${undo('Ask now instead')}`
+  if (r.check && r.check.answer === 'stop') return `<p class="mu">Not asking again. It stays in Parked.</p>${undo('Ask again')}`
+  if (r.type !== 'check') return ''
+  const later = (label, date) => answerForm(r, 'later', label, { extra: `<input type="hidden" name="until" value="${date}">` })
+  const pick = `<form method="post" action="${esc(checkAction(r))}" class="ac" style="display:inline-flex"><input type="hidden" name="answer" value="later"><input class="ta" type="date" name="until" min="${addDays(now, 1)}" required aria-label="Ask again on" style="width:auto"><button class="b" type="submit">Ask then</button></form>`
+  return (
+    `<div>${answerForm(r, 'yes', 'Yes, carry on', { cls: 'b p' })}</div>` +
+    `<div class="sec" style="gap:8px"><h3 style="font-weight:500">Not yet? Ask me again</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${later('Tomorrow', addDays(now, 1))}${later('In 3 days', addDays(now, 3))}${later('Next Monday', nextMonday(now))}${pick}</div></div>` +
+    `<div style="border-top:1px solid var(--line);padding-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">${answerForm(r, 'stop', 'Stop asking', { cls: 'b gh' })}<span class="mu sm13">It stays in Parked, with no reminder.</span></div>`
+  )
+}
+
 /** The page's own address inside the hub, for a spec with a served page. */
 const pageSrc = (r) => `./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
 
@@ -275,8 +305,9 @@ function arrowsHtml(r, needs) {
  * the command that starts it. Shown beside the list on a wide screen and in
  * its place on a phone.
  */
-function itemHtml(r, needs = []) {
+function itemHtml(r, needs = [], now = new Date()) {
   if (!r) return ''
+  const answered = checkHtml(r, now)
   const down = r.serverDown
     ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p>${commandHtml(SERVE)}</section>`
     : ''
@@ -292,11 +323,11 @@ function itemHtml(r, needs = []) {
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
     `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}</div></div>` +
-    `<div class="bd${r.served ? ' slim' : ''}">${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
+    `<div class="bd${r.served && !answered ? ' slim' : ''}">${answered}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
 
-function nowPlace(model, { row = null, readLine = '' } = {}) {
+function nowPlace(model, { row = null, readLine = '', now = new Date() } = {}) {
   const g = model.groups
   // Any card on any place opens here, so the item is looked up in every group.
   const chosen = row ? Object.values(g).flat().find((r) => keyOf(r) === row) || null : null
@@ -310,18 +341,18 @@ function nowPlace(model, { row = null, readLine = '' } = {}) {
     foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
-  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou)}</section>` }
+  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now)}</section>` }
 }
 
 /** Parked: due now, until a date, until something happens. */
 function parkedPlace(model) {
   const g = model.groups
   const due = g.needsYou.filter((r) => r.type === 'check')
-  const dated = g.parked.filter((r) => /\buntil \d{4}-\d{2}-\d{2}\b/.test(r.text))
+  const dated = g.parked.filter((r) => /\buntil \d{4}-\d{2}-\d{2}\b/.test(r.text) || (r.check && r.check.answer === 'later'))
   const rest = g.parked.filter((r) => !dated.includes(r))
   const col = (label, rows) =>
     `<section><div class="ac" style="padding-bottom:10px;font-size:13px"><span class="dot wait" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${rows.length}</span></div>` +
-    `<div class="stack g8">${rows.length ? rows.map((r) => cardHtml(r, { href: cardHref(r) })).join('') : '<p class="mu sm13">None.</p>'}</div></section>`
+    `<div class="stack g8">${rows.length ? rows.map((r) => cardHtml(r, { href: cardHref(r) }) + (r.type === 'check' ? `<div style="display:flex;gap:8px;margin-top:-2px">${answerForm(r, 'yes', 'Yes')}<a class="b" href="${esc(openHref(r))}">Ask later</a></div>` : '')).join('') : '<p class="mu sm13">None.</p>'}</div></section>`
   const body = due.length || g.parked.length
     ? `<div class="kb k4" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1160px">${col('Due now', due)}${col('Until a date', dated)}${col('Until something happens', rest)}</div>`
     : '<p class="mu">Nothing is parked.</p>'
@@ -469,7 +500,12 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
-  const readLine = [`Read ${timeOf(model.readAt)}.`, unread.length ? `${unread.join(', ')} did not answer.` : '', refreshing ? 'Reading again.' : ''].filter(Boolean).join(' ')
+  const readLine = [
+    `Read ${timeOf(model.readAt)}.`,
+    unread.length ? `${unread.join(', ')} did not answer.` : '',
+    model.checksUnreadable ? `Your Check answers cannot be read (${model.checksUnreadable}), so none is applied.` : '',
+    refreshing ? 'Reading again.' : '',
+  ].filter(Boolean).join(' ')
   let shape
   if (!model.ok && place !== 'today') {
     shape = {
@@ -481,7 +517,7 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
   else if (place === 'parked') shape = parkedPlace(model)
   else if (place === 'projects') shape = projectsPlace(model)
   else if (place === 'project') shape = projectPlace(model, project, product)
-  else shape = nowPlace(model, { row, readLine })
+  else shape = nowPlace(model, { row, readLine, now })
   // The bar marks Projects for a project's own board as well.
   const barPlace = place === 'project' ? 'projects' : place
   return `<!doctype html>

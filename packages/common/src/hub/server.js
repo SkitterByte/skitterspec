@@ -12,9 +12,11 @@
  *
  * READ-ONLY BUT FOR ONE FORWARD, AND THAT IS ENFORCED HERE rather than left
  * to the page: every request that is not a GET or a HEAD is refused before
- * anything is rendered, except a POST to a spec's own page under
- * `/p/<project>/<spec>`, which is forwarded untouched to that project's
- * review server (`forward.js`) — the verdict a page inside the hub sends.
+ * anything is rendered, except two: a POST to a spec's own page under
+ * `/p/<project>/<spec>`, forwarded untouched to that project's review server
+ * (`forward.js`) — the verdict a page inside the hub sends; and a POST to
+ * `/check/<project>/<spec>`, the answer to a Check, kept in the hub's own
+ * state (`state.js`) and never in a project.
  *
  * Dependency-free, in the shape of `env/serve.js`: pure functions for the
  * route, the settings and the addresses, an injectable render callback, and a
@@ -36,6 +38,7 @@ const CSS_ROUTE = '_hub.css'
 // `p`, not a word: the index's own places are all query strings, so this
 // never shadows one, and one letter keeps the forwarded address short.
 const PROXY_ROUTE = 'p'
+const CHECK_ROUTE = 'check'
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -151,6 +154,11 @@ function routeFor(url, { token, method = 'GET' } = {}) {
     if (verb === 'POST' && route.path.length === 1) return route
     return { kind: 'method' }
   }
+  // A Check's answer (phase 6): a POST, and only a POST. A GET here would be
+  // a link that writes, which a prefetch or a crawler could press.
+  if (segments[1] === CHECK_ROUTE && segments.length === 4) {
+    return verb === 'POST' ? { kind: 'check', project: segments[2], spec: segments[3] } : { kind: 'method' }
+  }
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
   // The places share the index address, told apart by the query. An
   // unknown `view` is Now, not an error. `?view=project`, the first design's
@@ -224,7 +232,7 @@ function hostOf(req) {
  * and may be async; `view` is `now`, `today`, `parked`, `projects` or
  * `project`. A render that throws answers 500 and the server stays up.
  */
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -236,6 +244,25 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
     if (route.kind === 'proxy') return proxy(route)
+    if (route.kind === 'check') return answer(route)
+    // A Check's answer, as a plain form post: same origin only, a known spec
+    // that is a Check, then back to its item. A refusal says why in words.
+    async function answer(route) {
+      const answerTo = check || (render && render.check)
+      if (!answerTo) return send(404, 'not found\n', 'text/plain; charset=utf-8')
+      if (!sameOrigin(req)) return send(403, 'the answer must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, 4096)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      try {
+        const out = await answerTo({ project: route.project, spec: route.spec, answer: form.get('answer'), until: form.get('until') })
+        if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+        const row = encodeURIComponent(`${route.project}/${route.spec}`)
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}` })
+      } catch (error) {
+        return send(500, `answer failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
     async function proxy(route) {
       const forwardTo = forward || (render && render.forward)
       if (!forwardTo) return send(404, 'not found\n', 'text/plain; charset=utf-8')
@@ -272,6 +299,23 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
   })
+}
+
+/**
+ * A write came from the hub's own page: its Origin (or, without one, its
+ * Referer) names the host it was sent to. A request with neither is a script
+ * or a tool, not a browser on another site, and is let through: the token in
+ * the path is what admits it either way.
+ */
+function sameOrigin(req) {
+  const h = req.headers || {}
+  const from = h.origin || h.referer
+  if (!from || from === 'null') return !h.origin
+  try {
+    return new URL(from).host === h.host
+  } catch {
+    return false
+  }
 }
 
 // A request body up to `limit` bytes, or null past it.
@@ -342,16 +386,18 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css' } = {}) {
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css', stateDir = null } = {}) {
   const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
   const { createForwarder } = require('./forward.js')
+  const { readChecks, writeCheck } = require('./state.js')
   const { renderHubPage } = require('./page.js')
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
   const render = async ({ view = 'now', host = '127.0.0.1', row = null, project = null, product = null } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
-    const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at) })
+    const checks = stateDir ? readChecks(stateDir) : null
+    const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
     return renderHubPage(model, { view, row, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
   }
   render.warm = () => {
@@ -367,6 +413,18 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     return row ? row.repo : null
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
+  // A Check's answer: only for a spec the board names, and only while it is a
+  // Check — an answer to anything else would be kept and never shown.
+  render.check = async ({ project, spec, answer, until }) => {
+    if (!stateDir) return { ok: false, status: 404, why: 'this hub keeps no state' }
+    const b = await board.get()
+    const groups = (b.value && b.value.ok && b.value.data && b.value.data.groups) || {}
+    const row = Object.values(groups).flat().find((r) => r && r.project === project && r.spec === spec)
+    if (!row) return { ok: false, status: 404, why: `${project}/${spec} is not on the board` }
+    const isCheck = row.type === 'check' || row.verb === 'due' || row.verb === 'ask'
+    if (!isCheck && answer !== 'undo') return { ok: false, status: 409, why: `${spec} is not waiting on a check` }
+    return writeCheck(stateDir, `${project}/${spec}`, { answer, until })
+  }
   return render
 }
 
@@ -394,7 +452,7 @@ if (require.main === module) {
   // leave those reads running after the test stops it.
   const quiet = Boolean(process.env.SKITTERSPEC_HUB_NO_READS)
   const sheet = hubCss()
-  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href })
+  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href, stateDir })
   const server = createHubServer({ token: read.settings.token, render, css: sheet.text })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()

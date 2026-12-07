@@ -245,13 +245,18 @@ test('Now: the item is the row the address names, else the first Needs you row',
   assert.match(unknown, /<section class="rd" id="item">.*<h1>feat-review<\/h1>/s, 'an address that names no row shows the first')
 })
 
-test('the item shows how to start an agent on it, and offers no way to answer', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { row: 'beta/feat-due', now: NOW })
-  assert.match(html, /<h3 style="font-weight:500">Start an agent on it<\/h3>/)
-  assert.match(html, /<pre>cd \/wt\/feat-due &amp;&amp; claude &#39;\/spec-resume feat-due &lt;what happened&gt;&#39;<\/pre>/)
-  assert.doesNotMatch(html, /<(textarea|input|form)\b/i)
-  const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)]
-  assert.ok(buttons.length > 0 && buttons.every((b) => /data-copy hidden/.test(b[0]) && b[1] === 'Copy'), 'the only buttons are Copy, drawn hidden until the script shows them')
+test('the item shows how to start an agent on it, and answers nothing but a Check', () => {
+  const m = buildModel({ board: BOARD, now: NOW })
+  const review = renderHubPage(m, { row: 'alpha/feat-review', now: NOW })
+  assert.match(review, /Start an agent on it/)
+  assert.doesNotMatch(review, /<(textarea|input|form)\b/i, 'a review is answered on its page, not by the hub')
+  const buttons = [...review.matchAll(/<button[^>]*>([^<]*)<\/button>/g)]
+  assert.ok(buttons.length > 0 && buttons.every((x) => /data-copy hidden/.test(x[0]) && x[1] === 'Copy'), 'the only buttons are Copy, drawn hidden until the script shows them')
+  const check = renderHubPage(m, { row: 'beta/feat-due', now: NOW })
+  assert.match(check, /<pre>cd \/wt\/feat-due &amp;&amp; claude &#39;\/spec-resume feat-due &lt;what happened&gt;&#39;<\/pre>/)
+  assert.doesNotMatch(check, /<textarea\b/i)
+  const actions = [...check.matchAll(/<form method="post" action="([^"]*)"/g)].map((x) => x[1])
+  assert.ok(actions.length >= 5 && actions.every((x) => x === './check/beta/feat-due'), 'every form is the Check\'s own, posting to the hub')
 })
 
 test('every command shown has a Copy button over exactly its text', () => {
@@ -537,4 +542,86 @@ test('links follow the door the reader came in by', () => {
   assert.strictEqual(hostOf({ headers: { host: 'my-mac.local:7790' } }), 'my-mac.local')
   assert.strictEqual(hostOf({ headers: { host: 'evil"><x>:1' } }), '127.0.0.1')
   assert.strictEqual(hostOf({ headers: {} }), '127.0.0.1')
+})
+
+// --- Check (phase 6) --------------------------------------------------------------
+
+const { readChecks, writeCheck, addDays, nextMonday } = require('../src/hub/state.js')
+
+test('a Check offers Yes, ask again tomorrow, in three days, next Monday or on a date, and Stop asking', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { row: 'beta/feat-due', now: NOW })
+  assert.match(html, /<input type="hidden" name="answer" value="yes"><button class="b p" type="submit">Yes, carry on<\/button>/)
+  for (const [label, date] of [['Tomorrow', '2026-12-08'], ['In 3 days', '2026-12-10'], ['Next Monday', '2026-12-14']]) {
+    assert.ok(html.includes(`<input type="hidden" name="answer" value="later"><input type="hidden" name="until" value="${date}"><button class="b" type="submit">${label}</button>`), label)
+  }
+  assert.match(html, /<input class="ta" type="date" name="until" min="2026-12-08" required/)
+  assert.match(html, /value="stop"><button class="b gh" type="submit">Stop asking<\/button>/)
+  assert.strictEqual(addDays(NOW, 1), '2026-12-08')
+  assert.strictEqual(nextMonday(NOW), '2026-12-14', 'from a Monday, the next one')
+  assert.strictEqual(nextMonday(new Date(2026, 11, 9)), '2026-12-14')
+})
+
+test('Yes turns the Check into Continue with its start line, and can be undone', () => {
+  const checks = { ok: true, checks: { 'beta/feat-due': { answer: 'yes', at: 'x' } } }
+  const m = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-07' })
+  const row = m.groups.needsYou.find((x) => x.spec === 'feat-due')
+  assert.strictEqual(row.type, 'continue')
+  const html = renderHubPage(m, { row: 'beta/feat-due', now: NOW })
+  assert.match(html, /Ready to carry on/)
+  assert.match(html, /value="undo"><button class="b gh" type="submit">Undo: it has not happened<\/button>/)
+  assert.match(html, /\/spec-resume feat-due &lt;what happened&gt;/)
+})
+
+test('Ask later moves the Check to Parked until its day, then asks again', () => {
+  const checks = { ok: true, checks: { 'beta/feat-due': { answer: 'later', until: '2026-12-10', at: 'x' } } }
+  const before = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-07' })
+  assert.ok(!before.groups.needsYou.some((x) => x.spec === 'feat-due'))
+  assert.match(before.groups.parked.find((x) => x.spec === 'feat-due').sentence, /Asking again on 2026-12-10\./)
+  assert.match(renderHubPage(before, { view: 'parked', now: NOW }).split('Until a date')[1], /feat-due/)
+  const on = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-10' })
+  assert.strictEqual(on.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check', 'its day has come')
+})
+
+test('Stop asking leaves it in Parked with no reminder', () => {
+  const checks = { ok: true, checks: { 'beta/feat-due': { answer: 'stop', at: 'x' } } }
+  const m = buildModel({ board: BOARD, now: NOW, checks, today: '2099-01-01' })
+  assert.ok(!m.groups.needsYou.some((x) => x.spec === 'feat-due'))
+  assert.match(renderHubPage(m, { row: 'beta/feat-due', now: NOW }), /Not asking again\. It stays in Parked\./)
+})
+
+test('stays silent: an answer for a spec that is no longer a Check is ignored', () => {
+  const checks = { ok: true, checks: { 'alpha/feat-review': { answer: 'stop', at: 'x' }, 'alpha/feat-parked': { answer: 'yes', at: 'x' } } }
+  const m = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-07' })
+  assert.strictEqual(m.groups.needsYou.find((x) => x.spec === 'feat-review').type, 'review')
+  assert.strictEqual(m.groups.parked.find((x) => x.spec === 'feat-parked').check, undefined)
+})
+
+test('a checks file that cannot be read applies nothing and says so in the read line', () => {
+  const m = buildModel({ board: BOARD, now: NOW, checks: { ok: false, why: 'not JSON' } })
+  assert.strictEqual(m.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check')
+  const html = renderHubPage(m, { now: NOW })
+  const sb = /<nav class="sb" aria-label="Places">(.*?)<\/nav>/s.exec(html)[1]
+  assert.match(sb, /Your Check answers cannot be read \(not JSON\), so none is applied\./, 'in the read line, which a phone sees under the list')
+})
+
+test('checks.json: absent, readable, corrupt; each answer round-trips; a corrupt file is kept', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-checks-'))
+  assert.deepStrictEqual(readChecks(dir), { ok: true, checks: {} }, 'no file is no answers, not an error')
+  const now = new Date(2026, 11, 7, 9)
+  assert.deepStrictEqual(writeCheck(dir, 'p/s', { answer: 'yes' }, { now }), { ok: true })
+  assert.strictEqual(readChecks(dir).checks['p/s'].answer, 'yes')
+  assert.deepStrictEqual(writeCheck(dir, 'p/s', { answer: 'later', until: '2026-12-09' }, { now }), { ok: true })
+  assert.strictEqual(readChecks(dir).checks['p/s'].until, '2026-12-09')
+  assert.deepStrictEqual(writeCheck(dir, 'p/s', { answer: 'stop' }, { now }), { ok: true })
+  assert.deepStrictEqual(writeCheck(dir, 'p/s', { answer: 'undo' }, { now }), { ok: true })
+  assert.deepStrictEqual(readChecks(dir).checks, {})
+  for (const bad of [{ answer: 'maybe' }, { answer: 'later' }, { answer: 'later', until: '2026-02-30' }, { answer: 'later', until: '2026-12-07' }, { answer: 'later', until: 'soon' }]) {
+    assert.strictEqual(writeCheck(dir, 'p/s', bad, { now }).ok, false, JSON.stringify(bad))
+  }
+  fs.writeFileSync(path.join(dir, 'checks.json'), '{ hand edit')
+  assert.strictEqual(readChecks(dir).ok, false)
+  const refused = writeCheck(dir, 'p/s', { answer: 'yes' }, { now })
+  assert.strictEqual(refused.ok, false)
+  assert.strictEqual(refused.status, 409)
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'checks.json'), 'utf-8'), '{ hand edit', 'never written over')
 })
