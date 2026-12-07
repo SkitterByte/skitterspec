@@ -1,0 +1,84 @@
+/* Skitterspec hub tokens. Source of truth: the Skitterspec hub design system. */
+:root {
+  color-scheme: light;
+  --ground: #ffffff;
+  --sunken: #f6f7f9;
+  --line: #e1e3e8;
+  --edge: #858b9b;
+  --ink: #1b1b1f;
+  --muted: #5c6070;
+  --chip: #eceef2;
+  --chip-ink: #46506a;
+  --accent: #0b5fd0;
+  --on-accent: #ffffff;
+  --accent-tint: #eef4ff;
+  --needs: #b8430a;
+  --on-needs: #ffffff;
+  --needs-tint: #fdf0e6;
+  --needs-ink: #9a3b08;
+  --wait: #c08a12;
+  --wait-tint: #fdf4d8;
+  --wait-ink: #6a4c05;
+  --done: #1f7a38;
+  --on-done: #ffffff;
+  --done-tint: #eaf8ee;
+  --done-ink: #1a6b30;
+  --fail-tint: #fdecea;
+  --fail-ink: #a32018;
+}
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --ground: #121316;
+  --sunken: #1a1c21;
+  --line: #2a2c34;
+  --edge: #7b8395;
+  --ink: #e4e6ea;
+  --muted: #969bab;
+  --chip: #23262d;
+  --chip-ink: #a3aabd;
+  --accent: #7fb0ff;
+  --on-accent: #0a1a33;
+  --accent-tint: #1a2640;
+  --needs: #ff9a52;
+  --on-needs: #2a1200;
+  --needs-tint: #3a2414;
+  --needs-ink: #ffb27a;
+  --wait: #d9ac3a;
+  --wait-tint: #332b10;
+  --wait-ink: #f0cf6b;
+  --done: #6fd08c;
+  --on-done: #08210f;
+  --done-tint: #14301d;
+  --done-ink: #85dba0;
+  --fail-tint: #3c1c1b;
+  --fail-ink: #ffa39b;
+}
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #121316;
+  --sunken: #1a1c21;
+  --line: #2a2c34;
+  --edge: #7b8395;
+  --ink: #e4e6ea;
+  --muted: #969bab;
+  --chip: #23262d;
+  --chip-ink: #a3aabd;
+  --accent: #7fb0ff;
+  --on-accent: #0a1a33;
+  --accent-tint: #1a2640;
+  --needs: #ff9a52;
+  --on-needs: #2a1200;
+  --needs-tint: #3a2414;
+  --needs-ink: #ffb27a;
+  --wait: #d9ac3a;
+  --wait-tint: #332b10;
+  --wait-ink: #f0cf6b;
+  --done: #6fd08c;
+  --on-done: #08210f;
+  --done-tint: #14301d;
+  --done-ink: #85dba0;
+  --fail-tint: #3c1c1b;
+  --fail-ink: #ffa39b;
+}
