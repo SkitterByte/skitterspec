@@ -52,6 +52,11 @@ can be run, and the result has no way back except a paste into a terminal.
   `/spec-next` or `/spec-resume`, and a posted result is written under that
   step (proven by `spec-steps.test.js` for the engine half, and the phase 5
   manual step).
+- A result posted while the agent's session is waiting gets a pass or fail
+  shown against that step, with no terminal input (proven by
+  `spec-steps.test.js` for the wait and claim, and the phase 5 manual step).
+- A step the agent adds mid-run appears on the page on the next load (proven
+  by `spec-steps.test.js`).
 - A spec with no manual steps shows no Steps section (proven by
   `spec-steps.test.js`).
 
@@ -119,6 +124,23 @@ can be run, and the result has no way back except a paste into a terminal.
     manual step for where, what and the expected result, and whether a result
     is wanted back.
 
+15. **A run stopped at manual steps waits on them, as it waits on a
+    review.** A posted result or a Done press wakes the agent. It reads the
+    result against the step's expected value, says on the page whether it
+    passed, and shows what is next. This amends decision 12: the sidecar is
+    still the only thing the page writes, but the agent picks it up at once
+    while its session is alive, and on the next run only when it is not.
+16. **Steps found mid-run go in the phase file, not the chat.** When the
+    agent works out a new step (ask someone for a DNS record, run a check
+    while waiting), it adds it under `## Manual steps` and the page shows it.
+    Rejected: posting chat text to the page, which leaves the spec and the
+    page disagreeing about what was done.
+17. **Two more step shapes.** A step may carry a `text` block: a message to
+    send to someone, shown to copy like a script, with its blanks named. A
+    step may be `Waiting on:` a person; it shows as waiting, with one button
+    for "this has happened", and the steps that do not depend on it stay
+    open below it.
+
 ## Solution overview
 
 `env/ask.js` holds the question store and the claim, sharing the pending
@@ -166,3 +188,8 @@ None.
 - 2026-12-07 — Spec created.
 - 2026-12-07 — Added manual steps as a guide (decisions 9 to 14, phase 5)
   before the first verdict: scripts inline, results posted back per script.
+- 2026-12-07 — Decisions 15 to 17 added from a real session (a DNS request
+  to a third party, two curl checks, a result pasted into the terminal): the
+  agent waits on steps and answers on the page, steps found mid-run are
+  written to the phase file, and a step can be a message to send or a wait
+  on a person.

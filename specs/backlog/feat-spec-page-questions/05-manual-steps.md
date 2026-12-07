@@ -27,6 +27,15 @@ one real run from a phone.
       takes nothing
 - [ ] Add `spec-env steps <spec> --json`, and have `/spec-next` and
       `/spec-resume` apply what is waiting: tick, write the result, commit
+- [ ] Add `spec-env steps wait <spec> --since` and `--claim-since`, sharing
+      the ask wait; have `/spec-next` end a manual-steps stop waiting on it
+- [ ] On a claimed result, have the skill judge it against the step's
+      expected value and record pass or fail with one line of why, shown
+      under the result on the page
+- [ ] Have the skills write a step found mid-run into `## Manual steps`
+      before telling the reader about it
+- [ ] Add the `text` block (a message to send, blanks named) and the
+      `Waiting on:` line to the grammar, the format rule and the page
 - [ ] Show open steps under Needs you on the hub, with a link to the Steps
       section
 - [ ] Add `packages/common/test/spec-steps.test.js`, with the stays-silent
@@ -38,6 +47,9 @@ one real run from a phone.
 
 ## Manual steps
 
+- [ ] With a run stopped at its manual steps and its tab left alone, paste
+      a result on the phone and check the page shows pass or fail and the
+      next step, without touching the terminal
 - [ ] On the phone, open a spec with a SQL step and a proof: copy the script
       from the page, paste a result back, press Done, then run `/spec-resume`
       and check the phase file holds the tick and the result
