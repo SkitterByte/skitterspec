@@ -47,7 +47,7 @@ terminals. This one does neither.
 3. **The hub links out before it writes.** Members 1 to 3 add no write route
    to the hub; verdicts and answers are given on the project's own pages.
    Member 4 adds the inline write path last, once the read side is trusted.
-4. **Agent names are opt-in**, as project code plus name (`SKS otter`).
+4. **Session names are opt-in**, as project code plus number (`SKS 1`).
    Spec-following titles stay the default for projects not using the hub.
 5. **Questions reuse the review wait.** A skill's decision point is posted to
    the page and stays answerable in the tab; the first answer wins.
@@ -55,12 +55,18 @@ terminals. This one does neither.
    the later members build, and the others add to its server and page. Agent
    names and questions touch different files, so they can run side by side
    once it lands. Inline verdicts come last (decision 3).
+7. **A full design came back after `feat-hub-page` was built** (2026-12-07).
+   It lands once, in `feat-hub-restyle`, straight after `feat-hub-page`;
+   session numbers and the spec page wait on it, and each spec holds the
+   screens it owns in its own `design/` folder.
 
 ## Solution overview
 
 Its progress is its members':
 
 - `feat-hub-page`: design pass, the hub server, and the read-only hub.
+- `feat-hub-restyle`: the agreed design and its stylesheet, phone and
+  desktop. Every member after it builds on that stylesheet.
 - `feat-agent-names`: fixed session names and a heartbeat the hub reads.
 - `feat-spec-page-questions`: one page per spec, with questions answered and
   manual steps worked there.
@@ -73,3 +79,5 @@ None.
 ## Changelog
 
 - 2026-12-07 — Epic created.
+- 2026-12-07 — `feat-hub-restyle` added and the order changed (decision 7)
+  after the design handoff; session names became numbers.
