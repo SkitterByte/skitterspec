@@ -97,7 +97,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The stylesheet, served | ✅ | [01-stylesheet.md](01-stylesheet.md) |
-| 2 | The hub in the design | ⬜ | [02-hub-markup.md](02-hub-markup.md) |
+| 2 | The hub in the design | 🔄 | [02-hub-markup.md](02-hub-markup.md) |
 
 ## Open questions
 
@@ -106,3 +106,7 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created from the design handoff.
+- 2026-12-07 — Phase 2: parts of the drawings wait on data other specs bring
+  (ages, session numbers, here-or-desk, the Day view's standup); each is
+  listed with its owner in 02-hub-markup.md. The phone's bottom bar is not
+  built. Decision 4 as built: a Needs you row opens the pane at every width.

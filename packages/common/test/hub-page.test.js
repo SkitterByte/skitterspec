@@ -70,7 +70,7 @@ test('a wait that is due needs the reader, and one that is not shows its date un
   const parked = m.groups.waiting.find((x) => x.spec === 'feat-parked')
   assert.match(parked.text, /until 2026-12-11/)
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /feat-due<\/span><span class="chip needs">due<\/span>/)
+  assert.match(html, /<div class="k">Due<\/div><span class="nm"><span class="sess none">beta<\/span><span>feat-due<\/span>/)
   assert.match(html, /until 2026-12-11/)
 })
 
@@ -93,9 +93,9 @@ test('a project that cannot be read is named as such and adds no rows', () => {
   assert.deepStrictEqual(m.cannotTell, [{ project: 'gamma', reason: 'its checkout could not be read' }])
   assert.strictEqual(m.projects.length, 0)
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /gamma<\/span><span class="chip">cannot tell<\/span>/)
+  assert.match(html, /<section class="state">.*<strong class="mono">gamma<\/strong> <strong>could not be read<\/strong>/)
   assert.match(html, /says nothing about what is in flight there/)
-  assert.doesNotMatch(html, /Nothing is in flight in any project/)
+  assert.doesNotMatch(html, /Nothing is in flight/)
 })
 
 // The stays-silent pairs: healthy but unusual inputs accuse nobody.
@@ -104,9 +104,9 @@ test('stays silent: no specs in flight is an empty hub, not a failure', () => {
   const m = buildModel({ board, now: NOW })
   assert.strictEqual(m.ok, true)
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /Nothing is in flight in any project/)
+  assert.match(html, /<section class="state solid"><h2 class="t-head">Nothing is in flight<\/h2>/)
   assert.doesNotMatch(html, /could not be read/)
-  assert.match(renderHubPage(m, { view: 'project', now: NOW }), /Nothing is in flight in any project/)
+  assert.match(renderHubPage(m, { view: 'project', now: NOW }), /Nothing is in flight/)
 })
 
 test('stays silent: a project with no review server gets rows without links and no warning', () => {
@@ -124,7 +124,7 @@ test('stays silent: a board with a group missing or a verb it does not know is s
   const m = buildModel({ board, now: NOW })
   assert.strictEqual(m.ok, true)
   assert.strictEqual(m.groups.needsYou[0].kind, 'brand-new-verb')
-  assert.match(renderHubPage(m, { now: NOW }), /brand-new-verb/)
+  assert.match(renderHubPage(m, { now: NOW }), /<div class="k">Brand-new-verb<\/div>/)
 })
 
 test('stays silent: a branch with no spec is work under way, not a cannot-tell', () => {
@@ -142,7 +142,11 @@ test('a row links to its project\'s review page only when that server is up', ()
   assert.strictEqual(m.groups.running[0].url, null, 'beta has no server')
   assert.strictEqual(m.groups.done[0].url, null, 'a finished spec has no page to open')
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /<a class="row" href="http:\/\/192\.168\.0\.9:7760\/tok\/feat-review">/)
+  // A Needs you row opens the pane; the pane is what links out.
+  assert.match(html, /<a class="row on" href="\.\/\?row=alpha%2Ffeat-review#detail" aria-current="true">/)
+  assert.match(html, /<a class="btn pri push" href="http:\/\/192\.168\.0\.9:7760\/tok\/feat-review">Open its page<\/a>/)
+  // Every other row with a page links straight to it.
+  assert.match(html, /<a class="row" href="http:\/\/192\.168\.0\.9:7760\/tok\/feat-parked">/)
 })
 
 test('a loopback-only review server is linked from this machine and from nowhere else', () => {
@@ -179,18 +183,30 @@ test('every value is escaped', () => {
 test('the page carries no script, and its tabs are links', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
   assert.doesNotMatch(html, /<script/i)
-  assert.match(html, /<a href="\.\/" aria-current="page">By status <span class="n">2<\/span><\/a>/)
-  assert.match(html, /<a href="\.\/\?view=project">By project<\/a>/)
-  assert.match(html, /<a href="\.\/_day">Yesterday &amp; today<\/a>/)
+  assert.match(html, /<a class="navl on" href="\.\/" aria-current="page">Status<\/a>/)
+  assert.match(html, /<a class="navl" href="\.\/\?view=project">Projects<\/a>/)
+  assert.match(html, /<a class="navl" href="\.\/_day">Day<\/a>/)
+  assert.match(html, /<a class="pill" href="\.\/">2 need you<\/a>/)
   assert.match(html, /<title>Hub \(2\)<\/title>/)
 })
 
 test('by project shows the same rows under each project, most urgent first', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'project', now: NOW })
-  assert.match(html, /<h3>alpha<\/h3><span class="muted small">1 needs you · 1 waiting · 1 ready<\/span>/)
-  assert.match(html, /<h3>beta<\/h3><span class="muted small">1 needs you · 1 running · 1 ready<\/span>/)
-  assert.ok(html.indexOf('feat-review') < html.indexOf('feat-parked'))
-  assert.ok(html.indexOf('feat-parked') < html.indexOf('bug-fixed'))
+  // The matrix for a wide window: a row per project, a column per group.
+  assert.match(html, /<table class="mx"/)
+  const alpha = /<tr><th scope="row"[^>]*><span class="mono t-label">alpha<\/span><\/th>(.*?)<\/tr>/s.exec(html)[1]
+  const cells = alpha.split('<td>').slice(1)
+  assert.strictEqual(cells.length, 4)
+  assert.match(cells[0], /feat-review/)
+  assert.strictEqual(cells[1].replace('</td>', ''), '', 'alpha has nothing running')
+  assert.match(cells[2], /feat-parked/)
+  assert.match(cells[3], /bug-fixed/)
+  // The same rows stacked for a narrow one, most urgent first.
+  const narrow = html.slice(html.indexOf('only-narrow'))
+  assert.match(narrow, /<h2 class="mono">alpha<\/h2><span class="n">1 needs you<\/span>/)
+  assert.ok(narrow.indexOf('feat-review') < narrow.indexOf('feat-parked'))
+  assert.ok(narrow.indexOf('feat-parked') < narrow.indexOf('bug-fixed'))
+  assert.match(html, /Ready to start <span class="chip">2<\/span>/)
 })
 
 const DAY = {
@@ -217,17 +233,17 @@ const DAY = {
 
 test('the day shows where each project was left, what is in the way and today so far', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'day', day: DAY, dayAt: NOW.getTime(), now: NOW })
-  assert.match(html, /Left off Friday 4 December 2026 · today Monday 7 December 2026/)
+  assert.match(html, /Left off Friday 4 December 2026<span[^>]*> · today Monday 7 December 2026<\/span>/)
   assert.match(html, /left: abc1234 feat\(x\): add &lt;thing&gt;/)
   assert.match(html, /last typed: \/spec-next/)
   assert.match(html, /now: phase 1 of 3 · next: press a verdict/)
   assert.match(html, /today: 2 commits, 1 move/)
-  assert.match(html, /<span class="chip good">finished<\/span>/)
-  assert.match(html, /<span class="chip wait">blocked<\/span>/)
+  assert.match(html, /<span class="chip done">Finished<\/span>/)
+  assert.match(html, /<span class="chip wait">Blocked<\/span>/)
   assert.match(html, /prod logs/)
   assert.match(html, /one transcript could not be read/)
-  assert.match(html, /day read 10:42/)
-  assert.match(html, /<a href="\.\/_day" aria-current="page">/)
+  assert.match(html, /read 10:42, day read 10:42/, 'the board and the day each say when they were read')
+  assert.match(html, /<a class="navl on" href="\.\/_day" aria-current="page">Day<\/a>/)
 })
 
 test('a day that could not be read says so, and an empty one is not a failure', () => {
@@ -239,6 +255,40 @@ test('a day that could not be read says so, and an empty one is not a failure', 
   assert.match(empty, /Nothing in the last 14 days/)
   assert.match(empty, /Nothing in flight/)
   assert.doesNotMatch(empty, /could not be read/)
+})
+
+test('the pane shows the row its address names, and the first Needs you row otherwise', () => {
+  const m = buildModel({ board: BOARD, serverFor: up, host: '127.0.0.1', now: NOW })
+  const first = renderHubPage(m, { now: NOW })
+  assert.match(first, /<div class="r" id="detail">.*<div class="t-title">Review<\/div>/s)
+  const second = renderHubPage(m, { row: 'beta/feat-due', now: NOW })
+  assert.match(second, /<div class="r" id="detail">.*<div class="t-title">Due<\/div>/s)
+  assert.match(second, /<a class="row on" href="\.\/\?row=beta%2Ffeat-due#detail"/)
+  assert.match(second, /It has no page to open from here/, 'beta has no review server')
+  const unknown = renderHubPage(m, { row: 'nobody/nothing', now: NOW })
+  assert.match(unknown, /<div class="r" id="detail">.*<div class="t-title">Review<\/div>/s, 'an address that names no row shows the first')
+})
+
+test('the pane links and says; it offers no way to answer', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, serverFor: up, host: '127.0.0.1', now: NOW }), { now: NOW })
+  assert.doesNotMatch(html, /<(button|textarea|input|form)\b/i)
+})
+
+test('a row leads with a tile for its kind, and backlog specs stay closed after Done today', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
+  assert.match(html, /<a class="row on"[^>]*><span class="tile"><svg viewBox="0 0 16 16" aria-hidden="true">/)
+  assert.ok(html.indexOf('Done today') < html.indexOf('<details class="ready">'))
+  assert.doesNotMatch(html, /<details class="ready" open/)
+  assert.match(html, /<span class="sess none">alpha<\/span>/, 'the session badge slot holds the project until sessions are numbered')
+})
+
+test('the phase bar is drawn from the board\'s own words, and never guessed', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
+  assert.match(html, /<div class="segs" role="img" aria-label="4 phases, 1 done"><i class="d"><\/i><i class="r"><\/i><i class="x"><\/i><i class="x"><\/i><\/div>/)
+  const { segsHtml } = require('../src/hub/page.js')
+  assert.strictEqual(segsHtml({ text: 'backlog · ready', group: 'ready' }), '')
+  assert.strictEqual(segsHtml({ text: 'phase 5 of 3', group: 'running' }), '', 'a count that makes no sense draws nothing')
+  assert.strictEqual(segsHtml({ text: '(no spec)', group: 'running' }), '')
 })
 
 // --- reading the engine ------------------------------------------------------------
@@ -348,10 +398,10 @@ test('the served hub draws the board, both groupings and the day', async () => {
   try {
     const status = await get(port, `/${KEY}/`)
     assert.strictEqual(status.status, 200)
-    assert.match(status.body, /Needs you <span class="n">2<\/span>/)
+    assert.match(status.body, /<h2>2 need you<\/h2>/)
     assert.match(status.body, /feat-review/)
     const project = await get(port, `/${KEY}/?view=project`)
-    assert.match(project.body, /<h3>alpha<\/h3>/)
+    assert.match(project.body, /<span class="mono t-label">alpha<\/span>/)
     assert.strictEqual(dayReads, 0, 'the day is not read until it is asked for')
     const day = await get(port, `/${KEY}/_day`)
     assert.match(day.body, /Left off Friday 4 December 2026/)

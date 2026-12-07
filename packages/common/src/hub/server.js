@@ -221,7 +221,10 @@ function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
     // without a render keeps a liveness check from costing a board read.
     if (req.method === 'HEAD') return send(200, '')
     try {
-      return send(200, await render({ view: route.kind === 'day' ? 'day' : route.view, host: hostOf(req) }))
+      // Which Needs you row the detail pane shows. Read here, not in the
+      // route: it changes what is drawn, never which page is asked for.
+      const row = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('row')
+      return send(200, await render({ view: route.kind === 'day' ? 'day' : route.view, host: hostOf(req), row }))
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -286,10 +289,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  const render = async ({ view = 'status', host = '127.0.0.1' } = {}) => {
+  const render = async ({ view = 'status', host = '127.0.0.1', row = null } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'day' ? day.get() : null])
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at) })
-    return renderHubPage(model, { view, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: view === 'day' ? d.refreshing : b.refreshing, cssHref })
+    return renderHubPage(model, { view, row, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: view === 'day' ? d.refreshing : b.refreshing, cssHref })
   }
   render.warm = () => {
     board.warm()
