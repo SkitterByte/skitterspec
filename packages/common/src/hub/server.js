@@ -10,10 +10,11 @@
  * machine-level directory (`~/.skitterspec/hub/`) and its token is minted
  * ONCE and kept.
  *
- * READ-ONLY, AND THAT IS ENFORCED HERE rather than left to the page: every
- * request that is not a GET or a HEAD is refused before anything is rendered.
- * The hub links out to each project's own pages for verdicts; the one write
- * route it will ever have is `feat-hub-verdicts`' business, not this file's.
+ * READ-ONLY BUT FOR ONE FORWARD, AND THAT IS ENFORCED HERE rather than left
+ * to the page: every request that is not a GET or a HEAD is refused before
+ * anything is rendered, except a POST to a spec's own page under
+ * `/p/<project>/<spec>`, which is forwarded untouched to that project's
+ * review server (`forward.js`) — the verdict a page inside the hub sends.
  *
  * Dependency-free, in the shape of `env/serve.js`: pure functions for the
  * route, the settings and the addresses, an injectable render callback, and a
@@ -32,7 +33,11 @@ const DEFAULT_HOST = '0.0.0.0'
 const TOKEN_SHAPE = /^[0-9a-f]{32}$/
 const DAY_ROUTE = '_day'
 const CSS_ROUTE = '_hub.css'
+// `p`, not a word: the index's own places are all query strings, so this
+// never shadows one, and one letter keeps the forwarded address short.
+const PROXY_ROUTE = 'p'
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
+const { MAX_FORWARD_BYTES } = require('./forward.js')
 
 /**
  * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
@@ -138,6 +143,14 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   }
   if (!token || segments[0] !== token) return { kind: 'notfound' }
   const verb = String(method || 'GET').toUpperCase()
+  // A project's pages, through the hub (phase 5): any read below the
+  // project, and a POST only to a spec's own page, which is its verdict.
+  if (segments[1] === PROXY_ROUTE && segments.length >= 4) {
+    const route = { kind: 'proxy', project: segments[2], path: segments.slice(3), query: rawQuery || '' }
+    if (verb === 'GET' || verb === 'HEAD') return route
+    if (verb === 'POST' && route.path.length === 1) return route
+    return { kind: 'method' }
+  }
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
   // The places share the index address, told apart by the query. An
   // unknown `view` is Now, not an error. `?view=project`, the first design's
@@ -211,7 +224,7 @@ function hostOf(req) {
  * and may be async; `view` is `now`, `today`, `parked`, `projects` or
  * `project`. A render that throws answers 500 and the server stays up.
  */
-function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -222,6 +235,31 @@ function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
+    if (route.kind === 'proxy') return proxy(route)
+    async function proxy(route) {
+      const forwardTo = forward || (render && render.forward)
+      if (!forwardTo) return send(404, 'not found\n', 'text/plain; charset=utf-8')
+      let body = null
+      if (req.method === 'POST') {
+        body = await readLimited(req, MAX_FORWARD_BYTES)
+        if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      }
+      try {
+        const out = await forwardTo({
+          project: route.project,
+          path: route.path,
+          query: route.query,
+          method: req.method,
+          headers: req.headers || {},
+          body,
+          prefix: `/${token}/${PROXY_ROUTE}/${encodeURIComponent(route.project)}/`,
+          cssHref: `/${token}/${CSS_ROUTE}`,
+        })
+        return send(out.status, out.body, out.type)
+      } catch (error) {
+        return send(502, `forward failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
     // A HEAD asks whether the page is there, not what is on it: answering
     // without a render keeps a liveness check from costing a board read.
     if (req.method === 'HEAD') return send(200, '')
@@ -233,6 +271,22 @@ function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
+  })
+}
+
+// A request body up to `limit` bytes, or null past it.
+function readLimited(req, limit) {
+  return new Promise((resolve) => {
+    const chunks = []
+    let size = 0
+    let over = false
+    req.on('data', (c) => {
+      size += c.length
+      if (size > limit) over = true
+      else chunks.push(c)
+    })
+    req.on('end', () => resolve(over ? null : Buffer.concat(chunks).toString('utf8')))
+    req.on('error', () => resolve(null))
   })
 }
 
@@ -290,6 +344,7 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
  */
 function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css' } = {}) {
   const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
+  const { createForwarder } = require('./forward.js')
   const { renderHubPage } = require('./page.js')
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
@@ -303,6 +358,15 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     board.warm()
     day.warm()
   }
+  // The project's checkout, from the board the page is drawn from: a project
+  // the board does not name is not one the hub forwards to.
+  const repoOf = async (project) => {
+    const b = await board.get()
+    const groups = (b.value && b.value.ok && b.value.data && b.value.data.groups) || {}
+    const row = Object.values(groups).flat().find((r) => r && r.project === project && r.repo)
+    return row ? row.repo : null
+  }
+  render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
   return render
 }
 

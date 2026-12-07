@@ -52,6 +52,8 @@ pages, which live on different servers.
 - A spec's pages from its project's review server open inside the hub's
   shell, at the hub's address; a project server that cannot be reached is
   drawn as cannot tell, never as empty (proven by `hub-server.test.js`).
+- A verdict pressed on a spec's page inside the hub is forwarded to the
+  project's server untouched (proven by `hub-forward.test.js`).
 - Check's Ask later and Yes are kept in the hub's own state; the hub
   accepts no other write (proven by `hub-server.test.js`).
 - Today shows its own read time, separate from the board's (proven by
@@ -70,8 +72,9 @@ pages, which live on different servers.
    `/<token>/_hub.css` as one file. Rejected: keeping the CSS in `page.js`.
 3. **One shell, served by the hub.** The hub fetches a spec's pages from its
    project's review server and shows them inside its own shell: one address,
-   one look. Writes still go to the project's server, as `feat-hub-verdicts`
-   forwards answers. Rejected: the same shell on both servers, linked
+   one look. Writes still go to the project's server: the page's own
+   verdict POST is forwarded untouched (brought forward from
+   `feat-hub-verdicts` decision 1, 2026-12-07). Rejected: the same shell on both servers, linked
    across, because the address changes on every open. (Settled 2026-12-07.)
 4. **Four places: Now, Today, Parked, Projects.** They replace phase 2's
    Status, Projects matrix and Day. Sidebar and bottom bar are separate
@@ -124,7 +127,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | The hub in the design | ✅ | [02-hub-markup.md](02-hub-markup.md) |
 | 3 | Groups and action types | ✅ | [03-action-types.md](03-action-types.md) |
 | 4 | The shell and four places | ✅ | [04-shell.md](04-shell.md) |
-| 5 | Spec pages inside the shell | ⬜ | [05-spec-pages.md](05-spec-pages.md) |
+| 5 | Spec pages inside the shell | ✅ | [05-spec-pages.md](05-spec-pages.md) |
 | 6 | Check and Parked | ⬜ | [06-check.md](06-check.md) |
 
 ## Open questions
@@ -157,3 +160,7 @@ None.
   tendering), and every command shown needs a Copy button. Copy needs
   script, so the hub carries one small script for it; everything else
   still works with script off. Added to phase 4.
+- 2026-12-07 — Phase 5: the hub forwards the review page's own verdict
+  POST to the project's server, so a verdict pressed inside the hub is not
+  lost. Settled with Reuben over a read-only frame or framing the project
+  server directly. `feat-hub-verdicts` decision 1 is now built here.

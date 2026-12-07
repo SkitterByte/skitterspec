@@ -138,6 +138,9 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         product: typeof r.product === 'string' && r.product ? r.product : null,
         group,
         url: reachable && group !== 'done' ? `http://${host}:${srv.port}/${srv.token ? srv.token + '/' : ''}${encodeURIComponent(r.spec)}` : null,
+        // The hub can show its page: the project's review server is running.
+        // Reached over loopback by the hub, so a loopback-only server counts.
+        served: Boolean(srv) && group !== 'done',
         // Said only where a page is what the row is waiting on.
         serverDown: !srv && Boolean(r.repo) && (r.verb === 'verdict' || r.verb === 'claim'),
       }

@@ -133,17 +133,36 @@ test('stays silent: a branch with no spec is work under way, drawn as running', 
 
 // --- the links ---------------------------------------------------------------------
 
-test('a card on Now opens its item; the item links to the project\'s page only when that server is up', () => {
+test('a card opens its item, and the item shows the spec\'s page through the hub, never the project\'s address', () => {
   const m = buildModel({ board: BOARD, serverFor: up, host: '192.168.0.9', now: NOW })
   const review = m.groups.needsYou.find((x) => x.spec === 'feat-review')
-  assert.strictEqual(review.url, 'http://192.168.0.9:7760/tok/feat-review')
-  assert.strictEqual(m.groups.running[0].url, null, 'beta has no server')
-  assert.strictEqual(m.groups.done[0].url, null, 'a finished spec has no page to open')
+  assert.strictEqual(review.served, true)
+  assert.strictEqual(m.groups.running[0].served, false, 'beta has no server')
+  assert.strictEqual(m.groups.done[0].served, false, 'a finished spec has no page to open')
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /<a class="cd hot on" href="\.\/\?row=alpha%2Ffeat-review" aria-current="true">/)
-  assert.match(html, /<a class="b p" href="http:\/\/192\.168\.0\.9:7760\/tok\/feat-review">Open its page<\/a>/)
-  // On a project's board a card with a page links straight to it.
-  assert.match(renderHubPage(m, { view: 'project', project: 'alpha', now: NOW }), /<a class="cd" href="http:\/\/192\.168\.0\.9:7760\/tok\/feat-parked">/)
+  assert.match(html, /<iframe class="pv" src="\.\/p\/alpha\/feat-review" title="feat-review, its page"><\/iframe>/)
+  assert.match(html, /<details class="st"><summary>Start an agent on it/, 'beside a page, the start line folds away')
+  for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
+    const page = renderHubPage(m, { view, project: 'alpha', row: 'alpha/feat-parked', now: NOW })
+    assert.ok(!page.includes(':7760') && !page.includes('/tok/'), `${view}: the project's server and token never reach the browser`)
+  }
+  // On a project's board a card opens its item too.
+  assert.match(renderHubPage(m, { view: 'project', project: 'alpha', now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
+  // A parked spec opened from its card is the item, though Now does not list it.
+  assert.match(renderHubPage(m, { row: 'alpha/feat-parked', now: NOW }), /<iframe class="pv" src="\.\/p\/alpha\/feat-parked"/)
+})
+
+test('a loopback-only review server is still shown: the hub reaches it over loopback', () => {
+  const local = () => ({ port: 7760, token: null, loopbackOnly: true })
+  assert.strictEqual(buildModel({ board: BOARD, serverFor: local, host: '100.100.1.1', now: NOW }).groups.needsYou[0].served, true)
+})
+
+test('the arrows move through Needs you, in list order, and wrap', () => {
+  const m = buildModel({ board: BOARD, serverFor: up, now: NOW })
+  const html = renderHubPage(m, { row: 'alpha/feat-review', now: NOW })
+  assert.match(html, /<div class="nav">1 of 2<a class="ib" href="\.\/\?row=beta%2Ffeat-due" aria-label="Previous: feat-due">.*<a class="ib" href="\.\/\?row=beta%2Ffeat-due" aria-label="Next: feat-due">/s)
+  assert.doesNotMatch(renderHubPage(m, { row: 'beta/feat-build', now: NOW }), /class="nav"/, 'a running spec is not in the Needs you order')
 })
 
 test('a loopback-only review server is linked from this machine and from nowhere else', () => {
@@ -179,7 +198,7 @@ test('every value is escaped', () => {
   }
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /feat-&lt;script&gt;/)
-  assert.match(html, /href="http:\/\/127\.0\.0\.1:7760\/tok\/feat-%3Cscript%3E"/)
+  assert.match(html, /src="\.\/p\/%3Cb%3Ep%3C%2Fb%3E\/feat-%3Cscript%3E"/)
 })
 
 test('the four places are links in a sidebar and a bottom bar, with no script but Copy\'s', () => {
@@ -219,7 +238,7 @@ test('Now: the item is the row the address names, else the first Needs you row',
   assert.match(first, /<section class="rd" id="item">.*<h1>feat-review<\/h1>/s)
   const second = renderHubPage(m, { row: 'beta/feat-due', now: NOW })
   assert.match(second, /<main class="app open" /, 'a row named: a phone shows the item in place of the list')
-  assert.match(second, /<section class="rd" id="item">.*<h1>feat-due<\/h1>.*<h2 class="h">Check: Its wait should be over: the deploy\.<\/h2>/s)
+  assert.match(second, /<section class="rd" id="item">.*<h1>feat-due<\/h1>.*<div class="mu sm13">Check: Its wait should be over: the deploy\.<\/div>/s)
   assert.match(second, /<a class="b gh bk only-narrow" href="\.\/">/, 'a way back to the list on a phone')
   const unknown = renderHubPage(m, { row: 'nobody/nothing', now: NOW })
   assert.match(unknown, /<main class="app" /)

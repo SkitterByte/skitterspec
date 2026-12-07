@@ -212,6 +212,12 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .app { min-height:0 }
 .cd .tt:empty, .cd .ss:empty { display:none }
 .rd .bk { display:none }
+/* The spec's own page, from its project's server, inside the item. */
+.rd { min-height:100vh }
+.rd .pv { flex:1;display:block;width:100%;min-height:70vh;border:0;border-top:1px solid var(--line);background:var(--ground) }
+.bd.slim { padding-top:8px;padding-bottom:12px }
+.bd.slim:empty { display:none }
+.c details.st summary { border-top:0;min-height:36px;font-size:13px;color:var(--muted) }
 
 /* Wide screens: the sidebar, never the bottom bar or a phone-only heading. */
 @media not all and (max-width: 760px) {

@@ -169,7 +169,10 @@ function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
 }
 
 /** Where a card goes: the item on Now for a Needs you row, else its page. */
-const cardHref = (r) => (r.group === 'needsYou' ? openHref(r) : r.url || openHref(r))
+// Every card opens its item on Now, which shows the spec's page inside the
+// hub (phase 5). No card links out to a project's server: that address
+// carries the project's token, which the browser is never given.
+const cardHref = (r) => openHref(r)
 
 const DOT = Object.freeze({ needsYou: 'needs', running: 'run', parked: 'wait', done: 'done', backlog: '' })
 const HEADING = Object.freeze({ needsYou: 'Needs you', running: 'Running', parked: 'Parked', done: 'Done today', backlog: 'Backlog' })
@@ -249,31 +252,54 @@ function barHtml(model, place) {
 
 /* ----------------------------------------------------------------- places */
 
+/** The page's own address inside the hub, for a spec with a served page. */
+const pageSrc = (r) => `./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
+
 /**
- * The opened item: what the row needs, how to start an agent on it, and its
- * page. Shown beside the list on a wide screen and in its place on a phone.
+ * The previous and next Needs you items, in list order, as links: moving
+ * through the list without answering anything.
  */
-function itemHtml(r) {
+function arrowsHtml(r, needs) {
+  const at = needs.indexOf(r)
+  if (at < 0 || needs.length < 2) return ''
+  const prev = needs[(at - 1 + needs.length) % needs.length]
+  const next = needs[(at + 1) % needs.length]
+  const arrow = (to, label, d) => `<a class="ib" href="${esc(openHref(to))}" aria-label="${label}: ${esc(to.spec)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"></path></svg></a>`
+  return `<div class="nav">${at + 1} of ${needs.length}${arrow(prev, 'Previous', PATH.back)}${arrow(next, 'Next', PATH.fold)}</div>`
+}
+
+/**
+ * The opened item: what the row needs, and the spec's own page from its
+ * project's review server, inside the hub's shell (decision 3). Where that
+ * server is not running there is no page to show, and the item says so with
+ * the command that starts it. Shown beside the list on a wide screen and in
+ * its place on a phone.
+ */
+function itemHtml(r, needs = []) {
   if (!r) return ''
-  const open = r.url ? `<div><a class="b p" href="${esc(r.url)}">Open its page</a></div>` : ''
   const down = r.serverDown
     ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p>${commandHtml(SERVE)}</section>`
     : ''
-  const start = r.start
-    ? `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">Paste this into a new terminal tab. It opens Claude in the right place and picks the spec up.</p>` +
-      `${commandHtml(r.start)}</div>`
-    : ''
+  const blurb = 'Paste this into a new terminal tab. It opens Claude in the right place and picks the spec up.'
+  // Beside a page the start line folds away; with no page it is the item.
+  const start = !r.start
+    ? ''
+    : r.served
+      ? `<details class="st"><summary>Start an agent on it${svg('fold')}</summary><div class="sec"><p class="mu">${blurb}</p>${commandHtml(r.start)}</div></details>`
+      : `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>`
+  const frame = r.served ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page"></iframe>` : ''
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
-    `<div class="a"><span class="tag">${esc(r.project)}</span><h1>${esc(r.spec)}</h1></div>` +
-    `${r.text ? `<div class="mu sm13">${esc(cap(r.text))}</div>` : ''}</div>` +
-    `<div class="bd"><div><h2 class="h">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}</h2></div>${segsHtml(r)}${open}${down}${start}</div>`
+    `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
+    `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}</div></div>` +
+    `<div class="bd${r.served ? ' slim' : ''}">${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
 
 function nowPlace(model, { row = null, readLine = '' } = {}) {
   const g = model.groups
-  const chosen = row ? [...g.needsYou, ...g.running].find((r) => keyOf(r) === row) || null : null
+  // Any card on any place opens here, so the item is looked up in every group.
+  const chosen = row ? Object.values(g).flat().find((r) => keyOf(r) === row) || null : null
   const shown = chosen || g.needsYou[0] || null
   const projects = model.projects.length + model.cannotTell.length
   const nothing = g.needsYou.length
@@ -284,7 +310,7 @@ function nowPlace(model, { row = null, readLine = '' } = {}) {
     foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
-  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown)}</section>` }
+  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou)}</section>` }
 }
 
 /** Parked: due now, until a date, until something happens. */
