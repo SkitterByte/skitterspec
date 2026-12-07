@@ -106,6 +106,9 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created from the design handoff.
+- 2026-12-07 — Parked: phase 2 waits on the design's second look at the phone
+  layout and the flow between pages. Where it was left is at the end of
+  02-hub-markup.md.
 - 2026-12-07 — Phase 2: parts of the drawings wait on data other specs bring
   (ages, session numbers, here-or-desk, the Day view's standup); each is
   listed with its owner in 02-hub-markup.md. The phone's bottom bar is not

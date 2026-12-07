@@ -5,6 +5,8 @@ github_issue_id: "#475"
 # Phase 2 — The hub in the design 🔄
 
 > Spec: [00-overview.md](00-overview.md)
+> **Blocked on:** manual: the design is having another look at the hub's phone layout and at the flow between the hub, review and spec pages; the revised handoff is expected in `tmp/hub-design/` of the primary checkout
+> **Proven by:** Reuben saying the revised design is back
 
 **Goal:** the hub's three views are drawn as designed on phone and desktop,
 proven by `hub-page.test.js` and a look at both widths.
@@ -69,3 +71,34 @@ What the drawings show that is not built here, and where it belongs:
   written by `/spec-todo`, not by the engine.
 - **The phase bar** is drawn only where the board's text says "phase N of
   M".
+
+## Where this was left (2026-12-07)
+
+Everything is committed; the tree is clean. To pick up: `/spec-resume
+feat-hub-restyle <what happened>`.
+
+- **Open step**: the manual step above. Reuben looked on a phone once and
+  found it "ok for now" but not easy to follow, and the hub, review and spec
+  pages disjointed. Two things from that look were fixed (`649db1f6`: no
+  pane and no repeated pill below 760px). It has not been checked on a
+  desktop or in light theme by a person.
+- **Offered, not yet answered**: (1) give hub rows plain sentences in place
+  of the board's shorthand ("7 of 7 ✅ · clean"), here, before completing;
+  (2) add a restyle of the review tab to `feat-spec-page-questions`, which
+  today embeds the old diff page unchanged. Neither is in any spec.
+- **When the revised design arrives**: read its `HANDOFF.md`, copy the hub
+  screens over `design/` here, and compare with what is built. Screens for
+  other pages go to the specs that own them, as last time (session numbers
+  `feat-agent-names`, spec page `feat-spec-page-questions`, inline answers
+  `feat-hub-verdicts`), each in its own worktree and commit.
+- **The running hub** was started from this worktree
+  (`node packages/common/bin/skitterspec.js hub start`). It keeps the code it
+  started with: after any change to `packages/common/src/hub/`, run `hub
+  stop` then `hub start`. If this worktree is removed while it runs, stop it
+  first and start it from the primary checkout once this has landed.
+- **Not specced, raised more than once**: `status --board --all-projects`
+  takes 26s and `todo --all-projects` 249s on this machine; the hub does not
+  notice a newer engine and restart itself, as the review server does.
+- **The other members** (`feat-agent-names`, `feat-spec-page-questions`,
+  `feat-hub-verdicts`) and `epic-hub` are amended to the first handoff and
+  committed on their own branches, in their own worktrees. None is pushed.
