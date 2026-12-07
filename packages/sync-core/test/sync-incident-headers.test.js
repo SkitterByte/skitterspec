@@ -116,3 +116,25 @@ test('the description carries the related-incident line, identifier first', () =
   const lone = writeSpec(repo(), 'in-progress', 'bug-fix-outage', FIX_OVERVIEW)
   assert.match(normalizeLocal(lone, neutralConfig()).description, /\n\nRelated incident: incident-api-outage$/)
 })
+
+// bug-epic-parent-unseen: an incident linked on its own branch, with no copy in
+// the fix's tree, still resolves — read off the branch, never fetched.
+test('linkedIncident reads a stamp committed only on the incident branch', () => {
+  const { execFileSync } = require('node:child_process')
+  const root = repo()
+  const git = (...a) => execFileSync('git', ['-C', root, ...a], { stdio: ['ignore', 'pipe', 'ignore'] })
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.email', 't@t.t')
+  git('config', 'user.name', 'T')
+  git('config', 'maintenance.auto', 'false')
+  git('config', 'gc.auto', '0')
+  git('commit', '-q', '--allow-empty', '-m', 'init')
+  git('switch', '-q', '-c', 'incident/api-outage')
+  writeSpec(root, 'in-progress', 'incident-api-outage', '---\ntracker_identifier: "#42"\n---\n\n# Incident\n')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'incident')
+  git('switch', '-q', 'main')
+  const config = { ...neutralConfig(), fields: { ...neutralConfig().fields, identifier: 'tracker_identifier' } }
+  const fix = writeSpec(root, 'in-progress', 'bug-fix-outage', FIX_OVERVIEW)
+  assert.deepStrictEqual(linkedIncident(fix, config), { name: 'incident-api-outage', identifier: '#42', found: true })
+})

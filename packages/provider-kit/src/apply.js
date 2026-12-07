@@ -231,8 +231,14 @@ async function applyInner({
   // and skipped, and a tracker with no way to say "parent" says so.
   const epic = result.issue ? linkedEpic(snapshotDir, config) : null
   if (epic) {
-    if (!epic.identifier) {
-      lines.push(`  !! epic ${epic.name} is not linked yet — parent skipped (push the epic first)`)
+    if (!epic.identifier && !epic.found) {
+      // Looked for here, in every worktree and on every branch: name what is
+      // missing, not a step that may already have been done.
+      lines.push(
+        `  !! epic ${epic.name} not found on this branch, in a worktree or on any branch — parent skipped (/spec-push this spec once the epic's stamp is there)`,
+      )
+    } else if (!epic.identifier) {
+      lines.push(`  !! epic ${epic.name} is not linked yet — parent skipped (push the epic, then /spec-push this spec)`)
     } else if (typeof ops.setParent !== 'function') {
       lines.push(`  epic ${epic.identifier}: this tracker cannot express a parent here — skipped`)
     } else {

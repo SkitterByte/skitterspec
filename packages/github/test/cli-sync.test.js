@@ -1193,3 +1193,87 @@ test('--hold-state with --send-held is refused before any write', async () => {
   assert.match(r.out, /two runs, not one/)
   assert.deepStrictEqual(adapter.calls, [])
 })
+
+// --- bug-epic-parent-unseen ------------------------------------------------------
+// Under `land.specDocs: "branch"` an epic's stamp lives on ITS branch, or only
+// in its worktree, until that branch lands. A member pushed from its own tree
+// must still find it there. Fixtures are real git repos in a temp folder.
+
+function epicGitRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-epic-git-'))
+  const dir = path.join(root, 'repo')
+  fs.mkdirSync(path.join(dir, 'specs', '.core'), { recursive: true })
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf-8' })
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.email', 't@t.t')
+  git('config', 'user.name', 'T')
+  git('config', 'maintenance.auto', 'false')
+  git('config', 'gc.auto', '0')
+  fs.writeFileSync(path.join(dir, CONFIG_FILE), JSON.stringify({ github: GH }))
+  git('add', '-A')
+  git('commit', '-q', '-m', 'init')
+  const member = path.join(dir, 'specs', 'backlog', 'feat-gen')
+  fs.mkdirSync(member, { recursive: true })
+  fs.writeFileSync(path.join(member, '00-overview.md'), '# Gen\n\n> **Epic:** epic-library\n\n## Problem\n\nP.\n')
+  fs.writeFileSync(path.join(member, '01-x.md'), '# Phase 1 — X ⬜\n\n**Goal:** x.\n')
+  return { root, dir, git }
+}
+
+function writeEpic(tree, identifier) {
+  const epic = path.join(tree, 'specs', 'backlog', 'epic-library')
+  fs.mkdirSync(epic, { recursive: true })
+  const fm = identifier ? `---\ngithub_identifier: "${identifier}"\n---\n\n` : ''
+  fs.writeFileSync(path.join(epic, '00-overview.md'), `${fm}# Library\n\n> **Type:** Epic\n\n## Problem\n\nWhy.\n`)
+}
+
+test('a member finds its epic stamped only, uncommitted, in the epic worktree', async () => {
+  const { root, dir, git } = epicGitRepo()
+  const wt = path.join(root, 'epic-wt')
+  git('worktree', 'add', '-q', wt, '-b', 'epic/library', 'main')
+  writeEpic(wt, '#40')
+  const adapter = fakeAdapter()
+  const r = await applySpec(dir, 'feat-gen', adapter)
+  assert.strictEqual(r.code, 0, r.out)
+  assert.deepStrictEqual(adapter.calls.filter((c) => c[0] === 'setParent').map((c) => c[2]), ['#40'])
+  assert.doesNotMatch(r.out, /not linked yet/)
+})
+
+test('a member finds its epic stamped only on the epic branch, no worktree', async () => {
+  const { dir, git } = epicGitRepo()
+  git('switch', '-q', '-c', 'epic/library')
+  writeEpic(dir, '#40')
+  git('add', '--', 'specs/backlog/epic-library')
+  git('commit', '-q', '-m', 'epic')
+  git('switch', '-q', 'main')
+  const adapter = fakeAdapter()
+  const r = await applySpec(dir, 'feat-gen', adapter)
+  assert.strictEqual(r.code, 0, r.out)
+  assert.deepStrictEqual(adapter.calls.filter((c) => c[0] === 'setParent').map((c) => c[2]), ['#40'])
+})
+
+test('a member linked before its epic was visible gains the parent on a later push', async () => {
+  const { dir, git } = epicGitRepo()
+  const adapter = fakeAdapter()
+  const first = await applySpec(dir, 'feat-gen', adapter)
+  assert.strictEqual(first.code, 0, first.out)
+  assert.strictEqual(adapter.calls.filter((c) => c[0] === 'setParent').length, 0)
+  // The epic is linked and committed on its own branch afterwards.
+  git('switch', '-q', '-c', 'epic/library')
+  writeEpic(dir, '#40')
+  git('add', '--', 'specs/backlog/epic-library')
+  git('commit', '-q', '-m', 'epic')
+  git('switch', '-q', 'main')
+  const r = await applySpec(dir, 'feat-gen', adapter)
+  assert.strictEqual(r.code, 0, r.out)
+  assert.deepStrictEqual(adapter.calls.filter((c) => c[0] === 'setParent').map((c) => c[2]), ['#40'])
+  assert.match(r.out, /parent set: #\d+ under epic #40/)
+})
+
+test('an epic found nowhere says so, rather than "push the epic first"', async () => {
+  const { dir } = epicGitRepo()
+  const adapter = fakeAdapter()
+  const r = await applySpec(dir, 'feat-gen', adapter)
+  assert.strictEqual(r.code, 0, r.out)
+  assert.doesNotMatch(r.out, /not linked yet/)
+  assert.match(r.out, /epic epic-library not found on this branch, in a worktree or on any branch/)
+})

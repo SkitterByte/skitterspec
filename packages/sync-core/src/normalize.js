@@ -16,7 +16,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const { siblingRoots } = require('./specroots.js')
+const { findSiblingSpec } = require('./sibling-spec.js')
 const { dialectOf } = require('./dialect.js')
 const { headerRaw } = require('./header.js')
 const { descriptionMode, wrapBlock, specBlockInner, phaseBlockInner } = require('./summary.js')
@@ -509,53 +509,44 @@ function parseLanes(value) {
   return n > 0 ? n : null
 }
 
+// The identifier stamped on an overview's text, via the provider's own
+// `fields.identifier`, or null.
+function stampedIdentifier(config) {
+  const idField = config && config.fields && config.fields.identifier
+  return (text) => {
+    if (!idField) return null
+    const { data } = parseFrontmatter(text)
+    return data[idField] != null ? String(data[idField]) : null
+  }
+}
+
+function overviewFileOf(config) {
+  return (config && config.snapshot && config.snapshot.overviewFile) || '00-overview.md'
+}
+
 // Resolve a fix spec's `> **Incident:**` header to the incident spec it names:
-// its folder in any lifecycle bucket, and the tracker identifier stamped on it
-// (via the provider's own `fields.identifier`). `identifier: null` means the
-// incident exists but is not linked yet — report and carry on, never fail the
-// push over it. No header at all returns null.
+// its overview and the tracker identifier stamped on it. `identifier: null`
+// means not linked yet (`found: true`) or not found at all (`found: false`) —
+// report and carry on, never fail the push over it. No header returns null.
+//
+// Looked for in this tree, then every worktree, then every branch
+// (`sibling-spec.js`): buckets are branch-local truth, so an incident on its
+// own unlanded branch is invisible to this tree alone.
 function linkedIncident(snapshotDir, config) {
   const { incident } = specHeaders(snapshotDir, config)
   if (!incident) return null
-  const overviewFile = (config && config.snapshot && config.snapshot.overviewFile) || '00-overview.md'
-  // Its own specs root first, then every other product's (`specroots.js`).
-  for (const root of siblingRoots(snapshotDir))
-  for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const file = path.join(root, bucket, incident, overviewFile)
-    if (!fs.existsSync(file)) continue
-    const { data } = parseFrontmatter(fs.readFileSync(file, 'utf-8'))
-    const idField = config && config.fields && config.fields.identifier
-    const identifier = idField && data[idField] != null ? String(data[idField]) : null
-    return { name: incident, identifier, found: true }
-  }
-  // A FOLDER NOT ON DISK IS NOT PROOF THE INCIDENT DOES NOT EXIST — buckets
-  // are branch-local truth, so an incident on its own unlanded branch is
-  // invisible here. The caller reports "not linked yet" and carries on.
-  return { name: incident, identifier: null, found: false }
+  return findSiblingSpec(snapshotDir, incident, overviewFileOf(config), stampedIdentifier(config))
 }
 
 // A member spec's `> **Epic:**` resolved the way `linkedIncident` resolves its
-// header: the epic's folder in any bucket and its stamped identifier, or
-// `identifier: null` when the epic is not linked yet (report and carry on —
-// never mint the other). No header returns null.
-//
-// A FOLDER NOT ON DISK IS NOT PROOF THE EPIC DOES NOT EXIST, for the reason
-// `linkedIncident` gives: buckets are branch-local truth.
+// header. Under `land.specDocs: "branch"` an epic's stamp sits on its own
+// branch, or uncommitted in its worktree, while each member is linked from
+// another (bug-epic-parent-unseen) — which is why the lookup reaches past
+// this tree. No header returns null.
 function linkedEpic(snapshotDir, config) {
   const { epic } = specHeaders(snapshotDir, config)
   if (!epic) return null
-  const overviewFile = (config && config.snapshot && config.snapshot.overviewFile) || '00-overview.md'
-  // Its own specs root first, then every other product's (`specroots.js`).
-  for (const root of siblingRoots(snapshotDir))
-  for (const bucket of ['in-progress', 'backlog', 'complete', 'cancelled']) {
-    const file = path.join(root, bucket, epic, overviewFile)
-    if (!fs.existsSync(file)) continue
-    const { data } = parseFrontmatter(fs.readFileSync(file, 'utf-8'))
-    const idField = config && config.fields && config.fields.identifier
-    const identifier = idField && data[idField] != null ? String(data[idField]) : null
-    return { name: epic, identifier, found: true }
-  }
-  return { name: epic, identifier: null, found: false }
+  return findSiblingSpec(snapshotDir, epic, overviewFileOf(config), stampedIdentifier(config))
 }
 
 // The member's one-line pointer to its epic. Part of the PROJECTION, like the
