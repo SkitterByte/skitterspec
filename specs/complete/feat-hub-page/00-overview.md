@@ -112,6 +112,7 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created.
+- 2026-12-07 — Completed; all phases done, tests green.
 - 2026-12-07 — Phase 3 manual step done: the page was read on a phone and
   looked right.
 - 2026-12-07 — A full design came back after phase 1 (session numbers, a
