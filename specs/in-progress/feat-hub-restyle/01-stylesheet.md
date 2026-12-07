@@ -2,7 +2,7 @@
 github_issue_id: "#474"
 ---
 
-# Phase 1 — The stylesheet, served ⬜
+# Phase 1 — The stylesheet, served 🔄
 
 > Spec: [00-overview.md](00-overview.md)
 

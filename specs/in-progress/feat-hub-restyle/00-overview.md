@@ -96,7 +96,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The stylesheet, served | ⬜ | [01-stylesheet.md](01-stylesheet.md) |
+| 1 | The stylesheet, served | 🔄 | [01-stylesheet.md](01-stylesheet.md) |
 | 2 | The hub in the design | ⬜ | [02-hub-markup.md](02-hub-markup.md) |
 
 ## Open questions
