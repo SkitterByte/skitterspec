@@ -97,7 +97,7 @@ test('the stylesheet names no web font, no remote file and no emoji', () => {
 
 test('the two files are joined, tokens first, under an address that changes with them', () => {
   const sheet = hubCss()
-  assert.ok(sheet.text.indexOf('--ground') < sheet.text.indexOf('.hub{'), 'tokens come before the rules that use them')
+  assert.ok(sheet.text.indexOf('--ground') < sheet.text.search(/\.hub\s*\{/), 'tokens come before the rules that use them')
   assert.match(sheet.href, /^\.\/_hub\.css\?v=[0-9a-f]{10}$/)
   const other = hubCss({ fsImpl: { readFileSync: () => 'a{}' } })
   assert.notStrictEqual(other.href, sheet.href, 'different text, different address')
@@ -143,20 +143,22 @@ test('the stylesheet answers behind the token and not in front of it', async () 
 
 // --- linked ------------------------------------------------------------------------
 
-const EMPTY = { ok: true, data: { groups: { needsYou: [], running: [], waiting: [], done: [] }, cannotTell: [] } }
+const EMPTY = { ok: true, data: { groups: { needsYou: [], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } }
 
-test('the page links the one stylesheet and carries class="hub" on its body', async () => {
+test('the page links the one stylesheet and carries class="hub c" on its body', async () => {
   const html = renderHubPage(buildModel({ board: EMPTY }), { cssHref: './_hub.css?v=abc' })
   assert.match(html, /<link rel="stylesheet" href="\.\/_hub\.css\?v=abc">/)
   assert.strictEqual((html.match(/<link rel="stylesheet"/g) || []).length, 1)
-  assert.match(html, /<body class="hub">/)
+  assert.match(html, /<body class="hub c">/)
   const served = await hubRenderer({ run: async () => EMPTY, cssHref: './_hub.css?v=xyz' })({})
   assert.match(served, /href="\.\/_hub\.css\?v=xyz"/)
 })
 
 test('the page names no colour of its own: the palette is the design\'s', () => {
-  const html = renderHubPage(buildModel({ board: EMPTY }))
-  const style = /<style>([\s\S]*?)<\/style>/.exec(html)[1]
-  assert.doesNotMatch(style, /#[0-9a-f]{3,8}\b/i, 'no hex colour in the page\'s own style block')
-  assert.doesNotMatch(style, /prefers-color-scheme/, 'theming belongs to tokens.css')
+  for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
+    const html = renderHubPage(buildModel({ board: EMPTY }), { view, project: 'x' })
+    assert.doesNotMatch(html, /<style/i, `${view}: the page has no style block of its own`)
+    const inline = [...html.matchAll(/style="([^"]*)"/g)].map((m) => m[1]).join(';')
+    assert.doesNotMatch(inline, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i, `${view}: an inline style names a colour only through a token`)
+  }
 })

@@ -139,15 +139,19 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   if (!token || segments[0] !== token) return { kind: 'notfound' }
   const verb = String(method || 'GET').toUpperCase()
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
-  // The two groupings are one page read two ways, so they share an address;
-  // an unknown `view` is the default one, not an error.
+  // The places share the index address, told apart by the query. An
+  // unknown `view` is Now, not an error. `?view=project`, the first design's
+  // matrix, now lives at Projects: it is sent there, so a bookmark still opens.
   if (segments.length === 1) {
-    const view = new URLSearchParams(rawQuery || '').get('view') === 'project' ? 'project' : 'status'
-    return { kind: 'index', view }
+    const q = new URLSearchParams(rawQuery || '')
+    const view = q.get('view')
+    if (view === 'project') return { kind: 'redirect', to: './?view=projects' }
+    if (q.get('project')) return { kind: 'index', view: 'project', project: q.get('project') }
+    return { kind: 'index', view: view === 'parked' || view === 'projects' ? view : 'now' }
   }
   // `_day`, not `day`: a leading underscore can never be a spec's name, which
   // keeps this address free when spec pages arrive beside it.
-  if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'day' }
+  if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'index', view: 'today' }
   if (segments.length === 2 && segments[1] === CSS_ROUTE) return { kind: 'css' }
   return { kind: 'notfound' }
 }
@@ -203,9 +207,9 @@ function hostOf(req) {
 }
 
 /**
- * The server. `render({ view, host })` returns the page's HTML and may be
- * async; `view` is `status`, `project` or `day`. A render that throws answers
- * 500 and the server stays up.
+ * The server. `render({ view, host, row, project })` returns the page's HTML
+ * and may be async; `view` is `now`, `today`, `parked`, `projects` or
+ * `project`. A render that throws answers 500 and the server stays up.
  */
 function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
   return http.createServer(async (req, res) => {
@@ -217,14 +221,15 @@ function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
+    if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
     // A HEAD asks whether the page is there, not what is on it: answering
     // without a render keeps a liveness check from costing a board read.
     if (req.method === 'HEAD') return send(200, '')
     try {
-      // Which Needs you row the detail pane shows. Read here, not in the
-      // route: it changes what is drawn, never which page is asked for.
+      // Which item Now opens. Read here, not in the route: it changes what
+      // is drawn, never which page is asked for.
       const row = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('row')
-      return send(200, await render({ view: route.kind === 'day' ? 'day' : route.view, host: hostOf(req), row }))
+      return send(200, await render({ view: route.view, host: hostOf(req), row, project: route.project || null }))
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -289,10 +294,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  const render = async ({ view = 'status', host = '127.0.0.1', row = null } = {}) => {
-    const [b, d] = await Promise.all([board.get(), view === 'day' ? day.get() : null])
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, project = null } = {}) => {
+    const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at) })
-    return renderHubPage(model, { view, row, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: view === 'day' ? d.refreshing : b.refreshing, cssHref })
+    return renderHubPage(model, { view, row, project, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
   }
   render.warm = () => {
     board.warm()

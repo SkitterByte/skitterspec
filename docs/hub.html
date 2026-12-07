@@ -4,7 +4,7 @@ covers:
   - packages/common/src/hub/**
   - packages/common/assets/commands/spec-hub.md
   - packages/common/src/env/board.js
-verified: 8cd1e6cd5079
+verified: 273e9e701b83
 -->
 <html lang="en">
 <head>
@@ -575,18 +575,19 @@ verified: 8cd1e6cd5079
   <div class="wrap">
     <div class="section-head reveal">
       <div class="eyebrow">The page</div>
-      <h2>Three views of the same work, on a phone or a desk.</h2>
-      <p class="lede">The rows are the terminal board's: <span class="m">skitterspec status --board --all-projects</span>. The page and the terminal cannot disagree, because the page asks the same command.</p>
+      <h2>Four places, one list, the same on a phone or a desk.</h2>
+      <p class="lede">The rows are the terminal board's: <span class="m">skitterspec status --board --all-projects</span>. The page and the terminal cannot disagree, because the page asks the same command, and the board says what each row needs, so the page maps nothing itself.</p>
     </div>
     <ol class="plain reveal">
-      <li><b>Status.</b> <b>Needs you</b> is a box of its own: a review waiting for a verdict, a finished spec to complete, a wait that is due. Each row leads with a tile and a word for the kind of thing it is, then the project and the spec. Beside it sit <b>Running</b>, <b>Waiting</b> with what each is waiting on and until when, and <b>Done today</b>, with a phase bar where the board says which phase a spec is on.</li>
-      <li><b>Projects.</b> The same rows as a grid, a row per project and a column per group. On a narrow screen it is a list per project, most urgent first.</li>
-      <li><b>Day.</b> Where each project was left on the last day you worked, what is in the way, and today so far. This is <span class="m">skitterspec todo --all-projects</span>, and the header says when it was read separately from the board, because it is read less often.</li>
+      <li><b>Now.</b> <b>Needs you</b>, then <b>Running</b>. Every Needs you row is one of eight action types: <b>Review</b> (a phase waits for a verdict), <b>Pick up</b> (a verdict nobody was listening for), <b>Continue</b>, <b>Complete</b>, <b>Check</b> (a parked spec has come due), <b>Look</b> (skitterspec could not tell), and <b>Question</b> and <b>Steps</b>, which arrive with the spec page. Orange means an agent has stopped until you act, amber is a Check, grey can wait.</li>
+      <li><b>Today.</b> To do, Doing, Done and Parked from the board, then where each project was left on the last day you worked. That part is <span class="m">skitterspec todo --all-projects</span>, and it says when it was read separately from the board, because it is read less often.</li>
+      <li><b>Parked.</b> Every parked spec, in three columns: due now, until a date, and until something happens. A due one also shows under Needs you, as Check.</li>
+      <li><b>Projects.</b> One board per project: Backlog, Parked, Running, Needs you and Done today as columns on a desk, as groups that fold on a phone.</li>
     </ol>
     <div class="reveal">
-      <p class="lede"><b>Backlog specs sit apart.</b> The board files specs not started yet under <b>Backlog</b>, and a spec held by a wait under <b>Parked</b>. On the page backlog specs are in their own closed group, <b>Ready to start</b>, at the bottom, and parked ones under <b>Waiting</b>, so the things actually waiting on you are not buried.</p>
-      <p class="lede"><b>One layout rule.</b> At 760 pixels and wider, Status is three columns: the Needs you list, a detail pane for the row you picked, and the quieter groups. Below that it is one column in the same order. There is no script on the page: the views and the pane are links, so it works with JavaScript off.</p>
-      <p class="lede"><b>A row leads to its page when there is one.</b> Picking a Needs you row shows it in the pane, with a button to its page on that project's review server, through the same door you used to reach the hub. Where that server is not running, the pane says so and names the command that starts it. Other rows link straight to their page. The hub starts nothing itself, and the pane has nothing to answer with: verdicts are given on the spec's own page.</p>
+      <p class="lede"><b>One card everywhere.</b> Each spec is the same card on every place: its action type's icon, the spec, the project, and a sentence in plain words (<i>Every phase is done</i>, not <i>7 of 7 · clean</i>), with a phase bar where the board names a phase.</p>
+      <p class="lede"><b>One layout rule.</b> At 760 pixels and wider the places are a sidebar, and Now shows the list beside the item you opened. Below that the places are four buttons at the foot of the screen, and an opened item takes the list's place, with a way back. Groups fold, and the page title carries the Needs you count, so a browser tab shows it. There is no script: places, cards and groups are links and <span class="m">details</span>, so it works with JavaScript off.</p>
+      <p class="lede"><b>An item says how to start an agent on it.</b> Opening a card shows what it needs, a button to its page on that project's review server when that server is running (through the same door you used to reach the hub), and the whole line to paste into a new terminal tab to start Claude on it: the folder, <span class="m">claude</span>, and the slash command. Where the review server is not running and the row waits on a verdict, it says so and names the command that starts it. The hub has nothing to answer with yet: verdicts are given on the spec's own page.</p>
       <p class="lede"><b>It shows the last read, at once.</b> Reading every project takes time: tens of seconds for the board, minutes for the day. The hub keeps the last answer in memory, serves it immediately with the time it was read, and reads again in the background. The header says <i>reading again</i> while it does; reload to see the new one.</p>
     </div>
   </div>

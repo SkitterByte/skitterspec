@@ -82,44 +82,24 @@ function reviewServerFor(repo, { fsImpl = fs, alive = isAlive, pidOf = readPid }
   return { port: settings.port, token: settings.token || null, loopbackOnly }
 }
 
-// What a row needs, in a word, from the board's verb. An unknown verb keeps
-// its own name: it is listed, never dropped.
-const KIND = Object.freeze({
-  claim: 'verdict waiting',
-  verdict: 'review',
-  complete: 'complete',
-  next: 'next phase',
-  ask: 'ask',
-  due: 'due',
-  idle: 'idle',
-  start: 'ready',
-  'cannot-tell': 'cannot tell',
-  building: 'building',
-  held: 'held',
-  blocked: 'waiting',
-  parked: 'waiting',
-  done: 'done',
-})
+// The board's five groups, in the order its JSON is read (feat-hub-restyle,
+// phase 3). The page draws them by these names.
+const GROUP_ORDER = ['needsYou', 'running', 'parked', 'done', 'backlog']
 
-// The board's groups as this page draws them, until phase 4 of
-// feat-hub-restyle redraws the page to the board's own five. The engine's
-// Parked is this page's Waiting, and its Backlog this page's Ready to start
-// — except a blocked backlog spec, which was always drawn as waiting.
-const GROUP_ORDER = ['needsYou', 'running', 'parked', 'waiting', 'done', 'backlog']
-const PAGE_GROUP = Object.freeze({ parked: 'waiting', backlog: 'ready' })
+// The action types this page knows how to draw (inflight.js ACTION_TYPES).
+// Anything else on a Needs you row is drawn as `look`: listed, never dropped.
+const TYPES = new Set(['question', 'review', 'steps', 'pickup', 'continue', 'complete', 'check', 'look'])
 
 /**
  * The board as the page draws it. PURE — `board` is `readBoard`'s answer and
  * `serverFor(repo)` is `reviewServerFor`, injected.
  *
- * A BACKLOG SPEC IS NOT "NEEDS YOU" HERE. The terminal board lists every
- * ready spec there, which is right for a list read top to bottom and wrong
- * for a page whose first group is "what is waiting on me now": sixteen specs
- * nobody has started bury the one review that is. They get their own group,
- * `ready`, drawn last and closed.
+ * The groups, the action type, the start line and the sentence are the
+ * engine's (decision 5): this maps no verbs. A Needs you row with no type —
+ * an older engine, or a verb this page does not know — is `look`.
  */
 function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = new Date() }) {
-  const model = { readAt: now.toISOString(), ok: false, reason: null, groups: { needsYou: [], running: [], waiting: [], done: [], ready: [] }, projects: [], cannotTell: [] }
+  const model = { readAt: now.toISOString(), ok: false, reason: null, groups: Object.fromEntries(GROUP_ORDER.map((k) => [k, []])), projects: [], cannotTell: [] }
   if (!board || !board.ok) {
     model.reason = (board && board.reason) || 'the board could not be read'
     return model
@@ -137,9 +117,8 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
     return servers.get(repo)
   }
   const byProject = new Map()
-  for (const key of GROUP_ORDER) {
-    for (const r of Array.isArray(groups[key]) ? groups[key] : []) {
-      const group = r.verb === 'start' ? 'ready' : r.verb === 'blocked' ? 'waiting' : PAGE_GROUP[key] || key
+  for (const group of GROUP_ORDER) {
+    for (const r of Array.isArray(groups[group]) ? groups[group] : []) {
       const srv = r.repo ? server(r.repo) : null
       // A link is offered only where it can open: the project's server is up,
       // and it is reachable from where this page was asked for.
@@ -149,10 +128,11 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         repo: r.repo || null,
         spec: r.spec,
         verb: r.verb || null,
-        // A `/no-spec` branch has no document and so no verb: that is work
-        // under way, not something that could not be read.
-        kind: KIND[r.verb] || r.verb || (r.text === '(no spec)' ? 'no spec' : 'cannot tell'),
+        type: group === 'needsYou' ? (TYPES.has(r.type) ? r.type : 'look') : null,
         text: r.text || '',
+        // An older engine sends no sentence: its shorthand is the next best.
+        sentence: r.sentence || r.text || '',
+        start: typeof r.start === 'string' && r.start ? r.start : null,
         group,
         url: reachable && group !== 'done' ? `http://${host}:${srv.port}/${srv.token ? srv.token + '/' : ''}${encodeURIComponent(r.spec)}` : null,
         // Said only where a page is what the row is waiting on.
@@ -217,4 +197,4 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
   }
 }
 
-module.exports = { runCli, readBoard, readDay, reviewServerFor, buildModel, cached, KIND, BOARD_TIMEOUT_MS, DAY_TIMEOUT_MS }
+module.exports = { runCli, readBoard, readDay, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS, DAY_TIMEOUT_MS }

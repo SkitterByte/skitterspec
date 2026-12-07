@@ -1,22 +1,23 @@
 'use strict'
 
 /**
- * The hub page, in the agreed design (feat-hub-restyle;
- * `specs/…/feat-hub-restyle/design/`). The classes are the design's, from
- * `assets/hub/hub.css`: `top`, `split`, `needbox`, `row`, `tile`, `list`,
- * `group`, `state`, `mx`. Desktop is a list beside a detail pane beside the
- * quieter groups; below 760px the same markup is one column.
+ * The hub page, in the second design (feat-hub-restyle, decision 4;
+ * `specs/…/feat-hub-restyle/design/`). Four places, Now, Today, Parked and
+ * Projects, in a sidebar on a wide screen and a bar at the foot of a phone.
+ * Both are always in the page and the stylesheet picks one at 760px. One
+ * card (`cd`) everywhere: the action type's icon, the spec, the project's
+ * badge, the sentence, and the phase bar where the board names a phase.
  *
  * PURE: a model in, HTML out. Every value is escaped — spec names, wait text
- * and prompts all come from files and transcripts the page did not write.
+ * and start lines all come from files the page did not write.
  *
- * NO SCRIPT. The views are links, and so is the detail pane: a row links to
- * `?row=<project>/<spec>`, and the pane shows that row. The page works with
- * JavaScript off, and a refresh is a reload.
+ * NO SCRIPT. Places and cards are links. A card on Now opens the item at
+ * `?row=<project>/<spec>`: beside the list on a wide screen, in its place on
+ * a phone. Groups are `details`, so they fold without script.
  *
- * LINKS ONLY. The pane says what a row needs and links to its page. The
- * answer buttons and the note field the design draws there belong to
- * `feat-hub-verdicts`.
+ * LINKS ONLY. The item says what a row needs, how to start an agent on it
+ * and where its page is. Answering from here is `feat-hub-verdicts`'; the
+ * spec's own pages inside this shell are phase 5's.
  */
 
 const { blockedText } = require('../tada/todo.js')
@@ -25,30 +26,8 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 }
 
-// The little this page needs that the design's stylesheet does not carry:
-// the frame that lets `split` fill the window, and the two classes that pick
-// the matrix or the stacked list by width. No colour is named here; 760px is
-// the stylesheet's own breakpoint.
-const CSS = `
-body.hub { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
-@media (max-width: 759.98px) { .only-wide { display: none !important; } }
-@media (min-width: 760px) { .only-narrow { display: none !important; } }
-details.ready > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 650; }
-`
-
-// The design's five icons, by what a row needs. Decorative: the kind is
-// always written beside the tile.
-const ICON = Object.freeze({
-  review: 'M8 2.5v6M5 5.5h6M5 12.5h6',
-  question: 'M5.2 6a2.8 2.8 0 1 1 4 2.5C8.3 9 8 9.5 8 10.3M8 13.3v.1',
-  commit: 'M1.5 8H5.3M10.7 8h3.800M8 5.300a2.700 2.700 0 1 1 0 5.400 2.700 2.700 0 0 1 0-5.400',
-  complete: 'M3 8.5l3.300 3.300L13 4.700',
-  steps: 'M6.5 4H14M6.5 8H14M6.5 12H14M2.4 4h.2M2.4 8h.2M2.4 12h.2',
-})
-const ICON_FOR = Object.freeze({ verdict: 'review', claim: 'review', complete: 'complete', next: 'commit', ask: 'question', due: 'question', idle: 'question', 'cannot-tell': 'question', start: 'steps' })
-const icon = (verb) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ICON[ICON_FOR[verb] || 'question']}"></path></svg>`
-
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 function timeOf(iso) {
   const d = new Date(iso)
@@ -56,20 +35,38 @@ function timeOf(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+// The design's icons (NActions.html and the bottom bar). Decorative: the
+// type or place is always written beside the icon.
+const PATH = Object.freeze({
+  question: 'M5.2 6a2.8 2.8 0 1 1 4 2.5C8.3 9 8 9.5 8 10.3M8 13.3v.1',
+  review: 'M8 2.5v6M5 5.5h6M5 12.5h6',
+  steps: 'M6.5 4H14M6.5 8H14M6.5 12H14M2.4 4h.2M2.4 8h.2M2.4 12h.2',
+  pickup: 'M8 2.5v7M5 6.7l3 3 3-3M3 13.3h10',
+  continue: 'M5 3.2l7.2 4.8L5 12.8z',
+  complete: 'M4 14V2.5M4 3h8.5l-2 3 2 3H4',
+  check: 'M3 4h10v9.5H3zM3 7h10M5.5 2.5v3M10.5 2.5v3',
+  look: 'M8 2.2L14.5 13.5H1.5zM8 6.5v3.2M8 11.7v.1',
+  running: 'M13.5 8A5.5 5.5 0 1 1 8 2.5',
+  idle: 'M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M8 5v3.3l2 1.4',
+  now: 'M2.5 9h3l1 2h3l1-2h3M2.5 9l2-6h7l2 6v4.5h-11z',
+  today: 'M8 5.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7',
+  parked: 'M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M8 5v3.3l2 1.4',
+  projects: 'M2.5 3h3v10h-3zM6.5 3h3v6h-3zM10.5 3h3v8h-3z',
+  fold: 'M6 3l5 5-5 5',
+  back: 'M10 3L5 8l5 5',
+})
+const svg = (name, cls = '') => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true"><path d="${PATH[name] || PATH.look}"></path></svg>`
+
+// What each action type is called on a card.
+const TYPE_WORD = Object.freeze({ question: 'Question', review: 'Review', steps: 'Steps', pickup: 'Pick up', continue: 'Continue', complete: 'Complete', check: 'Check', look: 'Look' })
+// An agent has stopped until the reader acts: drawn orange (`hot`).
+const HOT = new Set(['question', 'review', 'steps'])
+
 const SERVE = 'skitterspec spec-env review serve --host 0.0.0.0'
 
-/** A row's address in the detail pane, and the key it is found by. */
+/** A row's key, and the address that opens it on Now. */
 const keyOf = (r) => `${r.project}/${r.spec}`
-const paneHref = (r) => `./?row=${encodeURIComponent(keyOf(r))}#detail`
-
-/**
- * The spec's name behind its session badge. The badge is drawn hollow and
- * holds the project, until `feat-agent-names` gives sessions a number.
- */
-function nameHtml(r, { showProject = true } = {}) {
-  const badge = showProject ? `<span class="sess none">${esc(r.project)}</span>` : ''
-  return `<span class="nm">${badge}<span>${esc(r.spec)}</span></span>`
-}
+const openHref = (r) => `./?row=${encodeURIComponent(keyOf(r))}`
 
 /**
  * The phase bar, read from the board's own words ("phase 2 of 4"). A text
@@ -81,49 +78,45 @@ function segsHtml(r) {
   const at = Number(m[1])
   const of = Number(m[2])
   if (!(at >= 1 && of >= at && of <= 24)) return ''
-  const now = r.group === 'running' ? 'r' : r.group === 'waiting' ? 'w' : 'n'
+  const now = r.group === 'running' ? 'r' : r.group === 'parked' ? 'w' : 'x'
   const cells = Array.from({ length: of }, (_, i) => `<i class="${i < at - 1 ? 'd' : i === at - 1 ? now : 'x'}"></i>`).join('')
   return `<div class="segs" role="img" aria-label="${of} phases, ${at - 1} done">${cells}</div>`
 }
 
-/** A Needs you row: the kind first, on a tile, then the spec. */
-function needRowHtml(r, { on = false, showProject = true, href = null } = {}) {
-  const inner =
-    `<span class="tile">${icon(r.verb)}</span><div class="b"><div class="k">${esc(cap(r.kind))}</div>` +
-    `${nameHtml(r, { showProject })}${r.text ? `<div>${esc(r.text)}</div>` : ''}</div>`
-  return `<a class="row${on ? ' on' : ''}" href="${esc(href || paneHref(r))}"${on ? ' aria-current="true"' : ''}>${inner}</a>`
+function iconFor(r) {
+  if (r.type) return r.type
+  if (r.group === 'running') return 'running'
+  if (r.group === 'done') return 'complete'
+  if (r.group === 'parked') return 'parked'
+  return 'idle'
 }
 
 /**
- * A Needs you row on a narrow screen. There is no pane there, so the row goes
- * straight to the spec's page, as the phone drawing has it. With no page to
- * open it is not a link, and says why where a page is what it waits on.
+ * The one card. `href` makes it a link; without one it is a plain box, and
+ * says why where a page is what it waits on.
  */
-function needRowNarrowHtml(r) {
-  const down = r.serverDown ? `<div class="small muted">Its page is not being served. In that project, run: <span class="mono">${esc(SERVE)}</span></div>` : ''
+function cardHtml(r, { href = null, on = false, badge = true } = {}) {
+  const cls = ['cd', HOT.has(r.type) ? 'hot' : '', r.type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : ''].filter(Boolean).join(' ')
+  const word = r.type ? `<b>${esc(TYPE_WORD[r.type])}</b>` : ''
   const inner =
-    `<span class="tile">${icon(r.verb)}</span><div class="b"><div class="k">${esc(cap(r.kind))}</div>` +
-    `${nameHtml(r)}${r.text ? `<div>${esc(r.text)}</div>` : ''}${down}</div>`
-  return r.url ? `<a class="row" href="${esc(r.url)}">${inner}</a>` : `<div class="row">${inner}</div>`
+    `<span class="ci">${svg(iconFor(r))}</span><span class="nn">${esc(r.spec)}</span>` +
+    `${badge ? `<span class="pb">${esc(r.project)}</span>` : '<span></span>'}` +
+    `<span class="ss">${word}${esc(r.sentence)}</span><span class="tt"></span>${segsHtml(r)}`
+  return href ? `<a class="${cls}" href="${esc(href)}"${on ? ' aria-current="true"' : ''}>${inner}</a>` : `<div class="${cls}">${inner}</div>`
 }
 
-const CHIP = Object.freeze({ waiting: 'wait', done: 'done', running: 'run', ready: '' })
+/** Where a card goes: the item on Now for a Needs you row, else its page. */
+const cardHref = (r) => (r.group === 'needsYou' ? openHref(r) : r.url || openHref(r))
 
-/** Every other row: the spec, a chip for its state, what it says, its bar. */
-function rowHtml(r, { showProject = true } = {}) {
-  const chip = r.group === 'done' ? '' : `<span class="chip ${CHIP[r.group] || ''}">${esc(cap(r.kind))}</span>`
-  const inner = `<div class="b"><div class="line">${nameHtml(r, { showProject })}${chip}</div>${r.text ? `<div>${esc(r.text)}</div>` : ''}${segsHtml(r)}</div>`
-  return r.url ? `<a class="row" href="${esc(r.url)}">${inner}</a>` : `<div class="row">${inner}</div>`
-}
+const DOT = Object.freeze({ needsYou: 'needs', running: 'run', parked: 'wait', done: 'done', backlog: '' })
+const HEADING = Object.freeze({ needsYou: 'Needs you', running: 'Running', parked: 'Parked', done: 'Done today', backlog: 'Backlog' })
 
-const DOT = Object.freeze({ running: 'run', waiting: 'wait', done: 'done', needsYou: 'needs' })
-const HEADINGS = Object.freeze({ needsYou: 'Needs you', running: 'Running', waiting: 'Waiting', done: 'Done today', ready: 'Ready to start' })
-
-function groupHtml(key, rows, opts) {
+/** A group that folds: `details`, open unless told otherwise. */
+function foldHtml(key, rows, { open = true, card = (r) => cardHtml(r, { href: cardHref(r) }) } = {}) {
   if (!rows.length) return ''
   return (
-    `<section><div class="group"><span class="dot ${DOT[key] || ''}"></span><h2>${esc(HEADINGS[key])}</h2><span class="n">${rows.length}</span></div>` +
-    `<div class="list">${rows.map((r) => rowHtml(r, opts)).join('')}</div></section>`
+    `<details${open ? ' open' : ''}><summary><span class="dot ${DOT[key]}" style="width:8px;height:8px"></span>${esc(HEADING[key])}<span class="mu">${rows.length}</span>${svg('fold')}</summary>` +
+    `<div class="stack g8">${rows.map(card).join('')}</div></details>`
   )
 }
 
@@ -132,176 +125,266 @@ function cannotTellHtml(list) {
   return list
     .map(
       (c) =>
-        `<section class="state"><div class="line"><span class="dot none"></span><strong class="mono">${esc(c.project)}</strong> <strong>could not be read</strong></div>` +
-        `<p>${esc(cap(c.reason))}. This says nothing about what is in flight there.</p></section>`,
+        `<section class="state" style="max-width:560px"><h2>${esc(c.project)} could not be read</h2>` +
+        `<p class="mu">${esc(cap(c.reason))}. There is no telling what is in flight there.</p></section>`,
     )
     .join('')
 }
 
-/** Backlog specs: kept, closed, after Done today. The design does not draw them. */
-function readyHtml(rows) {
-  if (!rows.length) return ''
-  return `<details class="ready"><summary>Ready to start <span class="chip">${rows.length}</span></summary><div class="list">${rows.map((r) => rowHtml(r)).join('')}</div></details>`
+/* ----------------------------------------------------------------- shell */
+
+function counts(model) {
+  const g = model.groups
+  return { needs: g.needsYou.length, due: g.needsYou.filter((r) => r.type === 'check').length, parked: g.parked.length }
 }
 
-/** The pane: what the chosen row needs, and the way to its page. */
-function paneHtml(r) {
-  if (!r) return ''
-  const open = r.url
-    ? `<a class="btn pri push" href="${esc(r.url)}">Open its page</a>`
-    : ''
-  const down = r.serverDown
-    ? `<section class="state"><strong>Its page is not being served</strong><p>In that project, run:</p><div class="cmd"><code>${esc(SERVE)}</code></div></section>`
-    : ''
-  const noPage = !r.url && !r.serverDown ? '<p class="small muted">It has no page to open from here. Its next step is in its own terminal tab.</p>' : ''
+/** The sidebar: the four places, each project with what it holds. */
+function sidebarHtml(model, place, { project = null, readLine = '' } = {}) {
+  const c = counts(model)
+  const v = (key, href, label, tail = '') =>
+    `<a class="v${place === key ? ' on' : ''}" href="${href}"${place === key ? ' aria-current="page"' : ''}>${label}${tail}</a>`
+  const projects = model.projects
+    .map((p) => {
+      const n = p.rows.filter((r) => r.group === 'needsYou').length
+      const live = p.rows.filter((r) => r.group !== 'done' && r.group !== 'backlog').length
+      const on = place === 'project' && project === p.name
+      const tail = n ? `<span class="o">${n}</span>` : `<span>${live || ''}</span>`
+      return `<a class="v${on ? ' on' : ''}" href="./?project=${encodeURIComponent(p.name)}"${on ? ' aria-current="page"' : ''}>${esc(p.name)}${tail}</a>`
+    })
+    .join('')
+  const unread = model.cannotTell.map((x) => `<a class="v" href="./?project=${encodeURIComponent(x.project)}">${esc(x.project)}<span>not read</span></a>`).join('')
   return (
-    `<div class="line" style="gap:12px"><span class="tile">${icon(r.verb)}</span><div><div class="t-title">${esc(cap(r.kind))}</div>${nameHtml(r)}</div>${open}</div>` +
-    `<section class="stack g8">${r.text ? `<p>${esc(r.text)}</p>` : ''}${segsHtml(r)}</section>${down}${noPage}`
+    `<nav class="sb" aria-label="Places">` +
+    v('now', './', 'Now', c.needs ? `<span class="o">${c.needs}</span>` : '') +
+    v('today', './_day', 'Today') +
+    v('parked', './?view=parked', 'Parked', c.due ? `<span class="w2">${c.due} due</span>` : c.parked ? `<span>${c.parked}</span>` : '') +
+    `<div class="cap">Projects</div>${projects}${unread}` +
+    `<div class="mu" style="margin-top:auto;padding:8px 10px;font-size:12px">${esc(readLine)}</div></nav>`
   )
 }
 
-function statusView(model, { row = null } = {}) {
+/** The phone's bottom bar: the same four places. */
+function barHtml(model, place) {
+  const c = counts(model)
+  const a = (key, href, label, em = '') =>
+    `<a${place === key ? ' class="on" aria-current="page"' : ''} href="${href}">${svg(key)}${label}${em}</a>`
+  return (
+    `<nav class="nb" aria-label="Places">` +
+    a('now', './', 'Now', c.needs ? `<em>${c.needs}</em>` : '') +
+    a('today', './_day', 'Today') +
+    a('parked', './?view=parked', 'Parked', c.due ? `<em class="wt">${c.due}</em>` : '') +
+    a('projects', './?view=projects', 'Projects') +
+    `</nav>`
+  )
+}
+
+/* ----------------------------------------------------------------- places */
+
+/**
+ * The opened item: what the row needs, how to start an agent on it, and its
+ * page. Shown beside the list on a wide screen and in its place on a phone.
+ */
+function itemHtml(r) {
+  if (!r) return ''
+  const open = r.url ? `<div><a class="b p" href="${esc(r.url)}">Open its page</a></div>` : ''
+  const down = r.serverDown
+    ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p><div class="sx"><pre>${esc(SERVE)}</pre></div></section>`
+    : ''
+  const start = r.start
+    ? `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">Paste this into a new terminal tab. It opens Claude in the right place and picks the spec up.</p>` +
+      `<div class="sx"><div class="t">sh</div><pre>${esc(r.start)}</pre></div></div>`
+    : ''
+  return (
+    `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
+    `<div class="a"><span class="tag">${esc(r.project)}</span><h1>${esc(r.spec)}</h1></div>` +
+    `${r.text ? `<div class="mu sm13">${esc(cap(r.text))}</div>` : ''}</div>` +
+    `<div class="bd"><div><h2 class="h">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}</h2></div>${segsHtml(r)}${open}${down}${start}</div>`
+  )
+}
+
+function nowPlace(model, { row = null, readLine = '' } = {}) {
   const g = model.groups
-  const live = g.needsYou.length + g.running.length + g.waiting.length + g.done.length + g.ready.length
+  const chosen = row ? [...g.needsYou, ...g.running].find((r) => keyOf(r) === row) || null : null
+  const shown = chosen || g.needsYou[0] || null
   const projects = model.projects.length + model.cannotTell.length
-  if (!live && !model.cannotTell.length) {
-    return `<main class="stack g24 pad"><section class="state solid"><h2 class="t-head">Nothing is in flight</h2><p>Every project was read at ${esc(timeOf(model.readAt))}. No spec is running, waiting or asking for you.</p></section></main>`
-  }
-  const chosen = g.needsYou.find((r) => keyOf(r) === row) || g.needsYou[0] || null
-  const n = g.needsYou.length
-  // Drawn twice and chosen by width: beside a pane a row picks what the pane
-  // shows; on a narrow screen there is no pane and a row opens its page.
-  const box = (cls, rows) =>
-    `<section class="needbox ${cls}"><header><h2>${n} need${n === 1 ? 's' : ''} you</h2><div class="small">Across ${projects} project${projects === 1 ? '' : 's'}</div></header>${rows}</section>`
-  const needs = n
-    ? box('only-wide', g.needsYou.map((r) => needRowHtml(r, { on: r === chosen })).join('')) + box('only-narrow', g.needsYou.map(needRowNarrowHtml).join(''))
-    : '<section class="state solid"><h2 class="t-head">Nothing is waiting on you</h2><p>Everything in flight is running or waiting on something else.</p></section>'
-  const quiet = [groupHtml('running', g.running), groupHtml('waiting', g.waiting), groupHtml('done', g.done), cannotTellHtml(model.cannotTell), readyHtml(g.ready)].filter(Boolean).join('')
-  return `<main class="split"><div class="l">${needs}</div><div class="r only-wide" id="detail">${paneHtml(chosen)}</div><div class="x">${quiet}</div></main>`
+  const nothing = g.needsYou.length
+    ? ''
+    : `<p class="mu" style="padding:6px 0 16px">Nothing needs you. ${projects ? `All ${plural(projects, 'project')} were read at ${esc(timeOf(model.readAt))}.` : 'No spec is in flight.'}</p>`
+  const list =
+    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Now</h1>${nothing}<div class="secs">` +
+    foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
+    foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
+    `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
+  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown)}</section>` }
 }
 
-function projectView(model) {
-  if (!model.projects.length && !model.cannotTell.length) {
-    return '<main class="stack g24 pad"><section class="state solid"><h2 class="t-head">Nothing is in flight</h2><p>No project has a spec running, waiting or asking for you.</p></section></main>'
+/** Parked: due now, until a date, until something happens. */
+function parkedPlace(model) {
+  const g = model.groups
+  const due = g.needsYou.filter((r) => r.type === 'check')
+  const dated = g.parked.filter((r) => /\buntil \d{4}-\d{2}-\d{2}\b/.test(r.text))
+  const rest = g.parked.filter((r) => !dated.includes(r))
+  const col = (label, rows) =>
+    `<section><div class="ac" style="padding-bottom:10px;font-size:13px"><span class="dot wait" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${rows.length}</span></div>` +
+    `<div class="stack g8">${rows.length ? rows.map((r) => cardHtml(r, { href: cardHref(r) })).join('') : '<p class="mu sm13">None.</p>'}</div></section>`
+  const body = due.length || g.parked.length
+    ? `<div class="kb k4" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1160px">${col('Due now', due)}${col('Until a date', dated)}${col('Until something happens', rest)}</div>`
+    : '<p class="mu">Nothing is parked.</p>'
+  return {
+    cls: 'app',
+    cols: '200px minmax(0,1fr)',
+    body: `<section class="pg"><h1>Parked</h1><p class="mu sm13" style="padding:4px 0 20px">Waiting on something outside. When one is due it also shows in Needs you, as Check.</p>${body}</section>`,
   }
-  const cols = ['needsYou', 'running', 'waiting', 'done']
-  const count = (k) => model.groups[k].length
-  const head = cols
-    .map((k) => `<th scope="col"><div class="line"><span class="dot ${DOT[k]}"></span><span class="t-head">${esc(HEADINGS[k])}</span><span class="muted" style="font-weight:400">${count(k)}</span></div></th>`)
-    .join('')
-  const cell = (rows, k) => {
-    if (!rows.length) return '<td></td>'
-    const inner = rows.map((r) => (k === 'needsYou' ? needRowHtml(r, { showProject: false, href: r.url || paneHref(r) }) : rowHtml(r, { showProject: false }))).join('')
-    return `<td><div class="list"${k === 'needsYou' ? ' style="border:2px solid var(--needs)"' : ''}>${inner}</div></td>`
-  }
-  const body = model.projects
-    .map((p) => `<tr><th scope="row" style="width:136px;overflow-wrap:anywhere"><span class="mono t-label">${esc(p.name)}</span></th>${cols.map((k) => cell(p.rows.filter((r) => r.group === k), k)).join('')}</tr>`)
-    .join('')
-  // The first column is widened inline: the design sizes it for a three-letter
-  // project code, and until sessions carry one the project's name goes there.
-  const matrix = `<div class="box only-wide" style="padding:16px 24px 8px"><table class="mx" style="min-width:1080px"><thead><tr><th scope="col" style="width:136px"><span class="small muted">Project</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`
-
-  const order = { needsYou: 0, running: 1, waiting: 2, ready: 3, done: 4 }
-  const stacked = model.projects
-    .map((p) => {
-      const rows = p.rows.filter((r) => r.group !== 'ready').sort((a, b) => order[a.group] - order[b.group])
-      if (!rows.length) return ''
-      const n = rows.filter((r) => r.group === 'needsYou').length
-      const list = rows.map((r) => (r.group === 'needsYou' ? needRowHtml(r, { showProject: false, href: r.url || paneHref(r) }) : rowHtml(r, { showProject: false }))).join('')
-      return `<section><div class="group"><h2 class="mono">${esc(p.name)}</h2><span class="n">${n ? `${n} need${n === 1 ? 's' : ''} you` : `${rows.length} in flight`}</span></div><div class="list">${list}</div></section>`
-    })
-    .join('')
-  const tail = `<div class="stack g24 pad">${cannotTellHtml(model.cannotTell)}${readyHtml(model.groups.ready)}</div>`
-  return `<main>${matrix}<div class="stack g24 pad only-narrow">${stacked}</div>${tail}</main>`
 }
 
-/** The day: where each project was left, what is in the way, and today so far. */
-function dayView(day, now = new Date()) {
+/** Projects on a phone: one line each, saying what it holds. */
+function projectsPlace(model) {
+  const line = (name, words, hot) =>
+    `<a class="ln2" style="padding:13px 0;font-size:16px" href="./?project=${encodeURIComponent(name)}"><span>${esc(name)}</span><span style="font-size:14px"${hot ? ' class=""' : ' class="mu"'}>${hot ? `<span style="color:var(--needs-ink)">${esc(words)}</span>` : esc(words)}</span></a>`
+  const lines = model.projects.map((p) => {
+    const n = p.rows.filter((r) => r.group === 'needsYou').length
+    if (n) return line(p.name, `${n} need${n === 1 ? 's' : ''} you`, true)
+    const run = p.rows.filter((r) => r.group === 'running').length
+    const park = p.rows.filter((r) => r.group === 'parked').length
+    return line(p.name, run ? `${run} running` : park ? `${park} parked` : `${p.rows.length} in the backlog or done`, false)
+  })
+  const unread = model.cannotTell.map((c) => line(c.project, 'could not be read', false))
+  const all = [...lines, ...unread]
+  return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Projects</h1>${all.length ? all.join('') : '<p class="mu">No project has a spec.</p>'}</section>` }
+}
+
+// A project's board: its five groups as columns on a wide screen, folding on
+// a phone (the stylesheet stacks `.kb` below 760px; `details` fold there).
+const BOARD_ORDER = ['backlog', 'parked', 'running', 'needsYou', 'done']
+
+function projectPlace(model, name) {
+  const unread = model.cannotTell.find((c) => c.project === name)
+  if (unread) return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1>${cannotTellHtml([unread])}</section>` }
+  const p = model.projects.find((x) => x.name === name)
+  if (!p) {
+    return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1><section class="state" style="max-width:560px;margin-top:16px"><h2>Nothing here</h2><p class="mu">This project has no spec in flight, or is not one the hub reads.</p></section></section>` }
+  }
+  const of = (k) => p.rows.filter((r) => r.group === k)
+  const wide = BOARD_ORDER.map(
+    (k) =>
+      `<div><div class="kh"><span class="dot ${DOT[k]}" style="width:8px;height:8px"></span>${esc(HEADING[k])}<span class="mu">${of(k).length}</span></div>` +
+      `<div class="col">${of(k).map((r) => cardHtml(r, { href: cardHref(r), badge: false })).join('')}</div></div>`,
+  ).join('')
+  const narrow = ['needsYou', 'running', 'parked', 'done', 'backlog']
+    .map((k) => foldHtml(k, of(k), { open: k === 'needsYou' || k === 'running', card: (r) => cardHtml(r, { href: cardHref(r), badge: false }) }))
+    .join('')
+  return {
+    cls: 'app',
+    cols: '200px minmax(0,1fr)',
+    body: `<section class="pg"><div class="ac"><a class="b gh only-narrow" href="./?view=projects">${svg('back', 'ic')}</a><h1 style="font-size:20px;line-height:26px">${esc(p.name)}</h1></div><div class="kb only-wide">${wide}</div><div class="secs only-narrow" style="padding-top:12px">${narrow}</div></section>`,
+  }
+}
+
+/**
+ * Today: what is to do, doing, done and coming due, then where each project
+ * was left. The board is seconds old and the day can be minutes, so the day
+ * says its own read time.
+ */
+function todayPlace(model, day, { dayAt = null, now = new Date() } = {}) {
+  const g = model.groups
+  const title = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+  const said = [
+    g.needsYou.length ? `${g.needsYou.length} need${g.needsYou.length === 1 ? 's' : ''} you` : 'Nothing needs you',
+    g.running.length ? `${g.running.length} ${g.running.length === 1 ? 'is' : 'are'} running` : '',
+    model.cannotTell.length ? `${plural(model.cannotTell.length, 'project')} could not be read` : '',
+  ].filter(Boolean).join(', ')
+  const col = (dot, label, rows) =>
+    `<div><div class="kh"><span class="dot ${dot}" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${rows.length || ''}</span></div>` +
+    `<div class="col">${rows.map((r) => cardHtml(r, { href: cardHref(r) })).join('')}</div></div>`
+  const due = [...g.needsYou.filter((r) => r.type === 'check'), ...g.parked]
+  const board = model.ok
+    ? `<div class="kb k4" style="margin-top:22px">${col('needs', 'To do', g.needsYou.filter((r) => r.type !== 'check'))}${col('run', 'Doing', g.running)}${col('done', 'Done', g.done)}${col('wait', 'Parked', due)}</div>`
+    : ''
+  return {
+    cls: 'app',
+    cols: '200px minmax(0,1fr)',
+    body: `<section class="pg"><h1>${esc(title)}</h1><p class="mu">${esc(said)}.</p>${board}${dayHtml(day, { dayAt, now })}</section>`,
+  }
+}
+
+/** Where each project was left, from the to-do digest. */
+function dayHtml(day, { dayAt = null, now = new Date() } = {}) {
+  const read = dayAt ? ` <span class="mu" style="font-weight:400">read ${esc(timeOf(new Date(dayAt).toISOString()))}</span>` : ''
+  const head = (label) => `<h2 class="h" style="padding-top:28px">${esc(label)}${read}</h2>`
   if (!day || !day.ok) {
     const why = day && day.reason ? day.reason : 'the day could not be read'
-    return `<main class="stack g24 pad"><section class="state"><strong>The day could not be read</strong><p>${esc(cap(why))}. This says nothing about what was done.</p></section></main>`
+    return `${head('Where each project was left')}<section class="state" style="max-width:560px;margin-top:10px"><h2>The day could not be read</h2><p class="mu">${esc(cap(why))}. This says nothing about what was done.</p></section>`
   }
   const todo = day.data || {}
   const projects = Array.isArray(todo.projects) ? todo.projects : []
-  const left = todo.leftOff ? `Left off ${esc(todo.leftOff.label || todo.leftOff.day)}` : `Nothing in the last ${esc(todo.lookbackDays || 14)} days`
-  if (!projects.length) {
-    return `<main class="stack g24 pad"><h2 class="t-head">${left}</h2><section class="state solid"><h2 class="t-head">Nothing in flight</h2><p>No project has a spec open.</p></section></main>`
-  }
-  const leftCol = projects
+  const label = todo.leftOff ? `Left off ${todo.leftOff.label || todo.leftOff.day}` : `Nothing in the last ${todo.lookbackDays || 14} days`
+  if (!projects.length) return `${head(label)}<p class="mu" style="padding-top:6px">No project has a spec open.</p>`
+  const lines = projects
     .map((p) => {
       const rows = (p.groups || []).map((g) => {
-        const name = g.spec ? esc(g.spec) : `${esc(g.branch || '(no branch)')} — no spec`
-        const ticket = g.ticket && g.ticket.id ? `<span class="chip">${esc(g.ticket.id)}</span>` : ''
-        const lines = [
-          g.left && `<div>left: ${esc(g.left)}</div>`,
-          g.prompt && `<div class="small muted">last typed: ${esc(g.prompt)}</div>`,
-          g.inFlight && `<div class="small muted">now: ${esc(g.inFlight.detail || '')}${g.inFlight.next ? ` · next: ${esc(g.inFlight.next)}` : ''}</div>`,
-        ]
-        return `<div class="row"><div class="b"><div class="line"><span class="nm"><span>${name}</span></span>${ticket}</div>${lines.filter(Boolean).join('')}</div></div>`
+        const name = g.spec ? esc(g.spec) : `${esc(g.branch || '(no branch)')}, no spec`
+        const said = [g.left && `left: ${g.left}`, g.inFlight && g.inFlight.detail && `now: ${g.inFlight.detail}`].filter(Boolean).join(' · ')
+        return `<div class="ln2"><span class="mono">${name}</span><span class="mu sm13">${esc(p.name)}</span>${said ? `<p>${esc(said)}</p>` : ''}</div>`
       })
-      const finished = (p.finished || []).map((f) => `<div class="row"><div class="b"><div class="line"><span class="nm"><span>${esc(f)}</span></span><span class="chip done">Finished</span></div></div></div>`)
-      const t = p.today || {}
-      const today = [t.commits && `${t.commits} commit${t.commits === 1 ? '' : 's'}`, t.moves && `${t.moves} move${t.moves === 1 ? '' : 's'}`].filter(Boolean).join(', ')
-      const all = [...rows, ...finished]
-      return (
-        `<section class="stack g8"><div class="line"><h2 class="t-head mono">${esc(p.name)}</h2>${today ? `<span class="small muted push">today: ${esc(today)}</span>` : ''}</div>` +
-        (all.length ? `<div class="list">${all.join('')}</div>` : '<p class="muted">Nothing open here.</p>') +
-        '</section>'
-      )
+      const finished = (p.finished || []).map((f) => `<div class="ln2"><span class="mono">${esc(f)}</span><span class="mu sm13">${esc(p.name)}</span><p>Finished</p></div>`)
+      const blocked = (p.blocked || []).map((b) => `<div class="ln2"><span>${esc(blockedText(b, now))}</span><span class="mu sm13">${esc(p.name)}</span><p>In the way</p></div>`)
+      return [...rows, ...finished, ...blocked].join('')
     })
     .join('')
-  const blocked = projects.flatMap((p) => (p.blocked || []).map((b) => ({ p, b })))
-  const way = blocked.length
-    ? `<div class="list">${blocked.map(({ p, b }) => `<div class="row"><div class="b"><div class="line"><span class="sess none">${esc(p.name)}</span><span class="chip wait">Blocked</span></div><div>${esc(blockedText(b, now))}</div></div></div>`).join('')}</div>`
-    : '<p class="muted">Nothing is in the way.</p>'
-  const notes = (todo.notes || []).map((n) => `<p class="small muted">${esc(n)}</p>`).join('')
-  return (
-    `<main class="cols" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);padding:24px;gap:32px">` +
-    `<div class="stack g24"><h2 class="t-title">${left}${todo.todayLabel ? `<span class="small muted" style="font-weight:400"> · today ${esc(todo.todayLabel)}</span>` : ''}</h2>${leftCol}</div>` +
-    `<div class="stack g24"><section class="stack g8"><h2 class="t-head">In the way</h2>${way}</section>${notes}</div></main>`
-  )
+  const notes = (todo.notes || []).map((n) => `<p class="mu sm13">${esc(n)}</p>`).join('')
+  return `${head(label)}<div style="max-width:784px;padding-top:6px">${lines || '<p class="mu">Nothing open.</p>'}</div>${notes}`
 }
+
+/* ------------------------------------------------------------------ page */
+
+const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', projects: 'Projects', project: 'Projects' })
 
 /**
  * The whole page.
  *
  * @param {object} model  `buildModel`'s answer
  * @param {object} opts
- *   - `view`  `status` (default), `project` or `day`
- *   - `row`   the Needs you row shown in the pane, as `<project>/<spec>`;
- *             the first one when it names none
- *   - `day`   `readDay`'s answer, for the day view
- *   - `dayAt` when that answer was read (ms): it is older than the board's
+ *   - `view`     `now` (default), `today`, `parked`, `projects` or `project`
+ *   - `row`      on Now, the item opened, as `<project>/<spec>`
+ *   - `project`  on `project`, the project whose board to draw
+ *   - `day`      `readDay`'s answer, for Today
+ *   - `dayAt`    when that answer was read (ms): it is older than the board's
  *   - `refreshing` a newer read is under way; the page says so
- *   - `cssHref` where the design's stylesheet is served (`hubCss().href`)
+ *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  */
-function renderHubPage(model, { view = 'status', row = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
-  const needs = model.ok ? model.groups.needsYou.length : 0
-  const nav = (key, href, label) => `<a class="navl${view === key ? ' on' : ''}" href="${href}"${view === key ? ' aria-current="page"' : ''}>${label}</a>`
-  const date = now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-  // Two ages, said apart: the board is seconds old, the day can be minutes.
-  const read = [`${date}, read ${timeOf(model.readAt)}`, view === 'day' && dayAt ? `day read ${timeOf(new Date(dayAt).toISOString())}` : '', refreshing ? 'reading again' : ''].filter(Boolean).join(', ')
-  const pill = needs ? `<a class="pill only-wide" href="./">${needs} need${needs === 1 ? 's' : ''} you</a>` : ''
-  const failed = `<main class="stack g24 pad"><section class="state"><strong>The board could not be read</strong><p>${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p></section></main>`
-  let body
-  if (view === 'day') body = dayView(day, now)
-  else if (!model.ok) body = failed
-  else body = view === 'project' ? projectView(model) : statusView(model, { row })
+function renderHubPage(model, { view = 'now', row = null, project = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
+  const place = TITLE[view] ? view : 'now'
+  const c = counts(model)
+  const unread = model.cannotTell.map((x) => x.project)
+  const readLine = [`Read ${timeOf(model.readAt)}.`, unread.length ? `${unread.join(', ')} did not answer.` : '', refreshing ? 'Reading again.' : ''].filter(Boolean).join(' ')
+  let shape
+  if (!model.ok && place !== 'today') {
+    shape = {
+      cls: 'app',
+      cols: '200px minmax(0,1fr)',
+      body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="">Try again</a></div></section></section>`,
+    }
+  } else if (place === 'today') shape = todayPlace(model, day, { dayAt, now })
+  else if (place === 'parked') shape = parkedPlace(model)
+  else if (place === 'projects') shape = projectsPlace(model)
+  else if (place === 'project') shape = projectPlace(model, project)
+  else shape = nowPlace(model, { row, readLine })
+  // The bar marks Projects for a project's own board as well.
+  const barPlace = place === 'project' ? 'projects' : place
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hub${needs ? ` (${needs})` : ''}</title>
+<title>${c.needs ? `(${c.needs}) ` : ''}${esc(place === 'project' && project ? project : TITLE[place])}</title>
 <link rel="stylesheet" href="${esc(cssHref)}">
-<style>${CSS}</style>
 </head>
-<body class="hub">
-<header class="top"><span class="brand">Hub</span>${nav('status', './', 'Status')}${nav('project', './?view=project', 'Projects')}${nav('day', './_day', 'Day')}<span class="small muted push" style="margin-right:16px">${esc(read)} · <a href="">refresh</a></span>${pill}</header>
-${body}
+<body class="hub c">
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, readLine })}${shape.body}</main>
+${barHtml(model, barPlace)}
 </body>
 </html>
 `
 }
 
-module.exports = { renderHubPage, rowHtml, needRowHtml, needRowNarrowHtml, statusView, projectView, dayView, paneHtml, segsHtml, keyOf, esc }
+module.exports = { renderHubPage, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
