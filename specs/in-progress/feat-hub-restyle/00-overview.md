@@ -123,7 +123,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | The stylesheet, served | ✅ | [01-stylesheet.md](01-stylesheet.md) |
 | 2 | The hub in the design | ✅ | [02-hub-markup.md](02-hub-markup.md) |
 | 3 | Groups and action types | ✅ | [03-action-types.md](03-action-types.md) |
-| 4 | The shell and four places | 🔄 | [04-shell.md](04-shell.md) |
+| 4 | The shell and four places | ✅ | [04-shell.md](04-shell.md) |
 | 5 | Spec pages inside the shell | ⬜ | [05-spec-pages.md](05-spec-pages.md) |
 | 6 | Check and Parked | ⬜ | [06-check.md](06-check.md) |
 
@@ -152,5 +152,8 @@ None.
 - 2026-12-07 — Phase 3: the start line opens in the spec's worktree rather
   than the project, so a bare `/spec-next` resolves there; the terminal
   board's groups are now Needs you, Running, Parked, Done today, Backlog.
-- 2026-12-07 — Phase 4: the item on Now carries no Copy button for its start
-  line, since the hub has no script; Copy arrives with the spec page's script.
+- 2026-12-07 — Phase 4 checked on desktop and phone: "looks good". Two
+  asks from that look: ereqs is not split into its products (ereqs,
+  tendering), and every command shown needs a Copy button. Copy needs
+  script, so the hub carries one small script for it; everything else
+  still works with script off. Added to phase 4.

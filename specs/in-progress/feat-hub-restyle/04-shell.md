@@ -2,7 +2,7 @@
 github_issue_id: "#477"
 ---
 
-# Phase 4 — The shell and four places 🔄
+# Phase 4 — The shell and four places ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -35,9 +35,18 @@ Projects, one card, sidebar or bottom bar by width, proven by
 - [x] Update `docs/hub.html`; `node scripts/docs-freshness.js verify hub`
 - [x] Run `pnpm build` and `pnpm test`; green before the phase is done
 
+- [x] Split a project with products into them: the board carries each
+      row's product; the sidebar lists products under their project, cards
+      carry `<project> <product>`, and a project's board filters by product
+- [x] A Copy button on every command shown (the start line, the serve
+      command): a small script, copying the text exactly and saying
+      "Copied" for two seconds; hidden with script off, and falling back
+      where `navigator.clipboard` is missing (plain HTTP on the LAN)
+- [x] Tests for both; `pnpm build` and `pnpm test` green
+
 ## Manual steps
 
-- [ ] Open the hub on a desktop browser and on the phone, in light and dark,
+- [x] Open the hub on a desktop browser and on the phone, in light and dark,
       and compare Now, Today, Parked and a project with their drawings in
       `design/pages/`
 
@@ -49,8 +58,13 @@ Projects, one card, sidebar or bottom bar by width, proven by
   place (`main.app.open`), with a way back.
 - Now opens an item at `?row=`; the item shows the type and sentence, a
   button to the spec's page where its review server is up, and the start
-  line. No Copy button: it needs script, which the hub does not have yet.
+  line. Every command shown has a Copy button (`COPY_JS`, the hub's one
+  script), drawn hidden so nothing is offered with script off.
 - `?view=project` answers 301 to `?view=projects`; `_day` is Today.
 - Not drawn, as the handoff says: ages, agent numbers and Remote Control
   (`feat-agent-names`); Standup and Start here on Today (not in the digest);
   products under a project in the sidebar (the board carries none).
+- Products: the board's JSON carries each row's `product`; a project with
+  two or more is split in the sidebar, on the Projects list and on its
+  board (`?project=<p>&product=<k>`). A product named like its project adds
+  nothing to a card's badge (`ereqs`, but `ereqs Tendering`).

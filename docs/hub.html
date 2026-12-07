@@ -4,7 +4,7 @@ covers:
   - packages/common/src/hub/**
   - packages/common/assets/commands/spec-hub.md
   - packages/common/src/env/board.js
-verified: 273e9e701b83
+verified: 1b31bb3790d0
 -->
 <html lang="en">
 <head>
@@ -582,12 +582,12 @@ verified: 273e9e701b83
       <li><b>Now.</b> <b>Needs you</b>, then <b>Running</b>. Every Needs you row is one of eight action types: <b>Review</b> (a phase waits for a verdict), <b>Pick up</b> (a verdict nobody was listening for), <b>Continue</b>, <b>Complete</b>, <b>Check</b> (a parked spec has come due), <b>Look</b> (skitterspec could not tell), and <b>Question</b> and <b>Steps</b>, which arrive with the spec page. Orange means an agent has stopped until you act, amber is a Check, grey can wait.</li>
       <li><b>Today.</b> To do, Doing, Done and Parked from the board, then where each project was left on the last day you worked. That part is <span class="m">skitterspec todo --all-projects</span>, and it says when it was read separately from the board, because it is read less often.</li>
       <li><b>Parked.</b> Every parked spec, in three columns: due now, until a date, and until something happens. A due one also shows under Needs you, as Check.</li>
-      <li><b>Projects.</b> One board per project: Backlog, Parked, Running, Needs you and Done today as columns on a desk, as groups that fold on a phone.</li>
+      <li><b>Projects.</b> One board per project: Backlog, Parked, Running, Needs you and Done today as columns on a desk, as groups that fold on a phone. A project with products (<span class="m">specs/.core/products.json</span>) lists each under it, its cards carry the product, and its board can show one product at a time.</li>
     </ol>
     <div class="reveal">
       <p class="lede"><b>One card everywhere.</b> Each spec is the same card on every place: its action type's icon, the spec, the project, and a sentence in plain words (<i>Every phase is done</i>, not <i>7 of 7 · clean</i>), with a phase bar where the board names a phase.</p>
-      <p class="lede"><b>One layout rule.</b> At 760 pixels and wider the places are a sidebar, and Now shows the list beside the item you opened. Below that the places are four buttons at the foot of the screen, and an opened item takes the list's place, with a way back. Groups fold, and the page title carries the Needs you count, so a browser tab shows it. There is no script: places, cards and groups are links and <span class="m">details</span>, so it works with JavaScript off.</p>
-      <p class="lede"><b>An item says how to start an agent on it.</b> Opening a card shows what it needs, a button to its page on that project's review server when that server is running (through the same door you used to reach the hub), and the whole line to paste into a new terminal tab to start Claude on it: the folder, <span class="m">claude</span>, and the slash command. Where the review server is not running and the row waits on a verdict, it says so and names the command that starts it. The hub has nothing to answer with yet: verdicts are given on the spec's own page.</p>
+      <p class="lede"><b>One layout rule.</b> At 760 pixels and wider the places are a sidebar, and Now shows the list beside the item you opened. Below that the places are four buttons at the foot of the screen, and an opened item takes the list's place, with a way back. Groups fold, and the page title carries the Needs you count, so a browser tab shows it. Places, cards and groups are links and <span class="m">details</span>, so it works with JavaScript off; the one script is Copy's.</p>
+      <p class="lede"><b>An item says how to start an agent on it.</b> Opening a card shows what it needs, a button to its page on that project's review server when that server is running (through the same door you used to reach the hub), and the whole line to paste into a new terminal tab to start Claude on it: the folder, <span class="m">claude</span>, and the slash command. Every command shown has a <b>Copy</b> button, which copies it exactly and says <i>Copied</i>; over plain HTTP, where the browser withholds the clipboard, it falls back to the older copy, and failing that selects the text. Where the review server is not running and the row waits on a verdict, it says so and names the command that starts it. The hub has nothing to answer with yet: verdicts are given on the spec's own page.</p>
       <p class="lede"><b>It shows the last read, at once.</b> Reading every project takes time: tens of seconds for the board, minutes for the day. The hub keeps the last answer in memory, serves it immediately with the time it was read, and reads again in the background. The header says <i>reading again</i> while it does; reload to see the new one.</p>
     </div>
   </div>

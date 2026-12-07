@@ -11,9 +11,12 @@
  * PURE: a model in, HTML out. Every value is escaped — spec names, wait text
  * and start lines all come from files the page did not write.
  *
- * NO SCRIPT. Places and cards are links. A card on Now opens the item at
- * `?row=<project>/<spec>`: beside the list on a wide screen, in its place on
- * a phone. Groups are `details`, so they fold without script.
+ * ONE SCRIPT, FOR COPY ONLY. Places and cards are links. A card on Now opens
+ * the item at `?row=<project>/<spec>`: beside the list on a wide screen, in
+ * its place on a phone. Groups are `details`, so they fold without script.
+ * The one script is Copy's (`COPY_JS`), on a page that shows a command, and
+ * its buttons are drawn hidden: with script off there is nothing to press
+ * and everything else still works.
  *
  * LINKS ONLY. The item says what a row needs, how to start an agent on it
  * and where its page is. Answering from here is `feat-hub-verdicts`'; the
@@ -64,6 +67,64 @@ const HOT = new Set(['question', 'review', 'steps'])
 
 const SERVE = 'skitterspec spec-env review serve --host 0.0.0.0'
 
+/**
+ * A command to paste, with its Copy button (hidden until the script shows it).
+ * The text copied is the `<pre>`'s, exactly as drawn: no prompt, no trailing
+ * space.
+ */
+function commandHtml(text, label = 'sh') {
+  return `<div class="sx"><div class="t">${esc(label)}<button class="b gh" type="button" data-copy hidden style="margin-left:auto;color:var(--accent)">Copy</button></div><pre>${esc(text)}</pre></div>`
+}
+
+/**
+ * Copy (handoff, "Behaviour the pictures cannot show"). `navigator.clipboard`
+ * exists only over HTTPS or on localhost, and the hub is usually reached over
+ * plain HTTP on the LAN or the tailnet, so the fallback is the common path:
+ * a hidden textarea and `execCommand('copy')`. Where even that fails, the
+ * command is selected, so a long press or Cmd+C finishes the job.
+ */
+const COPY_JS = `(function () {
+  function select(pre) {
+    var range = document.createRange(); range.selectNodeContents(pre)
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range)
+  }
+  function legacy(text) {
+    var t = document.createElement('textarea')
+    t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'
+    document.body.appendChild(t); t.select()
+    var ok = false
+    try { ok = document.execCommand('copy') } catch (e) { ok = false }
+    document.body.removeChild(t)
+    return ok
+  }
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.hidden = false
+    b.addEventListener('click', function () {
+      var pre = b.closest('.sx').querySelector('pre')
+      var text = pre.textContent
+      var said = function (word) { b.textContent = word; setTimeout(function () { b.textContent = 'Copy' }, 2000) }
+      var fallback = function () { if (legacy(text)) said('Copied'); else { select(pre); said('Selected') } }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { said('Copied') }, fallback)
+      else fallback()
+    })
+  })
+})()`
+
+/**
+ * A project's products, in the order its rows name them; empty for a project
+ * that declares none (its rows carry no product). Only two or more are worth
+ * splitting a project into.
+ */
+const productsOf = (rows) => [...new Set(rows.map((r) => r.product).filter(Boolean))]
+
+/** What a card's badge says: the project, then its product where it has one of its own. */
+function badgeOf(r) {
+  if (!r.product || r.product.toLowerCase() === String(r.project).toLowerCase()) return r.project
+  return `${r.project} ${cap(r.product)}`
+}
+
+const boardHref = (project, product = null) => `./?project=${encodeURIComponent(project)}${product ? `&product=${encodeURIComponent(product)}` : ''}`
+
 /** A row's key, and the address that opens it on Now. */
 const keyOf = (r) => `${r.project}/${r.spec}`
 const openHref = (r) => `./?row=${encodeURIComponent(keyOf(r))}`
@@ -92,15 +153,17 @@ function iconFor(r) {
 }
 
 /**
- * The one card. `href` makes it a link; without one it is a plain box, and
- * says why where a page is what it waits on.
+ * The one card. `href` makes it a link; without one it is a plain box.
+ * `badge` is the badge's text: the project and product by default, the
+ * product alone on a project's own board, and nothing where it would only
+ * repeat the page's heading.
  */
-function cardHtml(r, { href = null, on = false, badge = true } = {}) {
+function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
   const cls = ['cd', HOT.has(r.type) ? 'hot' : '', r.type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : ''].filter(Boolean).join(' ')
   const word = r.type ? `<b>${esc(TYPE_WORD[r.type])}</b>` : ''
   const inner =
     `<span class="ci">${svg(iconFor(r))}</span><span class="nn">${esc(r.spec)}</span>` +
-    `${badge ? `<span class="pb">${esc(r.project)}</span>` : '<span></span>'}` +
+    `${badge ? `<span class="pb">${esc(badge)}</span>` : '<span></span>'}` +
     `<span class="ss">${word}${esc(r.sentence)}</span><span class="tt"></span>${segsHtml(r)}`
   return href ? `<a class="${cls}" href="${esc(href)}"${on ? ' aria-current="true"' : ''}>${inner}</a>` : `<div class="${cls}">${inner}</div>`
 }
@@ -139,17 +202,23 @@ function counts(model) {
 }
 
 /** The sidebar: the four places, each project with what it holds. */
-function sidebarHtml(model, place, { project = null, readLine = '' } = {}) {
+function sidebarHtml(model, place, { project = null, product = null, readLine = '' } = {}) {
   const c = counts(model)
   const v = (key, href, label, tail = '') =>
     `<a class="v${place === key ? ' on' : ''}" href="${href}"${place === key ? ' aria-current="page"' : ''}>${label}${tail}</a>`
+  const entry = (label, rows, href, on, sub) => {
+    const n = rows.filter((r) => r.group === 'needsYou').length
+    const live = rows.filter((r) => r.group !== 'done' && r.group !== 'backlog').length
+    const tail = n ? `<span class="o">${n}</span>` : `<span>${live || ''}</span>`
+    return `<a class="v${sub ? ' sb2' : ''}${on ? ' on' : ''}" href="${esc(href)}"${on ? ' aria-current="page"' : ''}>${esc(label)}${tail}</a>`
+  }
+  // A project with products lists each under it, as the design draws LSC.
   const projects = model.projects
     .map((p) => {
-      const n = p.rows.filter((r) => r.group === 'needsYou').length
-      const live = p.rows.filter((r) => r.group !== 'done' && r.group !== 'backlog').length
-      const on = place === 'project' && project === p.name
-      const tail = n ? `<span class="o">${n}</span>` : `<span>${live || ''}</span>`
-      return `<a class="v${on ? ' on' : ''}" href="./?project=${encodeURIComponent(p.name)}"${on ? ' aria-current="page"' : ''}>${esc(p.name)}${tail}</a>`
+      const here = place === 'project' && project === p.name
+      const products = productsOf(p.rows)
+      const subs = products.length > 1 ? products.map((k) => entry(cap(k), p.rows.filter((r) => r.product === k), boardHref(p.name, k), here && product === k, true)).join('') : ''
+      return entry(p.name, p.rows, boardHref(p.name), here && (!product || !subs), false) + subs
     })
     .join('')
   const unread = model.cannotTell.map((x) => `<a class="v" href="./?project=${encodeURIComponent(x.project)}">${esc(x.project)}<span>not read</span></a>`).join('')
@@ -188,11 +257,11 @@ function itemHtml(r) {
   if (!r) return ''
   const open = r.url ? `<div><a class="b p" href="${esc(r.url)}">Open its page</a></div>` : ''
   const down = r.serverDown
-    ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p><div class="sx"><pre>${esc(SERVE)}</pre></div></section>`
+    ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p>${commandHtml(SERVE)}</section>`
     : ''
   const start = r.start
     ? `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">Paste this into a new terminal tab. It opens Claude in the right place and picks the spec up.</p>` +
-      `<div class="sx"><div class="t">sh</div><pre>${esc(r.start)}</pre></div></div>`
+      `${commandHtml(r.start)}</div>`
     : ''
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
@@ -239,16 +308,21 @@ function parkedPlace(model) {
 
 /** Projects on a phone: one line each, saying what it holds. */
 function projectsPlace(model) {
-  const line = (name, words, hot) =>
-    `<a class="ln2" style="padding:13px 0;font-size:16px" href="./?project=${encodeURIComponent(name)}"><span>${esc(name)}</span><span style="font-size:14px"${hot ? ' class=""' : ' class="mu"'}>${hot ? `<span style="color:var(--needs-ink)">${esc(words)}</span>` : esc(words)}</span></a>`
+  const line = (label, href, words, hot, sub = false) =>
+    `<a class="ln2" style="padding:13px 0 13px ${sub ? 20 : 0}px;font-size:${sub ? 15 : 16}px" href="${esc(href)}"><span>${esc(label)}</span><span style="font-size:14px"${hot ? ' class=""' : ' class="mu"'}>${hot ? `<span style="color:var(--needs-ink)">${esc(words)}</span>` : esc(words)}</span></a>`
+  const said = (rows) => {
+    const n = rows.filter((r) => r.group === 'needsYou').length
+    if (n) return [`${n} need${n === 1 ? 's' : ''} you`, true]
+    const run = rows.filter((r) => r.group === 'running').length
+    const park = rows.filter((r) => r.group === 'parked').length
+    return [run ? `${run} running` : park ? `${park} parked` : `${rows.length} in the backlog or done`, false]
+  }
   const lines = model.projects.map((p) => {
-    const n = p.rows.filter((r) => r.group === 'needsYou').length
-    if (n) return line(p.name, `${n} need${n === 1 ? 's' : ''} you`, true)
-    const run = p.rows.filter((r) => r.group === 'running').length
-    const park = p.rows.filter((r) => r.group === 'parked').length
-    return line(p.name, run ? `${run} running` : park ? `${park} parked` : `${p.rows.length} in the backlog or done`, false)
+    const products = productsOf(p.rows)
+    const subs = products.length > 1 ? products.map((k) => line(cap(k), boardHref(p.name, k), ...said(p.rows.filter((r) => r.product === k)), true)) : []
+    return [line(p.name, boardHref(p.name), ...said(p.rows)), ...subs].join('')
   })
-  const unread = model.cannotTell.map((c) => line(c.project, 'could not be read', false))
+  const unread = model.cannotTell.map((c) => line(c.project, boardHref(c.project), 'could not be read', false))
   const all = [...lines, ...unread]
   return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Projects</h1>${all.length ? all.join('') : '<p class="mu">No project has a spec.</p>'}</section>` }
 }
@@ -257,26 +331,38 @@ function projectsPlace(model) {
 // a phone (the stylesheet stacks `.kb` below 760px; `details` fold there).
 const BOARD_ORDER = ['backlog', 'parked', 'running', 'needsYou', 'done']
 
-function projectPlace(model, name) {
+function projectPlace(model, name, product = null) {
   const unread = model.cannotTell.find((c) => c.project === name)
   if (unread) return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1>${cannotTellHtml([unread])}</section>` }
   const p = model.projects.find((x) => x.name === name)
   if (!p) {
     return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1><section class="state" style="max-width:560px;margin-top:16px"><h2>Nothing here</h2><p class="mu">This project has no spec in flight, or is not one the hub reads.</p></section></section>` }
   }
-  const of = (k) => p.rows.filter((r) => r.group === k)
+  // Products, where the project has two or more: a pill each, and the board
+  // filtered to the one chosen. A product it does not have shows them all.
+  const products = productsOf(p.rows)
+  const chosen = products.length > 1 && products.includes(product) ? product : null
+  const rows = chosen ? p.rows.filter((r) => r.product === chosen) : p.rows
+  const of = (k) => rows.filter((r) => r.group === k)
+  const badge = (r) => (products.length > 1 && !chosen && r.product ? cap(r.product) : false)
+  const pills =
+    products.length > 1
+      ? `<nav class="pill2" style="margin-left:12px" aria-label="Product"><a${chosen ? '' : ' class="on" aria-current="page"'} href="${esc(boardHref(p.name))}">All</a>${products
+          .map((k) => `<a${chosen === k ? ' class="on" aria-current="page"' : ''} href="${esc(boardHref(p.name, k))}">${esc(cap(k))}</a>`)
+          .join('')}</nav>`
+      : ''
   const wide = BOARD_ORDER.map(
     (k) =>
       `<div><div class="kh"><span class="dot ${DOT[k]}" style="width:8px;height:8px"></span>${esc(HEADING[k])}<span class="mu">${of(k).length}</span></div>` +
-      `<div class="col">${of(k).map((r) => cardHtml(r, { href: cardHref(r), badge: false })).join('')}</div></div>`,
+      `<div class="col">${of(k).map((r) => cardHtml(r, { href: cardHref(r), badge: badge(r) })).join('')}</div></div>`,
   ).join('')
   const narrow = ['needsYou', 'running', 'parked', 'done', 'backlog']
-    .map((k) => foldHtml(k, of(k), { open: k === 'needsYou' || k === 'running', card: (r) => cardHtml(r, { href: cardHref(r), badge: false }) }))
+    .map((k) => foldHtml(k, of(k), { open: k === 'needsYou' || k === 'running', card: (r) => cardHtml(r, { href: cardHref(r), badge: badge(r) }) }))
     .join('')
   return {
     cls: 'app',
     cols: '200px minmax(0,1fr)',
-    body: `<section class="pg"><div class="ac"><a class="b gh only-narrow" href="./?view=projects">${svg('back', 'ic')}</a><h1 style="font-size:20px;line-height:26px">${esc(p.name)}</h1></div><div class="kb only-wide">${wide}</div><div class="secs only-narrow" style="padding-top:12px">${narrow}</div></section>`,
+    body: `<section class="pg"><div class="ac"><a class="b gh only-narrow" href="./?view=projects">${svg('back', 'ic')}</a><h1 style="font-size:20px;line-height:26px">${esc(p.name)}</h1>${pills}</div><div class="kb only-wide">${wide}</div><div class="secs only-narrow" style="padding-top:12px">${narrow}</div></section>`,
   }
 }
 
@@ -347,12 +433,13 @@ const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', proj
  *   - `view`     `now` (default), `today`, `parked`, `projects` or `project`
  *   - `row`      on Now, the item opened, as `<project>/<spec>`
  *   - `project`  on `project`, the project whose board to draw
+ *   - `product`  on `project`, the one product to show, where it has several
  *   - `day`      `readDay`'s answer, for Today
  *   - `dayAt`    when that answer was read (ms): it is older than the board's
  *   - `refreshing` a newer read is under way; the page says so
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  */
-function renderHubPage(model, { view = 'now', row = null, project = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
+function renderHubPage(model, { view = 'now', row = null, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -367,7 +454,7 @@ function renderHubPage(model, { view = 'now', row = null, project = null, day = 
   } else if (place === 'today') shape = todayPlace(model, day, { dayAt, now })
   else if (place === 'parked') shape = parkedPlace(model)
   else if (place === 'projects') shape = projectsPlace(model)
-  else if (place === 'project') shape = projectPlace(model, project)
+  else if (place === 'project') shape = projectPlace(model, project, product)
   else shape = nowPlace(model, { row, readLine })
   // The bar marks Projects for a project's own board as well.
   const barPlace = place === 'project' ? 'projects' : place
@@ -380,11 +467,11 @@ function renderHubPage(model, { view = 'now', row = null, project = null, day = 
 <link rel="stylesheet" href="${esc(cssHref)}">
 </head>
 <body class="hub c">
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, readLine })}${shape.body}</main>
-${barHtml(model, barPlace)}
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
+${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}
 </body>
 </html>
 `
 }
 
-module.exports = { renderHubPage, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
+module.exports = { renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }

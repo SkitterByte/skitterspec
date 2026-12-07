@@ -79,3 +79,10 @@ test('a Done today row has no start line', () => {
   const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [], done: ['feat-b'] }] }))
   assert.deepStrictEqual(json.groups.done.map((r) => [r.spec, r.start, r.sentence]), [['feat-b', null, 'Finished today.']])
 })
+
+test('a row carries its product where the project declares products, and null where it does not', () => {
+  const tnd = { ...row('feat-t', 'next', '/spec-next'), product: 'tendering', code: 'TND' }
+  const json = boardJson(assembleBoard({ projects: [{ name: 'ereqs', repo: '/e', here: true, rows: [tnd, row('feat-e', 'verdict')], done: ['feat-d'] }] }))
+  assert.deepStrictEqual(json.groups.needsYou.map((r) => [r.spec, r.product]), [['feat-t', 'tendering'], ['feat-e', null]])
+  assert.strictEqual(json.groups.done[0].product, null)
+})

@@ -173,7 +173,8 @@ test('every value is escaped', () => {
   const board = { ok: true, data: { groups: { needsYou: [r('<b>p</b>', '/a', 'feat-<script>', 'verdict', 'waits on "x" & <img src=x onerror=alert(1)>', { type: 'review', sentence: '<img src=y>', start: "cd '/x <y>' && claude" })] }, cannotTell: [{ project: '<i>q</i>', reason: '<u>why</u>' }] } }
   const m = buildModel({ board, serverFor: up, host: '127.0.0.1', now: NOW })
   for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
-    const html = renderHubPage(m, { view, project: '<b>p</b>', now: NOW })
+    // The page's own Copy script is the one `<script>` allowed; strip it first.
+    const html = renderHubPage(m, { view, project: '<b>p</b>', now: NOW }).replace(/<script>[\s\S]*?<\/script>/, '')
     for (const raw of ['<b>p</b>', '<script>', '<img', '<i>q</i>', '<u>why</u>', '<y>']) assert.ok(!html.includes(raw), `${view}: ${raw}`)
   }
   const html = renderHubPage(m, { now: NOW })
@@ -181,9 +182,11 @@ test('every value is escaped', () => {
   assert.match(html, /href="http:\/\/127\.0\.0\.1:7760\/tok\/feat-%3Cscript%3E"/)
 })
 
-test('the page carries no script; the four places are links in a sidebar and a bottom bar', () => {
+test('the four places are links in a sidebar and a bottom bar, with no script but Copy\'s', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
-  assert.doesNotMatch(html, /<script/i)
+  const { COPY_JS } = require('../src/hub/page.js')
+  assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS], 'one script, and it is Copy\'s')
+  assert.doesNotMatch(renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW }), /<script/i, 'a page with no command carries no script')
   assert.match(html, /<body class="hub c">/)
   const sb = /<nav class="sb" aria-label="Places">(.*?)<\/nav>/s.exec(html)[1]
   assert.match(sb, /<a class="v on" href="\.\/" aria-current="page">Now<span class="o">2<\/span><\/a>/)
@@ -227,7 +230,66 @@ test('the item shows how to start an agent on it, and offers no way to answer', 
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { row: 'beta/feat-due', now: NOW })
   assert.match(html, /<h3 style="font-weight:500">Start an agent on it<\/h3>/)
   assert.match(html, /<pre>cd \/wt\/feat-due &amp;&amp; claude &#39;\/spec-resume feat-due &lt;what happened&gt;&#39;<\/pre>/)
-  assert.doesNotMatch(html, /<(button|textarea|input|form)\b/i)
+  assert.doesNotMatch(html, /<(textarea|input|form)\b/i)
+  const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)]
+  assert.ok(buttons.length > 0 && buttons.every((b) => /data-copy hidden/.test(b[0]) && b[1] === 'Copy'), 'the only buttons are Copy, drawn hidden until the script shows them')
+})
+
+test('every command shown has a Copy button over exactly its text', () => {
+  const m = buildModel({ board: BOARD, serverFor: () => null, now: NOW })
+  const html = renderHubPage(m, { now: NOW })
+  // feat-review waits on a verdict with no server: the serve command and the start line.
+  const blocks = [...html.matchAll(/<div class="sx"><div class="t">sh<button class="b gh" type="button" data-copy hidden[^>]*>Copy<\/button><\/div><pre>([^<]*)<\/pre><\/div>/g)].map((x) => x[1])
+  assert.deepStrictEqual(blocks, ['skitterspec spec-env review serve --host 0.0.0.0', 'cd /wt/feat-review &amp;&amp; claude &#39;/spec-resume feat-review&#39;'])
+  assert.strictEqual((html.match(/<pre>/g) || []).length, blocks.length, 'no command without its button')
+  const { COPY_JS } = require('../src/hub/page.js')
+  assert.match(COPY_JS, /navigator\.clipboard && window\.isSecureContext/, 'the clipboard API only where it exists')
+  assert.match(COPY_JS, /execCommand\('copy'\)/, 'a fallback for plain HTTP on the LAN')
+  assert.match(COPY_JS, /'Copied'/)
+  assert.match(COPY_JS, /2000/, 'says Copied for two seconds')
+})
+
+const PRODUCTS = {
+  ok: true,
+  data: {
+    groups: {
+      needsYou: [r('ereqs', '/e', 'feat-inbox', 'verdict', 'phase 1 of 2', { type: 'review', sentence: 'x', product: 'ereqs' }), r('ereqs', '/e', 'feat-bids', 'next', 'phase 2 of 3', { type: 'continue', sentence: 'y', product: 'tendering' })],
+      running: [r('ereqs', '/e', 'feat-run', 'building', 'phase 1 of 1', { sentence: 'z', product: 'tendering' })],
+      parked: [],
+      done: [],
+      backlog: [r('solo', '/s', 'feat-solo', 'start', 'backlog', { sentence: 'w' })],
+    },
+    cannotTell: [],
+  },
+}
+
+test('a project with products is split into them: sidebar, badges, list and board', () => {
+  const m = buildModel({ board: PRODUCTS, now: NOW })
+  const now = renderHubPage(m, { now: NOW })
+  const sb = /<nav class="sb" aria-label="Places">(.*?)<\/nav>/s.exec(now)[1]
+  assert.match(sb, /<a class="v" href="\.\/\?project=ereqs">ereqs<span class="o">2<\/span><\/a><a class="v sb2" href="\.\/\?project=ereqs&amp;product=ereqs">Ereqs<span class="o">1<\/span><\/a><a class="v sb2" href="\.\/\?project=ereqs&amp;product=tendering">Tendering<span class="o">1<\/span><\/a>/)
+  assert.match(now, /<span class="nn">feat-bids<\/span><span class="pb">ereqs Tendering<\/span>/)
+  assert.match(now, /<span class="nn">feat-inbox<\/span><span class="pb">ereqs<\/span>/, 'the product named after its project adds nothing to the badge')
+  const board = renderHubPage(m, { view: 'project', project: 'ereqs', now: NOW })
+  assert.match(board, /<nav class="pill2"[^>]*><a class="on" aria-current="page" href="\.\/\?project=ereqs">All<\/a><a href="\.\/\?project=ereqs&amp;product=ereqs">Ereqs<\/a><a href="\.\/\?project=ereqs&amp;product=tendering">Tendering<\/a><\/nav>/)
+  assert.match(board, /<span class="nn">feat-bids<\/span><span class="pb">Tendering<\/span>/)
+  const tnd = renderHubPage(m, { view: 'project', project: 'ereqs', product: 'tendering', now: NOW })
+  assert.match(tnd, /<a class="on" aria-current="page" href="\.\/\?project=ereqs&amp;product=tendering">Tendering<\/a>/)
+  assert.doesNotMatch(tnd.split('<div class="kb')[1], /feat-inbox/, 'only that product\'s specs')
+  assert.match(tnd, /<a class="v sb2 on" href="\.\/\?project=ereqs&amp;product=tendering" aria-current="page">/)
+  const list = renderHubPage(m, { view: 'projects', now: NOW })
+  assert.match(list, /<a class="ln2" style="padding:13px 0 13px 20px;font-size:15px" href="\.\/\?project=ereqs&amp;product=tendering"><span>Tendering<\/span>/)
+})
+
+test('stays silent: a project with no products, or one product, is not split', () => {
+  const m = buildModel({ board: PRODUCTS, now: NOW })
+  const html = renderHubPage(m, { view: 'project', project: 'solo', now: NOW })
+  assert.doesNotMatch(html, /class="pill2"/)
+  assert.doesNotMatch(html, /sb2[^"]*" href="\.\/\?project=solo&amp;/)
+  const one = { ok: true, data: { groups: { needsYou: [r('x', '/x', 'feat-a', 'next', 'p', { type: 'continue', sentence: 's', product: 'only' })] }, cannotTell: [] } }
+  const page = renderHubPage(buildModel({ board: one, now: NOW }), { view: 'project', project: 'x', product: 'nope', now: NOW })
+  assert.doesNotMatch(page, /class="pill2"|sb2/)
+  assert.match(page, /feat-a/, 'a product the project does not have shows everything')
 })
 
 test('Parked: due now, until a date, until something happens', () => {

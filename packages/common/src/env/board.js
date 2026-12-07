@@ -65,8 +65,8 @@ function formatProjectsBoard({ rows, cannotTell }) {
  * The board as data, for `--json`. Each row carries what a page draws without
  * mapping verbs itself (feat-hub-restyle, decision 5): `type`, the action type
  * of a Needs you row (null elsewhere); `start`, the whole line that starts an
- * agent on it; and `sentence`, the row in plain words. `text` stays the
- * terminal board's shorthand.
+ * agent on it; `sentence`, the row in plain words; and `product`, where the
+ * project declares products. `text` stays the terminal board's shorthand.
  */
 function boardJson({ rows, cannotTell }) {
   const groups = boardGroups(rows)
@@ -84,6 +84,10 @@ function boardJson({ rows, cannotTell }) {
           start: r.start === undefined ? null : r.start,
           text: boardText(r),
           sentence: sentenceOf(r),
+          // The product a spec's folder puts it in, in a project with
+          // products.json; null in one without, and for a Done today row,
+          // which is named by the digest and never read.
+          product: r.product || null,
         }))]),
     ),
     cannotTell,
