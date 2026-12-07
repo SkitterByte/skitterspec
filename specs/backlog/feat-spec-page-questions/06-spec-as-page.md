@@ -11,9 +11,12 @@ proven by `spec-markdown.test.js`.
 
 ## Tasks
 
-- [ ] Add `env/markdown.js`: a pure renderer for headings, paragraphs,
+- [ ] Read the markdown renderer `tada/page.js` already has for recaps, and
+      move it to `env/markdown.js` as the one renderer both pages use
+- [ ] Extend it to what a spec uses and it lacks: headings, paragraphs,
       lists, task lists, tables, fenced code, block quotes, links, emphasis
-      and inline code; every other character escaped
+      and inline code; every other character escaped; the ta-da tests pass
+      unchanged
 - [ ] Show the header block (`> **Type:** …`) as a definition table, and the
       frontmatter not at all
 - [ ] Add the Spec tab: the overview first, then a list of the phase files

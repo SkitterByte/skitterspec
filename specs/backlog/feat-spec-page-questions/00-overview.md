@@ -153,7 +153,8 @@ can be run, and the result has no way back except a paste into a terminal.
 19. **The renderer is the engine's own, small and strict.** It covers what a
     spec uses: headings, paragraphs, lists and task lists, tables, fenced
     code, block quotes, links, emphasis and inline code. Raw HTML in a spec
-    is shown as text, never passed through. Rejected: a markdown dependency,
+    is shown as text, never passed through. It grows from the one the ta-da page
+    already has, so there is one renderer. Rejected: a markdown dependency,
     because the engine ships none and a spec's grammar is narrow.
 20. **Links between a spec's files work.** A link to `02-api.md` opens that
     phase on the page; a link out of the spec folder is shown as plain text.
