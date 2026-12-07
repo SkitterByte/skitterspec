@@ -83,3 +83,4 @@ Red: `actual: [], expected: [ '#40' ]` (no `setParent`), and the reported
 
 - 2026-12-07 — Bug reproduced; failing tests added (red).
 - 2026-12-07 — Fixed: epic and incident lookups read worktrees and branches; honest skip message; tests green.
+- 2026-12-07 — Completed; fix done, tests green. azure-boards, jira and linear pages re-read and verified (their epic sentence stays true).
