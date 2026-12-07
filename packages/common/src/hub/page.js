@@ -57,6 +57,8 @@ const PATH = Object.freeze({
   today: 'M8 5.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7',
   parked: 'M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M8 5v3.3l2 1.4',
   projects: 'M2.5 3h3v10h-3zM6.5 3h3v6h-3zM10.5 3h3v8h-3z',
+  agents: 'M5.5 6.5a2 2 0 1 0 0-.1M10.5 6.5a2 2 0 1 0 0-.1M2 13c.5-2 2-3 3.5-3s3 1 3.5 3M8.5 11c.6-.7 1.3-1 2-1 1.5 0 3 1 3.5 3',
+  remote: 'M5 1.8h6v12.4H5zM7.5 11.8h1',
   fold: 'M6 3l5 5-5 5',
   back: 'M10 3L5 8l5 5',
 })
@@ -154,6 +156,49 @@ function iconFor(r) {
   return 'idle'
 }
 
+/* ----------------------------------------------------------------- agents */
+
+const { ageWords } = require('./agents.js')
+
+// What each agent state is called on a chip (feat-agent-names). A gone
+// agent is never called working (decision 7).
+const AGENT_WORD = Object.freeze({ working: 'Working', waiting: 'Waiting' })
+const AGENT_CHIP = Object.freeze({ working: 'run', waiting: 'needs', gone: 'none' })
+
+/** `09:58` today, `Fri 16:20` this week, `2 Dec 16:20` before that. */
+function sinceWords(iso, now = new Date()) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const hm = timeOf(iso)
+  if (d.toDateString() === now.toDateString()) return hm
+  if (now.getTime() - d.getTime() < 6 * 24 * 60 * 60 * 1000) return `${DAYS[d.getDay()]} ${hm}`
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${hm}`
+}
+
+/** An agent's session badge, `SKS 1`; a session not yet numbered has none. */
+const sessHtml = (a) => (a && a.name ? `<span class="sess">${esc(a.name)}</span>` : '')
+
+/** The Remote Control chip, only for `remote: on` (decision 9). */
+const remoteHtml = (a) => (a && a.remote ? `<span class="chip remote">${svg('remote', 'ic')}Remote Control</span>` : '')
+
+/** The agent's state as words: `Waiting 6m`, `Working 3m`, `Not seen since 09:58`. */
+function agentState(a, now = new Date()) {
+  if (a.state === 'gone') return `Not seen since ${sinceWords(a.at, now)}`
+  return `${AGENT_WORD[a.state]} ${ageWords(a.ageMs)}`
+}
+
+/** The chip a card's agent slot holds, and the remote chip beside it. */
+function agentSlotHtml(a, now = new Date()) {
+  if (!a) return ''
+  return `<span class="chip ${AGENT_CHIP[a.state]}">${esc(agentState(a, now))}</span>${remoteHtml(a)}`
+}
+
+/** The command that brings a gone session back, in the directory it was in. */
+function resumeLine(a) {
+  return `${a.cwd ? `cd ${shellWord(a.cwd)} && ` : ''}claude --resume ${shellWord(a.session)}`
+}
+const shellWord = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`)
+
 /**
  * The one card. `href` makes it a link; without one it is a plain box.
  * `badge` is the badge's text: the project and product by default, the
@@ -164,9 +209,9 @@ function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
   const cls = ['cd', HOT.has(r.type) ? 'hot' : '', r.type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : ''].filter(Boolean).join(' ')
   const word = r.type ? `<b>${esc(TYPE_WORD[r.type])}</b>` : ''
   const inner =
-    `<span class="ci">${svg(iconFor(r))}</span><span class="nn">${esc(r.spec)}</span>` +
+    `<span class="ci">${svg(iconFor(r))}</span><span class="nn">${sessHtml(r.agent)}${esc(r.spec)}</span>` +
     `${badge ? `<span class="pb">${esc(badge)}</span>` : '<span></span>'}` +
-    `<span class="ss">${word}${esc(r.sentence)}</span><span class="tt"></span>${segsHtml(r)}`
+    `<span class="ss">${word}${esc(r.sentence)}</span><span class="tt">${agentSlotHtml(r.agent)}</span>${segsHtml(r)}`
   return href ? `<a class="${cls}" href="${esc(href)}"${on ? ' aria-current="true"' : ''}>${inner}</a>` : `<div class="${cls}">${inner}</div>`
 }
 
@@ -203,7 +248,8 @@ function cannotTellHtml(list) {
 
 function counts(model) {
   const g = model.groups
-  return { needs: g.needsYou.length, due: g.needsYou.filter((r) => r.type === 'check').length, parked: g.parked.length }
+  const waiting = (model.agents || []).filter((a) => a.state === 'waiting').length
+  return { needs: g.needsYou.length, due: g.needsYou.filter((r) => r.type === 'check').length, parked: g.parked.length, waiting }
 }
 
 /** The sidebar: the four places, each project with what it holds. */
@@ -232,6 +278,7 @@ function sidebarHtml(model, place, { project = null, product = null, readLine = 
     v('now', './', 'Now', c.needs ? `<span class="o">${c.needs}</span>` : '') +
     v('today', './_day', 'Today') +
     v('parked', './?view=parked', 'Parked', c.due ? `<span class="w2">${c.due} due</span>` : c.parked ? `<span>${c.parked}</span>` : '') +
+    v('agents', './?view=agents', 'Agents', c.waiting ? `<span class="o">${c.waiting}</span>` : '') +
     `<div class="cap">Projects</div>${projects}${unread}` +
     `<div class="mu" style="margin-top:auto;padding:8px 10px;font-size:12px">${esc(readLine)}</div></nav>`
   )
@@ -248,6 +295,7 @@ function barHtml(model, place) {
     a('today', './_day', 'Today') +
     a('parked', './?view=parked', 'Parked', c.due ? `<em class="wt">${c.due}</em>` : '') +
     a('projects', './?view=projects', 'Projects') +
+    a('agents', './?view=agents', 'Agents', c.waiting ? `<em>${c.waiting}</em>` : '') +
     `</nav>`
   )
 }
@@ -319,11 +367,23 @@ function itemHtml(r, needs = [], now = new Date()) {
       ? `<details class="st"><summary>Start an agent on it${svg('fold')}</summary><div class="sec"><p class="mu">${blurb}</p>${commandHtml(r.start)}</div></details>`
       : `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>`
   const frame = r.served ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page"></iframe>` : ''
+  // Who is on it (feat-agent-names): the session's name and state, a panel
+  // with the way back when it has gone, and a plain line when nobody is.
+  const a = r.agent || null
+  const who = !r.worktree || r.group === 'done' || r.group === 'backlog' || r.agent === undefined
+    ? ''
+    : a
+      ? ` ${esc(agentState(a, now))} in terminal tab <strong class="mono">${esc(a.name || a.session.slice(0, 8))}</strong>.`
+      : ' No agent on this spec.'
+  const gone = a && a.state === 'gone'
+    ? `<section class="state"><h2>${esc(a.name || 'Its session')} has not been seen since ${esc(sinceWords(a.at, now))}</h2>` +
+      `<p class="mu">It may have stopped or had its tab closed. To bring it back, at your desktop:</p>${commandHtml(resumeLine(a))}</section>`
+    : ''
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
-    `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}</div></div>` +
-    `<div class="bd${r.served && !answered ? ' slim' : ''}">${answered}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
+    `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
+    `<div class="bd${r.served && !answered && !gone ? ' slim' : ''}">${gone}${answered}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
 
@@ -408,6 +468,45 @@ function parkedPlace(model, now = new Date()) {
     cols: '200px minmax(0,1fr)',
     body: `<section class="pg"><h1>Parked</h1><p class="mu sm13" style="padding:4px 0 20px">Waiting on something outside. When one is due it also shows in Needs you, as Check.</p>${body}</section>`,
   }
+}
+
+const AGENT_GROUPS = [
+  ['waiting', 'Waiting on you', 'needs'],
+  ['working', 'Working', 'run'],
+  ['gone', 'Not seen for a while', 'none'],
+]
+
+/**
+ * Agents (feat-agent-names, `design/PHubAgents.html`): every session the
+ * heartbeats name, waiting first, each with its spec and how long. One on a
+ * spec opens that spec's item on Now; one on no spec is a plain box.
+ */
+function agentsPlace(model, now = new Date()) {
+  const agents = model.agents || []
+  const card = (a) => {
+    const spec = a.spec ? esc(a.spec) : '<span class="mu">No spec</span>'
+    const place = a.spec ? '' : a.cwd ? `<span class="small mu">${esc(a.project || '')}${a.project ? ' · ' : ''}${esc(a.cwd.split(/[\\/]/).pop())}</span>` : ''
+    const inner =
+      `<span class="ci">${svg(a.state === 'working' ? 'running' : a.state === 'waiting' ? 'idle' : 'parked')}</span>` +
+      `<span class="nn">${sessHtml(a)}${spec}</span><span>${a.project ? `<span class="pb">${esc(a.project)}</span>` : ''}</span>` +
+      `<span class="ss">${place}</span><span class="tt">${agentSlotHtml(a, now)}</span>`
+    const gone = a.state === 'gone'
+      ? `<div><p class="mu sm13">${a.spec ? `Its spec, ${esc(a.spec)}, is not stuck on it: any session can pick it up.` : 'It had no spec, so nothing is stuck. Its terminal tab may be closed.'}</p>${commandHtml(resumeLine(a))}</div>`
+      : ''
+    return a.row ? `<a class="cd${a.state === 'waiting' ? ' hot' : ''}" href="${esc(openHref(a.row))}">${inner}</a>${gone}` : `<div class="cd${a.state === 'gone' ? ' quiet' : ''}">${inner}${gone}</div>`
+  }
+  const sections = AGENT_GROUPS.map(([state, heading, dot]) => {
+    const list = agents.filter((a) => a.state === state)
+    if (!list.length) return ''
+    return `<details open><summary><span class="dot ${dot}" style="width:8px;height:8px"></span>${esc(heading)}<span class="mu">${list.length}</span>${svg('fold')}</summary><div class="stack g8">${list.map(card).join('')}</div></details>`
+  }).join('')
+  const unread = model.agentsUnreadable
+    ? `<section class="state" style="max-width:560px"><h2>The heartbeats could not be read</h2><p class="mu">${esc(cap(model.agentsUnreadable))}. This says nothing about which agents are running.</p></section>`
+    : ''
+  const none = !unread && !agents.length
+    ? `<p class="mu">No agent has been seen. Sessions show here in a project with <span class="mono">session.title: "agent"</span>, once <span class="mono">skitterspec update</span> has registered the heartbeat.</p>`
+    : ''
+  return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Agents</h1>${unread}${none}<div class="secs">${sections}</div></section>` }
 }
 
 /** Projects on a phone: one line each, saying what it holds. */
@@ -527,14 +626,15 @@ function dayHtml(day, { dayAt = null, now = new Date() } = {}) {
 
 /* ------------------------------------------------------------------ page */
 
-const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', projects: 'Projects', project: 'Projects' })
+const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', projects: 'Projects', project: 'Projects', agents: 'Agents' })
 
 /**
  * The whole page.
  *
  * @param {object} model  `buildModel`'s answer
  * @param {object} opts
- *   - `view`     `now` (default), `today`, `parked`, `projects` or `project`
+ *   - `view`     `now` (default), `today`, `parked`, `projects`, `project`
+ *                or `agents`
  *   - `row`      on Now, the item opened, as `<project>/<spec>`
  *   - `project`  on `project`, the project whose board to draw
  *   - `product`  on `project`, the one product to show, where it has several
@@ -551,6 +651,7 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
     `Read ${timeOf(model.readAt)}.`,
     unread.length ? `${unread.join(', ')} did not answer.` : '',
     model.checksUnreadable ? `Your Check answers cannot be read (${model.checksUnreadable}), so none is applied.` : '',
+    model.agentsUnreadable ? `The agents' heartbeats cannot be read (${model.agentsUnreadable}).` : '',
     refreshing ? 'Reading again.' : '',
   ].filter(Boolean).join(' ')
   let shape
@@ -563,6 +664,7 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
   } else if (place === 'today') shape = todayPlace(model, day, { dayAt, now })
   else if (place === 'parked') shape = parkedPlace(model, now)
   else if (place === 'projects') shape = projectsPlace(model)
+  else if (place === 'agents') shape = agentsPlace(model, now)
   else if (place === 'project') shape = projectPlace(model, project, product)
   else shape = nowPlace(model, { row, readLine, now })
   // The bar marks Projects for a project's own board as well.
@@ -583,4 +685,4 @@ ${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COP
 `
 }
 
-module.exports = { renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
+module.exports = { renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }

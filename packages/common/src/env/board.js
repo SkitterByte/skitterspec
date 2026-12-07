@@ -82,6 +82,9 @@ function boardJson({ rows, cannotTell }) {
           type: actionTypeOf(r),
           command: r.next ? r.next.command : null,
           start: r.start === undefined ? null : r.start,
+          // The spec's worktree, where it has one: what the hub matches a
+          // session's working directory against (feat-agent-names).
+          worktree: r.worktree || null,
           text: boardText(r),
           sentence: sentenceOf(r),
           // The product a spec's folder puts it in, in a project with

@@ -271,3 +271,15 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
   .rd .bk { display:flex }
   .c .rh { padding:12px 16px 0 }
 }
+
+/* Agents (feat-agent-names): the session badge in front of a spec, the state
+   chip in a card's agent slot, and the Remote Control marker. */
+.sess { display:inline-block;font-family:var(--mono);font-size:11px;line-height:16px;border-radius:4px;padding:0 5px;margin-right:6px;border:1px solid var(--line);color:var(--ink);white-space:nowrap;vertical-align:1px }
+.c .chip { display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:16px;border-radius:4px;padding:0 6px;background:var(--chip);color:var(--chip-ink);white-space:nowrap }
+.c .chip+.chip { margin-left:6px }
+.c .chip.needs { background:var(--needs-tint);color:var(--needs-ink) }
+.c .chip.run { background:var(--accent-tint);color:var(--accent) }
+.c .chip.none { background:none;color:var(--muted);padding-left:0 }
+.c .chip .ic { width:12px;height:12px;stroke:currentColor;fill:none }
+.dot.none { background:var(--muted) }
+.c .small { font-size:12px }

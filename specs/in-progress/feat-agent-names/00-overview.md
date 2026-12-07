@@ -116,7 +116,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Fixed names as titles | ✅ | [01-names.md](01-names.md) |
 | 2 | The heartbeat | ✅ | [02-heartbeat.md](02-heartbeat.md) |
-| 3 | Agents on the hub | ⬜ | [03-hub-agents.md](03-hub-agents.md) |
+| 3 | Agents on the hub | ✅ | [03-hub-agents.md](03-hub-agents.md) |
 
 ## Open questions
 
@@ -154,3 +154,7 @@ None.
   fresh per event). Decision 10 resolves to its first branch: the hub marker
   follows the switch on the next beat, and phase 3's page need not say it
   reflects how the session started.
+- 2026-12-07 — Phase 3: the board JSON gains `worktree` (additive) for the
+  agent join; staleness is 2h for working and a day for waiting; the
+  no-agent line is said only where a project's sessions beat. The resume
+  line uses the session id, not the name (see `03-hub-agents.md` Notes).

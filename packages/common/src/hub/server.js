@@ -168,7 +168,7 @@ function routeFor(url, { token, method = 'GET' } = {}) {
     const view = q.get('view')
     if (view === 'project') return { kind: 'redirect', to: './?view=projects' }
     if (q.get('project')) return { kind: 'index', view: 'project', project: q.get('project'), ...(q.get('product') ? { product: q.get('product') } : {}) }
-    return { kind: 'index', view: view === 'parked' || view === 'projects' ? view : 'now' }
+    return { kind: 'index', view: view === 'parked' || view === 'projects' || view === 'agents' ? view : 'now' }
   }
   // `_day`, not `day`: a leading underscore can never be a spec's name, which
   // keeps this address free when spec pages arrive beside it.
@@ -398,6 +398,11 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
+    // The heartbeats are read on every request, never cached: they are a
+    // folder of small files, and an age is the one thing a stale read gets
+    // wrong (feat-agent-names).
+    const { readBeats, joinAgents } = require('./agents.js')
+    joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date())
     return renderHubPage(model, { view, row, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
   }
   render.warm = () => {

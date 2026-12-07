@@ -134,6 +134,9 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         // An older engine sends no sentence: its shorthand is the next best.
         sentence: r.sentence || r.text || '',
         start: typeof r.start === 'string' && r.start ? r.start : null,
+        // The spec's worktree: what an agent's working directory is matched
+        // against (`agents.js`). Null for a backlog spec, or an older engine.
+        worktree: typeof r.worktree === 'string' && r.worktree ? r.worktree : null,
         // The project's product this spec belongs to, where it declares
         // products; null otherwise.
         product: typeof r.product === 'string' && r.product ? r.product : null,
