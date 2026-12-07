@@ -19,38 +19,36 @@ function esc(s) {
 
 // The review page's palette (`assets/review/page.html`), so the two read as
 // one product. The light palette is complete on bare :root.
+// The palette is the design's (`assets/hub/tokens.css`, linked before this
+// block): these names are the ones this page's markup was first written
+// against, kept as aliases until the markup itself moves to the design's
+// classes (feat-hub-restyle, phase 2). Nothing here names a colour.
 const CSS = `
-:root {
-  --bg: #ffffff; --fg: #1b1b1f; --muted: #5c6070; --line: #e1e3e8; --panel: #f6f7f9;
-  --accent: #0b5fd0; --chip-bg: #eceef2; --chip-fg: #46506a;
-  --flag-fg: #a3400b; --flag-bg: #fdf0e6; --confirm-fg: #6a4c05; --confirm-bg: #fdf7e3;
-  --good-fg: #1a6b30; --good-bg: #eaf8ee;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #121316; --fg: #e4e6ea; --muted: #969bab; --line: #2a2c34; --panel: #1a1c21;
-    --accent: #7fb0ff; --chip-bg: #23262d; --chip-fg: #a3aabd;
-    --flag-fg: #ffb083; --flag-bg: #2e1a0d; --confirm-fg: #f2d88a; --confirm-bg: #2a2412;
-    --good-fg: #7ee08a; --good-bg: #12261a;
-  }
+.hub {
+  --bg: var(--ground); --fg: var(--ink); --panel: var(--sunken);
+  --chip-bg: var(--chip); --chip-fg: var(--chip-ink);
+  --flag-fg: var(--needs-ink); --flag-bg: var(--needs-tint);
+  --confirm-fg: var(--wait-ink); --confirm-bg: var(--wait-tint);
+  --good-fg: var(--done-ink); --good-bg: var(--done-tint);
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 860px; margin: 0 auto; padding: 0 14px 64px; }
 a { color: var(--accent); }
-h1 { font-size: 1.25rem; margin: 0; }
-h2 { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 26px 0 8px; }
-h2 .n { font-family: var(--mono); color: var(--fg); }
-h3 { font-size: 1rem; margin: 0; }
+/* .hub on each: the design's reset (.hub h2 with margin 0) is more
+   specific than a bare element rule and would flatten these. */
+.hub h1 { font-size: 1.25rem; margin: 0; }
+.hub h2 { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 26px 0 8px; }
+.hub h2 .n { font-family: var(--mono); color: var(--fg); }
+.hub h3 { font-size: 1rem; margin: 0; }
 .muted { color: var(--muted); }
 .small { font-size: .82rem; }
 .mono { font-family: var(--mono); font-size: .85em; overflow-wrap: anywhere; }
 header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 14px 0; margin: 0 -14px; }
 .top-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .top-row .when { margin-left: auto; }
-nav.tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 10px; }
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 10px; border-bottom: 0; }
 nav.tabs a { color: var(--muted); text-decoration: none; padding: 9px 12px; min-height: 44px; white-space: nowrap; border-bottom: 2px solid transparent; }
 nav.tabs a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
 nav.tabs .n { font-family: var(--mono); font-size: .78rem; margin-left: 5px; padding: 1px 6px; border-radius: 9px; background: var(--flag-bg); color: var(--flag-fg); }
@@ -203,8 +201,9 @@ function dayView(day, now = new Date()) {
  *   - `day`   `readDay`'s answer, for the day view
  *   - `dayAt` when that answer was read (ms), since it is cached
  *   - `refreshing` a newer read is under way; the page says so
+ *   - `cssHref` where the design's stylesheet is served (`hubCss().href`)
  */
-function renderHubPage(model, { view = 'status', day = null, dayAt = null, refreshing = false, now = new Date() } = {}) {
+function renderHubPage(model, { view = 'status', day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
   const needs = model.ok ? model.groups.needsYou.length : 0
   const tab = (key, href, label, extra = '') => `<a href="${href}"${view === key ? ' aria-current="page"' : ''}>${label}${extra}</a>`
   const tabs = [
@@ -228,9 +227,10 @@ function renderHubPage(model, { view = 'status', day = null, dayAt = null, refre
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hub${needs ? ` (${needs})` : ''}</title>
+<link rel="stylesheet" href="${esc(cssHref)}">
 <style>${CSS}</style>
 </head>
-<body>
+<body class="hub">
 <main>
 <header class="top">
 <div class="top-row"><h1>Hub</h1><span class="muted small">${esc(date)}</span><span class="muted small when">${esc(read)}${esc(fresh)} · <a href="">refresh</a></span></div>

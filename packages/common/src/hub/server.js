@@ -31,6 +31,8 @@ const DEFAULT_PORT = 7790
 const DEFAULT_HOST = '0.0.0.0'
 const TOKEN_SHAPE = /^[0-9a-f]{32}$/
 const DAY_ROUTE = '_day'
+const CSS_ROUTE = '_hub.css'
+const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 
 /**
  * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
@@ -146,6 +148,7 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   // `_day`, not `day`: a leading underscore can never be a spec's name, which
   // keeps this address free when spec pages arrive beside it.
   if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'day' }
+  if (segments.length === 2 && segments[1] === CSS_ROUTE) return { kind: 'css' }
   return { kind: 'notfound' }
 }
 
@@ -168,6 +171,27 @@ function renderPlaceholder() {
 }
 
 /**
+ * The design's stylesheet (feat-hub-restyle): `tokens.css` then `hub.css`,
+ * joined into the one file the page links, read once.
+ *
+ * `href` carries a hash of the text, so the file can be cached for a day and
+ * still change the moment an engine update changes it.
+ *
+ * A stylesheet that cannot be read is an empty one and a page that still
+ * works: every fact on the hub is text, and the styles are not worth a 500.
+ */
+function hubCss({ dir = CSS_DIR, fsImpl = fs } = {}) {
+  let text = ''
+  try {
+    text = ['tokens.css', 'hub.css'].map((f) => fsImpl.readFileSync(path.join(dir, f), 'utf-8')).join('\n')
+  } catch {
+    text = ''
+  }
+  const hash = crypto.createHash('sha256').update(text).digest('hex').slice(0, 10)
+  return { text, href: `./${CSS_ROUTE}?v=${hash}` }
+}
+
+/**
  * The name the reader used to reach this server, from the Host header, so the
  * links on the page point at the same door: a phone on the tailnet gets
  * tailnet links. Anything that is not a plain host name or IPv4 address is
@@ -183,7 +207,7 @@ function hostOf(req) {
  * async; `view` is `status`, `project` or `day`. A render that throws answers
  * 500 and the server stays up.
  */
-function createHubServer({ token, render = renderPlaceholder } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '' } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -192,6 +216,7 @@ function createHubServer({ token, render = renderPlaceholder } = {}) {
     const route = routeFor(req.url, { token, method: req.method })
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+    if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     // A HEAD asks whether the page is there, not what is on it: answering
     // without a render keeps a liveness check from costing a board read.
     if (req.method === 'HEAD') return send(200, '')
@@ -255,7 +280,7 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000 } = {}) {
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css' } = {}) {
   const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
   const { renderHubPage } = require('./page.js')
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
@@ -264,7 +289,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   const render = async ({ view = 'status', host = '127.0.0.1' } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'day' ? day.get() : null])
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at) })
-    return renderHubPage(model, { view, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: view === 'day' ? d.refreshing : b.refreshing })
+    return renderHubPage(model, { view, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: view === 'day' ? d.refreshing : b.refreshing, cssHref })
   }
   render.warm = () => {
     board.warm()
@@ -296,8 +321,9 @@ if (require.main === module) {
   // must not spend four minutes reading the developer's real projects, nor
   // leave those reads running after the test stops it.
   const quiet = Boolean(process.env.SKITTERSPEC_HUB_NO_READS)
-  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir })
-  const server = createHubServer({ token: read.settings.token, render })
+  const sheet = hubCss()
+  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href })
+  const server = createHubServer({ token: read.settings.token, render, css: sheet.text })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()
   startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(
@@ -325,6 +351,8 @@ module.exports = {
   renderPlaceholder,
   createHubServer,
   hubRenderer,
+  hubCss,
+  CSS_ROUTE,
   hostOf,
   DAY_ROUTE,
   startHubServer,
