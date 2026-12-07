@@ -14,7 +14,9 @@ github_issue_id: "#461"
       from its cwd, compute its age
 - [ ] Join agents to board rows in `hub/data.js`; a spec with no agent says
       so, and an agent with no spec is listed on its own
-- [ ] Render agent, state and age to the phase 1 design of `feat-hub-page`;
+- [ ] Fill the session badge slot `feat-hub-restyle` draws in front of each
+      spec, and add the Agents view (`design/PHubAgents.html`) and the
+      not-seen state (`design/PGone.html`);
       past the limit print `not seen since <time>`
 - [ ] Mark an agent whose heartbeat says `remote: on`; show nothing for
       `unknown`

@@ -3,7 +3,7 @@ github_identifier: "#458"
 github_url: "https://github.com/SkitterByte/skitterspec/issues/458"
 ---
 
-# Agent names: a fixed name per session, and a heartbeat
+# Session numbers: a fixed name per session, and a heartbeat
 
 > **Type:** Feature
 > **Name:** feat-agent-names (the spec folder name — the handle you paste into `/spec-start`)
@@ -12,14 +12,14 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/458"
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/458
 > **Area:** packages/common/src/env/title.js, packages/common/src/hub/{agents,data,page}.js, packages/common/assets/hooks/{session-title,agent-beat}.cjs, packages/common/src/env/{hooks,config}.js, packages/common/src/settings/, docs/
 > **Epic:** epic-hub
-> **Waits on:** feat-hub-page
+> **Waits on:** feat-hub-restyle
 > **Docs:** hub, reference
 
 ## Summary
 
-A project can give each session a fixed name, such as `SKS otter`, as its tab
+A project can give each session a fixed name, such as `SKS 1`, as its tab
 title. The name never changes, so `/clear` and spec switches cannot leave it
-stale. The hub shows which agent holds each spec and whether it is working or
+stale. The hub shows that name as a badge in front of each spec and whether it is working or
 waiting.
 
 ## Problem
@@ -31,10 +31,10 @@ tell which tab has stopped and wants them without visiting each one.
 
 ## Acceptance criteria
 
-- With `session.title` set to `agent`, a session's title is `<code> <name>`
+- With `session.title` set to `agent`, a session's title is `<code> <number>`
   from its first prompt and is the same after `/clear` and after a spec
   switch (proven by `node --test packages/common/test/agent-names.test.js`).
-- Two live sessions on one machine never share a name (proven by
+- Two live sessions with one project code never share a number (proven by
   `agent-names.test.js`).
 - With the setting unset, titles behave exactly as before (proven by the
   existing `title` tests passing unchanged).
@@ -52,12 +52,16 @@ tell which tab has stopped and wants them without visiting each one.
 1. **Opt-in: `session.title: "agent"`** in `env.config.json`. The default
    stays spec-following. Rejected: replacing spec-following titles, a
    breaking change for projects that do not run the hub.
-2. **The title is `<session.code> <name>`**, falling back to the project name
-   where no code is set. Rejected: the name alone, which hides the project in
-   a tab list.
-3. **Names come from a fixed list of short words**, allocated per machine and
-   recorded in `~/.skitterspec/hub/agents.json` against the session id. A name
-   returns to the pool when its session ends or its heartbeat is a day old.
+2. **The title is `<session.code> <number>` and nothing else**, such as
+   `LSC 1`, falling back to the project name where no code is set. Rejected:
+   adding the spec name to the title. A `/clear` or a spec switch would make
+   it stale again, which is the fault this spec exists to fix. The hub is
+   where `LSC 1` is shown beside its spec.
+3. **The number is the lowest one free for that project code**, recorded in
+   `~/.skitterspec/hub/agents.json` against the session id. A number returns
+   to the pool when its session ends or its heartbeat is a day old. Rejected:
+   a list of words (`SKS otter`), dropped in the design pass: a number is
+   shorter in a tab and sorts.
 4. **The name is applied on the first prompt.** The harness does not apply a
    title a `SessionStart` hook returns (measured in
    `bug-title-stale-after-spec`), so allocation happens at `SessionStart` and
@@ -123,3 +127,7 @@ None.
 - 2026-12-07 — Spec created.
 - 2026-12-07 — Decisions 9 and 10 added: the heartbeat carries whether the
   session is on Remote Control, read from the signal `detectReader` uses.
+- 2026-12-07 — Design handoff applied: sessions are numbered per project
+  code (`LSC 1`), not named from a word list (decisions 2 and 3); the title
+  never carries the spec name; the hub draws the name as a badge. Waits on
+  `feat-hub-restyle`, which draws the empty badge slot. Screens in `design/`.

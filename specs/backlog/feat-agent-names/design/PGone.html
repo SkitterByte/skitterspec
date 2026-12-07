@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State, an agent has gone (phone)</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../hub.css">
+<style>body{margin:0}</style>
+</head>
+<body class="hub">
+<div style="max-width:390px;margin:0 auto"><a class="strip" href="IdeaNext.html"><span>4 others need you</span><span class="push">Next: question</span><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></a><div class="stack" style="padding:4px 16px 8px"><div class="line" style="gap:4px;flex-wrap:nowrap"><a class="btn quiet" style="margin-left:-12px" href="PHubStatus.html" aria-label="Back to the hub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>Hub</a><h1 style="font-size:16px;min-width:0"><span class="nm"><span class="sess ">LSC 1</span><span>feat-tendering-demo</span></span></h1></div><div class="small muted">Phase 5 of 6. Waiting 6m in terminal tab <strong class="mono" style="color:var(--ink)">LSC 1</strong></div></div><nav class="tabs" aria-label="Spec sections"><a class="tab on " href="PStepScript.html">Steps<b>3</b></a><a class="tab  " href="PQuestions.html">Questions<b>1</b></a><a class="tab  " href="PSummary.html">Review</a><a class="tab  gap" href="PSummary.html">Summary</a><a class="tab  " href="PSpec.html">Spec</a><a class="tab  " href="PSummary.html">History</a></nav><div class="stack g16 pad"><section class="state"><h2 class="t-head">LSC 1 has not been seen since 09:58</h2><p>Nobody is reading results right now. Send them anyway: they are saved with the spec, and the next session on it reads them first.</p><strong>To bring it back, at your desktop</strong><div class="cmd"><code>claude --resume &quot;LSC 1&quot;</code><button class="btn">Copy</button></div></section><div class="stack g8"><div class="line"><span class="t-label">Step 2 of 4</span><a class="btn quiet push" href="PStepIndex.html">All steps</a></div><div class="segs big" role="img" aria-label="4 phases, 1 done"><i class="d"></i><i class="n"></i><i class="w"></i><i class="x"></i></div></div><h2 class="t-title">Check the Demo API is up and refuses a bad token</h2><dl class="wd"><dt>Where</dt><dd>Any terminal, on any machine</dd><dt>Do</dt><dd>Run both checks and send what each prints</dd></dl><section class="ex "><div class="ex-h"><strong>Does it refuse a bad token?</strong><span class="lang">sh</span><button class="btn push">Copy</button></div><pre class="sc">curl -s -o /dev/null -w &#x27;%{http_code}\n&#x27; \
+  -H &#x27;Authorization: Bearer wrong&#x27; \
+  https://tendering-api-demo.example.net/session</pre><div class="ex-g"><span class="t-label">A good result</span><div>It prints <code class="mono">401</code>.</div></div><div class="ex-r"><div class="line"><span class="t-label">Result, sent 10:38</span></div><div class="sent"><pre>401</pre></div></div><div class="verdict" style="background:var(--wait-tint);color:var(--wait-ink)"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M8 5v3.300l2 1.400"></path></svg><div><strong>Saved, not read yet.</strong><div class="small">No agent on this spec</div></div></div></section></div></div>
+</body>
+</html>
