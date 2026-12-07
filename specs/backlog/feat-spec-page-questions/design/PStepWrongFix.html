@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steps, the agent replies with a fix (phone)</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../hub.css">
+<style>body{margin:0}</style>
+</head>
+<body class="hub">
+<div style="max-width:390px;margin:0 auto"><a class="strip" href="IdeaNext.html"><span>4 others need you</span><span class="push">Next: question</span><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></a><div class="stack" style="padding:4px 16px 8px"><div class="line" style="gap:4px;flex-wrap:nowrap"><a class="btn quiet" style="margin-left:-12px" href="PHubStatus.html" aria-label="Back to the hub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>Hub</a><h1 style="font-size:16px;min-width:0"><span class="nm"><span class="sess ">LSC 1</span><span>feat-tendering-demo</span></span></h1></div><div class="small muted">Phase 5 of 6. Waiting 6m in terminal tab <strong class="mono" style="color:var(--ink)">LSC 1</strong></div></div><nav class="tabs" aria-label="Spec sections"><a class="tab on " href="PStepScript.html">Steps<b>3</b></a><a class="tab  " href="PQuestions.html">Questions<b>1</b></a><a class="tab  " href="PSummary.html">Review</a><a class="tab  gap" href="PSummary.html">Summary</a><a class="tab  " href="PSpec.html">Spec</a><a class="tab  " href="PSummary.html">History</a></nav><div class="stack g16 pad"><div class="stack g8"><div class="line"><span class="t-label">Step 2 of 4</span><span class="chip wait">New script</span><a class="btn quiet push" href="PStepIndex.html">All steps</a></div><div class="segs big" role="img" aria-label="4 phases, 1 done"><i class="d"></i><i class="n"></i><i class="w"></i><i class="x"></i></div></div><h2 class="t-title">Check the Demo API is up and refuses a bad token</h2><section class="ex"><div class="ex-h" style="min-height:56px"><strong>Does it refuse a bad token?</strong><span class="lang">sh</span><span class="push" style="padding-right:8px"><span class="chip wait">Replaced</span></span></div><div class="ex-r"><span class="t-label">Problem, sent 10:43: it gave an error</span><div class="sent"><pre>curl : Cannot bind parameter &#x27;Headers&#x27;. Cannot convert the &quot;Authorization: Bearer wrong&quot; value of type &quot;System.String&quot; to type &quot;System.Collections.IDictionary&quot;.</pre></div></div><div class="verdict prob" role="status"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.200L14.500 13.500H1.500zM8 6.500v3.200M8 11.700v.1"></path></svg><div><strong>Not a fail. The script was wrong for your machine.</strong> You are in PowerShell, where curl is a different command. Use the script below.<div class="small">LSC 1, 10:44</div></div></div></section><section class="ex now"><div class="ex-h"><strong>Same check, for PowerShell</strong><span class="lang">ps1</span><button class="btn push">Copy</button></div><pre class="sc">try {
+  Invoke-WebRequest `
+    https://tendering-api-demo.example.net/session `
+    -Headers @{ Authorization = &#x27;Bearer wrong&#x27; }
+} catch {
+  $_.Exception.Response.StatusCode.value__
+}</pre><div class="ex-g"><span class="t-label">A good result</span><div>It prints <code class="mono">401</code>.</div></div><div class="ex-r"><label class="t-label" for="r3">Result</label><textarea class="in m" id="r3" rows="3" placeholder="Paste what it printed"></textarea><div class="line"><button class="btn ">Paste</button><button class="btn pri">Send result</button><a class="btn quiet" href="PStepWrong.html">Something went wrong</a></div><p class="small muted">Saved with the spec and committed, so leave out secrets.</p></div></section></div><div class="foot"><a class="btn " href="PStepIndex.html">Back</a><a class="btn " href="PStepMessage.html">Step 3</a></div></div>
+</body>
+</html>

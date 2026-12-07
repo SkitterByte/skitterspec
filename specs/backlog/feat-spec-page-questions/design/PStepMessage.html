@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steps, a message to send (phone)</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../hub.css">
+<style>body{margin:0}</style>
+</head>
+<body class="hub">
+<div style="max-width:390px;margin:0 auto"><a class="strip" href="IdeaNext.html"><span>4 others need you</span><span class="push">Next: question</span><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></a><div class="stack" style="padding:4px 16px 8px"><div class="line" style="gap:4px;flex-wrap:nowrap"><a class="btn quiet" style="margin-left:-12px" href="PHubStatus.html" aria-label="Back to the hub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>Hub</a><h1 style="font-size:16px;min-width:0"><span class="nm"><span class="sess ">LSC 1</span><span>feat-tendering-demo</span></span></h1></div><div class="small muted">Phase 5 of 6. Waiting 6m in terminal tab <strong class="mono" style="color:var(--ink)">LSC 1</strong></div></div><nav class="tabs" aria-label="Spec sections"><a class="tab on " href="PStepScript.html">Steps<b>3</b></a><a class="tab  " href="PQuestions.html">Questions<b>1</b></a><a class="tab  " href="PSummary.html">Review</a><a class="tab  gap" href="PSummary.html">Summary</a><a class="tab  " href="PSpec.html">Spec</a><a class="tab  " href="PSummary.html">History</a></nav><div class="stack g16 pad"><div class="stack g8"><div class="line"><span class="t-label">Step 3 of 4</span><span class="chip ">Message</span><a class="btn quiet push" href="PStepIndex.html">All steps</a></div><div class="segs big" role="img" aria-label="4 phases, 1 done"><i class="d"></i><i class="n"></i><i class="w"></i><i class="x"></i></div></div><h2 class="t-title">Ask the CTO for two DNS records</h2><dl class="wd"><dt>Where</dt><dd>Teams, to the CTO, who holds the GoDaddy account</dd><dt>Do</dt><dd>Fill in the blank, copy, send it</dd></dl><section class="ex now"><div class="ex-r" style="gap:12px"><strong>Fill in 1 of 2 blanks</strong><div class="stack g4"><label class="t-label" for="b1">Endpoint host</label><input class="in m" id="b1" value="tender-demo-x7"><span class="small muted">Filled in from your result in step 1</span></div><div class="stack g4"><label class="t-label" for="b2">Validation token</label><input class="in m" id="b2" placeholder="Paste it here"><span class="small muted">Azure portal, Front Door, Domains, demo-tendering, DNS TXT value</span></div></div><div class="ex-h"><strong>Message to the CTO</strong><button class="btn push off" disabled="true">Copy message</button></div><pre class="sc">Hi, could you add two DNS records in GoDaddy for example.co.uk?
+
+CNAME  demo-tendering
+       <span class="filled">tender-demo-x7</span>.azurefd.net
+TXT    _dnsauth.demo-tendering
+       <span class="blank">validation token</span>
+
+TTL 1 hour on both. The TXT record proves to Azure that we own the domain. Thanks!</pre><div class="ex-r"><div class="line"><button class="btn off" disabled="true">I have sent it</button><a class="btn quiet" href="PStepWaitWrong.html">Something went wrong</a></div><span class="small muted">Copy and Sent turn on when both blanks are filled.</span></div></section></div><div class="foot"><a class="btn " href="PStepScript.html">Step 2</a><a class="btn " href="PStepIndex.html">Step 4</a></div></div>
+</body>
+</html>

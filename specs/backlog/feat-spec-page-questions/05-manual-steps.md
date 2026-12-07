@@ -18,19 +18,29 @@ one real run from a phone.
 - [ ] Add the `Result:` line to the phase grammar in `env/phases.js`, and to
       `assets/rules/spec-format.md` and the `/spec` template, with the
       where, what and expected wording for a step
-- [ ] Render Steps to the design: numbered, one step open at a time, each
-      script in full with a copy control and its language label
+- [ ] Render Steps to `design/PStep*.html` and `DStep*.html`: one step per
+      screen on a phone with an index (`PStepIndex`), the list beside the
+      step on a desktop; each script in full with its language label
 - [ ] Add the result box under each script that wants one, and the Done
       control; POST both to the review server, admitted by the token
 - [ ] Add the `<spec>.steps.json` store: keyed by phase, step and script,
       bounded size, validated like a pass; a corrupt store shows steps and
       takes nothing
+- [ ] Add the problem kind: "Something went wrong" on every step that sends
+      something back, the `{kind, reason, text}` post, a replacement script
+      marked under the old one, and earlier attempts kept
+      (`PStepWrong`, `PStepWrongFix`, `PStepFail`, `PStepWaitWrong`)
+- [ ] Add the page script: Copy, Paste where the clipboard is available,
+      drafts in `localStorage`, and the message blanks filling the preview
+      (`PStepMessage`); the form still works with script off
+- [ ] Keep a proof's Passed disabled until a result is in (`PStepProof`)
+- [ ] Mark a step "at the desk" when it carries a shell script
 - [ ] Add `spec-env steps <spec> --json`, and have `/spec-next` and
       `/spec-resume` apply what is waiting: tick, write the result, commit
 - [ ] Add `spec-env steps wait <spec> --since` and `--claim-since`, sharing
       the ask wait; have `/spec-next` end a manual-steps stop waiting on it
 - [ ] On a claimed result, have the skill judge it against the step's
-      expected value and record pass or fail with one line of why, shown
+      expected value and record pass, fail or problem with one line of why, shown
       under the result on the page
 - [ ] Have the skills write a step found mid-run into `## Manual steps`
       before telling the reader about it

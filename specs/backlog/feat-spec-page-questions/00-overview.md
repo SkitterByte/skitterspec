@@ -12,7 +12,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/462"
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/462
 > **Area:** packages/common/src/env/{serve,review,report,runpage}.js, packages/common/src/env/ask.js (new), packages/common/src/hub/{data,page}.js, packages/common/src/cli.js, packages/common/assets/{review,skills,rules}, docs/
 > **Epic:** epic-hub
-> **Waits on:** feat-hub-page
+> **Waits on:** feat-hub-restyle
 > **Docs:** review, hub, reference
 
 ## Summary
@@ -72,7 +72,7 @@ can be run, and the result has no way back except a paste into a terminal.
   later page answer is refused as already answered (proven by `ask.test.js`).
 - Two answers arriving inside one wait are not chosen between (proven by
   `ask.test.js`, as the review claim's test does).
-- The spec page shows Summary, Review, Steps, Questions and History, with every
+- The spec page shows Steps, Questions, Review, Summary, Spec and History, with every
   phase's report rows under History (proven by `spec-page.test.js`).
 - A spec with no question shows none, and its page says nothing is open
   (proven by `spec-page.test.js`).
@@ -158,6 +158,38 @@ can be run, and the result has no way back except a paste into a terminal.
     because the engine ships none and a spec's grammar is narrow.
 20. **Links between a spec's files work.** A link to `02-api.md` opens that
     phase on the page; a link out of the spec folder is shown as plain text.
+21. **The design in `design/` is what is built** (handoff, 2026-12-07): the
+    phone and desktop screens for questions, summary, steps and the spec.
+    The page uses the stylesheet `feat-hub-restyle` ships.
+22. **Tab order is Steps, Questions, Review, then a divider, then Summary,
+    Spec, History.** The page opens on the first tab that needs the reader.
+23. **A step is one screen on a phone, and a list beside the step on a
+    desktop.** This replaces the accordion in `feat-hub-page`'s phase 1
+    notes.
+24. **A result is judged pass, fail or problem.** Every step that sends
+    something back has "Something went wrong". It posts
+    `{kind: "problem", reason, text}` through the route a result uses, with
+    the same validation. A pasted error sent as an ordinary result is judged
+    a problem too. A problem may come back with a replacement script, shown
+    under the old one, which is marked Replaced; the step stays open.
+25. **A result moves through empty, draft, sent, read, then its verdict.** A
+    sent result is read-only, with "Send a new result". Earlier attempts are
+    kept and shown.
+26. **The spec page carries script; the hub does not.** Dependency-free, for
+    Copy, Paste and drafts only. Copy copies the script exactly as written.
+    Paste reads the clipboard, and is hidden where `navigator.clipboard` is
+    missing (plain HTTP on the LAN). A draft lives in `localStorage`, keyed
+    by spec, step and script, until sent; it does not cross devices. The
+    page works with script off: the box and Send are plain form controls.
+27. **A message step's blanks fill its preview as they are typed.** Copy and
+    "I have sent it" stay off until every blank is filled.
+28. **"Since you were here" and "here or at the desk" are sorting aids, not
+    gates.** The first shows what changed since this browser last opened the
+    spec, after two hours away. The second marks a step with a shell script,
+    or a review over about 200 changed lines, as better at the desk.
+    Everything still opens everywhere.
+29. **No screenshot upload yet.** It is a new upload path and needs a size
+    limit and a type check of its own; the button is left out.
 
 ## Solution overview
 
@@ -215,3 +247,7 @@ None.
   on a person.
 - 2026-12-07 — Decisions 18 to 20 and phase 6 added: the spec's markdown
   files are rendered as pages on a Spec tab; the files stay the source.
+- 2026-12-07 — Design handoff applied (decisions 21 to 29): tab order, one
+  step per screen, pass / fail / problem, result states, script on the spec
+  page for copy, paste and drafts, message blanks, and two sorting aids.
+  Waits on `feat-hub-restyle` for the stylesheet. Screens in `design/`.

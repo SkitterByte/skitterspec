@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steps, the proof (phone)</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../hub.css">
+<style>body{margin:0}</style>
+</head>
+<body class="hub">
+<div style="max-width:390px;margin:0 auto"><a class="strip" href="IdeaNext.html"><span>4 others need you</span><span class="push">Next: question</span><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></a><div class="stack" style="padding:4px 16px 8px"><div class="line" style="gap:4px;flex-wrap:nowrap"><a class="btn quiet" style="margin-left:-12px" href="PHubStatus.html" aria-label="Back to the hub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>Hub</a><h1 style="font-size:16px;min-width:0"><span class="nm"><span class="sess ">LSC 1</span><span>feat-tendering-demo</span></span></h1></div><div class="small muted">Phase 5 of 6. Waiting 6m in terminal tab <strong class="mono" style="color:var(--ink)">LSC 1</strong></div></div><nav class="tabs" aria-label="Spec sections"><a class="tab on " href="PStepScript.html">Steps<b>3</b></a><a class="tab  " href="PQuestions.html">Questions<b>1</b></a><a class="tab  " href="PSummary.html">Review</a><a class="tab  gap" href="PSummary.html">Summary</a><a class="tab  " href="PSpec.html">Spec</a><a class="tab  " href="PSummary.html">History</a></nav><div class="stack g16 pad"><div class="line"><span class="t-label">Proof, after the deploy</span><span class="chip done">Yours to pass</span></div><h2 class="t-title">Tender searches answer in under 400 ms</h2><dl class="wd"><dt>Where</dt><dd>Azure portal › Application Insights (Demo) › Logs</dd><dt>Do</dt><dd>Run the query and send the table</dd></dl><section class="ex"><div class="ex-h"><strong>Search latency, last 3 days</strong><span class="lang">kql</span><button class="btn push">Copy</button></div><pre class="sc">requests
+| where timestamp &gt; ago(3d)
+| where name == &quot;GET /tenders/search&quot;
+| summarize p95 = percentile(duration, 95),
+    calls = count() by bin(timestamp, 1d)
+| order by timestamp asc</pre><div class="ex-g"><span class="t-label">A good result</span><div>p95 under 400 ms on every day. It was 1,180 ms before.</div></div><div class="ex-r"><div class="line"><span class="t-label">Result, sent Thu 17 Dec, 10:36</span></div><div class="sent"><pre>timestamp    p95   calls
+2026-12-14   318    1204
+2026-12-15   305     266
+2026-12-16   312     241</pre></div></div><div class="verdict pass" role="status"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.300 3.300L13 4.700"></path></svg><div><strong>Looks like a pass.</strong> The highest day is 318 ms over 1,711 calls.<div class="small">LSC 1, 10:37. Advice only</div></div></div><div class="ex-r" style="gap:12px;background:none"><strong>Only you can pass this</strong><p>Passing says you looked at the numbers and the change did what the spec promised.</p><div class="line"><button class="btn good">Passed</button><button class="btn ">Not passed</button><a class="btn quiet" href="PStepWrong.html">Something went wrong</a></div></div></section></div><div class="foot"><a class="btn " href="PStepIndex.html">All steps</a><a class="btn " href="PSummary.html">Summary</a></div></div>
+</body>
+</html>

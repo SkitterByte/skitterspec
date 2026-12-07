@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steps, waiting on someone (phone)</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../hub.css">
+<style>body{margin:0}</style>
+</head>
+<body class="hub">
+<div style="max-width:390px;margin:0 auto"><a class="strip" href="IdeaNext.html"><span>4 others need you</span><span class="push">Next: question</span><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></a><div class="stack" style="padding:4px 16px 8px"><div class="line" style="gap:4px;flex-wrap:nowrap"><a class="btn quiet" style="margin-left:-12px" href="PHubStatus.html" aria-label="Back to the hub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>Hub</a><h1 style="font-size:16px;min-width:0"><span class="nm"><span class="sess ">LSC 1</span><span>feat-tendering-demo</span></span></h1></div><div class="small muted">Phase 5 of 6. Waiting 6m in terminal tab <strong class="mono" style="color:var(--ink)">LSC 1</strong></div></div><nav class="tabs" aria-label="Spec sections"><a class="tab on " href="PStepScript.html">Steps<b>3</b></a><a class="tab  " href="PQuestions.html">Questions<b>1</b></a><a class="tab  " href="PSummary.html">Review</a><a class="tab  gap" href="PSummary.html">Summary</a><a class="tab  " href="PSpec.html">Spec</a><a class="tab  " href="PSummary.html">History</a></nav><div class="stack g16 pad"><div class="stack g8"><div class="line"><span class="t-label">Step 3 of 4</span><span class="chip wait"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M8 5v3.300l2 1.400"></path></svg>Waiting</span><a class="btn quiet push" href="PStepIndex.html">All steps</a></div><div class="segs big" role="img" aria-label="4 phases, 1 done"><i class="d"></i><i class="n"></i><i class="w"></i><i class="x"></i></div></div><h2 class="t-title">Ask the CTO for two DNS records</h2><section class="ex"><div class="verdict" style="background:var(--wait-tint);color:var(--wait-ink)"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M8 5v3.300l2 1.400"></path></svg><div><strong>Waiting on the CTO, 8 minutes</strong><div>You sent the message on Teams at 10:34.</div></div></div><div class="ex-r" style="gap:12px;background:none"><p>When they say the two DNS records are in, press this. The agent then checks that the records resolve before step 4 opens.</p><a class="btn pri full" href="PStepIndex.html">The records are added</a><a class="btn quiet" href="PStepWaitWrong.html">Something went wrong</a></div><div class="ex-h"><strong>What you sent</strong><button class="btn push">Copy again</button></div><pre class="sc">Hi, could you add two DNS records in GoDaddy for example.co.uk?
+
+CNAME  demo-tendering
+       <span class="filled">tender-demo-x7</span>.azurefd.net
+TXT    _dnsauth.demo-tendering
+       <span class="filled">_k3v9q2m7</span>
+
+TTL 1 hour on both. The TXT record proves to Azure that we own the domain. Thanks!</pre></section></div><div class="foot"><a class="btn " href="PStepScript.html">Step 2</a><a class="btn " href="PStepIndex.html">Step 4</a></div></div>
+</body>
+</html>

@@ -19,7 +19,7 @@ proven by `spec-markdown.test.js`.
       unchanged
 - [ ] Show the header block (`> **Type:** …`) as a definition table, and the
       frontmatter not at all
-- [ ] Add the Spec tab: the overview first, then a list of the phase files
+- [ ] Add the Spec tab to `design/PSpec.html` and `DSpec.html`: the overview first, then a list of the phase files
       with their status, each opening in place
 - [ ] Add the `doc` route to `serve.js`: only a file inside the spec's own
       folder, by name, never a path
