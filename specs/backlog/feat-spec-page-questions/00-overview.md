@@ -57,6 +57,11 @@ can be run, and the result has no way back except a paste into a terminal.
   `spec-steps.test.js` for the wait and claim, and the phase 5 manual step).
 - A step the agent adds mid-run appears on the page on the next load (proven
   by `spec-steps.test.js`).
+- A spec's overview and phase files read as formatted pages on its Spec tab,
+  with tables, task lists and code blocks drawn as such (proven by
+  `node --test packages/common/test/spec-markdown.test.js`).
+- HTML written inside a spec file appears as text and runs nothing (proven by
+  `spec-markdown.test.js`).
 - A spec with no manual steps shows no Steps section (proven by
   `spec-steps.test.js`).
 
@@ -141,6 +146,18 @@ can be run, and the result has no way back except a paste into a terminal.
     for "this has happened", and the steps that do not depend on it stay
     open below it.
 
+18. **The spec itself is readable on its page.** A Spec tab renders
+    `00-overview.md` and each phase file as HTML, straight from the worktree
+    on every request. The markdown files stay the source: portable, readable
+    offline, and the only thing anyone edits. Nothing rendered is stored.
+19. **The renderer is the engine's own, small and strict.** It covers what a
+    spec uses: headings, paragraphs, lists and task lists, tables, fenced
+    code, block quotes, links, emphasis and inline code. Raw HTML in a spec
+    is shown as text, never passed through. Rejected: a markdown dependency,
+    because the engine ships none and a spec's grammar is narrow.
+20. **Links between a spec's files work.** A link to `02-api.md` opens that
+    phase on the page; a link out of the spec folder is shown as plain text.
+
 ## Solution overview
 
 `env/ask.js` holds the question store and the claim, sharing the pending
@@ -157,7 +174,8 @@ one shared file the skills point at.
 |---------|--------|--------|
 | CLI command | add | `spec-env ask <spec>`, `ask wait`, `ask answer`, `ask --claim-since` |
 | Sidecar | add | `<spec>.questions.json` |
-| Route/UI | update | spec page: Summary, Review, Steps, Questions, History |
+| Route/UI | update | spec page: Summary, Spec, Review, Steps, Questions, History |
+| Route | add | GET `/<token>/<spec>/doc/<file>` on the review server |
 | CLI command | add | `spec-env steps <spec> --json` |
 | Sidecar | add | `<spec>.steps.json` (done presses and results) |
 | Route | add | POST a step's result or done press on the review server |
@@ -178,6 +196,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | Skills ask through the page | ⬜ | [03-skills-ask.md](03-skills-ask.md) |
 | 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
+| 6 | The spec as a page | ⬜ | [06-spec-as-page.md](06-spec-as-page.md) |
 
 ## Open questions
 
@@ -193,3 +212,5 @@ None.
   agent waits on steps and answers on the page, steps found mid-run are
   written to the phase file, and a step can be a message to send or a wait
   on a person.
+- 2026-12-07 — Decisions 18 to 20 and phase 6 added: the spec's markdown
+  files are rendered as pages on a Spec tab; the files stay the source.
