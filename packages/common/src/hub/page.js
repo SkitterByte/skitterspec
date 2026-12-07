@@ -31,8 +31,8 @@ function esc(s) {
 // the stylesheet's own breakpoint.
 const CSS = `
 body.hub { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
-.only-wide { display: none; }
-@media (min-width: 760px) { .only-wide { display: block; } .only-narrow { display: none; } }
+@media (max-width: 759.98px) { .only-wide { display: none !important; } }
+@media (min-width: 760px) { .only-narrow { display: none !important; } }
 details.ready > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 650; }
 `
 
@@ -92,6 +92,19 @@ function needRowHtml(r, { on = false, showProject = true, href = null } = {}) {
     `<span class="tile">${icon(r.verb)}</span><div class="b"><div class="k">${esc(cap(r.kind))}</div>` +
     `${nameHtml(r, { showProject })}${r.text ? `<div>${esc(r.text)}</div>` : ''}</div>`
   return `<a class="row${on ? ' on' : ''}" href="${esc(href || paneHref(r))}"${on ? ' aria-current="true"' : ''}>${inner}</a>`
+}
+
+/**
+ * A Needs you row on a narrow screen. There is no pane there, so the row goes
+ * straight to the spec's page, as the phone drawing has it. With no page to
+ * open it is not a link, and says why where a page is what it waits on.
+ */
+function needRowNarrowHtml(r) {
+  const down = r.serverDown ? `<div class="small muted">Its page is not being served. In that project, run: <span class="mono">${esc(SERVE)}</span></div>` : ''
+  const inner =
+    `<span class="tile">${icon(r.verb)}</span><div class="b"><div class="k">${esc(cap(r.kind))}</div>` +
+    `${nameHtml(r)}${r.text ? `<div>${esc(r.text)}</div>` : ''}${down}</div>`
+  return r.url ? `<a class="row" href="${esc(r.url)}">${inner}</a>` : `<div class="row">${inner}</div>`
 }
 
 const CHIP = Object.freeze({ waiting: 'wait', done: 'done', running: 'run', ready: '' })
@@ -156,12 +169,15 @@ function statusView(model, { row = null } = {}) {
   }
   const chosen = g.needsYou.find((r) => keyOf(r) === row) || g.needsYou[0] || null
   const n = g.needsYou.length
+  // Drawn twice and chosen by width: beside a pane a row picks what the pane
+  // shows; on a narrow screen there is no pane and a row opens its page.
+  const box = (cls, rows) =>
+    `<section class="needbox ${cls}"><header><h2>${n} need${n === 1 ? 's' : ''} you</h2><div class="small">Across ${projects} project${projects === 1 ? '' : 's'}</div></header>${rows}</section>`
   const needs = n
-    ? `<section class="needbox"><header><h2>${n} need${n === 1 ? 's' : ''} you</h2><div class="small">Across ${projects} project${projects === 1 ? '' : 's'}</div></header>` +
-      `${g.needsYou.map((r) => needRowHtml(r, { on: r === chosen })).join('')}</section>`
+    ? box('only-wide', g.needsYou.map((r) => needRowHtml(r, { on: r === chosen })).join('')) + box('only-narrow', g.needsYou.map(needRowNarrowHtml).join(''))
     : '<section class="state solid"><h2 class="t-head">Nothing is waiting on you</h2><p>Everything in flight is running or waiting on something else.</p></section>'
   const quiet = [groupHtml('running', g.running), groupHtml('waiting', g.waiting), groupHtml('done', g.done), cannotTellHtml(model.cannotTell), readyHtml(g.ready)].filter(Boolean).join('')
-  return `<main class="split"><div class="l">${needs}</div><div class="r" id="detail">${paneHtml(chosen)}</div><div class="x">${quiet}</div></main>`
+  return `<main class="split"><div class="l">${needs}</div><div class="r only-wide" id="detail">${paneHtml(chosen)}</div><div class="x">${quiet}</div></main>`
 }
 
 function projectView(model) {
@@ -265,7 +281,7 @@ function renderHubPage(model, { view = 'status', row = null, day = null, dayAt =
   const date = now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   // Two ages, said apart: the board is seconds old, the day can be minutes.
   const read = [`${date}, read ${timeOf(model.readAt)}`, view === 'day' && dayAt ? `day read ${timeOf(new Date(dayAt).toISOString())}` : '', refreshing ? 'reading again' : ''].filter(Boolean).join(', ')
-  const pill = needs ? `<a class="pill" href="./">${needs} need${needs === 1 ? 's' : ''} you</a>` : ''
+  const pill = needs ? `<a class="pill only-wide" href="./">${needs} need${needs === 1 ? 's' : ''} you</a>` : ''
   const failed = `<main class="stack g24 pad"><section class="state"><strong>The board could not be read</strong><p>${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p></section></main>`
   let body
   if (view === 'day') body = dayView(day, now)
@@ -288,4 +304,4 @@ ${body}
 `
 }
 
-module.exports = { renderHubPage, rowHtml, needRowHtml, statusView, projectView, dayView, paneHtml, segsHtml, keyOf, esc }
+module.exports = { renderHubPage, rowHtml, needRowHtml, needRowNarrowHtml, statusView, projectView, dayView, paneHtml, segsHtml, keyOf, esc }

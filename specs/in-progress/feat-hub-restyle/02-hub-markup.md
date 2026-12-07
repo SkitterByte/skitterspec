@@ -39,9 +39,11 @@ What is built, against the drawings:
 
 - **Status** is the design's three columns at 760px and wider (Needs you
   box, detail pane, the quieter groups) and one column below it. A Needs you
-  row opens the pane; the pane's button opens the spec's page. On a phone
-  that is one tap more than the drawing, which links a row straight to its
-  page: the price of one markup and no script.
+  row opens the pane; the pane's button opens the spec's page. Below 760px
+  there is no pane: the box is drawn a second time with rows that open the
+  spec's page directly, as the phone drawing has it, and the header's pill
+  is hidden because the box already says it. (Changed after the first look
+  on a phone, where the pane repeated the row above it.)
 - **Projects** is the matrix on a wide screen and a list per project on a
   narrow one. Both are in the page and chosen by width. The matrix's first
   column is widened inline, because it holds a project name until sessions

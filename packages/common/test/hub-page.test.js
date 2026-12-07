@@ -115,7 +115,7 @@ test('stays silent: a project with no review server gets rows without links and 
   const building = m.groups.running[0]
   assert.strictEqual(building.serverDown, false, 'a row that is not waiting on a page says nothing about the server')
   const html = renderHubPage(m, { now: NOW })
-  assert.strictEqual((html.match(/Its page is not being served/g) || []).length, 1, 'only the row waiting on a verdict says so')
+  assert.strictEqual((html.match(/Its page is not being served/g) || []).length, 2, 'only the row waiting on a verdict says so: once in the pane, once on the narrow row')
   assert.match(html, /skitterspec spec-env review serve --host 0\.0\.0\.0/)
 })
 
@@ -186,7 +186,7 @@ test('the page carries no script, and its tabs are links', () => {
   assert.match(html, /<a class="navl on" href="\.\/" aria-current="page">Status<\/a>/)
   assert.match(html, /<a class="navl" href="\.\/\?view=project">Projects<\/a>/)
   assert.match(html, /<a class="navl" href="\.\/_day">Day<\/a>/)
-  assert.match(html, /<a class="pill" href="\.\/">2 need you<\/a>/)
+  assert.match(html, /<a class="pill only-wide" href="\.\/">2 need you<\/a>/)
   assert.match(html, /<title>Hub \(2\)<\/title>/)
 })
 
@@ -260,13 +260,23 @@ test('a day that could not be read says so, and an empty one is not a failure', 
 test('the pane shows the row its address names, and the first Needs you row otherwise', () => {
   const m = buildModel({ board: BOARD, serverFor: up, host: '127.0.0.1', now: NOW })
   const first = renderHubPage(m, { now: NOW })
-  assert.match(first, /<div class="r" id="detail">.*<div class="t-title">Review<\/div>/s)
+  assert.match(first, /<div class="r only-wide" id="detail">.*<div class="t-title">Review<\/div>/s)
   const second = renderHubPage(m, { row: 'beta/feat-due', now: NOW })
-  assert.match(second, /<div class="r" id="detail">.*<div class="t-title">Due<\/div>/s)
+  assert.match(second, /<div class="r only-wide" id="detail">.*<div class="t-title">Due<\/div>/s)
   assert.match(second, /<a class="row on" href="\.\/\?row=beta%2Ffeat-due#detail"/)
   assert.match(second, /It has no page to open from here/, 'beta has no review server')
   const unknown = renderHubPage(m, { row: 'nobody/nothing', now: NOW })
-  assert.match(unknown, /<div class="r" id="detail">.*<div class="t-title">Review<\/div>/s, 'an address that names no row shows the first')
+  assert.match(unknown, /<div class="r only-wide" id="detail">.*<div class="t-title">Review<\/div>/s, 'an address that names no row shows the first')
+})
+
+test('on a narrow screen there is no pane: a Needs you row opens its page', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, serverFor: up, host: '127.0.0.1', now: NOW }), { now: NOW })
+  const narrow = /<section class="needbox only-narrow">(.*?)<\/section>/s.exec(html)[1]
+  assert.match(narrow, /<a class="row" href="http:\/\/127\.0\.0\.1:7760\/tok\/feat-review">/)
+  assert.doesNotMatch(narrow, /\?row=/, 'no row there leads to a pane that is not shown')
+  assert.match(narrow, /<div class="row"><span class="tile">.*feat-due/s, 'a row with no page is not a link')
+  assert.match(html, /<section class="needbox only-wide">/)
+  assert.match(html, /max-width: 759\.98px\) \{ \.only-wide \{ display: none !important/)
 })
 
 test('the pane links and says; it offers no way to answer', () => {
