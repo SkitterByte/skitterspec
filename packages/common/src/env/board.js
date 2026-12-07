@@ -88,6 +88,8 @@ function boardJson({ rows, cannotTell }) {
           // products.json; null in one without, and for a Done today row,
           // which is named by the digest and never read.
           product: r.product || null,
+          // The day a parked or due wait turns, `YYYY-MM-DD`; null without one.
+          on: (r.next && r.next.on) || null,
         }))]),
     ),
     cannotTell,

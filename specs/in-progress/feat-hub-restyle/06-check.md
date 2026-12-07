@@ -2,7 +2,7 @@
 github_issue_id: "#479"
 ---
 
-# Phase 6 — Check and Parked 🔄
+# Phase 6 — Check and Parked ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -30,9 +30,17 @@ Stop asking), kept in the hub's own state (decision 6), proven by
       read-only); `node scripts/docs-freshness.js verify hub reference`
 - [x] Run `pnpm build` and `pnpm test`; green before the phase is done
 
+- [x] Parked as a calendar (from Reuben's look): every wait with a day,
+      due Checks included, under a heading per day, the date on the left
+      (`8th Dec 26 (Tue)`) and how far off on the right (`1d`), red once
+      passed, orange within a week, blue beyond; no Due now column
+- [x] The engine carries the day a wait turns (`on`, from `until` else
+      `check`) through the board's JSON
+- [x] Tests for both; `pnpm build` and `pnpm test` green
+
 ## Manual steps
 
-- [ ] Park a spec with a due date in the past, answer its Check from the
+- [x] Park a spec with a due date in the past, answer its Check from the
       phone with Ask later, then Yes, and paste the start command into a
       terminal
 

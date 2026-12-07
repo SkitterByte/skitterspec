@@ -86,3 +86,9 @@ test('a row carries its product where the project declares products, and null wh
   assert.deepStrictEqual(json.groups.needsYou.map((r) => [r.spec, r.product]), [['feat-t', 'tendering'], ['feat-e', null]])
   assert.strictEqual(json.groups.done[0].product, null)
 })
+
+test('a parked or due wait carries the day it turns; a dateless one carries none', () => {
+  const dated = { ...row('feat-p', 'parked'), next: { verb: 'parked', state: 'phase 1 of 2', command: null, link: null, why: 'w', on: '2026-12-11' } }
+  const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [dated, row('feat-q', 'parked')] }] }))
+  assert.deepStrictEqual(json.groups.parked.map((r) => [r.spec, r.on]), [['feat-p', '2026-12-11'], ['feat-q', null]])
+})

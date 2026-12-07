@@ -217,6 +217,13 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .rd .pv { flex:1;display:block;width:100%;min-height:70vh;border:0;border-top:1px solid var(--line);background:var(--ground) }
 .bd.slim { padding-top:8px;padding-bottom:12px }
 .bd.slim:empty { display:none }
+/* Parked by date: a heading per day, the date left and how far off right. */
+.dg { display:flex;flex-direction:column;gap:8px;padding-bottom:16px }
+.dh { display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:13px;font-weight:600;padding:6px 2px;border-bottom:1px solid var(--line) }
+.dn { font:600 12px/18px var(--mono) }
+.dn.over { color:var(--fail-ink) }
+.dn.soon { color:var(--needs-ink) }
+.dn.later { color:var(--accent) }
 .c details.st summary { border-top:0;min-height:36px;font-size:13px;color:var(--muted) }
 
 /* Wide screens: the sidebar, never the bottom bar or a phone-only heading. */

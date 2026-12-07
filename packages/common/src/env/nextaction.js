@@ -172,13 +172,18 @@ function parkedAction(spec, progress, next, b) {
   // names; a blocker on the next phase is the usual case and says it once.
   const where = b.where === 'spec' || b.where === next ? '' : ` · phase ${b.where}`
   const what = `${b.kind ? `${b.kind}: ` : ''}${b.text}`
+  // `on` is the day the wait turns, `YYYY-MM-DD`, where it has one: its
+  // `until`, else its `check`. A wait counting from an event that has not
+  // happened has none. Only set when known, so a dateless wait reads as before.
+  const day = b.until || b.check || null
+  const on = day ? { on: day } : {}
   if (b.state === 'due') {
-    return { verb: 'due', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `due: ${what}` }
+    return { verb: 'due', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `due: ${what}`, ...on }
   }
   if (b.state === 'ask') {
-    return { verb: 'ask', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `ask: has ${what} happened?` }
+    return { verb: 'ask', state: `${progress}${where}`, command: `/spec-resume ${spec}`, link: null, why: `ask: has ${what} happened?`, ...on }
   }
-  return { verb: 'parked', state: `${progress}${where}`, command: null, link: null, why: `waits on ${waitWords(b)}` }
+  return { verb: 'parked', state: `${progress}${where}`, command: null, link: null, why: `waits on ${waitWords(b)}`, ...on }
 }
 
 /**

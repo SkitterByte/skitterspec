@@ -344,17 +344,64 @@ function nowPlace(model, { row = null, readLine = '', now = new Date() } = {}) {
   return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now)}</section>` }
 }
 
-/** Parked: due now, until a date, until something happens. */
-function parkedPlace(model) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
+
+/** `2026-12-08` as `8th Dec 26 (Tue)`. */
+function dayLabel(iso) {
+  const [y, m, d] = iso.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return `${ordinal(d)} ${MONTHS[m - 1]} ${String(y).slice(2)} (${DAYS[date.getDay()]})`
+}
+
+/**
+ * How far a day is from today, and its colour: `over` once it has passed
+ * (red), `soon` within the week (orange), `later` beyond it (blue).
+ */
+function countdown(iso, today) {
+  const at = (s) => {
+    const [y, m, d] = s.split('-').map(Number)
+    return Date.UTC(y, m - 1, d)
+  }
+  const days = Math.round((at(iso) - at(today)) / 86_400_000)
+  if (days < 0) return { words: `${-days}d over`, cls: 'over' }
+  if (days === 0) return { words: 'today', cls: 'soon' }
+  return { words: `${days}d`, cls: days <= 7 ? 'soon' : 'later' }
+}
+
+/**
+ * Parked as a calendar (feat-hub-restyle, phase 6, from Reuben's look): every
+ * wait with a day, due ones included, under a heading per day, with the date
+ * on the left and how far off it is on the right; then the waits on
+ * something that has no day. A due wait is a Check, and carries its answers.
+ */
+function parkedPlace(model, now = new Date()) {
   const g = model.groups
-  const due = g.needsYou.filter((r) => r.type === 'check')
-  const dated = g.parked.filter((r) => /\buntil \d{4}-\d{2}-\d{2}\b/.test(r.text) || (r.check && r.check.answer === 'later'))
-  const rest = g.parked.filter((r) => !dated.includes(r))
-  const col = (label, rows) =>
-    `<section><div class="ac" style="padding-bottom:10px;font-size:13px"><span class="dot wait" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${rows.length}</span></div>` +
-    `<div class="stack g8">${rows.length ? rows.map((r) => cardHtml(r, { href: cardHref(r) }) + (r.type === 'check' ? `<div style="display:flex;gap:8px;margin-top:-2px">${answerForm(r, 'yes', 'Yes')}<a class="b" href="${esc(openHref(r))}">Ask later</a></div>` : '')).join('') : '<p class="mu sm13">None.</p>'}</div></section>`
-  const body = due.length || g.parked.length
-    ? `<div class="kb k4" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1160px">${col('Due now', due)}${col('Until a date', dated)}${col('Until something happens', rest)}</div>`
+  const today = localDate(now)
+  const all = [...g.needsYou.filter((r) => r.type === 'check'), ...g.parked]
+  const dated = all.filter((r) => r.on).sort((x, y) => (x.on < y.on ? -1 : x.on > y.on ? 1 : 0))
+  // A due Check whose day the engine did not say is still due: it goes first.
+  const undated = all.filter((r) => !r.on)
+  const dueNoDay = undated.filter((r) => r.type === 'check')
+  const rest = undated.filter((r) => r.type !== 'check')
+  const card = (r) =>
+    cardHtml(r, { href: cardHref(r) }) +
+    (r.type === 'check' ? `<div style="display:flex;gap:8px;margin-top:-2px">${answerForm(r, 'yes', 'Yes')}<a class="b" href="${esc(openHref(r))}">Ask later</a></div>` : '')
+  const days = [...new Set(dated.map((r) => r.on))]
+  const heading = (left, right, cls) => `<div class="dh"><span>${left}</span>${right ? `<span class="dn ${cls}">${esc(right)}</span>` : ''}</div>`
+  const calendar =
+    (dueNoDay.length ? `<section class="dg">${heading('Due now', '', '')}<div class="stack g8">${dueNoDay.map(card).join('')}</div></section>` : '') +
+    days
+      .map((day) => {
+        const c = countdown(day, today)
+        return `<section class="dg">${heading(esc(dayLabel(day)), c.words, c.cls)}<div class="stack g8">${dated.filter((r) => r.on === day).map(card).join('')}</div></section>`
+      })
+      .join('')
+  const col = (label, inner, n) =>
+    `<section><div class="ac" style="padding-bottom:10px;font-size:13px"><span class="dot wait" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${n}</span></div>${inner || '<p class="mu sm13">None.</p>'}</section>`
+  const body = all.length
+    ? `<div class="kb k4" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:1160px">${col('By date', calendar, dated.length + dueNoDay.length)}${col('Until something happens', rest.length ? `<div class="stack g8">${rest.map(card).join('')}</div>` : '', rest.length)}</div>`
     : '<p class="mu">Nothing is parked.</p>'
   return {
     cls: 'app',
@@ -514,7 +561,7 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
       body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="">Try again</a></div></section></section>`,
     }
   } else if (place === 'today') shape = todayPlace(model, day, { dayAt, now })
-  else if (place === 'parked') shape = parkedPlace(model)
+  else if (place === 'parked') shape = parkedPlace(model, now)
   else if (place === 'projects') shape = projectsPlace(model)
   else if (place === 'project') shape = projectPlace(model, project, product)
   else shape = nowPlace(model, { row, readLine, now })

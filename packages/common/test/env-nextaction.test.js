@@ -286,6 +286,13 @@ test('a due blocker names /spec-resume and says what is due', () => {
   assert.strictEqual(a.state, 'phase 2 of 3', 'the next phase is named once, by the progress')
 })
 
+test('a parked or due wait carries the day it turns, its until before its check; a dateless one carries none', () => {
+  assert.strictEqual(nextAction(flying({ blocker: blocker({ until: '2099-01-01' }) })).on, '2099-01-01')
+  assert.strictEqual(nextAction(flying({ blocker: blocker({ state: 'due', until: '2026-12-05', check: '2026-12-01' }) })).on, '2026-12-05')
+  assert.strictEqual(nextAction(flying({ blocker: blocker({ state: 'ask', check: '2026-12-09' }) })).on, '2026-12-09')
+  assert.ok(!('on' in nextAction(flying({ blocker: blocker({ state: 'ask', afterDays: 5 }) }))), 'counting from an event that has not happened')
+})
+
 test('a blocker on a phase the progress does not name says which', () => {
   const a = nextAction(flying({ blocker: blocker({ where: 7 }) }))
   assert.strictEqual(a.state, 'phase 2 of 3 · phase 7')

@@ -137,6 +137,8 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         // The project's product this spec belongs to, where it declares
         // products; null otherwise.
         product: typeof r.product === 'string' && r.product ? r.product : null,
+        // The day a parked or due wait turns, where it has one.
+        on: typeof r.on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.on) ? r.on : null,
         group,
         url: reachable && group !== 'done' ? `http://${host}:${srv.port}/${srv.token ? srv.token + '/' : ''}${encodeURIComponent(r.spec)}` : null,
         // The hub can show its page: the project's review server is running.
@@ -191,6 +193,7 @@ function applyChecks(model, checks, today) {
       row.group = 'parked'
       row.type = null
       row.sentence = `${row.sentence} Asking again on ${answer.until}.`
+      row.on = answer.until
       model.groups.parked.push(row)
     } else if (answer.answer === 'stop') {
       row.group = 'parked'

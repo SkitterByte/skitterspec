@@ -33,11 +33,11 @@ const BOARD = {
     groups: {
       needsYou: [
         r('alpha', '/a', 'feat-review', 'verdict', 'phase 1 of 3 · page waits · press a verdict on its page', { type: 'review', sentence: 'Phase 1 of 3 is built and waits for your verdict.', start: "cd /wt/feat-review && claude '/spec-resume feat-review'" }),
-        r('beta', '/b', 'feat-due', 'due', 'phase 2 of 2 · due: the deploy', { type: 'check', sentence: 'Its wait should be over: the deploy.', start: "cd /wt/feat-due && claude '/spec-resume feat-due <what happened>'" }),
+        r('beta', '/b', 'feat-due', 'due', 'phase 2 of 2 · due: the deploy', { type: 'check', on: '2026-12-05', sentence: 'Its wait should be over: the deploy.', start: "cd /wt/feat-due && claude '/spec-resume feat-due <what happened>'" }),
       ],
       running: [r('beta', '/b', 'feat-build', 'building', 'phase 2 of 4 · building — nothing to run yet', { sentence: 'Phase 2 of 4 is being built.' })],
       parked: [
-        r('alpha', '/a', 'feat-parked', 'parked', 'phase 2 of 3 · waits on prod logs (until 2026-12-11)', { sentence: 'Waits on prod logs (until 2026-12-11).' }),
+        r('alpha', '/a', 'feat-parked', 'parked', 'phase 2 of 3 · waits on prod logs (until 2026-12-11)', { on: '2026-12-11', sentence: 'Waits on prod logs (until 2026-12-11).' }),
         r('beta', '/b', 'feat-held', 'held', 'phase 1 of 2 · phase 1 waits on feat-x', { sentence: 'Phase 1 waits on feat-x.' }),
       ],
       done: [r('alpha', '/a', 'bug-fixed', 'done', 'done today', { sentence: 'Finished today.' })],
@@ -316,15 +316,36 @@ test('stays silent: a project with no products, or one product, is not split', (
   assert.match(page, /feat-a/, 'a product the project does not have shows everything')
 })
 
-test('Parked: due now, until a date, until something happens', () => {
+test('Parked: a calendar by date, due Checks in it, then what waits on something with no day', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW })
   assert.match(html, /<a class="v on" href="\.\/\?view=parked" aria-current="page">Parked/)
   const cols = html.split('<section><div class="ac"').slice(1)
-  assert.strictEqual(cols.length, 3)
-  assert.match(cols[0], /Due now<span class="mu">1<\/span>.*feat-due/s)
-  assert.match(cols[1], /Until a date<span class="mu">1<\/span>.*feat-parked/s)
-  assert.match(cols[2], /Until something happens<span class="mu">1<\/span>.*feat-held/s)
+  assert.strictEqual(cols.length, 2, 'By date, and Until something happens: no Due now column')
+  assert.match(cols[0], /By date<span class="mu">2<\/span>/)
+  const days = [...cols[0].matchAll(/<div class="dh"><span>([^<]*)<\/span><span class="dn (\w+)">([^<]*)<\/span><\/div>/g)].map((m) => [m[1], m[2], m[3]])
+  assert.deepStrictEqual(days, [['5th Dec 26 (Sat)', 'over', '2d over'], ['11th Dec 26 (Fri)', 'soon', '4d']], 'earliest first; a passed day is red, this week orange')
+  assert.ok(cols[0].indexOf('feat-due') < cols[0].indexOf('feat-parked'))
+  assert.match(cols[0], /value="yes"><button class="b" type="submit">Yes<\/button>/, 'a due Check carries its answers')
+  assert.match(cols[1], /Until something happens<span class="mu">1<\/span>.*feat-held/s)
   assert.match(html, /<title>\(2\) Parked<\/title>/)
+})
+
+test('a day more than a week off is blue, and today says today', () => {
+  const far = JSON.parse(JSON.stringify(BOARD))
+  far.data.groups.parked[0].on = '2026-12-21'
+  far.data.groups.needsYou[1].on = '2026-12-07'
+  const html = renderHubPage(buildModel({ board: far, now: NOW }), { view: 'parked', now: NOW })
+  assert.match(html, /<span>7th Dec 26 \(Mon\)<\/span><span class="dn soon">today<\/span>/)
+  assert.match(html, /<span>21st Dec 26 \(Mon\)<\/span><span class="dn later">14d<\/span>/)
+})
+
+test('stays silent: a due Check whose day the engine did not say is still listed, first', () => {
+  const noday = JSON.parse(JSON.stringify(BOARD))
+  delete noday.data.groups.needsYou[1].on
+  const html = renderHubPage(buildModel({ board: noday, now: NOW }), { view: 'parked', now: NOW })
+  const cal = html.split('<section><div class="ac"')[1]
+  assert.match(cal, /^.*?<div class="dh"><span>Due now<\/span><\/div>.*feat-due/s)
+  assert.ok(cal.indexOf('feat-due') < cal.indexOf('feat-parked'))
 })
 
 test('a project\'s board: five columns on a wide screen, groups that fold on a phone', () => {
@@ -577,7 +598,7 @@ test('Ask later moves the Check to Parked until its day, then asks again', () =>
   const before = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-07' })
   assert.ok(!before.groups.needsYou.some((x) => x.spec === 'feat-due'))
   assert.match(before.groups.parked.find((x) => x.spec === 'feat-due').sentence, /Asking again on 2026-12-10\./)
-  assert.match(renderHubPage(before, { view: 'parked', now: NOW }).split('Until a date')[1], /feat-due/)
+  assert.match(renderHubPage(before, { view: 'parked', now: NOW }), /<span>10th Dec 26 \(Thu\)<\/span><span class="dn soon">3d<\/span><\/div><div class="stack g8"><a class="cd" href="\.\/\?row=beta%2Ffeat-due"/, 'under the day it will ask again')
   const on = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-10' })
   assert.strictEqual(on.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check', 'its day has come')
 })

@@ -128,7 +128,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | Groups and action types | ✅ | [03-action-types.md](03-action-types.md) |
 | 4 | The shell and four places | ✅ | [04-shell.md](04-shell.md) |
 | 5 | Spec pages inside the shell | ✅ | [05-spec-pages.md](05-spec-pages.md) |
-| 6 | Check and Parked | 🔄 | [06-check.md](06-check.md) |
+| 6 | Check and Parked | ✅ | [06-check.md](06-check.md) |
 
 ## Open questions
 
@@ -164,3 +164,7 @@ None.
   POST to the project's server, so a verdict pressed inside the hub is not
   lost. Settled with Reuben over a read-only frame or framing the project
   server directly. `feat-hub-verdicts` decision 1 is now built here.
+- 2026-12-07 — Phase 6 looked at on the hub: "looks good". From that look,
+  Parked's Until a date becomes a calendar by day, with a countdown
+  coloured by how near it is; due Checks join it and the Due now column
+  goes. The engine's next action now carries the day a wait turns (`on`).
