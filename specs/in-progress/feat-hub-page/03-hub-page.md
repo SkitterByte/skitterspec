@@ -2,7 +2,7 @@
 github_issue_id: "#457"
 ---
 
-# Phase 3 — The hub page 🔄
+# Phase 3 — The hub page ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -29,7 +29,7 @@ proven by `hub-page.test.js` and one look from a phone.
 
 ## Manual steps
 
-- [ ] Open the `remote` URL from `skitterspec hub url` on the phone and check
+- [x] Open the `remote` URL from `skitterspec hub url` on the phone and check
       the page reads at that width
 
 ## Notes

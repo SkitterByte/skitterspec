@@ -103,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Design the hub and the per-spec page | ✅ | [01-design.md](01-design.md) |
 | 2 | The hub server | ✅ | [02-hub-server.md](02-hub-server.md) |
-| 3 | The hub page | 🔄 | [03-hub-page.md](03-hub-page.md) |
+| 3 | The hub page | ✅ | [03-hub-page.md](03-hub-page.md) |
 
 ## Open questions
 
@@ -112,6 +112,12 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created.
+- 2026-12-07 — Phase 3 manual step done: the page was read on a phone and
+  looked right.
+- 2026-12-07 — A full design came back after phase 1 (session numbers, a
+  desktop layout, one step per screen). It supersedes layout choices 1 and 5
+  in 01-design.md. This spec ships the one-column page as built;
+  `feat-hub-restyle` applies the design.
 - 2026-12-07 — Phase 3: decisions 3 and 4 and one acceptance criterion
   changed after measuring the reads (board 26s, to-do 249s): the page serves
   the last read from memory, and due waits come from the board. Backlog specs
