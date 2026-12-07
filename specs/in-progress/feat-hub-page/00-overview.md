@@ -37,8 +37,9 @@ its own that changes when it restarts, so nothing can be bookmarked. See
 - The hub's URL is the same after `skitterspec hub stop` and
   `skitterspec hub start` (proven by `hub-server.test.js`: start, read url,
   restart, compare).
-- A wait that `spec-env wait due --json` reports as `due` or `ask` appears
-  under Waiting with its date (proven by `hub-page.test.js`).
+- A wait that is `due` or `ask` appears under Needs you, and one that is not
+  yet due appears under Waiting with its date (proven by
+  `hub-page.test.js`).
 - A project that cannot be read is named as such and contributes no rows
   (proven by `hub-page.test.js`, the stays-silent pair included).
 - Every non-GET request is refused (proven by `hub-server.test.js`: POST
@@ -56,11 +57,15 @@ its own that changes when it restarts, so nothing can be bookmarked. See
    settings file. `skitterspec hub rotate` mints a new one. Rejected: a token
    per start, as the review server does, because a bookmark is the point.
    The longer token pays for the longer life.
-3. **Rendered per request, nothing stored**, as `env/serve.js` does.
+3. **Nothing is stored on disk, and the page says when it was read.** The
+   plan was a render per request, as `env/serve.js` does. The reads proved
+   too slow for that (see phase 3's notes), so the last answer is kept in
+   memory and refreshed in the background.
 4. **The data is the CLI's own answer.** The hub runs
-   `skitterspec status --board --json`, `skitterspec todo --json` and
-   `spec-env wait due --json`, as `tada/serve.js` runs the digest. The page
-   and the terminal then cannot disagree.
+   `skitterspec status --board --all-projects --json` and
+   `skitterspec todo --all-projects --json`, as `tada/serve.js` runs the
+   digest. The page and the terminal then cannot disagree. The board already
+   carries the due waits.
 5. **Projects are found the way the board finds them.** No registry of
    projects is added.
 6. **A row links to its project's review page only when that server is up.**
@@ -98,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Design the hub and the per-spec page | ✅ | [01-design.md](01-design.md) |
 | 2 | The hub server | ✅ | [02-hub-server.md](02-hub-server.md) |
-| 3 | The hub page | ⬜ | [03-hub-page.md](03-hub-page.md) |
+| 3 | The hub page | 🔄 | [03-hub-page.md](03-hub-page.md) |
 
 ## Open questions
 
@@ -107,6 +112,10 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created.
+- 2026-12-07 — Phase 3: decisions 3 and 4 and one acceptance criterion
+  changed after measuring the reads (board 26s, to-do 249s): the page serves
+  the last read from memory, and due waits come from the board. Backlog specs
+  moved to their own group.
 - 2026-12-07 — Phase 2: the reference page documents `skitterspec hub` now,
   ahead of phase 3, because the docs-claims test requires every top-level
   command to be named on the site.

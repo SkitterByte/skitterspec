@@ -74,9 +74,15 @@ test('the state directory is --state-dir, then the env override, then the home f
 // --- the route ---------------------------------------------------------------------
 
 test('the index is the token alone, and anything else is not found', () => {
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN }), { kind: 'index' })
-  assert.deepStrictEqual(routeFor(`/${TOKEN}`, { token: TOKEN }), { kind: 'index' })
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/?x=1`, { token: TOKEN }), { kind: 'index' })
+  const index = { kind: 'index', view: 'status' }
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN }), index)
+  assert.deepStrictEqual(routeFor(`/${TOKEN}`, { token: TOKEN }), index)
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/?x=1`, { token: TOKEN }), index)
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/?view=project`, { token: TOKEN }), { kind: 'index', view: 'project' })
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/?view=nonsense`, { token: TOKEN }), index, 'an unknown view is the default')
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/_day`, { token: TOKEN }), { kind: 'day' })
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/_day/x`, { token: TOKEN }), { kind: 'notfound' })
+  assert.deepStrictEqual(routeFor('/_day', { token: TOKEN }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor(`/${TOKEN}/anything`, { token: TOKEN }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor('/', { token: TOKEN }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor('/wrong/', { token: TOKEN }), { kind: 'notfound' })
@@ -95,7 +101,7 @@ test('a write is refused behind the token, and is only not-found in front of it'
     // Without the token a POST must not confirm that a server is here.
     assert.deepStrictEqual(routeFor('/wrong/', { token: TOKEN, method }), { kind: 'notfound' }, method)
   }
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN, method: 'HEAD' }), { kind: 'index' })
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN, method: 'HEAD' }), { kind: 'index', view: 'status' })
 })
 
 // --- the settings ------------------------------------------------------------------
@@ -257,7 +263,7 @@ test('the URL is the same after a stop and a start, and changes on rotate', asyn
   const port = await freePort()
   const run = async (...args) => {
     const out = sink()
-    const code = await hubCommand([...args, '--state-dir', dir], { out, addresses: [], env: {} })
+    const code = await hubCommand([...args, '--state-dir', dir], { out, addresses: [], env: {}, procEnv: { SKITTERSPEC_HUB_NO_READS: '1' } })
     return { code, text: out.text() }
   }
   try {

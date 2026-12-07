@@ -22,13 +22,13 @@ const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
   'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json]\n'
 
-function procFor(stateDir) {
+function procFor(stateDir, env = {}) {
   return {
     name: 'hub',
     // node itself, no shell: a Windows session may have no `sh` on PATH.
     argv: [process.execPath, SERVER_SCRIPT, stateDir],
     command: `node ${SERVER_SCRIPT} ${stateDir}`,
-    env: {},
+    env,
     logFile: 'hub.log',
     pidFile: 'hub.pid',
   }
@@ -54,8 +54,8 @@ function runningPid(stateDir) {
   return pid && isAlive(pid) ? pid : null
 }
 
-async function startHub(stateDir, settings) {
-  const proc = procFor(stateDir)
+async function startHub(stateDir, settings, procEnv = {}) {
+  const proc = procFor(stateDir, procEnv)
   const loopback = settings.host === '127.0.0.1' || settings.host === 'localhost'
   const busy = await portsInUseOn(settings.port, [settings.host, '127.0.0.1'])
   if (busy.length) return { error: `port ${settings.port} is in use — pick another with --port <n>` }
@@ -77,9 +77,10 @@ async function startHub(stateDir, settings) {
  *
  * `addresses` is this machine's offerable addresses, best first, and
  * `isTailnet` tells a tailnet address from a LAN one — both supplied by the
- * CLI, which already ranks them for the review server.
+ * CLI, which already ranks them for the review server. `procEnv` is added to
+ * the server process's environment.
  */
-async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env } = {}) {
+async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {} } = {}) {
   const { sub, flags } = parseArgs(args)
   const say = (s) => out.write(s)
   if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {
@@ -136,7 +137,7 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
     }
     if (wasRunning) {
       await stopProcess(proc, { rootDir: stateDir })
-      const started = await startHub(stateDir, rotated.settings)
+      const started = await startHub(stateDir, rotated.settings, procEnv)
       if (started.error) {
         say(`skitterspec hub: token rotated, but ${started.error}\n`)
         return 1
@@ -169,7 +170,7 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
     say(`skitterspec hub: ${ensured.reason}\n`)
     return 1
   }
-  const started = await startHub(stateDir, ensured.settings)
+  const started = await startHub(stateDir, ensured.settings, procEnv)
   if (started.error) {
     say(`skitterspec hub: ${started.error}\n`)
     return 1

@@ -49,6 +49,8 @@ are **slash commands that only a person can run**:
 - `/spec-epic` pre-runs `skitterspec epic status`.
 - `/spec-board` pre-runs `skitterspec status --board`: every spec in flight
   across your projects, in four groups.
+- `/spec-hub` pre-runs `skitterspec hub url`: the links to the hub, one page
+  for every project on this machine.
 - `/spec-tab <name>` names the session's tab, and bare hands it back.
 - `/allow-base`, `/allow-project`, `/spec-skip` and `/spec-auto` lift guards
   aimed at Claude.

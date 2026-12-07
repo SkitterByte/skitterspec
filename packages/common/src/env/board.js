@@ -63,7 +63,9 @@ function boardJson({ rows, cannotTell }) {
   const groups = boardGroups(rows)
   return {
     groups: Object.fromEntries(
-      Object.entries(groups).map(([k, list]) => [k, list.map((r) => ({ project: r.project, spec: r.spec, verb: r.next ? r.next.verb : null, command: r.next ? r.next.command : null, text: boardText(r) }))]),
+      // `repo` is the project's primary checkout: what a reader of this JSON needs
+      // to find that project's own pages (feat-hub-page). Null where unknown.
+      Object.entries(groups).map(([k, list]) => [k, list.map((r) => ({ project: r.project, repo: r.repo || null, spec: r.spec, verb: r.next ? r.next.verb : null, command: r.next ? r.next.command : null, text: boardText(r) }))]),
     ),
     cannotTell,
   }

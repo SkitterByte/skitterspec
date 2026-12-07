@@ -12,6 +12,7 @@ and the favicon inlined:
 | `index.html` | The landing page and the **tracker-free base**: the loop, the walkthrough, the review teaser, and getting started with no tracker. |
 | `review.html` | The **review system** in full (arrives with the restructure's phase 2): the page, the verdicts, the local/network/remote tiers, and the pass-back. |
 | `runbook.html` | The **autonomous runbook**: two human touches per feature, the board's four groups, the wait grammar (`Blocked on:` kinds, dates, `Proven by:`), proof phases, and the periodic check. Generic, with no project's details. |
+| `hub.html` | **The hub**: one server per machine and its page. Starting it, the three doors and the kept link, the three views (by status, by project, yesterday and today), what a row links to, and what the page will not do or claim. |
 | `reference.html` | The **command reference**, whole on one page: every lifecycle skill and every `spec-env` engine verb, so one page still answers "what are all the commands?". |
 | `linear.html` | The **Linear superset**, end to end: a new team, `/spec-linear-setup`, the API key, checking with `spec-sync doctor`, and repairing a renamed team with `spec-sync retarget`. |
 | `github.html` | The **GitHub superset**, end to end: the Projects v2 board that carries workflow state, the classic token, `/spec-github-setup`, `spec-sync doctor`, and CI-driven GitHub Releases. |

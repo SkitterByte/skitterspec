@@ -30,6 +30,7 @@ const SETTINGS_FILE = 'settings.json'
 const DEFAULT_PORT = 7790
 const DEFAULT_HOST = '0.0.0.0'
 const TOKEN_SHAPE = /^[0-9a-f]{32}$/
+const DAY_ROUTE = '_day'
 
 /**
  * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
@@ -126,7 +127,7 @@ function rotateHubToken(stateDir, { mint = mintHubToken } = {}) {
  * whoever is scanning ports, which is the one thing the token withholds.
  */
 function routeFor(url, { token, method = 'GET' } = {}) {
-  const rawPath = String(url || '/').split('?')[0]
+  const [rawPath, rawQuery] = String(url || '/').split('?')
   let segments
   try {
     segments = rawPath.split('/').filter(Boolean).map(decodeURIComponent)
@@ -136,7 +137,15 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   if (!token || segments[0] !== token) return { kind: 'notfound' }
   const verb = String(method || 'GET').toUpperCase()
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
-  if (segments.length === 1) return { kind: 'index' }
+  // The two groupings are one page read two ways, so they share an address;
+  // an unknown `view` is the default one, not an error.
+  if (segments.length === 1) {
+    const view = new URLSearchParams(rawQuery || '').get('view') === 'project' ? 'project' : 'status'
+    return { kind: 'index', view }
+  }
+  // `_day`, not `day`: a leading underscore can never be a spec's name, which
+  // keeps this address free when spec pages arrive beside it.
+  if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'day' }
   return { kind: 'notfound' }
 }
 
@@ -144,7 +153,7 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 }
 
-/** What the hub serves until phase 3 gives it a page. */
+/** What a server built with no `render` serves: tests, and nothing else. */
 function renderPlaceholder() {
   return [
     '<!doctype html>',
@@ -153,14 +162,26 @@ function renderPlaceholder() {
     '<title>Hub</title></head>',
     '<body style="font: 16px/1.45 system-ui, sans-serif; margin: 2rem">',
     '<h1>Hub</h1>',
-    `<p>${escapeHtml('The hub server is running. Its page arrives with the next phase.')}</p>`,
+    `<p>${escapeHtml('The hub server is running.')}</p>`,
     '</body></html>',
   ].join('\n')
 }
 
 /**
- * The server. `render` returns the index page's HTML and may be async; a
- * render that throws answers 500 and the server stays up.
+ * The name the reader used to reach this server, from the Host header, so the
+ * links on the page point at the same door: a phone on the tailnet gets
+ * tailnet links. Anything that is not a plain host name or IPv4 address is
+ * loopback: the value ends up inside URLs on the page.
+ */
+function hostOf(req) {
+  const raw = String((req.headers && req.headers.host) || '').replace(/:\d+$/, '')
+  return /^[A-Za-z0-9.-]{1,253}$/.test(raw) ? raw : '127.0.0.1'
+}
+
+/**
+ * The server. `render({ view, host })` returns the page's HTML and may be
+ * async; `view` is `status`, `project` or `day`. A render that throws answers
+ * 500 and the server stays up.
  */
 function createHubServer({ token, render = renderPlaceholder } = {}) {
   return http.createServer(async (req, res) => {
@@ -171,8 +192,11 @@ function createHubServer({ token, render = renderPlaceholder } = {}) {
     const route = routeFor(req.url, { token, method: req.method })
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+    // A HEAD asks whether the page is there, not what is on it: answering
+    // without a render keeps a liveness check from costing a board read.
+    if (req.method === 'HEAD') return send(200, '')
     try {
-      return send(200, await render())
+      return send(200, await render({ view: route.kind === 'day' ? 'day' : route.view, host: hostOf(req) }))
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -217,6 +241,38 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
   return tiers
 }
 
+/**
+ * The real page, from the engine's own answers, run from `cwd`.
+ *
+ * NOT READ PER REQUEST, and that is a measured retreat from the plan. The
+ * board takes tens of seconds across several projects and the day takes
+ * minutes, so each is kept in memory and served at once: the board is re-read
+ * when it is 20 seconds old, the day when it is ten minutes old, in the
+ * background, and the page says when what it shows was read. Nothing is
+ * written to disk, so a restart starts clean.
+ *
+ * The links are NOT cached: which review servers are up is read on every
+ * request, because a link that was right a minute ago is the one thing here
+ * that fails loudly when it is stale.
+ */
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000 } = {}) {
+  const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
+  const { renderHubPage } = require('./page.js')
+  const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
+  const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
+  const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
+  const render = async ({ view = 'status', host = '127.0.0.1' } = {}) => {
+    const [b, d] = await Promise.all([board.get(), view === 'day' ? day.get() : null])
+    const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at) })
+    return renderHubPage(model, { view, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: view === 'day' ? d.refreshing : b.refreshing })
+  }
+  render.warm = () => {
+    board.warm()
+    day.warm()
+  }
+  return render
+}
+
 /** The tiers as the lines the CLI prints. */
 function formatTiers(tiers) {
   return tiers.map((t) => `  ${(t.tier + ':').padEnd(9)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`)
@@ -236,7 +292,14 @@ if (require.main === module) {
     process.stderr.write(`hub: ${read.file} ${read.corrupt ? `cannot be read (${read.why})` : 'is missing'}\n`)
     process.exit(1)
   }
-  const server = createHubServer({ token: read.settings.token })
+  // SKITTERSPEC_HUB_NO_READS is for the test suite: a daemon started by a test
+  // must not spend four minutes reading the developer's real projects, nor
+  // leave those reads running after the test stops it.
+  const quiet = Boolean(process.env.SKITTERSPEC_HUB_NO_READS)
+  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir })
+  const server = createHubServer({ token: read.settings.token, render })
+  // Start both reads now, so the first page opened is not the one that waits.
+  if (!quiet) render.warm()
   startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(
     () => {},
     (err) => {
@@ -261,6 +324,9 @@ module.exports = {
   routeFor,
   renderPlaceholder,
   createHubServer,
+  hubRenderer,
+  hostOf,
+  DAY_ROUTE,
   startHubServer,
   hubTiers,
   formatTiers,
