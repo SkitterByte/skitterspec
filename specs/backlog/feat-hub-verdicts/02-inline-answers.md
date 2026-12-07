@@ -12,11 +12,12 @@ by `hub-forward.test.js`.
 ## Tasks
 
 - [ ] Forward an option answer to the project server's answer route
-- [ ] Show option buttons on a question row; a free-text question links to
-      its page
+- [ ] Show option buttons on a question row, and the note field in the
+      desktop pane; on a phone a free-text question links to its page
+- [ ] Add Next for you after an answer
 - [ ] Show an offered bypass with the engine's label verbatim and Cancel only
 - [ ] Extend `hub-forward.test.js`: answered, already answered elsewhere,
-      free text not offered
+      typed text forwarded and bounded, not offered on a phone
 - [ ] Update `docs/hub.html` and run
       `node scripts/docs-freshness.js verify hub`
 - [ ] Run `pnpm build` and `pnpm test`; green before the phase is done

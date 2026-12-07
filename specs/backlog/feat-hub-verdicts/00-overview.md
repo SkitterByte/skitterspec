@@ -34,8 +34,13 @@ yes/no question, that trip adds nothing.
   `node --test packages/common/test/hub-forward.test.js`).
 - With the project's review server down, the hub shows the command to start
   it and sends nothing (proven by `hub-forward.test.js`).
-- A verdict that carries notes is not offered inline; the row links to the
+- A typed answer sent from the desktop pane reaches the project's server
+  with the same validation as one sent from the spec page, and an oversized
+  one is refused there (proven by `hub-forward.test.js`).
+- On a phone-width hub, a row whose answer needs typing links to the spec
   page (proven by `hub-page.test.js`).
+- "Next for you" steps through Needs you in list order, skipping what was
+  skipped this visit (proven by `hub-page.test.js`).
 - The hub still refuses every write but the forward route (proven by
   `hub-server.test.js`).
 
@@ -46,15 +51,26 @@ yes/no question, that trip adds nothing.
    validation. Rejected: writing the pending store directly, a second writer
    of a file whose claim logic assumes one.
 2. **Server down means no write.** The hub starts nothing (epic decision 1).
-3. **Inline only where no reading is owed**: committing verdicts and listed
-   options. `changes` and free-text answers go to the page, where the notes
-   are.
-4. **The stable token now admits a write.** It is accepted on the same terms
+3. **The desktop detail pane can answer in full**: a verdict, a listed
+   option, or typed text in its note field (`design/DHubStatus.html`). This
+   relaxes the first version of this decision, which kept free text to the
+   spec page; the design's pane shows the question and its context beside
+   the field, so the reading is not skipped. On a phone the hub has no pane:
+   buttons answer inline and anything typed opens the spec page.
+4. **The stable token now admits a write, typed text included.** That text
+   is bounded and validated by the project's server exactly as on its own
+   page; the hub forwards it and never interprets it. It is accepted on the same terms
    as the review server's token, and `hub rotate` is the answer to a leaked
    link. The forward route is the hub's only write.
 5. **A press is confirmed in place**: the row shows what was sent and to
    whom, and the hub never reports a verdict as taken until the project's
    server said so.
+6. **"Next for you"** (`design/IdeaNext.html`): after an answer, the hub
+   offers the next Needs you row, in list order, skipping anything skipped
+   this visit. What was skipped is kept in the browser only.
+7. **The hub page gains script here**, for the pane and Next for you, on the
+   terms `feat-spec-page-questions` decision 26 sets: dependency-free, and
+   every answer still a plain form post with script off.
 
 ## Solution overview
 
@@ -85,3 +101,6 @@ None.
 ## Changelog
 
 - 2026-12-07 — Spec created.
+- 2026-12-07 — Design handoff applied: decision 3 relaxed so the desktop
+  pane can send typed text (Reuben chose the design over the first
+  decision); Next for you added (decision 6). Screens in `design/`.
