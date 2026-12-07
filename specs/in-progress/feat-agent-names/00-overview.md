@@ -115,7 +115,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Fixed names as titles | ✅ | [01-names.md](01-names.md) |
-| 2 | The heartbeat | 🔄 | [02-heartbeat.md](02-heartbeat.md) |
+| 2 | The heartbeat | ✅ | [02-heartbeat.md](02-heartbeat.md) |
 | 3 | Agents on the hub | ⬜ | [03-hub-agents.md](03-hub-agents.md) |
 
 ## Open questions
@@ -144,3 +144,13 @@ None.
   `.claude/` relink check follows the same rule. The Remote Control
   measurement is a manual step on a spike, since only a person can switch
   it mid-session.
+- 2026-12-07 — Follow-up surfaced: a report's manual-step rows name each
+  step but leave its script in the phase file ("the scripts are in
+  <file>"), here and on the online page. Every step should carry its
+  commands inline, runnable one at a time or all at once with the output
+  pasted back. Not in scope here.
+- 2026-12-07 — Phase 2, measured: a hook's environment follows Remote
+  Control mid-session (on → off seen in one session; the variable is read
+  fresh per event). Decision 10 resolves to its first branch: the hub marker
+  follows the switch on the next beat, and phase 3's page need not say it
+  reflects how the session started.
