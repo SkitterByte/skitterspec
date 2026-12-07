@@ -386,10 +386,22 @@ function applyCopies(plan, installDir, root = ROOT) {
 // THREE ANSWERS, not two. A settings file that is there but cannot be parsed
 // says nothing about what it registers, so it is `malformed` with nothing
 // listed — and `ensureHooks` leaves such a file alone for the same reason.
+// The project's config, for the hooks that register only on a setting (the
+// agent heartbeat, in agent mode). One that will not load is no config, so
+// only the unconditional hooks are expected, as `ensureHooks` registers them.
+function projectConfig(root) {
+  try {
+    return require(path.join(__dirname, '..', 'packages', 'common', 'src', 'env', 'config.js')).loadEnvConfig(root).config
+  } catch {
+    return null
+  }
+}
+
 function planRegistrations(root = ROOT) {
-  const { HOOKS, registeredHooks, settingsPath } = require(
+  const { hooksFor, registeredHooks, settingsPath } = require(
     path.join(__dirname, '..', 'packages', 'common', 'src', 'env', 'hooks.js'),
   )
+  const HOOKS = hooksFor(projectConfig(root))
   const all = HOOKS.map((h) => h.key)
   let parsed
   try {
@@ -410,7 +422,7 @@ function planRegistrations(root = ROOT) {
 // copy of it.
 function applyRegistrations(root = ROOT) {
   const { ensureHooks } = require(path.join(__dirname, '..', 'packages', 'common', 'src', 'env', 'hooks.js'))
-  return ensureHooks(root)
+  return ensureHooks(root, { config: projectConfig(root) })
 }
 
 function copyLanes(root = ROOT) {

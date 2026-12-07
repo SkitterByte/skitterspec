@@ -156,7 +156,31 @@ const HOOKS = [
     matcher: null,
     timeout: HOOK_TIMEOUT,
   },
+  // The agent heartbeat (feat-agent-names phase 2): one small file per
+  // session saying working, waiting or ended, for the hub. FIVE EVENTS, one
+  // script, and ONLY IN AGENT MODE (`when`): every other project would pay a
+  // node start on every prompt and stop for a file nobody reads. File writes
+  // only, no engine, so its timeout is short.
+  ...['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'SessionEnd'].map((event) => ({
+    key: `agent-beat-${event}`,
+    stem: '.claude/hooks/agent-beat',
+    event,
+    matcher: null,
+    timeout: 5,
+    when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
+  })),
 ].map((h) => ({ event: 'PreToolUse', ...h, script: `${h.stem}.cjs`, re: hookStemRe(h.stem) }))
+
+/**
+ * The hooks this project registers: every one, less those whose `when` its
+ * config does not meet. With no config given, the unconditional ones only. Pure.
+ *
+ * A HOOK LEFT OUT IS NOT REMOVED. Turning agent mode off leaves the heartbeat
+ * registered, and the script reads the config again and writes nothing.
+ */
+function hooksFor(config = null) {
+  return HOOKS.filter((h) => !h.when || h.when(config))
+}
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -186,9 +210,9 @@ function hookEntry(hook = HOOKS[0]) {
 }
 
 // Every hook entry this package writes, grouped by the event it belongs under.
-function entriesByEvent() {
+function entriesByEvent(hooks = HOOKS) {
   const out = {}
-  for (const h of HOOKS) (out[h.event] = out[h.event] || []).push(hookEntry(h))
+  for (const h of hooks) (out[h.event] = out[h.event] || []).push(hookEntry(h))
   return out
 }
 
@@ -266,15 +290,16 @@ function ensureOneHook(parsed, hook) {
  * already there did change the file, and reporting `present` for it would tell
  * an operator nothing happened when something did.
  */
-function ensureHooks(dir, { local = false } = {}) {
+function ensureHooks(dir, { local = false, config = null } = {}) {
   const file = settingsPath(dir, { local })
+  const wanted = hooksFor(config)
 
   let raw
   try {
     raw = fs.readFileSync(file, 'utf-8')
   } catch (error) {
     if (error.code === 'ENOENT') {
-      writeSettings(file, { hooks: entriesByEvent() })
+      writeSettings(file, { hooks: entriesByEvent(wanted) })
       return { changed: true, reason: 'created' }
     }
     throw error
@@ -290,7 +315,7 @@ function ensureHooks(dir, { local = false } = {}) {
   }
   if (!isObject(parsed)) return { changed: false, reason: 'malformed' }
 
-  const reasons = HOOKS.map((h) => ensureOneHook(parsed, h))
+  const reasons = wanted.map((h) => ensureOneHook(parsed, h))
   const changed = reasons.some((r) => r.changed)
   if (changed) writeSettings(file, parsed)
 
@@ -368,6 +393,7 @@ module.exports = {
   hookEntry,
   settingsPath,
   HOOKS,
+  hooksFor,
   HOOK_STEM,
   HOOK_SCRIPT,
   HOOK_SCRIPT_RE,

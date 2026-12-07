@@ -496,7 +496,8 @@ test('a stale hook, a missing hook and a stale command are each reported', () =>
 test('a hook the engine lists and settings.json does not register is reported', () => {
   const f = copyFixture()
   try {
-    const { HOOKS, hookEntry } = require('../packages/common/src/env/hooks.js')
+    const { hooksFor, hookEntry } = require('../packages/common/src/env/hooks.js')
+    const HOOKS = hooksFor(null)
     fs.writeFileSync(
       path.join(f.root, '.claude', 'settings.json'),
       JSON.stringify({ hooks: { PreToolUse: [hookEntry(HOOKS[0])] } }),

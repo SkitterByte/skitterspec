@@ -115,7 +115,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Fixed names as titles | ✅ | [01-names.md](01-names.md) |
-| 2 | The heartbeat | ⬜ | [02-heartbeat.md](02-heartbeat.md) |
+| 2 | The heartbeat | 🔄 | [02-heartbeat.md](02-heartbeat.md) |
 | 3 | Agents on the hub | ⬜ | [03-hub-agents.md](03-hub-agents.md) |
 
 ## Open questions
@@ -138,3 +138,9 @@ None.
 - 2026-12-07 — Phase 1: the code is the project's (the default product's),
   never a spec's product, so a spec switch across products cannot rename a
   session. Branch rebased onto `main` for the hub code it builds on.
+- 2026-12-07 — Phase 2: the heartbeat registers per project config (a
+  `when` on the hook entry), so `init`/`update` add it only in agent mode
+  and turning the mode on takes an `update`. The engine's own
+  `.claude/` relink check follows the same rule. The Remote Control
+  measurement is a manual step on a spike, since only a person can switch
+  it mid-session.

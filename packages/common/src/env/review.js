@@ -235,6 +235,11 @@ function numstatFor(git, ref, file, untracked) {
  * test that states only an environment, gets the platform-free answer on any
  * machine the suite runs on.
  */
+// The variable a Remote Control (bridged) session carries. The agent-beat
+// hook reads the same one and cannot require this file, so a test holds the
+// two equal (feat-agent-names decision 9).
+const BRIDGE_ENV = 'CLAUDE_CODE_BRIDGE_SESSION_ID'
+
 function detectReader(env = {}, platform = null) {
   // SSH first: a standard convention, and the strongest available signal. If the
   // shell arrived over the network, the page's path is on a machine the reader
@@ -243,7 +248,7 @@ function detectReader(env = {}, platform = null) {
 
   // The operator is driving this session from somewhere else — the case that
   // produced the original dead link, read on a phone.
-  if (env.CLAUDE_CODE_BRIDGE_SESSION_ID) return { reader: 'remote', why: 'bridge session' }
+  if (env[BRIDGE_ENV]) return { reader: 'remote', why: 'bridge session' }
 
   // A WINDOWS SESSION WITH NO DESKTOP. Windows sets SESSIONNAME for every
   // interactive logon — `Console` at the desktop, `RDP-Tcp#N` over Remote
@@ -2649,6 +2654,7 @@ function writeReviewPage(outPath, html) {
 }
 
 module.exports = {
+  BRIDGE_ENV,
   WHOLE_FILE_CONTEXT,
   NOTES_VERSION,
   VERDICTS,

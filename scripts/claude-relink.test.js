@@ -28,7 +28,10 @@ const {
   applyRegistrations,
   run,
 } = require('./claude-relink.js')
-const { HOOKS, hookEntry } = require('../packages/common/src/env/hooks.js')
+const { hooksFor, hookEntry } = require('../packages/common/src/env/hooks.js')
+// The hooks a project with no setting registers: the agent heartbeat waits
+// for agent mode (feat-agent-names), and the fixtures do not turn it on.
+const HOOKS = hooksFor(null)
 
 // A fixture shaped like the real install: an asset tree, and an install dir whose
 // entries point into it. `seed` names what each install entry should be —
@@ -328,6 +331,20 @@ test('missing hook registrations are planned by key and written by the engine', 
     assert.deepStrictEqual(planRegistrations(f.root), { reason: 'ok', missing: [] })
     const after = JSON.parse(fs.readFileSync(settings, 'utf8'))
     assert.deepStrictEqual(after.permissions, mine.permissions, 'the rest of the file survives')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('an agent-mode project expects the heartbeat registered, and gets it', () => {
+  const f = repoFixture()
+  try {
+    fs.mkdirSync(path.join(f.root, 'specs', '.core'), { recursive: true })
+    fs.writeFileSync(path.join(f.root, 'specs', '.core', 'env.config.json'), JSON.stringify({ session: { title: 'agent' } }))
+    fs.writeFileSync(path.join(f.root, '.claude', 'settings.json'), JSON.stringify({ hooks: {} }))
+    assert.ok(planRegistrations(f.root).missing.includes('agent-beat-Stop'))
+    applyRegistrations(f.root)
+    assert.deepStrictEqual(planRegistrations(f.root), { reason: 'ok', missing: [] })
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true })
   }

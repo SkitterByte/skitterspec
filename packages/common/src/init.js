@@ -881,7 +881,16 @@ function registerReviewGateHook(dir) {
   const label = `${file} (skitterspec hooks)`
   let res
   try {
-    res = ensureHooks(dir, { local: scope === 'local' })
+    // The project's config decides the conditional hooks (the agent
+    // heartbeat, only in agent mode). One that will not load registers the
+    // unconditional ones, as before.
+    let config = null
+    try {
+      config = require('./env/config.js').loadEnvConfig(dir).config
+    } catch {
+      config = null
+    }
+    res = ensureHooks(dir, { local: scope === 'local', config })
   } catch {
     report.warnings.push(`could not write ${file} — skitterspec hooks not registered`)
     return

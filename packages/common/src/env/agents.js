@@ -87,10 +87,33 @@ function isEntry(e) {
  * it does not. An entry with no readable time holds it: an absence of a date
  * is not evidence the session is gone.
  */
-function isLive(entry, now) {
+function isLive(entry, now, beat = null) {
   if (!isEntry(entry) || entry.ended) return false
-  const at = Date.parse(entry.at)
-  return !Number.isFinite(at) || now.getTime() - at < RELEASE_MS
+  // The heartbeat (phase 2) is the fresher word: `ended` gives the number
+  // back at once, and its time keeps a session that prompts rarely but
+  // stops and waits often alive.
+  if (beat && beat.state === 'ended') return false
+  const times = [Date.parse(entry.at), beat ? Date.parse(beat.at) : NaN].filter(Number.isFinite)
+  return !times.length || now.getTime() - Math.max(...times) < RELEASE_MS
+}
+
+/**
+ * The heartbeat files, by session id: `<stateDir>/agents/<id>.json`, written
+ * by the `agent-beat` hook. A file that cannot be read is no beat, so the
+ * entry is judged on its own time, which is the way it was before beats.
+ */
+function readBeats(stateDir, ids, { fsImpl = fs } = {}) {
+  const out = {}
+  for (const id of ids) {
+    if (/[/\\]|^\.\.?$/.test(id)) continue
+    try {
+      const beat = JSON.parse(fsImpl.readFileSync(path.join(stateDir, 'agents', `${id}.json`), 'utf-8'))
+      if (beat && typeof beat === 'object' && !Array.isArray(beat)) out[id] = beat
+    } catch {
+      // no beat
+    }
+  }
+  return out
 }
 
 /** `SKS 1`. Pure. */
@@ -102,10 +125,10 @@ function agentTitle(code, number) {
  * The lowest number no live session other than `sessionId` holds for `code`.
  * Pure.
  */
-function lowestFree(sessions, code, sessionId, now) {
+function lowestFree(sessions, code, sessionId, now, beats = {}) {
   const held = new Set()
   for (const [id, e] of Object.entries(sessions || {})) {
-    if (id !== sessionId && isLive(e, now) && e.code === code) held.add(e.number)
+    if (id !== sessionId && isLive(e, now, beats[id]) && e.code === code) held.add(e.number)
   }
   let n = 1
   while (held.has(n)) n++
@@ -137,10 +160,12 @@ function numberIn(title, code) {
  *
  * Entries that hold nothing any more are dropped from the record.
  */
-function allocate(sessions, { code, sessionId, current = null, now = new Date() }) {
+function allocate(sessions, { code, sessionId, current = null, now = new Date(), beats = {} }) {
   const at = now.toISOString()
   const out = {}
-  for (const [id, e] of Object.entries(sessions || {})) if (isLive(e, now)) out[id] = e
+  // This session's own entry stays whatever its beat says: it is asking, so
+  // it is alive (a resumed session whose last beat was `ended`).
+  for (const [id, e] of Object.entries(sessions || {})) if (isLive(e, now, id === sessionId ? null : beats[id])) out[id] = e
   const own = out[sessionId]
   if (own) {
     const entry = { ...own, at }
@@ -155,7 +180,7 @@ function allocate(sessions, { code, sessionId, current = null, now = new Date() 
       return { sessions: { ...out, [sessionId]: entry }, entry }
     }
   }
-  const entry = { code, number: lowestFree(out, code, sessionId, now), at }
+  const entry = { code, number: lowestFree(out, code, sessionId, now, beats), at }
   return { sessions: { ...out, [sessionId]: entry }, entry }
 }
 
@@ -224,7 +249,8 @@ function agentName({ stateDir, code, sessionId, current = null, now = new Date()
       () => {
         const read = readAgents(stateDir, { fsImpl })
         if (!read.ok) return null
-        const decided = allocate(read.sessions, { code: code.trim(), sessionId, current, now })
+        const beats = readBeats(stateDir, Object.keys(read.sessions), { fsImpl })
+        const decided = allocate(read.sessions, { code: code.trim(), sessionId, current, now, beats })
         writeAgents(stateDir, decided.sessions, { fsImpl })
         return agentTitle(decided.entry.code, decided.entry.number)
       },
@@ -242,6 +268,7 @@ module.exports = {
   readAgents,
   writeAgents,
   isLive,
+  readBeats,
   agentTitle,
   lowestFree,
   numberIn,

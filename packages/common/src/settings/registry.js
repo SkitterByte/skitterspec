@@ -107,7 +107,8 @@ const ENTRIES = [
     help: 'Retitle Claude Code sessions with the spec, or a fixed number',
     detail:
       'spec (or true) names each session `SKS 🔄 1/4 <spec>`. agent names it `SKS 1` for its whole life, ' +
-      'so /clear and a spec switch cannot leave it stale. false leaves titles alone.',
+      'so /clear and a spec switch cannot leave it stale, and `skitterspec update` then registers the heartbeat the hub reads. ' +
+      'false leaves titles alone.',
   },
   {
     name: 'my.run',

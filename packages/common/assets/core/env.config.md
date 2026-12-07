@@ -487,6 +487,9 @@ through to a documented conservative default; see the field notes below.
   // kept in ~/.skitterspec/hub/agents.json, and returns to the pool when its
   // session ends or is a day unseen. A name you give still wins, and a bare
   // `/spec-tab` brings the number back. "spec" is the same as true.
+  // Agent mode also registers the agent-beat hook (on the next
+  // `skitterspec update`): each session writes working, waiting or ended to
+  // ~/.skitterspec/hub/agents/<session>.json for the hub to show.
   "session": {
     "title": true,
     "code": "SKS"
