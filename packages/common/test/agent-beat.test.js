@@ -85,10 +85,13 @@ test('beatFor carries the name the record holds, and a null name before one is a
     cwd: '/w',
     state: 'waiting',
     remote: 'unknown',
+    machine: null,
     event: 'Stop',
     at: now.toISOString(),
   })
   assert.strictEqual(beat.beatFor(payload, { project: 'acme', agents: null, env: {}, now }).name, null)
+  const m = beat.beatFor(payload, { project: 'acme', machine: { id: 'id-1', label: 'mbp' }, env: {}, now })
+  assert.deepStrictEqual(m.machine, { id: 'id-1', label: 'mbp' })
 })
 
 test('beatFor stays silent on an id that would leave the agents folder', () => {
@@ -171,6 +174,99 @@ test('agent-beat stays silent on a read-only state dir and on a payload it canno
     assert.strictEqual(bad.stdout + bad.stderr, '')
   } finally {
     fs.chmodSync(hub.dir, 0o700)
+    p.cleanup()
+    hub.cleanup()
+  }
+})
+
+// ── which machine (feat-hub-relay-ready phase 1) ───────────────────────────
+
+const machineFile = (hub) => path.join(hub, beat.MACHINE_FILE)
+
+test('the machine is minted once, labelled by the short host name, and reused', () => {
+  const hub = scratch()
+  try {
+    let n = 0
+    const mint = () => `id-${++n}`
+    const first = beat.machineIdentity(hub.dir, { hostname: 'mbp.local', mint })
+    assert.deepStrictEqual(first, { id: 'id-1', label: 'mbp' })
+    assert.deepStrictEqual(beat.machineIdentity(hub.dir, { hostname: 'other', mint }), first, 'read back, not minted again')
+    assert.strictEqual(n, 1)
+  } finally {
+    hub.cleanup()
+  }
+})
+
+test('a label edited by hand is the label', () => {
+  const hub = scratch()
+  try {
+    fs.writeFileSync(machineFile(hub.dir), JSON.stringify({ id: 'id-9', label: 'Studio Mac' }))
+    assert.deepStrictEqual(beat.machineIdentity(hub.dir, { mint: () => 'never' }), { id: 'id-9', label: 'Studio Mac' })
+  } finally {
+    hub.cleanup()
+  }
+})
+
+test('a machine file it cannot read is kept, never minted over, and gives no machine', () => {
+  const hub = scratch()
+  try {
+    fs.writeFileSync(machineFile(hub.dir), '{ half written')
+    assert.strictEqual(beat.machineIdentity(hub.dir, { mint: () => 'new' }), null)
+    assert.strictEqual(fs.readFileSync(machineFile(hub.dir), 'utf8'), '{ half written')
+  } finally {
+    hub.cleanup()
+  }
+})
+
+test('two beats minting at once agree: the first record written wins', () => {
+  const hub = scratch()
+  try {
+    // The loser's link finds the winner's file already there.
+    const racing = {
+      ...fs,
+      linkSync(from, to) {
+        fs.writeFileSync(to, JSON.stringify({ id: 'winner', label: 'mbp' }))
+        return fs.linkSync(from, to)
+      },
+    }
+    assert.deepStrictEqual(beat.machineIdentity(hub.dir, { fsImpl: racing, mint: () => 'loser' }), { id: 'winner', label: 'mbp' })
+    assert.deepStrictEqual(fs.readdirSync(hub.dir), [beat.MACHINE_FILE], 'no temp file left behind')
+  } finally {
+    hub.cleanup()
+  }
+})
+
+test('every beat the hook writes carries the same machine', () => {
+  const p = scratch()
+  const hub = scratch()
+  try {
+    projectAt(p.dir, { title: 'agent' })
+    runHook({ hook_event_name: 'SessionStart', session_id: 's1', cwd: p.dir }, { project: p.dir, hub: hub.dir })
+    runHook({ hook_event_name: 'SessionStart', session_id: 's2', cwd: p.dir }, { project: p.dir, hub: hub.dir })
+    const one = JSON.parse(fs.readFileSync(beatFile(hub.dir, 's1'), 'utf8')).machine
+    const two = JSON.parse(fs.readFileSync(beatFile(hub.dir, 's2'), 'utf8')).machine
+    assert.ok(one && typeof one.id === 'string' && one.id.length > 0)
+    assert.deepStrictEqual(two, one)
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(machineFile(hub.dir), 'utf8')).id, one.id)
+  } finally {
+    p.cleanup()
+    hub.cleanup()
+  }
+})
+
+test('a beat still goes out when the machine file cannot be read', () => {
+  const p = scratch()
+  const hub = scratch()
+  try {
+    projectAt(p.dir, { title: 'agent' })
+    fs.writeFileSync(machineFile(hub.dir), 'not json')
+    const r = runHook({ hook_event_name: 'Stop', session_id: 's1', cwd: p.dir }, { project: p.dir, hub: hub.dir })
+    assert.strictEqual(r.status, 0)
+    assert.strictEqual(r.stdout, '')
+    const written = JSON.parse(fs.readFileSync(beatFile(hub.dir, 's1'), 'utf8'))
+    assert.strictEqual(written.state, 'waiting')
+    assert.strictEqual(written.machine, null)
+  } finally {
     p.cleanup()
     hub.cleanup()
   }

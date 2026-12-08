@@ -97,6 +97,31 @@ test('an agent outside every worktree is listed on its own, with no spec', () =>
   assert.strictEqual(m.groups.needsYou[0].agent, null, 'a sibling folder with the same prefix is not inside')
 })
 
+// ── which machine (feat-hub-relay-ready phase 1) ───────────────────────────
+
+test('an agent carries its beat’s machine into the model', () => {
+  const m = modelWith([beat('a', { cwd: path.join(WT, 'alpha'), machine: { id: 'm-1', label: 'mbp' } })])
+  assert.deepStrictEqual(m.agents[0].machine, { id: 'm-1', label: 'mbp' })
+})
+
+test('a beat with no machine, or one it cannot read, is still listed, with none', () => {
+  const m = modelWith([
+    beat('old', { cwd: path.join(WT, 'alpha') }),
+    beat('odd', { cwd: path.join(WT, 'beta'), machine: { label: 'no id' } }),
+  ])
+  assert.strictEqual(m.agents.length, 2)
+  assert.deepStrictEqual(m.agents.map((a) => a.machine), [null, null])
+})
+
+test('the machine is carried, never drawn: the page is the same with it or without', () => {
+  const at = ago(6 * MIN)
+  const without = modelWith([beat('a', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at })])
+  const withIt = modelWith([beat('a', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at, machine: { id: 'm-1', label: 'mbp' } })])
+  for (const view of ['now', 'agents', 'parked', 'projects']) {
+    assert.strictEqual(renderHubPage(withIt, { view, now: NOW }), renderHubPage(without, { view, now: NOW }), view)
+  }
+})
+
 // ── the page ───────────────────────────────────────────────────────────────
 
 test('a waiting agent is drawn on its card: badge, Waiting with its age', () => {

@@ -7,7 +7,7 @@
  * which has stopped and wants the reader.
  *
  *   <hub state dir>/agents/<session id>.json
- *   { session, name, code, number, project, cwd, state, remote, event, at }
+ *   { session, name, code, number, project, cwd, state, remote, machine, event, at }
  *
  * The states, by the event that fired:
  *
@@ -28,12 +28,18 @@
  * of every session, so it reads two small files and writes one. Every failure
  * is swallowed and it always exits 0, printing nothing.
  *
+ * WHICH MACHINE (feat-hub-relay-ready phase 1): every beat carries
+ * `machine: { id, label }` from `<hub state dir>/machine.json`, minted on the
+ * first beat. A hub on one machine draws nothing with it; it is there so a
+ * relay can tell two machines' beats apart without changing this shape.
+ *
  * THIS FILE IS COPIED INTO THE PROJECT, so it can require nothing of the
  * engine's. The two things it shares with the engine are kept equal by tests:
  * the hub's state dir (`hubStateDir`, `hub/server.js`) and the Remote Control
  * signal (`BRIDGE_ENV`, `env/review.js`).
  */
 
+const crypto = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -42,6 +48,7 @@ const path = require('node:path')
 // undocumented harness internal: set means on, unset proves nothing.
 const BRIDGE_ENV = 'CLAUDE_CODE_BRIDGE_SESSION_ID'
 const CONFIG = path.join('specs', '.core', 'env.config.json')
+const MACHINE_FILE = 'machine.json'
 
 const STATES = {
   SessionStart: 'working',
@@ -105,6 +112,63 @@ function projectNameOf(projectDir) {
   return name || path.basename(projectDir)
 }
 
+/** A machine record as read: `{ id, label }`, or null. Pure. */
+function machineOf(record) {
+  if (!record || typeof record.id !== 'string' || !record.id) return null
+  const label = typeof record.label === 'string' && record.label.trim() ? record.label.trim() : null
+  return { id: record.id, label }
+}
+
+/** The short host name, as the default label: `mbp` for `mbp.local`. Pure. */
+function defaultLabel(hostname = os.hostname()) {
+  const short = String(hostname || '').split('.')[0].trim()
+  return short || null
+}
+
+/**
+ * This machine's `{ id, label }`, minting it on first use; null when it
+ * cannot be told.
+ *
+ * THE FIRST WRITER WINS. The first prompt runs two hooks side by side, so two
+ * beats can mint at once. The record is written to a temp file and LINKED
+ * into place, which fails when one is already there; the loser reads the
+ * winner's record, so both beats carry one id.
+ *
+ * A FILE THAT IS THERE BUT UNREADABLE IS KEPT, never minted over: someone may
+ * have edited its label by hand, and a new id would split one machine in two.
+ * The beat then goes out with no machine, which the hub reads as before
+ * (`.claude/rules/negative-checks.md` rule 4).
+ */
+function machineIdentity(stateDir, { fsImpl = fs, hostname = os.hostname(), mint = () => crypto.randomUUID() } = {}) {
+  const file = path.join(stateDir, MACHINE_FILE)
+  const read = () => {
+    try {
+      return { found: true, machine: machineOf(JSON.parse(fsImpl.readFileSync(file, 'utf8'))) }
+    } catch (error) {
+      return { found: !(error && error.code === 'ENOENT'), machine: null }
+    }
+  }
+  const first = read()
+  if (first.found) return first.machine
+  const record = { id: mint(), label: defaultLabel(hostname) }
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+  try {
+    fsImpl.mkdirSync(stateDir, { recursive: true })
+    fsImpl.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n')
+    fsImpl.linkSync(tmp, file)
+    return machineOf(record)
+  } catch {
+    // Lost the race, or the dir cannot be written: whatever is there now.
+    return read().machine
+  } finally {
+    try {
+      fsImpl.unlinkSync(tmp)
+    } catch {
+      // never written
+    }
+  }
+}
+
 /**
  * The beat for a payload, or null when there is nothing to write. Pure.
  *
@@ -113,7 +177,7 @@ function projectNameOf(projectDir) {
  * has none yet (the first prompt's two hooks run side by side) beats with a
  * null name, and the next beat carries it.
  */
-function beatFor(payload, { project, agents = null, env = process.env, now = new Date() } = {}) {
+function beatFor(payload, { project, agents = null, machine = null, env = process.env, now = new Date() } = {}) {
   const state = stateOf(payload.hook_event_name)
   if (!state) return null
   const session = payload.session_id
@@ -129,6 +193,7 @@ function beatFor(payload, { project, agents = null, env = process.env, now = new
     cwd: typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : null,
     state,
     remote: remoteOf(env),
+    machine: machine ? { id: machine.id, label: machine.label } : null,
     event: payload.hook_event_name,
     at: now.toISOString(),
   }
@@ -152,7 +217,13 @@ function main() {
   const stateDir = stateDirFor()
   const record = readJson(path.join(stateDir, 'agents.json'))
   const agents = record && record.sessions && typeof record.sessions === 'object' ? record.sessions : null
-  const beat = beatFor(payload, { project: projectNameOf(projectDir), agents })
+  let machine = null
+  try {
+    machine = machineIdentity(stateDir)
+  } catch {
+    // no machine: the beat goes out without one
+  }
+  const beat = beatFor(payload, { project: projectNameOf(projectDir), agents, machine })
   if (!beat) done()
   try {
     writeBeat(stateDir, beat)
@@ -170,4 +241,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { BRIDGE_ENV, STATES, stateDirFor, stateOf, remoteOf, agentMode, projectNameOf, beatFor, writeBeat }
+module.exports = { BRIDGE_ENV, STATES, MACHINE_FILE, stateDirFor, stateOf, remoteOf, agentMode, projectNameOf, machineOf, defaultLabel, machineIdentity, beatFor, writeBeat }

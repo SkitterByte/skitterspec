@@ -60,7 +60,7 @@ cheap to fix now and costly once a relay exists.
    refusal. Rejected: a hosted hub, because it cannot read worktrees,
    unpushed work, gates or heartbeats.
 2. **The machine id is minted, and the label is separate.** A random id is
-   minted once into `~/.skitterspec/machine.json` with a `label` that defaults
+   minted once into `~/.skitterspec/hub/machine.json` with a `label` that defaults
    to the short hostname and can be edited there. Rejected: the hostname as
    the id, because it changes when a machine is renamed and puts the
    machine's name into every beat.
@@ -90,8 +90,8 @@ cheap to fix now and costly once a relay exists.
 
 ## Solution overview
 
-Phase 1: `env/agents.js` gains `machineIdentity(stateRoot)` (read or mint
-`machine.json`). The `agent-beat` hook writes `machine` into each beat.
+Phase 1: the `agent-beat` hook gains `machineIdentity(stateDir)` (read, or mint
+`machine.json`) and writes `machine` into each beat.
 `hub/agents.js` carries it into each agent in the model.
 Phase 2: `page.html` adds `phase`, `head` and `passId` to every pass it
 sends. `review.js` gains the receipt lookup by `passId` and a staleness
@@ -107,7 +107,7 @@ through. `serve.js` returns the existing code on a repeat.
 
 | Surface | Change | Detail |
 |---------|--------|--------|
-| File | add | `~/.skitterspec/machine.json` `{ id, label }` |
+| File | add | `~/.skitterspec/hub/machine.json` `{ id, label }` |
 | Schema | update | heartbeat `+machine { id, label }` |
 | Schema | update | review pass `+phase`, `+head`, `+passId` (all optional) |
 | Schema | update | decisions log entry `+passId` |
@@ -121,7 +121,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Machine id in every heartbeat | ⬜ | [01-machine-id.md](01-machine-id.md) |
+| 1 | Machine id in every heartbeat | ✅ | [01-machine-id.md](01-machine-id.md) |
 | 2 | Verdict envelope: phase, head, passId | ⬜ | [02-verdict-envelope.md](02-verdict-envelope.md) |
 
 ## Open questions
@@ -132,3 +132,8 @@ None.
 
 - 2026-12-08 — Spec created, after weighing an online hub (relay chosen over
   move).
+- 2026-12-08 — Phase 1: the machine record lives in the hub state dir
+  (`~/.skitterspec/hub/machine.json`, so `SKITTERSPEC_HUB_DIR` moves it with
+  everything else) and is minted by the `agent-beat` hook rather than
+  `env/agents.js`, which the copied hook cannot require. Minting links a temp
+  file into place so two hooks racing on the first prompt agree on one id.

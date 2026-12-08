@@ -64,6 +64,12 @@ function readBeats(stateDir, { fsImpl = fs } = {}) {
   return { ok: true, beats }
 }
 
+/** A beat's `machine` as `{ id, label }`, or null when it has none it can read. Pure. */
+function machineFrom(m) {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id) return null
+  return { id: m.id, label: typeof m.label === 'string' && m.label ? m.label : null }
+}
+
 /**
  * One beat as the page shows it, or null when it is not shown (ended, a
  * state this version does not know, or gone for over a week). Pure.
@@ -91,6 +97,10 @@ function agentOf(beat, now = new Date()) {
     // `on` is the only word that draws anything (decision 9): `unknown`
     // proves nothing, and nothing is ever said for it.
     remote: beat.remote === 'on',
+    // Which machine (feat-hub-relay-ready): carried, never drawn. A local hub
+    // sees one machine, so only a relay has a use for it. A beat written
+    // before it existed, or one whose record could not be read, has none.
+    machine: machineFrom(beat.machine),
     spec: null,
     row: null,
   }
