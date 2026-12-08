@@ -556,6 +556,7 @@ Usage:
                                 checks [spec]     run complete.checks in the spec's worktree
                                                   (advisory — always exits 0)
                                 manual [spec]     the open manual steps, commands verbatim
+                                                  (--results <file|->: tick the steps the pasted output marks ok)
                                                   (--script sh|ps prints a run-all script)
                                 status            list provisioned specs + port blocks
                                 resolve <spec>    print resolved slug/type/branch/paths
@@ -6479,6 +6480,7 @@ function specEnvChecks(dir, config, specArg, flags = {}) {
 function specEnvManual(dir, config, specArg, flags = {}) {
   const spec = resolveSpecWithWorktree(dir, config, specArg)
   const { manualSteps, formatManual, scriptFor, runAllCommands } = require('./env/manual.js')
+  if (flags.results !== undefined) return specEnvManualResults(dir, spec, flags)
   const found = spec.path ? manualSteps(spec.path, { phase: flags.phase ?? null }) : null
   // Nobody could read the phase files: that is not "no steps".
   if (found === null) {
@@ -6506,6 +6508,36 @@ function specEnvManual(dir, config, specArg, flags = {}) {
     return
   }
   process.stdout.write(formatManual(spec.folder, found))
+}
+
+// `spec-env manual <spec> --results <file|->`: the run-all output, pasted back.
+// Ticks the steps marked ok, keeps the output under the spec's `evidence/`,
+// and prints what is still open. A failed or unrun step is not an error here:
+// it is the answer, so the exit stays 0 unless nothing could be read.
+function specEnvManualResults(dir, spec, flags) {
+  const { applyResults, formatResults } = require('./env/manual.js')
+  let pasted
+  try {
+    pasted = !flags.results || flags.results === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(flags.results), 'utf8')
+  } catch (e) {
+    process.stderr.write(`spec-env manual: could not read the results (${e.code || e.message}).\n`)
+    process.exitCode = 1
+    return
+  }
+  const res = spec.path ? applyResults(spec.path, pasted, { phase: flags.phase ?? null }) : null
+  if (res === null) {
+    process.stderr.write(`spec-env manual: ${spec.folder} — its phase files could not be read, so nothing was ticked.\n`)
+    process.exitCode = 1
+    return
+  }
+  // Absolute: the spec may live in a worktree this command was not run from.
+  const rel = res.evidence
+  if (flags.json) {
+    const { steps, ...rest } = res
+    process.stdout.write(JSON.stringify({ spec: spec.folder, ...rest, evidence: rel, open: steps || [] }, null, 2) + '\n')
+    return
+  }
+  process.stdout.write(formatResults(spec.folder, res, rel))
 }
 
 function specEnvStage(dir, config, specArg, flags = {}, invokedFrom = dir) {
@@ -9790,6 +9822,7 @@ async function specEnv(rest) {
     else if (args[i] === '--allow-migrations') flags.allowMigrations = true
     else if (args[i] === '--phase') flags.phase = args[++i]
     else if (args[i] === '--script') flags.script = args[++i]
+    else if (args[i] === '--results') flags.results = args[++i] ?? ''
     else if (args[i] === '--on') flags.on = args[++i] ?? ''
     else if (args[i] === '--in') flags.in = args[++i] ?? ''
     else if (args[i] === '--record-primary') flags.recordPrimary = true

@@ -331,3 +331,115 @@ test('stepsForRow reads a Steps row from its worktree, and nothing else', () => 
     wt.cleanup()
   }
 })
+
+// ── phase 3: pasted results tick the steps ────────────────────────────────────
+//
+// TICKING ACCUSES NOTHING, BUT IT DOES CLAIM A PERSON'S WORK IS DONE, so only a
+// step's own `ok` marker ticks it. A step with no outcome is unrun, never ok;
+// a number whose words changed since the script was printed is left alone.
+
+const PASTED = [
+  '=== step 2 begins: Add the spike hook to the settings, merging with what is there already ===',
+  'Run this (json) yourself:',
+  '{ "hooks": {} }',
+  'Done, and as expected? [y/N] === step 2: ok ===',
+  '=== step 3 begins: Clear the log ===',
+  'Error: Cannot find module spike.cjs',
+  '=== step 3: exit 1 ===',
+].join('\r\n')
+
+test('readResults: the markers become ok, failed and unrun', () => {
+  const r = manual.readResults(PASTED, [2, 3, 4, 5])
+  assert.deepStrictEqual(r.ok, [2])
+  assert.deepStrictEqual(r.failed, [{ n: 3, outcome: 'exit 1', output: 'Error: Cannot find module spike.cjs' }])
+  assert.deepStrictEqual(r.unrun, [4, 5])
+})
+
+test('readResults: a marker after the prompt counts, one before more text does not, and no markers is all unrun', () => {
+  // `2>&1 | tee` puts the stderr prompt and the stdout marker on one line.
+  assert.deepStrictEqual(manual.readResults('Done? [y/N] === step 2: ok ===', [2]).ok, [2])
+  assert.deepStrictEqual(manual.readResults('=== step 2: ok === said nobody', [2]).ok, [])
+  const none = manual.readResults('it all worked, honest', [2, 3])
+  assert.deepStrictEqual(none, { ok: [], failed: [], unrun: [2, 3], titles: {} })
+})
+
+test('ticks only the ok steps; a failed step stays open; evidence is kept', () => {
+  const s = specWith([PHASE(1, '🔄', STEPS)])
+  try {
+    const pasted = PASTED.replace('Done, and as expected? [y/N] ', '')
+    const res = manual.applyResults(s.dir, pasted, { now: new Date('2026-01-02T03:04:05Z') })
+    assert.deepStrictEqual(res.ticked, [2])
+    assert.deepStrictEqual(res.failed.map((f) => f.n), [3])
+    assert.deepStrictEqual(res.unrun, [4, 5])
+    const after = manual.manualSteps(s.dir)
+    assert.deepStrictEqual(after.steps.map((x) => x.n), [3, 4, 5])
+    const text = fs.readFileSync(path.join(s.dir, '01-p1.md'), 'utf8')
+    assert.match(text, /- \[x\] Add the spike hook/)
+    assert.match(text, /- \[ \] Clear the log/)
+    const ev = fs.readFileSync(res.evidence, 'utf8')
+    assert.strictEqual(path.basename(res.evidence), 'phase-1-manual.txt')
+    assert.match(ev, /^--- pasted 2026-01-02T03:04:05.000Z ---\n/)
+    assert.doesNotMatch(ev, /\r/)
+    const out = manual.formatResults('feat-x', res, 'evidence/phase-1-manual.txt')
+    assert.match(out, /ticked: 2/)
+    assert.match(out, /failed: 3\. Clear the log \(exit 1\)\n```\nError: Cannot find module spike\.cjs\n```/)
+    assert.match(out, /not run, or no result in what was pasted:\n {2}4\. Look at the hub\n {2}5\. In progress counts as open/)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent: output with no markers ticks nothing and leaves the file as it was', () => {
+  const s = specWith([PHASE(1, '🔄', STEPS)])
+  try {
+    const file = path.join(s.dir, '01-p1.md')
+    const before = fs.readFileSync(file, 'utf8')
+    const res = manual.applyResults(s.dir, 'all done!')
+    assert.deepStrictEqual(res.ticked, [])
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), before)
+    assert.deepStrictEqual(res.unrun, [2, 3, 4, 5])
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a step ticked by hand stays ticked, and a second paste keeps the first', () => {
+  const s = specWith([PHASE(1, '🔄', STEPS)])
+  try {
+    // Step 1 was ticked before; its failure in a later run unticks nothing.
+    manual.applyResults(s.dir, '=== step 1 begins: Already done ===\n=== step 1: exit 2 ===\n')
+    const res = manual.applyResults(s.dir, '=== step 4 begins: Look at the hub ===\n=== step 4: ok ===\n')
+    assert.deepStrictEqual(res.ticked, [4])
+    const text = fs.readFileSync(path.join(s.dir, '01-p1.md'), 'utf8')
+    assert.match(text, /- \[x\] Already done/)
+    assert.match(text, /- \[x\] Look at the hub\n {2}- \[ \] a nested box/, 'only the step line is ticked')
+    assert.strictEqual(fs.readFileSync(res.evidence, 'utf8').match(/^--- pasted /gm).length, 2)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a step whose words changed since the script was printed is not ticked', () => {
+  const s = specWith([PHASE(1, '🔄', STEPS)])
+  try {
+    const res = manual.applyResults(s.dir, '=== step 3 begins: Delete the database ===\n=== step 3: ok ===\n')
+    assert.deepStrictEqual(res.ticked, [])
+    assert.deepStrictEqual(res.skipped, [3])
+    assert.match(manual.formatResults('feat-x', res, 'e.txt'), /not ticked, its words changed since the script was printed: 3/)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('the sh script\'s own output, pasted back, ticks what it ran', { skip: process.platform === 'win32' }, () => {
+  const s = specWith([PHASE(1, '🔄', '## Manual steps\n\n- [ ] Say hello\n\n  ```sh\n  echo hello\n  ```\n\n- [ ] Fail\n\n  ```sh\n  exit 4\n  ```\n\n- [ ] After\n')])
+  try {
+    const r = runSh(manual.scriptFor('feat-x', manual.manualSteps(s.dir), 'sh'), 'y')
+    const res = manual.applyResults(s.dir, r.stdout + r.stderr)
+    assert.deepStrictEqual(res.ticked, [1])
+    assert.deepStrictEqual(res.failed.map((f) => [f.n, f.outcome]), [[2, 'exit 4']])
+    assert.deepStrictEqual(res.unrun, [3])
+  } finally {
+    s.cleanup()
+  }
+})

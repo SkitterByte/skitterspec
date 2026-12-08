@@ -44,6 +44,15 @@ test('the steps and their commands come from spec-env manual, words unfenced', (
   assert.match(section, /run-all/)
 })
 
+// Phase 3: pasted run-all output is the engine's to read, never the model's.
+test('pasted output goes to --results, then only the open steps are asked about', () => {
+  assert.match(section, /spec-env manual <spec> --results <file>/)
+  assert.match(section, /Never tick a step\s+from the output yourself/)
+  assert.match(section, /evidence\/phase-N-manual\.txt/)
+  assert.match(section, /\*\*failed\*\* one, show the output/)
+  assert.match(section, /\*\*not run\*\*, ask whether it was done/)
+})
+
 test('it asks with exactly the three answers', () => {
   for (const answer of ['All done', 'Some failed', 'Not yet']) {
     assert.match(section, new RegExp(`\\*\\*${answer}\\*\\*`), answer)

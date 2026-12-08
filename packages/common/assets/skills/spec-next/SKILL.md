@@ -389,7 +389,20 @@ on the base branch — so nothing could have been tested. The stop is a report:
    the merge.
 
 **The operator's next message is the answer** — "all done", "step 5 failed:
-…" — read as one of the three below. Or a later `/spec-next` finds the steps
+…", or the run-all output pasted back.
+
+**Pasted output goes to the engine first.** Write it to a file in the
+scratchpad and run
+`skitterspec spec-env manual <spec> --results <file>` (or pipe it to
+`--results -`). It ticks every step marked `ok`, keeps the output in the spec's
+`evidence/phase-N-manual.txt`, and prints what is still open. Never tick a step
+from the output yourself. Then ask only about the steps it left open: for each
+**failed** one, show the output it printed and ask what happened, then handle
+it as a reported failure (the second answer of the three); for each
+**not run**, ask whether it was done. With nothing left open, the answer is
+that all are done.
+
+Otherwise the message is read as one of the three below. Or a later `/spec-next` finds the steps
 still unticked: re-list them, and now that the operator has come back, ask.
 A picker carries the steps **inside the question text**,
 never only in the text before it. The three answers:

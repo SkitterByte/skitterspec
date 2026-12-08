@@ -113,16 +113,21 @@ function fenceAt(lines, i) {
  * `[{ text, mark, done, code: [{ lang, body }] }]`. Pure. The same shape and
  * the same answers as sync-core's `parseManualSteps`.
  */
-function parseManualSteps(lines) {
+// The section's top-level checkboxes, one per step, and where the section ends.
+function sectionOpeners(lines) {
   const inFence = fenceMask(lines)
   const start = lines.findIndex((l, i) => !inFence[i] && SECTION_RE.test(l))
-  if (start === -1) return []
+  if (start === -1) return { inFence, openers: [], end: start }
   let end = start + 1
   while (end < lines.length && (inFence[end] || !SECTION_END_RE.test(lines[end]))) end++
   const boxes = checkboxes(lines, inFence, start + 1, end)
-  if (!boxes.length) return []
+  if (!boxes.length) return { inFence, openers: [], end }
   const outer = Math.min(...boxes.map((b) => b.indent))
-  const openers = boxes.filter((b) => b.indent === outer)
+  return { inFence, openers: boxes.filter((b) => b.indent === outer), end }
+}
+
+function parseManualSteps(lines) {
+  const { inFence, openers, end } = sectionOpeners(lines)
   return openers.map((b, k) => {
     const stop = k + 1 < openers.length ? openers[k + 1].start : end
     const code = []
@@ -287,6 +292,7 @@ function shScript(spec, found) {
     'confirm() {',
     "  printf 'Done, and as expected? [y/N] ' >&2",
     '  read answer < "$tty" || answer=',
+    '  echo >&2',
     '  case "$answer" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac',
     '}',
     '',
@@ -355,6 +361,146 @@ function scriptFor(spec, found, shell) {
   if (shell === 'sh') return shScript(spec, found) + '\n'
   if (shell === 'ps') return psScript(spec, found) + '\n'
   throw new Error(`unknown shell "${shell}" (sh or ps)`)
+}
+
+// --- pasted results ------------------------------------------------------------
+//
+// The run-all output comes back pasted into the conversation, so it is read
+// as text from anywhere: a terminal's CRLF, a prompt left on a line, a tee
+// that cut it short. Only the markers count. A step is `ok` only on its own
+// `=== step N: ok ===`; a step with no outcome marker is unrun, never ok
+// (negative checks, rule 4). Its last outcome wins, so a second paste after
+// a rerun says what happened last.
+
+// Anchored at the end of the line only: with `2>&1 | tee`, the confirm prompt
+// goes to stderr with no newline and the marker lands on the same line after
+// it. A step's own output could print a marker too; that is the step's author
+// writing to themselves, and the words check in `tickSteps` still applies.
+const BEGIN_RE = /=== step (\d+) begins: (.*) ===$/
+const OUTCOME_RE = /=== step (\d+): (ok|exit (-?\d+)|not confirmed) ===$/
+
+/**
+ * Read pasted run-all output. `numbers` are the steps that were open; any of
+ * them with no outcome is `unrun`. Pure.
+ * @returns {{ ok: number[], failed: {n:number, outcome:string, output:string}[], unrun: number[], titles: Object<number,string> }}
+ */
+function readResults(text, numbers = []) {
+  const lines = String(text ?? '').replace(/\r/g, '').split('\n')
+  const outcome = new Map()
+  const titles = {}
+  let current = null
+  let buf = []
+  for (const raw of lines) {
+    const line = raw.trim()
+    const b = BEGIN_RE.exec(line)
+    if (b) {
+      current = Number(b[1])
+      titles[current] = b[2]
+      buf = []
+      continue
+    }
+    const o = OUTCOME_RE.exec(line)
+    if (o) {
+      const n = Number(o[1])
+      outcome.set(n, { outcome: o[2], output: n === current ? buf.join('\n').trim() : '' })
+      current = null
+      buf = []
+      continue
+    }
+    if (current !== null) buf.push(raw)
+  }
+  const ok = []
+  const failed = []
+  for (const [n, r] of [...outcome].sort((a, b) => a[0] - b[0])) {
+    if (r.outcome === 'ok') ok.push(n)
+    else failed.push({ n, outcome: r.outcome, output: r.output })
+  }
+  const unrun = numbers.filter((n) => !outcome.has(n)).sort((a, b) => a - b)
+  return { ok, failed, unrun, titles }
+}
+
+/**
+ * Tick steps `numbers` (1-based, by place in the section) in a phase file's
+ * text. A step whose words no longer match `titles[n]`, where the output gave
+ * one, is left alone: the file moved since the script was printed, and a
+ * number alone could now name a different step. Never unticks. Pure.
+ * @returns {{ text: string, ticked: number[], skipped: number[] }}
+ */
+function tickSteps(text, numbers, titles = {}) {
+  const lines = String(text).split('\n')
+  const { openers } = sectionOpeners(lines)
+  const ticked = []
+  const skipped = []
+  for (const n of numbers) {
+    const b = openers[n - 1]
+    if (!b || (titles[n] !== undefined && oneLine(b.text) !== titles[n])) {
+      skipped.push(n)
+      continue
+    }
+    if (b.mark !== 'x') lines[b.start] = lines[b.start].replace(/\[[^\]]\]/, '[x]')
+    ticked.push(n)
+  }
+  return { text: lines.join('\n'), ticked, skipped }
+}
+
+/**
+ * Apply pasted output to the phase that owes steps: tick the `ok` steps, keep
+ * the output under `evidence/`, and say what is still open. Appends to the
+ * evidence file rather than replacing it, so a second paste keeps the first.
+ */
+function applyResults(specDir, pasted, { phase = null, now = new Date() } = {}) {
+  const found = manualSteps(specDir, { phase })
+  if (found === null) return null
+  if (!found.phase) return { phase: null, ok: [], ticked: [], skipped: [], failed: [], unrun: [], evidence: null }
+  const file = path.join(specDir, found.phase.file)
+  const before = fs.readFileSync(file, 'utf8')
+  const open = found.steps.map((s) => s.n)
+  const r = readResults(pasted, open)
+  // Only steps that were open are ticked; an `ok` for a step already ticked
+  // by hand changes nothing, and a number the file does not have is skipped.
+  const { text, ticked, skipped } = tickSteps(before, r.ok.filter((n) => open.includes(n)), r.titles)
+  if (text !== before) fs.writeFileSync(file, text)
+  const dir = path.join(specDir, 'evidence')
+  fs.mkdirSync(dir, { recursive: true })
+  const evidence = path.join(dir, `phase-${found.phase.n}-manual.txt`)
+  const header = `--- pasted ${now.toISOString()} ---\n`
+  fs.appendFileSync(evidence, header + String(pasted).replace(/\r/g, '').replace(/\n*$/, '\n'))
+  const stillOpen = (n) => !ticked.includes(n)
+  return {
+    phase: found.phase,
+    ok: r.ok,
+    ticked,
+    skipped,
+    failed: r.failed.filter((f) => open.includes(f.n) && stillOpen(f.n)),
+    unrun: [...r.unrun, ...skipped].filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b),
+    evidence,
+    steps: found.steps.filter((s) => stillOpen(s.n)),
+  }
+}
+
+/** What `spec-env manual <spec> --results` prints. Pure. */
+function formatResults(spec, res, evidenceRel) {
+  if (!res.phase) return `spec-env manual: ${spec} — no open manual steps, so nothing to tick\n`
+  const list = (ns) => ns.join(', ')
+  const text = (n) => {
+    const s = res.steps.find((x) => x.n === n)
+    return s ? `${n}. ${s.text}` : `${n}.`
+  }
+  const out = [`spec-env manual: ${spec} — phase ${res.phase.n} (${res.phase.title}), results read`, '']
+  out.push(res.ticked.length ? `ticked: ${list(res.ticked)}` : 'ticked: none')
+  if (res.skipped.length) out.push(`not ticked, its words changed since the script was printed: ${list(res.skipped)}`)
+  for (const f of res.failed) {
+    out.push('', `failed: ${text(f.n)} (${f.outcome})`)
+    if (f.output) out.push('```', f.output, '```')
+  }
+  const unrun = res.unrun.filter((n) => !res.failed.some((f) => f.n === n))
+  if (unrun.length) {
+    out.push('', 'not run, or no result in what was pasted:')
+    for (const n of unrun) out.push(`  ${text(n)}`)
+  }
+  if (!res.failed.length && !unrun.length) out.push('', 'every step is done')
+  out.push('', `evidence: ${evidenceRel}`, '')
+  return out.join('\n')
 }
 
 // --- the Steps panel ------------------------------------------------------------
@@ -433,4 +579,8 @@ module.exports = {
   formatManual,
   scriptFor,
   runsIn,
+  readResults,
+  tickSteps,
+  applyResults,
+  formatResults,
 }

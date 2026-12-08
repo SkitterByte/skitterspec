@@ -132,7 +132,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The verb, its scripts and the report rule | ✅ | [01-verb.md](01-verb.md) |
 | 2 | Steps on the review page and the hub | ✅ | [02-pages.md](02-pages.md) |
-| 3 | Pasted results tick the steps | ⬜ | [03-paste-back.md](03-paste-back.md) |
+| 3 | Pasted results tick the steps | ✅ | [03-paste-back.md](03-paste-back.md) |
 
 ## Open questions
 
@@ -152,3 +152,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-08 — Phase 2: the panel shows on the review page's `manual` set
   only, and on the hub only for a Steps item whose page is not served, so the
   steps never appear twice.
+- 2026-12-08 — Phase 3: a step is ticked only by its own `ok` marker and only
+  when its words still match the script's header; markers are read at the end
+  of a line, because a piped run puts the confirm prompt on the marker's line.
