@@ -2511,7 +2511,8 @@ const TEMPLATE_PATH = path.join(__dirname, '..', '..', 'assets', 'review', 'page
 const DATA_PLACEHOLDER = '__REVIEW_DATA__'
 const REVIEW_PLACEHOLDER = '__REVIEW_BLOCK__'
 const TITLE_PLACEHOLDER = '__REVIEW_TITLE__'
-const PLACEHOLDER_RE = /__REVIEW_(?:TITLE|BLOCK|DATA)__/g
+const TABS_PLACEHOLDER = '__REVIEW_TABS__'
+const PLACEHOLDER_RE = /__REVIEW_(?:TITLE|BLOCK|DATA|TABS)__/g
 
 function loadTemplate() {
   return fs.readFileSync(TEMPLATE_PATH, 'utf8')
@@ -2539,8 +2540,11 @@ function tabTitle(data) {
   return data.project ? `${data.project} · ${data.title}` : data.title
 }
 
-function renderReviewPage(data, { template = null, reviewHtml = '' } = {}) {
+// `tabsHtml` is the spec page's tab strip, given only when the page is served
+// (feat-spec-page-questions); a page written to a file has no other tabs.
+function renderReviewPage(data, { template = null, reviewHtml = '', tabsHtml = '' } = {}) {
   const values = {
+    [TABS_PLACEHOLDER]: tabsHtml,
     [TITLE_PLACEHOLDER]: escapeHtml(tabTitle(data)),
     [REVIEW_PLACEHOLDER]: reviewHtml,
     [DATA_PLACEHOLDER]: escapeIsland(JSON.stringify(data)),

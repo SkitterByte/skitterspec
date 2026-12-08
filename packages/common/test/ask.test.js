@@ -41,8 +41,8 @@ test('a question is validated: text, options or free text, bounded', () => {
   assert.strictEqual(ask.validateQuestion({ text: 'q?', options: ['a', 'a'] }).ok, false, 'duplicate option')
   assert.strictEqual(ask.validateQuestion({ text: 'x'.repeat(2001), free: true }).ok, false)
   assert.strictEqual(ask.validateQuestion({ text: 'q?', options: Array.from({ length: 9 }, (_, i) => `o${i}`) }).ok, false)
-  const ok = ask.validateQuestion({ text: ' q? ', options: ['a', { value: 'b', label: 'Bee' }], free: true })
-  assert.deepStrictEqual(ok.question, { text: 'q?', options: [{ value: 'a', label: 'a' }, { value: 'b', label: 'Bee' }], free: true })
+  const ok = ask.validateQuestion({ text: ' q? ', detail: 'Blocks phase 6.', options: ['a', { value: 'b', label: 'Bee', hint: 'Recommended' }], free: true })
+  assert.deepStrictEqual(ok.question, { text: 'q?', options: [{ value: 'a', label: 'a' }, { value: 'b', label: 'Bee', hint: 'Recommended' }], free: true, detail: 'Blocks phase 6.' })
 })
 
 test('ids count up and are never reused', () => {
@@ -57,8 +57,10 @@ test('an answer must be a listed option, or free text where allowed, and bounded
   assert.match(ask.answerQuestion(store, { id: 'q9', option: 'yes', at }).reason, /no question q9/)
   assert.match(ask.answerQuestion(store, { id: 'q1', option: 'maybe', at }).reason, /not one of q1's options/)
   assert.match(ask.answerQuestion(store, { id: 'q1', text: 'sure', at }).reason, /not free text/)
-  assert.match(ask.answerQuestion(store, { id: 'q1', at }).reason, /one option or with text/)
-  assert.match(ask.answerQuestion(store, { id: 'q1', option: 'yes', text: 'and', at }).reason, /one option or with text/)
+  assert.match(ask.answerQuestion(store, { id: 'q1', at }).reason, /one of the options, or with text/)
+  // A note rides along with an option, even where free text is not allowed.
+  const noted = ask.answerQuestion(store, { id: 'q1', option: 'yes', text: ' and redirect it ', at })
+  assert.deepStrictEqual([noted.question.answer.option, noted.question.answer.text], ['yes', 'and redirect it'])
   const free = asked({ text: 'Why?', free: true })
   assert.match(ask.answerQuestion(free, { id: 'q1', text: 'x'.repeat(4001), at }).reason, /longer than 4000/)
   const ok = ask.answerQuestion(store, { id: 'q1', option: 'no', at }, seq(['123456']))

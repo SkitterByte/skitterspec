@@ -104,6 +104,9 @@ function routeFor(url, { token = null } = {}) {
   // two segments deep is not a page.
   if (segments.length === 2) {
     if (segments[1] === 'run') return { kind: 'run', spec: segments[0] }
+    // THE ANSWER ROUTE (feat-spec-page-questions): POST-only, admitted by the
+    // token in the path as a pass is. A GET here is not a page.
+    if (segments[1] === 'answer') return { kind: 'answer', spec: segments[0] }
     const m = /^phase-(\d+)$/.exec(segments[1])
     if (m) return { kind: 'snapshot', spec: segments[0], phase: Number(m[1]) }
     return { kind: 'notfound' }
@@ -129,7 +132,10 @@ function routeFor(url, { token = null } = {}) {
   // not, so a link can turn it off as well as on.
   const raw = query.get('branch')
   const branch = raw !== null && raw !== '0' && raw !== 'false'
-  return { kind: 'spec', spec: segments[0], branch }
+  // `?tab=` picks the spec page's tab; anything unknown falls back to the
+  // default in `pickTab`, so it is passed through as read.
+  const tab = query.get('tab')
+  return tab === null ? { kind: 'spec', spec: segments[0], branch } : { kind: 'spec', spec: segments[0], branch, tab }
 }
 
 function escapeHtml(s) {
@@ -505,6 +511,83 @@ function receivePass(dir, config, spec, blob) {
 }
 
 /**
+ * An answer from the spec page (feat-spec-page-questions). Writes the question
+ * store and nothing else; the engine's `answerQuestion` refuses an unknown
+ * question, one already answered, an option it never offered, free text where
+ * none is allowed, and anything too long. A store that will not parse is
+ * refused rather than written over. null — a 404 — for a spec this server
+ * cannot resolve.
+ */
+function receiveAnswer(spec, dir, body) {
+  if (!spec) return null
+  const ask = require('./ask.js')
+  const out = reviewOutPath(dir, spec.folder, null)
+  const read = ask.readQuestions(out, spec.folder)
+  if (read.corrupt) return { error: 'the question store is not readable JSON, so nothing was recorded' }
+  const str = (v) => (typeof v === 'string' ? v : null)
+  const b = body && typeof body === 'object' ? body : {}
+  const res = ask.answerQuestion(read.store, {
+    id: str(b.id) || '',
+    option: str(b.option),
+    text: str(b.text),
+    at: new Date().toISOString(),
+    via: 'page',
+  })
+  if (!res.ok) return { error: res.reason }
+  ask.writeQuestions(out, res.store)
+  return { code: res.code, id: res.question.id }
+}
+
+/**
+ * The spec page for one request: the tab asked for, or the first that needs
+ * the reader (feat-spec-page-questions). Review is the diff page with the tab
+ * strip on top; the other tabs are their own small pages. Every response sets
+ * the cookie "Since you were here" counts from, after reading the old one.
+ */
+function specPageFor(dir, config, spec, { branch = false, tab = null, cookie = '', error = null } = {}) {
+  if (!spec) return null
+  const ask = require('./ask.js')
+  const page = require('./specpage.js')
+  const { readReport, latestReport } = require('./report.js')
+  const out = reviewOutPath(dir, spec.folder, null)
+  const qs = ask.readQuestions(out, spec.folder)
+  const openQuestions = qs.corrupt ? 0 : ask.openQuestions(qs.store).length
+  const chosen = page.pickTab(tab, { openQuestions })
+  const now = new Date()
+  const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
+
+  if (chosen === 'review') {
+    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions }) })
+    return r && r.html ? { ...r, cookie: seen } : r
+  }
+
+  const rep = readReport(out, spec.folder)
+  const notes = readNotes(out, spec.folder)
+  const events = page.historyEvents({
+    report: rep.corrupt ? null : rep.report,
+    decisions: notes.corrupt ? [] : notes.notes.decisions || [],
+    questions: qs.corrupt ? [] : qs.store.questions,
+  })
+  let body
+  if (chosen === 'questions') {
+    body = qs.corrupt
+      ? '<p class="state fail">The question store could not be read, so no question can be shown or answered here. Nothing was changed.</p>'
+      : page.questionsPane(qs.store, { action: `${encodeURIComponent(spec.folder)}/answer`, error })
+  } else if (chosen === 'summary') {
+    body = page.summaryPane({
+      latest: rep.corrupt ? null : latestReport(rep.report),
+      phases: spec.path ? page.phaseList(spec.path) : [],
+      events,
+      since: page.sinceFrom(cookie, spec.folder, now.getTime()),
+      openQuestions,
+    })
+  } else {
+    body = page.historyPane(events)
+  }
+  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions }), cookie: seen }
+}
+
+/**
  * The button set a SERVED page shows.
  *
  * Two sources, and each answers only what it knows.
@@ -564,7 +647,7 @@ function recordedButtons(dir, spec) {
   }
 }
 
-function renderSpecPage(dir, config, spec, { branch = false } = {}) {
+function renderSpecPage(dir, config, spec, { branch = false, tabsHtml = '' } = {}) {
   const view = viewFor(dir, config, spec, rawGitReader(dir), { fallback: true })
   if (!view) return null
 
@@ -607,7 +690,7 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
       }),
     })
     return {
-      html: renderReviewPage(data, { reviewHtml: pageHeadFor(out, spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
+      html: renderReviewPage(data, { tabsHtml, reviewHtml: pageHeadFor(out, spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
       totals: data.totals,
       mode: data.mode,
       fellBack: false,
@@ -724,7 +807,7 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
   }
 
   return {
-    html: renderReviewPage(data, { reviewHtml: pageHeadFor(reviewOutPath(dir, spec.folder, null), spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
+    html: renderReviewPage(data, { tabsHtml, reviewHtml: pageHeadFor(reviewOutPath(dir, spec.folder, null), spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
     totals: data.totals,
     mode: data.mode,
     fellBack,
@@ -836,6 +919,11 @@ const MAX_PASS_BYTES = 1_000_000
  * The check is per-chunk rather than on the finished body: a cap applied after
  * the fact has already done the thing it was meant to prevent.
  */
+// Where a form answer is sent back to: the spec's Questions tab.
+function questionsUrl(pathToken, spec) {
+  return (pathToken ? '/' + pathToken : '') + '/' + encodeURIComponent(spec) + '?tab=questions'
+}
+
 function readBody(req, limit = MAX_PASS_BYTES) {
   return new Promise((resolve) => {
     let size = 0
@@ -859,15 +947,48 @@ function readBody(req, limit = MAX_PASS_BYTES) {
   })
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
   return http.createServer((req, res) => {
-    const send = (code, body, type = 'text/html; charset=utf-8') => {
-      res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' })
+    const send = (code, body, type = 'text/html; charset=utf-8', headers = {}) => {
+      res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...headers })
       res.end(body)
     }
 
     const route = routeFor(req.url, { token })
     if (route.kind === 'notfound') return send(404, 'not found', 'text/plain; charset=utf-8')
+
+    // AN ANSWER TO A QUESTION (feat-spec-page-questions). The token admits it,
+    // and it writes the question store only: the first answer wins and the
+    // engine refuses the rest. A form post (the page works with script off) is
+    // sent back to the Questions tab; a JSON post gets JSON.
+    if (route.kind === 'answer') {
+      if (req.method !== 'POST' || !answer) return send(404, 'not found', 'text/plain; charset=utf-8')
+      const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
+      readBody(req).then((read) => {
+        if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
+        let body
+        if (form) {
+          const q = new URLSearchParams(read.body)
+          body = { id: q.get('id'), option: q.get('option'), text: q.get('text') }
+        } else {
+          try {
+            body = JSON.parse(read.body)
+          } catch {
+            return send(400, 'not JSON', 'text/plain; charset=utf-8')
+          }
+        }
+        const out = answer(route.spec, body)
+        if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+        if (out.error) {
+          if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
+          const page = render(route.spec, { tab: 'questions', error: out.error })
+          return page && page.html ? send(422, page.html) : send(422, out.error, 'text/plain; charset=utf-8')
+        }
+        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: questionsUrl(token, route.spec) })
+        return send(200, JSON.stringify({ code: out.code, id: out.id }), 'application/json; charset=utf-8')
+      })
+      return
+    }
 
     // THE ONE WRITE PATH, and it writes to a holding area rather than to the
     // review. What a stranger on the network can do with it is queue a pass
@@ -965,10 +1086,10 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     try {
       if (route.kind === 'index') return send(200, renderIndex(resolveEntries(), { token, epics: resolveEpics(), project }))
-      const out = render(route.spec, { branch: route.branch })
+      const out = render(route.spec, { branch: route.branch, tab: route.tab, cookie: req.headers.cookie || '' })
       if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
       if (out.error) return send(409, out.error, 'text/plain; charset=utf-8')
-      return send(200, out.html)
+      return send(200, out.html, undefined, out.cookie ? { 'set-cookie': out.cookie } : {})
     } catch (err) {
       // A render that throws is one spec's problem, not the server's — say so
       // and stay up, so the other specs remain readable.
@@ -1210,9 +1331,10 @@ function serverHooks(dir, config) {
         const view = one ? viewFor(dir, config, one, trimmedGit) : null
         if (!view || view.kind !== 'docs') return epicPage(folder)
       }
-      return renderSpecPage(dir, config, one, opts)
+      return specPageFor(dir, config, one, opts)
     },
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
+    answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
     // The run index, built per request from the run record and the report
     // sidecar; a spec this daemon cannot resolve is a 404, not an empty run.
     runPage: (folder, { token: t = null } = {}) => {
@@ -1287,6 +1409,8 @@ module.exports = {
   renderSpecPage,
   buttonsForView,
   receivePass,
+  receiveAnswer,
+  specPageFor,
   createReviewServer,
   startReviewServer,
 }

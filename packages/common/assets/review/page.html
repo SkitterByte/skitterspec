@@ -325,6 +325,13 @@ tr.band button { font-size: .72rem; padding: .1rem .5rem; margin-right: .3rem; }
 }
 .report-heading { margin: 0 0 .4rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .report-title { margin: 0 0 .6rem; }
+/* The spec page's tab strip (feat-spec-page-questions): Review is this page,
+   the other tabs are a link away. Absent on a page rendered to a file. */
+.spec-tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 1rem; }
+.spec-tabs .tab { display: flex; align-items: center; gap: .4rem; padding: .7rem .6rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
+.spec-tabs .tab.on { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.spec-tabs .tab.gap { margin-left: .75rem; border-left: 1px solid var(--line); padding-left: 1rem; }
+.spec-tabs .tab b { background: var(--flag-fg); color: #fff; border-radius: 10px; font-size: .75rem; line-height: 1.1rem; padding: 0 .45rem; }
 .report-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .report-table th { text-align: left; vertical-align: top; white-space: nowrap; padding: .3rem .8rem .3rem 0; color: var(--muted); font-weight: 600; }
 .report-table td { padding: .3rem 0; overflow-wrap: anywhere; }
@@ -879,6 +886,7 @@ a.ticket:hover { border-color: var(--accent); }
 </head>
 <body>
 <div class="wrap" id="wrap">
+__REVIEW_TABS__
 <header>
   <p class="eyebrow" id="project" hidden></p>
   <h1 id="title"></h1>

@@ -225,7 +225,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The question store and its wait | ✅ | [01-ask-engine.md](01-ask-engine.md) |
-| 2 | The spec page | ⬜ | [02-spec-page.md](02-spec-page.md) |
+| 2 | The spec page | ✅ | [02-spec-page.md](02-spec-page.md) |
 | 3 | Skills ask through the page | ⬜ | [03-skills-ask.md](03-skills-ask.md) |
 | 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
@@ -254,3 +254,6 @@ None.
 - 2026-12-08 — Phase 1: the review wait and window take the held list as a
   parameter, so `ask wait` and `--claim-since` reuse them unchanged; a tab
   answer is stored already claimed. `ask wait` has no re-show yet (phase 3).
+- 2026-12-08 — Phase 2: Review stays the diff page with a tab strip; the
+  other tabs are separate script-free pages, and an answer is a plain form
+  post. An option may carry a note, per the design.

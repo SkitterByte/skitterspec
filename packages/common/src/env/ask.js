@@ -73,15 +73,19 @@ function validateQuestion(raw) {
   if (given.length > MAX_OPTIONS) return { ok: false, reason: `at most ${MAX_OPTIONS} options` }
   const options = []
   for (const o of given) {
-    const opt = typeof o === 'string' ? { value: o, label: o } : o && typeof o === 'object' ? { value: o.value, label: o.label ?? o.value } : null
+    const opt = typeof o === 'string' ? { value: o, label: o } : o && typeof o === 'object' ? { value: o.value, label: o.label ?? o.value, hint: o.hint } : null
     if (!opt || !isText(opt.value) || !isText(opt.label)) return { ok: false, reason: 'each option needs a value and a label' }
     if (opt.value.length > MAX_LABEL || opt.label.length > MAX_LABEL) return { ok: false, reason: `an option is longer than ${MAX_LABEL} characters` }
+    if (opt.hint !== undefined && (typeof opt.hint !== 'string' || opt.hint.length > MAX_QUESTION)) return { ok: false, reason: 'an option\'s hint is text, bounded' }
     if (options.some((x) => x.value === opt.value)) return { ok: false, reason: `option "${opt.value}" is listed twice` }
-    options.push({ value: opt.value, label: opt.label })
+    options.push(isText(opt.hint) ? { value: opt.value, label: opt.label, hint: opt.hint.trim() } : { value: opt.value, label: opt.label })
   }
   const free = raw.free === true
   if (!options.length && !free) return { ok: false, reason: 'a question needs options, or free text allowed' }
-  return { ok: true, question: { text: raw.text.trim(), options, free } }
+  if (raw.detail !== undefined && (typeof raw.detail !== 'string' || raw.detail.length > MAX_QUESTION)) return { ok: false, reason: 'detail is text, bounded' }
+  const question = { text: raw.text.trim(), options, free }
+  if (isText(raw.detail)) question.detail = raw.detail.trim()
+  return { ok: true, question }
 }
 
 /** The next id: `q1`, `q2`, … never reused within a store. Pure. */
@@ -116,9 +120,11 @@ function answerQuestion(store, { id, option = null, text = null, at, via = 'page
   if (q.answer) return refuse(`${id} is already answered`)
   const hasOption = option !== null && option !== undefined && option !== ''
   const hasText = text !== null && text !== undefined && String(text).trim() !== ''
-  if (hasOption === hasText) return refuse('answer with one option or with text, not both and not neither')
+  // An option may carry a note; text alone is an answer in the reader's own
+  // words, and only where the question allows it.
+  if (!hasOption && !hasText) return refuse('answer with one of the options, or with text')
   if (hasOption && !q.options.some((o) => o.value === option)) return refuse(`"${String(option).slice(0, 60)}" is not one of ${id}'s options`)
-  if (hasText && !q.free) return refuse(`${id} takes one of its options, not free text`)
+  if (!hasOption && !q.free) return refuse(`${id} takes one of its options, not free text`)
   if (hasText && String(text).length > MAX_ANSWER) return refuse(`the answer is longer than ${MAX_ANSWER} characters`)
   if (via !== 'page' && via !== 'tab') return refuse(`unknown source "${via}"`)
   const code = mint({ passes: heldAll(store) })
@@ -164,10 +170,11 @@ const openQuestions = (store) => store.questions.filter((q) => !q.answer)
 function formatQuestion(spec, q) {
   const out = [`${q.id}: ${q.text}`]
   q.options.forEach((o, k) => out.push(`  ${k + 1}. ${o.label}${o.label === o.value ? '' : ` (${o.value})`}`))
+  if (q.detail) out.splice(1, 0, `  ${q.detail}`)
   if (q.free) out.push('  or answer in your own words')
   if (q.answer) {
     const said = q.answer.option !== null ? (q.options.find((o) => o.value === q.answer.option) || {}).label || q.answer.option : q.answer.text
-    out.push(`  answered ${q.answer.at} from the ${q.answer.via}: ${said}`)
+    out.push(`  answered ${q.answer.at} from the ${q.answer.via}: ${said}${q.answer.option !== null && q.answer.text ? ` — "${q.answer.text}"` : ''}`)
   }
   return out.join('\n') + '\n'
 }
