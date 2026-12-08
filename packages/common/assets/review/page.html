@@ -1965,7 +1965,34 @@ a.ticket:hover { border-color: var(--accent); }
     // Absent unless a verdict was actually chosen. The engine reads an absent
     // one as `discuss`, and a blob that never claimed one should keep saying so.
     if (verdict) blob.verdict = verdict
+    return envelope(blob)
+  }
+
+  /**
+   * What a pass was given against, and which press it is (feat-hub-relay-ready).
+   *
+   * `phase` and `head` are copied from the render, and only where it had them,
+   * so a claim can refuse a pass whose phase or commit has moved on. `passId` is
+   * new on every press. A retry resends the same JSON, so the same id goes with
+   * it and the server answers with the first delivery's code.
+   */
+  function envelope(blob) {
+    if (typeof data.phase === 'number') blob.phase = data.phase
+    if (typeof data.head === 'string' && data.head) blob.head = data.head
+    blob.passId = pressId()
     return blob
+  }
+
+  function pressId() {
+    var bits = ''
+    try {
+      var a = new Uint32Array(2)
+      window.crypto.getRandomValues(a)
+      bits = a[0].toString(36) + a[1].toString(36)
+    } catch (e) {
+      bits = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+    }
+    return String(Date.now().toString(36) + '-' + bits).replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 120)
   }
 
   var verdictBtns = {
@@ -2816,7 +2843,16 @@ a.ticket:hover { border-color: var(--accent); }
         }
         clearSendFailure()
         var code = ''
-        try { code = JSON.parse(text).code } catch (e) {}
+        var said = ''
+        try { var reply = JSON.parse(text); code = reply.code; said = reply.state || '' } catch (e) {}
+        // A PRESS THE SERVER HAD ALREADY DEALT WITH: claimed, or replaced by a
+        // later press from this page. A resend is the same press, not a second
+        // decision, so nothing more is owed.
+        if (!code && said === 'spent') {
+          copyHint.textContent = 'Already handled — this press was picked up, or replaced by a later one.'
+          markDecided(verdict, null, null)
+          return
+        }
         // NAME THE COMMAND. Not "claim it with 418207", which instructs a
         // transcription nobody needs to make, and not "tell Claude it is
         // waiting", which describes the arrangement `/spec-reviewed` replaced —
@@ -3205,6 +3241,7 @@ a.ticket:hover { border-color: var(--accent); }
       comments: [],
       action: action,
     }
+    envelope(blob)
     btn.disabled = true
     var was = btn.textContent
     btn.textContent = 'Sending…'

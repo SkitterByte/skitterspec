@@ -271,6 +271,9 @@ const {
   writeNotes,
   VERDICTS,
   validateNotesBlob,
+  phaseNumber,
+  pageEnvelope,
+  passStale,
   judgeVerdict,
   appendDecision,
   annotateLastDecision,
@@ -7561,6 +7564,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
   let merged = null
   let sentVerdict = null
   let claimed = null
+  let claimedPassId = null
 
   // `--claim-since <iso>` resolves to a code and then joins the ordinary claim
   // path below. THE ENGINE PICKS SO THE AGENT DOES NOT: an agent left to find
@@ -7671,6 +7675,28 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       process.stdout.write(`spec-env review: ${err.message}\n`)
       return
     }
+    // A PASS FOR WORK THAT HAS MOVED ON IS NOT CLAIMED (feat-hub-relay-ready).
+    // Its page named a phase and a commit; when the spec is past either, the
+    // pass answers a question nobody is asking now. Refused BEFORE anything is
+    // written, so it stays pending: the reader can still drop it, or answer the
+    // page again. Every cannot-tell — no envelope, no armed gate, no worktree —
+    // passes as before (`passStale`).
+    {
+      const gateRead = readGate(out, spec.folder)
+      const g = gateRead.corrupt ? null : gateRead.gate
+      const stale = passStale(parsed, {
+        phase: g && g.armed === true ? phaseNumber(g.phase) : null,
+        head: gitReader(spec.worktreePath)(['rev-parse', 'HEAD']),
+      })
+      if (stale) {
+        process.stdout.write(
+          `spec-env review: pass ${result.pass.code} not claimed — ${stale.why}.\n` +
+            `  It stays pending. Re-render the page (skitterspec spec-env review ${spec.folder}) and answer it again,\n` +
+            `  or disown it with: skitterspec spec-env review ${spec.folder} --drop ${result.pass.code}\n`,
+        )
+        return
+      }
+    }
     notes = mergeNotes(notes, parsed, new Date().toISOString())
     writeNotes(out, notes)
     // Spent by the claim, so the same code cannot be claimed twice.
@@ -7701,6 +7727,9 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       // verdict. This is a field beside it, not a widening of it.
       action: parsed.action || null,
     }
+    // Off the printed payload, so `--json` keeps its shape: the decision log
+    // below is the only reader.
+    claimedPassId = parsed.passId || null
     merged = { accepted: claimed.accepted, unaccepted: claimed.unaccepted, comments: claimed.comments }
 
     // THE ONE COMMIT THIS ACTION DEPENDS ON, permitted here because the press
@@ -7837,6 +7866,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
         verdict: judged.effective,
         at: new Date().toISOString(),
         code: claimed ? claimed.code : null,
+        passId: claimedPassId,
       })
       writeNotes(out, notes)
     }
@@ -7920,6 +7950,16 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
   // The words beside the base when a gap pin chose it; asked only where a base
   // is shown, which is the branch range.
   const baseGap = () => gapNote(config, trimmed)
+  // What a pass from this page is given against (feat-hub-relay-ready): the
+  // phase this render names, else the one an armed gate waits on, and HEAD
+  // only when the page reads the spec's own worktree.
+  const envelope = pageEnvelope({
+    readFrom,
+    worktreePath: spec.worktreePath,
+    headOf: () => trimmed(['rev-parse', 'HEAD']),
+    phase: phaseNumber(flags.phase),
+    gate,
+  })
   let data = collectReview({
     spec,
     git,
@@ -7932,6 +7972,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
     gate,
     buttons,
     project: projectName(config),
+    envelope,
     ...surfaceArgs,
     ...(docs ? { only: docs.owned, treePath: docs.tree } : {}),
   })
@@ -7976,6 +8017,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
         gate,
         buttons,
         project: projectName(config),
+        envelope,
         ...surfaceArgs,
         fellBack: true,
       })

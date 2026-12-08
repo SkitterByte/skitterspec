@@ -15,7 +15,7 @@ covers:
   - packages/common/src/env/runpage.js
   - packages/common/assets/skills/spec-next/autonomous.md
   - packages/common/assets/hooks/run-compact.cjs
-verified: 5270c64118c5
+verified: e2b67baa2fe4
 -->
 <html lang="en">
 <head>
@@ -848,6 +848,10 @@ verified: 5270c64118c5
       <details class="reveal">
         <summary>Is the six-digit code a password?</summary>
         <p class="lede"><b>The code is an address, not a password.</b> It's printed on the page, and it couldn't gate Claude anyway — the holding area is a file Claude can read. Its one job is telling two passes apart: one waiting is claimed and acted on with nothing read back, two is a refusal to guess, and a pass you disown is dropped by its code. A code that matches nothing refuses and <em>names nothing</em>, never falling back to "the only one" — that fallback is exactly what would let an unread pass through. Claiming spends it, so a code works once.</p>
+      </details>
+      <details class="reveal">
+        <summary>What if a press arrives twice, or late?</summary>
+        <p class="lede"><b>One press, one code, and only for the work it saw.</b> Every pass the page sends carries a press id, plus the phase and commit the page was rendered against. If the same press is sent again (a retry, or a relay delivering it twice), you get back the code from the first delivery, or <i>already handled</i> once it has been picked up or replaced by a later press. Either way, nothing new is queued. When a pass is claimed after the spec has moved to another phase or commit, it is refused, and the message names both. It stays waiting, so you can re-render the page and answer again, or drop it by its code. A pass from a page rendered before this existed carries none of these and is claimed exactly as before. The same goes for a page read from somewhere other than the spec's own worktree (a spec that is live): it carries no commit, since the base branch moves under it.</p>
       </details>
       <details class="reveal">
         <summary>Why does the button say Commit, not Approve?</summary>

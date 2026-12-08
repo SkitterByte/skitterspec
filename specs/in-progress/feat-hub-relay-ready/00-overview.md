@@ -45,13 +45,14 @@ cheap to fix now and costly once a relay exists.
 - A beat with no `machine` (written before this) is still listed (proven by
   `hub-agents.test.js`).
 - A verdict carries `phase`, `head` and a per-press `passId`. A second
-  receipt of the same `passId` returns the first code, or `claimed`, and never
-  mints a second (proven by `env-review-pending.test.js`).
+  receipt of the same `passId` returns the first code, or `spent` once it was
+  claimed or replaced, and never mints a second (proven by
+  `env-review-envelope.test.js`).
 - A pass whose `phase` or `head` no longer matches the spec is refused at
   claim time, left pending, and the refusal names what it was for and what is
-  current (proven by `env-review-pending.test.js` and `env-review-claim-action.test.js`).
+  current (proven by `env-review-envelope.test.js`).
 - A pass with none of the new fields claims exactly as it does today (proven
-  by `env-review-pending.test.js`).
+  by `env-review-envelope.test.js`).
 
 ## Decisions
 
@@ -67,14 +68,15 @@ cheap to fix now and costly once a relay exists.
 3. **Record only; nothing is drawn.** A local hub only ever sees one machine,
    so a label would be noise. The relay spec decides how to show it.
 4. **The envelope is `phase` + `head` + `passId`, minted by the page.**
-   `phase` is the armed gate's phase (null when none is armed: authoring and
-   mid-run pages). `head` is the commit the page was rendered from. `passId`
+   `phase` is the phase the render names (`--phase`), else the armed gate's,
+   else null (authoring and mid-run pages). `head` is the commit the page was
+   rendered from, and only when it reads the spec's own worktree. `passId`
    is new on every press, and a retry of that press resends it. Supersede by
    render (`addPending`) stays as it is.
 5. **Receipt is idempotent on `passId`.** A known id in the pending store
-   returns its code. A known id in the decisions log returns `claimed`.
-   Neither mints a code. Claims record their `passId` so the second check
-   has something present to find (`negative-checks.md` rule 1).
+   returns its code. An id in the store's `spent` list (claimed, or replaced
+   by a later press from its page) returns `spent`. Neither mints a code.
+   Decisions also record their `passId`, for the audit trail.
 6. **A stale pass is refused at claim time and left pending.** Refusing at
    receipt was rejected: the reader would lose a pass the operator might
    still want to read. The refusal names the phase and head the pass was
@@ -96,7 +98,7 @@ Phase 1: the `agent-beat` hook gains `machineIdentity(stateDir)` (read, or mint
 Phase 2: `page.html` adds `phase`, `head` and `passId` to every pass it
 sends. `review.js` gains the receipt lookup by `passId` and a staleness
 check in the claim path, which `--claim-since` and a claim by code both go
-through. `serve.js` returns the existing code on a repeat.
+through. `serve.js` returns the existing code on a repeat, or `spent`.
 
 ```json
 { "version": 1, "spec": "feat-x", "generatedAt": "…", "phase": 2,
@@ -110,7 +112,7 @@ through. `serve.js` returns the existing code on a repeat.
 | File | add | `~/.skitterspec/hub/machine.json` `{ id, label }` |
 | Schema | update | heartbeat `+machine { id, label }` |
 | Schema | update | review pass `+phase`, `+head`, `+passId` (all optional) |
-| Schema | update | decisions log entry `+passId` |
+| Schema | update | decisions log entry `+passId`; pending store `+spent` (last 100 ids) |
 | Business rule | add | a stale pass is refused at claim and stays pending |
 | Business rule | update | receiving a known `passId` returns its code, mints none |
 
@@ -122,7 +124,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Machine id in every heartbeat | ✅ | [01-machine-id.md](01-machine-id.md) |
-| 2 | Verdict envelope: phase, head, passId | ⬜ | [02-verdict-envelope.md](02-verdict-envelope.md) |
+| 2 | Verdict envelope: phase, head, passId | ✅ | [02-verdict-envelope.md](02-verdict-envelope.md) |
 
 ## Open questions
 
@@ -137,3 +139,12 @@ None.
   everything else) and is minted by the `agent-beat` hook rather than
   `env/agents.js`, which the copied hook cannot require. Minting links a temp
   file into place so two hooks racing on the first prompt agree on one id.
+- 2026-12-08 — Phase 2: `spent` lives in the pending store, not the
+  decisions log. A pass with no verdict writes no decision, and a press
+  replaced by a later one from the same page must be refused too, or a late
+  resend would bring back an answer the reader had changed. So the reply is
+  `spent`, not `claimed`. A gate's phase is stored as typed (`"2"`), so both
+  sides read it through `phaseNumber`. `head` is carried only when the page
+  reads the spec's own worktree. A live spec's page reads the primary
+  checkout, whose HEAD moves with every landing. Tests are in a new
+  `env-review-envelope.test.js`.

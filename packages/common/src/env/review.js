@@ -328,7 +328,7 @@ function readerOffMachine(reader) {
  * `buttons` is the button set the page renders — see `BUTTON_SETS`. It is the
  * caller's declaration about the work, not a reading of the gate.
  */
-function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap = null, now, notes = null, gate = null, fellBack = false, buttons = null, only = null, treePath = null, live = null, tiers = null, project = null }) {
+function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap = null, now, notes = null, gate = null, fellBack = false, buttons = null, only = null, treePath = null, live = null, tiers = null, project = null, envelope = null }) {
   // WHICH TREE THE SPEC'S OWN DOCUMENTS ARE READ FROM. Every render but one
   // reads the spec's worktree, and for those the two are the same path — so
   // `treePath` left null keeps the existing behaviour exactly. The `docs` mode
@@ -449,6 +449,12 @@ function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap 
     // because "since master" reads as a decision nobody made otherwise.
     baseGap: base ? baseGap : null,
     generatedAt: now,
+    // WHAT A PASS FROM THIS PAGE WAS GIVEN AGAINST (feat-hub-relay-ready): the
+    // page copies both onto every pass it sends, and a claim refuses one whose
+    // phase or commit has moved on (`passStale`). Absent stays absent: a render
+    // that cannot tell adds no key, and its passes claim as they always did.
+    ...(envelope && typeof envelope.head === 'string' && envelope.head ? { head: envelope.head } : {}),
+    ...(envelope && Number.isInteger(envelope.phase) ? { phase: envelope.phase } : {}),
     // Is there a phase left for `/spec-next` to build? The page needs it to
     // know whether offering `Commit & Continue` means anything — and it is read
     // from the SPEC'S OWN WORKTREE, where its phase statuses are current. On the
@@ -1185,6 +1191,9 @@ function readPending(outPath, specFolder) {
         version: parsed.version || PENDING_VERSION,
         spec: parsed.spec || specFolder,
         passes: Array.isArray(parsed.passes) ? parsed.passes : [],
+        // Press ids already claimed, so a resend is recognised (`addPending`).
+        // Absent stays absent: a store written before this reads as before.
+        ...(Array.isArray(parsed.spent) ? { spent: parsed.spent.filter((s) => typeof s === 'string') } : {}),
       },
       corrupt: false,
       present: true,
@@ -1237,12 +1246,37 @@ function mintPendingCode(pending, random = () => crypto.randomInt(0, 10 ** PENDI
  * DIFFERENT render stand alongside it: those are two people, or two sittings,
  * and neither supersedes the other.
  */
-function addPending(pending, { blob, at, render }, mint = mintPendingCode) {
+function addPending(pending, { blob, at, render, passId = null }, mint = mintPendingCode) {
+  // ONE PRESS, ONE CODE (feat-hub-relay-ready). A press the store already holds
+  // gets its own code back, and one already dealt with — claimed, or replaced
+  // by a later press from its page — gets `spent`; neither mints. A relay that
+  // delivers a queued pass twice, or a page that retries after a timeout, can
+  // then never put one decision in front of a claim twice, nor bring back a
+  // press the reader already changed their mind about. A pass with no id is the
+  // older page, and supersedes as it always did.
+  if (passId) {
+    const held = (pending.passes || []).find((p) => p && p.passId === passId)
+    if (held) return { pending, code: held.code, repeat: 'waiting' }
+    if (Array.isArray(pending.spent) && pending.spent.includes(passId)) return { pending, code: null, repeat: 'spent' }
+  }
+  const replaced = (pending.passes || []).filter((p) => p.render === render)
   const kept = (pending.passes || []).filter((p) => p.render !== render)
   const next = { ...pending, passes: kept }
+  const gone = replaced.map((p) => p && p.passId).filter(Boolean)
+  if (gone.length) next.spent = spend(pending.spent, gone)
   const code = mint(next)
-  next.passes = [...kept, { code, at, render, blob }]
-  return { pending: next, code }
+  next.passes = [...kept, { code, at, render, ...(passId ? { passId } : {}), blob }]
+  return { pending: next, code, repeat: null }
+}
+
+// How many spent press ids the store remembers. A resend arrives seconds or
+// hours after its first delivery, not after a hundred further presses.
+const SPENT_LIMIT = 100
+
+/** `spent` with `ids` added last, deduplicated and capped. Pure. */
+function spend(spent, ids) {
+  const drop = new Set(ids)
+  return [...(spent || []).filter((s) => !drop.has(s)), ...ids].slice(-SPENT_LIMIT)
 }
 
 /**
@@ -1371,7 +1405,10 @@ function claimPending(pending, code) {
   if (at === -1) return { pass: null, pending, count: passes.length }
   const pass = passes[at]
   const rest = passes.slice(0, at).concat(passes.slice(at + 1))
-  return { pass, pending: { ...pending, passes: rest }, count: rest.length }
+  const next = { ...pending, passes: rest }
+  // The press id outlives the pass, so a resend after the claim is known.
+  if (pass && pass.passId) next.spent = spend(pending.spent, [pass.passId])
+  return { pass, pending: next, count: rest.length }
 }
 
 /**
@@ -2118,7 +2155,106 @@ function validateNotesBlob(blob, specFolder) {
   if (action && verdict) {
     fail(`carries both a verdict (${verdict}) and an action (${action}) — send one`)
   }
-  return { accepted, unaccepted, comments, verdict, action }
+  // THE ENVELOPE (feat-hub-relay-ready): what the pass was given against, and
+  // which press it is. Every field is optional — a page rendered before this
+  // sends none — but one that is present and malformed is refused by name, for
+  // the reason a misspelt verdict is: dropping it would turn a pass that could
+  // be checked into one that cannot.
+  let phase = null
+  if (blob.phase !== undefined && blob.phase !== null) {
+    if (!Number.isInteger(blob.phase) || blob.phase < 1) fail(`phase ${JSON.stringify(blob.phase)} is not a phase number`)
+    phase = blob.phase
+  }
+  let head = null
+  if (blob.head !== undefined && blob.head !== null) {
+    if (typeof blob.head !== 'string' || !/^[0-9a-f]{7,64}$/.test(blob.head)) fail(`head ${JSON.stringify(blob.head)} is not a commit`)
+    head = blob.head
+  }
+  let passId = null
+  if (blob.passId !== undefined && blob.passId !== null) {
+    if (typeof blob.passId !== 'string' || !PASS_ID.test(blob.passId)) fail('passId is not a press id')
+    passId = blob.passId
+  }
+  return { accepted, unaccepted, comments, verdict, action, phase, head, passId }
+}
+
+// A press id: what the page mints, bounded so a POST cannot grow the store.
+const PASS_ID = /^[A-Za-z0-9._:-]{1,120}$/
+
+/**
+ * What a page is rendered against, for the envelope its passes carry. Pure
+ * but for `headOf`.
+ *
+ * `head` only when the page reads the SPEC'S OWN WORKTREE. A page read from
+ * the primary checkout (a spec that is live) would carry a HEAD that moves
+ * whenever anything lands on the base branch, and every pass from it would
+ * read as stale for a reason that has nothing to do with it. That is the
+ * cannot-tell case, so it carries no head and is never checked.
+ *
+ * `phase` is the phase this render was asked to show, else the phase an armed
+ * gate is waiting on, else none: a mid-phase or authoring page has no phase
+ * a pass could be stale against.
+ */
+/**
+ * A phase as a number, or null. `review arm --phase 2` records the flag as
+ * typed, so a gate's phase is often the string "2"; both mean phase 2. Pure.
+ */
+function phaseNumber(v) {
+  if (Number.isInteger(v) && v >= 1) return v
+  if (typeof v === 'string' && /^\d+$/.test(v.trim()) && Number(v) >= 1) return Number(v)
+  return null
+}
+
+function pageEnvelope({ readFrom, worktreePath, headOf, phase = null, gate = null }) {
+  const own = Boolean(readFrom && worktreePath && path.resolve(readFrom) === path.resolve(worktreePath))
+  let head = null
+  if (own && typeof headOf === 'function') {
+    try {
+      const h = headOf()
+      head = typeof h === 'string' && /^[0-9a-f]{7,64}$/.test(h.trim()) ? h.trim() : null
+    } catch {
+      head = null
+    }
+  }
+  const n = phaseNumber(phase) ?? (gate && gate.armed === true ? phaseNumber(gate.phase) : null)
+  return { head, phase: n }
+}
+
+/**
+ * Whether a pass was given against work that has since moved on. Pure.
+ *
+ * Returns null when it is current, or `{ why }` naming what it was for and
+ * what is current now.
+ *
+ * ONLY TWO PRESENT VALUES THAT DIFFER ACCUSE. A pass with no envelope (an
+ * older page), a spec whose phase or HEAD cannot be read, a gate not armed:
+ * each is cannot-tell and returns null, so the pass claims exactly as it did
+ * before this check existed (`.claude/rules/negative-checks.md` rule 4).
+ *
+ * WHAT WOULD FOOL THIS: a page re-rendered over uncommitted edits keeps the
+ * same HEAD, so a pass from the earlier render still reads as current. Supersede
+ * by render (`addPending`) replaces it when the same page sends again, and the
+ * reader saw the diff they answered, so this is accepted rather than closed.
+ */
+function passStale(pass, current) {
+  if (!pass || !current) return null
+  const was = []
+  const now = []
+  if (Number.isInteger(pass.phase) && Number.isInteger(current.phase) && pass.phase !== current.phase) {
+    was.push(`phase ${pass.phase}`)
+    now.push(`phase ${current.phase}`)
+  }
+  if (typeof pass.head === 'string' && pass.head && typeof current.head === 'string' && current.head) {
+    const a = pass.head.slice(0, 12)
+    const b = current.head.slice(0, 12)
+    const same = current.head.startsWith(pass.head) || pass.head.startsWith(current.head)
+    if (!same) {
+      was.push(`commit ${a}`)
+      now.push(`commit ${b}`)
+    }
+  }
+  if (!was.length) return null
+  return { why: `this pass was given against ${was.join(' at ')}, and the spec is now at ${now.join(' at ')}` }
 }
 
 /**
@@ -2181,7 +2317,7 @@ function judgeVerdict(verdict, notes) {
  * commit something nobody read. What is kept is the account of what was
  * decided, when, and eventually what it produced.
  */
-function appendDecision(notes, { verdict, at, note = null, code = null }) {
+function appendDecision(notes, { verdict, at, note = null, code = null, passId = null }) {
   const decisions = Array.isArray(notes.decisions) ? notes.decisions.slice() : []
   // `code` NAMES THE PASS this decision came out of, and it is the only present
   // thing anyone can assert to conclude that a pass was picked up. Four
@@ -2192,7 +2328,7 @@ function appendDecision(notes, { verdict, at, note = null, code = null }) {
   // `null` for every other path in: a pasted blob and a `--verdict` word carry
   // no code, and inventing one would put a pass in the record that never
   // existed.
-  decisions.push({ verdict, at, note: note === undefined ? null : note, code: code || null })
+  decisions.push({ verdict, at, note: note === undefined ? null : note, code: code || null, ...(passId ? { passId } : {}) })
   return { ...notes, updatedAt: at, decisions }
 }
 
@@ -2679,6 +2815,9 @@ module.exports = {
   readNotes,
   writeNotes,
   validateNotesBlob,
+  phaseNumber,
+  pageEnvelope,
+  passStale,
   validateResolutions,
   judgeVerdict,
   appendDecision,

@@ -57,6 +57,7 @@ const {
   renderReviewBlock,
   reviewOutPath,
   validateNotesBlob,
+  pageEnvelope,
   readPending,
   passState: readPassState,
   writePending,
@@ -493,9 +494,14 @@ function receivePass(dir, config, spec, blob) {
     blob,
     at: new Date().toISOString(),
     render: blob && blob.generatedAt ? String(blob.generatedAt) : null,
+    passId: parsed.passId,
   })
-  writePending(out, added.pending)
-  return { code: added.code, accepted: parsed.accepted.length, comments: parsed.comments.length }
+  // A REPEAT WRITES NOTHING (feat-hub-relay-ready). The press is already held,
+  // or already claimed or replaced, and answering with what became of it is the
+  // whole reply: the first delivery's code, or `spent` with no code to read out.
+  if (added.repeat === 'spent') return { code: null, state: 'spent', accepted: parsed.accepted.length, comments: parsed.comments.length }
+  if (!added.repeat) writePending(out, added.pending)
+  return { code: added.code, ...(added.repeat ? { state: 'waiting' } : {}), accepted: parsed.accepted.length, comments: parsed.comments.length }
 }
 
 /**
@@ -591,6 +597,14 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
       project: projectName(config),
       only: view.owned,
       treePath: view.tree,
+      // The armed gate's phase, and the tree's HEAD when it is the spec's own
+      // worktree (feat-hub-relay-ready): what a pass from this page answers.
+      envelope: pageEnvelope({
+        readFrom: view.tree,
+        worktreePath: spec.worktreePath,
+        headOf: () => docsGit(['rev-parse', 'HEAD']),
+        gate: gateRead.corrupt ? null : gateRead.gate,
+      }),
     })
     return {
       html: renderReviewPage(data, { reviewHtml: pageHeadFor(out, spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
@@ -651,6 +665,14 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
     worktreeExists: Boolean(spec.worktreePath && fs.existsSync(spec.worktreePath)),
   })
   const tiers = pageTiers(config)
+  // What a pass from this page answers (feat-hub-relay-ready): the server knows
+  // no `--phase`, so the armed gate names it.
+  const envelope = pageEnvelope({
+    readFrom: view.tree || spec.worktreePath,
+    worktreePath: spec.worktreePath,
+    headOf: () => trimmed(['rev-parse', 'HEAD']),
+    gate,
+  })
 
   let data = collectReview({
     spec,
@@ -666,6 +688,7 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
     live,
     tiers,
     project: projectName(config),
+    envelope,
   })
 
   if (!branch && data.totals.files === 0) {
@@ -690,6 +713,7 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
         live,
         tiers,
         project: projectName(config),
+        envelope,
         fellBack: true,
       })
       if (wider.totals.files > 0) {
@@ -891,7 +915,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         const out = receive(route.spec, parsed)
         if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
         if (out.error) return send(422, out.error, 'text/plain; charset=utf-8')
-        return send(200, JSON.stringify({ code: out.code }), 'application/json; charset=utf-8')
+        return send(200, JSON.stringify({ code: out.code, ...(out.state ? { state: out.state } : {}) }), 'application/json; charset=utf-8')
       })
       return
     }
