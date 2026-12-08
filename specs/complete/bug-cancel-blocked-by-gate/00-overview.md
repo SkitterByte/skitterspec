@@ -95,3 +95,4 @@ The operator: "if I say cancel then cancel regardless of the review".
 
 - 2026-12-08 — Bug reproduced cancelling chore-ask-probe; failing tests added (red).
 - 2026-12-08 — Fixed: skip joins a split reason; the gate lets a cancel's commit through; quotes dropped from /spec-skip's hint and refusal; tests green.
+- 2026-12-08 — Completed; fix done, tests green.
