@@ -273,8 +273,19 @@ function runIndexFor(outPath, spec, { token = null, project = null, effective = 
  * What heads a page, by its button set: the final page carries the whole run;
  * every other page its latest phase report. '' when there is nothing to show.
  */
-function pageHeadFor(outPath, spec, buttons) {
-  return buttons === 'final' ? aggregateHtmlFor(outPath, spec) : reportHtmlFor(outPath, spec)
+function pageHeadFor(outPath, spec, buttons, specPath = null) {
+  if (buttons === 'final') return aggregateHtmlFor(outPath, spec)
+  return manualHeadFor(spec, buttons, specPath) + reportHtmlFor(outPath, spec)
+}
+
+// A phase stopped at its manual steps shows them first, commands and all
+// (feat-manual-steps-inline): the page the reader opens to test is where the
+// steps have to be. Only on the `manual` set, the render made for that stop;
+// a folder that cannot be read shows no panel rather than an empty one.
+function manualHeadFor(spec, buttons, specPath) {
+  if (buttons !== 'manual' || !specPath) return ''
+  const { manualSteps, stepsPanelHtml } = require('./manual.js')
+  return stepsPanelHtml(spec, manualSteps(specPath))
 }
 
 module.exports = {

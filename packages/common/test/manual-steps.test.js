@@ -249,3 +249,85 @@ test('the PowerShell script shows sh and sql blocks and asks, quoting safely', (
   assert.match(script, /if \(-not \(Confirm-Step\)\)/)
   assert.throws(() => manual.scriptFor('feat-x', steps, 'fish'), /sh or ps/)
 })
+
+// ── the pages (phase 2) ────────────────────────────────────────────────────
+
+const { pageHeadFor } = require('../src/env/runpage.js')
+const { buildModel } = require('../src/hub/data.js')
+const { renderHubPage } = require('../src/hub/page.js')
+
+test('the Steps panel: each step, each block copyable, the run-all commands and scripts', () => {
+  const html = manual.stepsPanelHtml('feat-x', found([
+    { text: 'Clear <the> log', code: [{ lang: 'sh', body: 'node spike.cjs clean && echo "<ok>"' }] },
+    { text: 'Look at the hub', code: [] },
+  ]))
+  assert.match(html, /<h2 class="steps-heading">Manual steps · Phase 1, t<\/h2>/)
+  assert.match(html, /<li value="1"><p>Clear &lt;the&gt; log<\/p><div class="sx"><div class="t">sh<button[^>]*data-copy hidden[^>]*>Copy<\/button><\/div><pre>node spike\.cjs clean &amp;&amp; echo &quot;&lt;ok&gt;&quot;<\/pre><\/div><\/li>/)
+  assert.match(html, /<li value="2"><p>Look at the hub<\/p><\/li>/)
+  assert.match(html, /<pre>skitterspec spec-env manual feat-x --script sh &gt; steps\.sh/)
+  assert.match(html, /<summary>The sh script<\/summary><div class="sx"><div class="t">steps\.sh/)
+  assert.match(html, /<summary>The PowerShell script<\/summary><div class="sx"><div class="t">steps\.ps1/)
+  assert.strictEqual(manual.stepsPanelHtml('feat-x', { phase: null, steps: [] }), '')
+  assert.strictEqual(manual.stepsPanelHtml('feat-x', null), '')
+})
+
+test('the review page draws the panel on the manual set, and only there', () => {
+  const s = specWith([PHASE(1, '🔄', STEPS)])
+  const out = path.join(s.dir, 'page.html')
+  try {
+    assert.match(pageHeadFor(out, 'feat-x', 'manual', s.dir), /id="manual-steps"[\s\S]*Clear the log/)
+    for (const set of ['committing', 'midrun', 'authoring', 'snapshot']) {
+      assert.doesNotMatch(pageHeadFor(out, 'feat-x', set, s.dir), /manual-steps/, set)
+    }
+    assert.doesNotMatch(pageHeadFor(out, 'feat-x', 'manual', null), /manual-steps/, 'no folder, no panel')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('the review page template wires the panel\'s Copy buttons', () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '..', 'assets', 'review', 'page.html'), 'utf8')
+  assert.match(tpl, /getElementById\('manual-steps'\)[\s\S]{0,120}querySelectorAll\('\[data-copy\]'\)/)
+  assert.match(tpl, /\.steps-panel \{/)
+})
+
+function hubWith(row) {
+  const groups = { needsYou: [], running: [], parked: [], done: [], backlog: [] }
+  groups.needsYou.push({ project: 'acme', repo: '/repo/acme', spec: 'feat-x', verb: 'steps', type: 'steps', text: '', sentence: 'Steps to do.', worktree: '/wt/x', ...row })
+  return buildModel({ board: { ok: true, data: { groups, cannotTell: [] } }, now: new Date() })
+}
+
+test('the hub draws the panel on a Steps item its own page is not serving', () => {
+  const model = hubWith({})
+  model.groups.needsYou[0].manual = found([{ text: 'Clear the log', code: [{ lang: 'sh', body: 'node spike.cjs clean' }] }])
+  const html = renderHubPage(model, { view: 'now', row: 'acme/feat-x' })
+  assert.match(html, /id="manual-steps"[\s\S]*Clear the log[\s\S]*node spike\.cjs clean/)
+  assert.match(html, /<script>\(function \(\) \{\n  function select/, 'the copy script comes with it')
+})
+
+test('the hub stays silent: no steps, or a served page that draws them itself', () => {
+  const none = hubWith({})
+  none.groups.needsYou[0].manual = null
+  assert.doesNotMatch(renderHubPage(none, { view: 'now', row: 'acme/feat-x' }), /manual-steps/)
+  const served = hubWith({})
+  served.groups.needsYou[0].manual = found([{ text: 'x', code: [] }])
+  served.groups.needsYou[0].served = true
+  assert.doesNotMatch(renderHubPage(served, { view: 'now', row: 'acme/feat-x' }), /manual-steps/)
+})
+
+test('stepsForRow reads a Steps row from its worktree, and nothing else', () => {
+  const wt = scratch()
+  try {
+    const dir = path.join(wt.dir, 'specs', 'in-progress', 'feat-x')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '00-overview.md'), '# x\n')
+    fs.writeFileSync(path.join(dir, '01-p.md'), PHASE(1, '🔄', STEPS))
+    const row = { type: 'steps', spec: 'feat-x', worktree: wt.dir }
+    assert.deepStrictEqual(manual.stepsForRow(row).steps.map((x) => x.n), [2, 3, 4, 5])
+    assert.strictEqual(manual.stepsForRow({ ...row, type: 'review' }), null)
+    assert.strictEqual(manual.stepsForRow({ ...row, worktree: null }), null)
+    assert.strictEqual(manual.stepsForRow({ ...row, spec: 'feat-nowhere' }), null)
+  } finally {
+    wt.cleanup()
+  }
+})

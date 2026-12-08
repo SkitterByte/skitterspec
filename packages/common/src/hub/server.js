@@ -403,6 +403,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     // wrong (feat-agent-names).
     const { readBeats, joinAgents } = require('./agents.js')
     joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date())
+    // A Steps row's open manual steps, read from its worktree each request,
+    // so a step ticked a moment ago is gone (feat-manual-steps-inline).
+    const { stepsForRow } = require('../env/manual.js')
+    for (const r of Object.values(model.groups || {}).flat()) r.manual = stepsForRow(r)
     return renderHubPage(model, { view, row, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
   }
   render.warm = () => {

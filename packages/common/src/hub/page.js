@@ -24,6 +24,7 @@
  * off. Everything else the item does is show the spec's own page (phase 5).
  */
 
+const { stepsPanelHtml } = require('../env/manual.js')
 const { blockedText } = require('../tada/todo.js')
 const { addDays, nextMonday, localDate } = require('./state.js')
 
@@ -379,11 +380,14 @@ function itemHtml(r, needs = [], now = new Date()) {
     ? `<section class="state"><h2>${esc(a.name || 'Its session')} has not been seen since ${esc(sinceWords(a.at, now))}</h2>` +
       `<p class="mu">It may have stopped or had its tab closed. To bring it back, at your desktop:</p>${commandHtml(resumeLine(a))}</section>`
     : ''
+  // The open manual steps, commands and all (feat-manual-steps-inline). A
+  // served page already draws the same panel, so only the hub's own item does.
+  const steps = r.served ? '' : stepsPanelHtml(r.spec, r.manual)
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
     `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
-    `<div class="bd${r.served && !answered && !gone ? ' slim' : ''}">${gone}${answered}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
+    `<div class="bd${r.served && !answered && !gone ? ' slim' : ''}">${gone}${answered}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
 

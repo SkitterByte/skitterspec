@@ -8016,7 +8016,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
     }
   }
 
-  writeReviewPage(out, renderReviewPage(data, { reviewHtml: pageHeadFor(out, spec.folder, buttons) + renderReviewBlock(data.review) }))
+  writeReviewPage(out, renderReviewPage(data, { reviewHtml: pageHeadFor(out, spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }))
 
   // THE KEPT PHASE PAGE. The same render, read-only, written where the next
   // phase's render will not reach it — so the run can be read phase by phase

@@ -593,7 +593,7 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
       treePath: view.tree,
     })
     return {
-      html: renderReviewPage(data, { reviewHtml: pageHeadFor(out, spec.folder, buttons) + renderReviewBlock(data.review) }),
+      html: renderReviewPage(data, { reviewHtml: pageHeadFor(out, spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
       totals: data.totals,
       mode: data.mode,
       fellBack: false,
@@ -700,7 +700,7 @@ function renderSpecPage(dir, config, spec, { branch = false } = {}) {
   }
 
   return {
-    html: renderReviewPage(data, { reviewHtml: pageHeadFor(reviewOutPath(dir, spec.folder, null), spec.folder, buttons) + renderReviewBlock(data.review) }),
+    html: renderReviewPage(data, { reviewHtml: pageHeadFor(reviewOutPath(dir, spec.folder, null), spec.folder, buttons, spec.path) + renderReviewBlock(data.review) }),
     totals: data.totals,
     mode: data.mode,
     fellBack,

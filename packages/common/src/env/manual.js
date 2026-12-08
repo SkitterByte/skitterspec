@@ -357,7 +357,75 @@ function scriptFor(spec, found, shell) {
   throw new Error(`unknown shell "${shell}" (sh or ps)`)
 }
 
+// --- the Steps panel ------------------------------------------------------------
+//
+// The same panel on the review page (a phase stopped at its manual steps) and on
+// the hub's spec page, so the two can never show different steps or commands.
+// Server-rendered, every field escaped: a step's text and scripts are the
+// author's, arriving through a file. Each block sits in `.sx` with a hidden
+// `data-copy` button that each page's own script shows and wires.
+
+const escHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+function copyBlockHtml(text, label) {
+  return (
+    `<div class="sx"><div class="t">${escHtml(label)}` +
+    '<button class="b gh" type="button" data-copy hidden style="margin-left:auto;color:var(--accent)">Copy</button>' +
+    `</div><pre>${escHtml(text)}</pre></div>`
+  )
+}
+
+const LANG_LABEL = { sh: 'sh', bash: 'bash', shell: 'sh', zsh: 'zsh', powershell: 'PowerShell', pwsh: 'PowerShell', ps1: 'PowerShell' }
+const labelOf = (lang) => LANG_LABEL[String(lang || '').toLowerCase()] || lang || 'text'
+
+/**
+ * The open steps as an HTML panel, or '' when there are none. Pure.
+ * Each step's text, then each of its blocks with a Copy button; then the two
+ * run-all commands, and the two whole scripts folded away, each copyable.
+ */
+function stepsPanelHtml(spec, found) {
+  if (!found || !found.phase || !found.steps.length) return ''
+  const { phase, steps } = found
+  const cmds = runAllCommands(spec)
+  const items = steps
+    .map((st) => `<li value="${st.n}"><p>${escHtml(st.text)}</p>${st.code.map((b) => copyBlockHtml(b.body, labelOf(b.lang))).join('')}</li>`)
+    .join('')
+  const title = phase.title ? `Phase ${phase.n}, ${phase.title}` : `Phase ${phase.n}`
+  return [
+    '<section class="steps-panel" id="manual-steps">',
+    `<h2 class="steps-heading">Manual steps · ${escHtml(title)}</h2>`,
+    '<p class="steps-lede">Do them one at a time, or run them all at once and paste the output back into <code>/spec-next</code>.</p>',
+    `<ol class="steps-list">${items}</ol>`,
+    '<h3 class="steps-sub">All at once</h3>',
+    copyBlockHtml(cmds.sh, 'sh'),
+    copyBlockHtml(cmds.ps, 'PowerShell'),
+    `<details class="steps-script"><summary>The sh script</summary>${copyBlockHtml(scriptFor(spec, found, 'sh'), 'steps.sh')}</details>`,
+    `<details class="steps-script"><summary>The PowerShell script</summary>${copyBlockHtml(scriptFor(spec, found, 'ps'), 'steps.ps1')}</details>`,
+    '</section>',
+  ].join('\n')
+}
+
+/**
+ * A board row's open steps, for the hub's spec page: read from the spec's own
+ * worktree, where `/spec-next` writes them. Null whenever it cannot tell (not
+ * a Steps row, no worktree, a folder it cannot find or read), and the page then
+ * draws no panel rather than an empty one.
+ */
+function stepsForRow(r) {
+  if (!r || r.type !== 'steps' || !r.worktree || !r.spec) return null
+  try {
+    const { findSpecFolder } = require('./resolve.js')
+    const hit = findSpecFolder(r.spec, r.worktree)
+    return hit ? manualSteps(hit.path) : null
+  } catch {
+    return null
+  }
+}
+
 module.exports = {
+  stepsForRow,
+  stepsPanelHtml,
   parseManualSteps,
   manualSteps,
   renderSteps,

@@ -329,6 +329,20 @@ tr.band button { font-size: .72rem; padding: .1rem .5rem; margin-right: .3rem; }
 .report-table th { text-align: left; vertical-align: top; white-space: nowrap; padding: .3rem .8rem .3rem 0; color: var(--muted); font-weight: 600; }
 .report-table td { padding: .3rem 0; overflow-wrap: anywhere; }
 .report-table tr + tr { border-top: 1px solid var(--line); }
+/* A phase stopped at its manual steps: each step, its scripts copyable, and
+   the run-all commands (feat-manual-steps-inline). The same markup the hub draws. */
+.steps-panel { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin: 0 0 1rem; }
+.steps-heading { margin: 0 0 .4rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.steps-lede { margin: 0 0 .6rem; color: var(--muted); font-size: .9rem; }
+.steps-list { margin: 0; padding-left: 1.4rem; }
+.steps-list li { margin: 0 0 .8rem; }
+.steps-list li p { margin: 0 0 .4rem; }
+.steps-sub { margin: .6rem 0 .4rem; font-size: .9rem; }
+.steps-panel .sx { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 0 0 .5rem; }
+.steps-panel .sx .t { display: flex; align-items: center; padding: 4px 4px 4px 12px; font-size: 12px; color: var(--muted); background: var(--panel); }
+.steps-panel .sx .t button { border: 0; background: none; font: inherit; cursor: pointer; padding: 4px 8px; }
+.steps-panel .sx pre { margin: 0; padding: 8px 12px; overflow-x: auto; font-size: .82rem; white-space: pre; }
+.steps-script summary { cursor: pointer; margin: .2rem 0 .4rem; font-size: .88rem; }
 /* The final page's aggregate: every phase's follow-ups and notes, in order. */
 .run-items { margin: 0 0 .6rem; padding-left: 1.1rem; font-size: .88rem; }
 .run-items li { margin: .2rem 0; overflow-wrap: anywhere; }
@@ -2465,6 +2479,25 @@ a.ticket:hover { border-color: var(--accent); }
       return ok ? resolve() : reject(new Error('execCommand refused'))
     })
   }
+
+  /**
+   * The Steps panel's Copy buttons (feat-manual-steps-inline). The engine draws
+   * them hidden, so a browser that can copy by neither route never shows one.
+   * Each copies the `<pre>` in its own block, exactly as drawn.
+   */
+  ;(function () {
+    var panel = document.getElementById('manual-steps')
+    if (!panel || !canCopy()) return
+    var buttons = panel.querySelectorAll('[data-copy]')
+    Array.prototype.forEach.call(buttons, function (b) {
+      b.hidden = false
+      b.addEventListener('click', function () {
+        var pre = b.closest('.sx').querySelector('pre')
+        var said = function (word) { b.textContent = word; setTimeout(function () { b.textContent = 'Copy' }, 2000) }
+        copyText(pre.textContent, pre).then(function () { said('Copied') }, function () { said('Selected') })
+      })
+    })
+  })()
 
   function showCommand(cmd) {
     sentCmd.hidden = false

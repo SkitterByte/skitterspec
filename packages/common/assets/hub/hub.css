@@ -283,3 +283,15 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .c .chip .ic { width:12px;height:12px;stroke:currentColor;fill:none }
 .dot.none { background:var(--muted) }
 .c .small { font-size:12px }
+
+/* The open manual steps on a spec's item (feat-manual-steps-inline): the same
+   markup the review page draws. */
+.steps-panel { display:flex;flex-direction:column;gap:8px }
+.steps-heading { font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 }
+.steps-lede { margin:0;color:var(--muted);font-size:13px }
+.steps-list { margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px }
+.steps-list li p { margin:0 0 6px }
+.steps-list .sx + .sx, .steps-panel > .sx + .sx { margin-top:6px }
+.steps-sub { font-size:14px;font-weight:500;margin:6px 0 0 }
+.steps-panel pre { margin:0;padding:8px 12px;overflow-x:auto;font-size:12.5px }
+.steps-script summary { cursor:pointer;font-size:13px;color:var(--muted);margin:2px 0 6px }
