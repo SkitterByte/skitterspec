@@ -179,6 +179,19 @@ function formatQuestion(spec, q) {
   return out.join('\n') + '\n'
 }
 
+/**
+ * A claimed answer as the tab shows it: the answer first, then the question
+ * it answers. Found in the phone test: printing the question and its options
+ * first read as the question being asked again. Pure.
+ */
+function formatClaimed(q) {
+  const a = q.answer
+  const label = a.option !== null && a.option !== undefined ? (q.options.find((o) => o.value === a.option) || {}).label || a.option : null
+  const said = label ? `${label}${a.text ? ` — "${a.text}"` : ''}` : `"${a.text}"`
+  const where = a.via === 'tab' ? 'the terminal' : 'the page'
+  return `${q.id} answered: ${said}\n  to: ${q.text}\n  from ${where}, ${a.at}\n`
+}
+
 /** What the agent acts on once an answer is claimed. Pure. */
 function answerPayload(q) {
   return {
@@ -208,5 +221,6 @@ module.exports = {
   claimAnswer,
   openQuestions,
   formatQuestion,
+  formatClaimed,
   answerPayload,
 }

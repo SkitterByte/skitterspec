@@ -288,3 +288,24 @@ test('cli: two answers in one window refuse a plain claim, and --all claims each
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// Found in the phone test: the claim printed the question and its options
+// first, which read as the question being asked again.
+test('a claim prints the answer first, never the options again', async () => {
+  const dir = scaffold()
+  try {
+    const since = iso(-1000)
+    await cli(['spec-env', 'ask', 'feat-x', '--file', path.join(dir, 'q.json'), '--dir', dir])
+    const out = path.join(dir, '.spec-env', 'reviews', 'feat-x.html')
+    ask.writeQuestions(out, ask.answerQuestion(ask.readQuestions(out, 'feat-x').store, { id: 'q1', option: 'right', text: 'and soon', at: iso() }).store)
+    const claim = await cli(['spec-env', 'ask', 'feat-x', '--claim-since', since, '--dir', dir])
+    const lines = claim.out.split('\n')
+    assert.match(lines[1], /^q1 answered: right — "and soon"$/)
+    assert.match(lines[2], /^ {2}to: Which way\?$/)
+    assert.match(lines[3], /^ {2}from the page, /)
+    assert.doesNotMatch(claim.out, /1\. left/, 'the options are not listed again')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+

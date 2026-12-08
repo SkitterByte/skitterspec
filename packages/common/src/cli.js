@@ -6969,7 +6969,7 @@ async function specEnvAsk(dir, config, positional, flags) {
           return
         }
         say(`${spec.folder} — claimed ${claimed.length} answer${claimed.length === 1 ? '' : 's'}${open.length ? `; still open: ${open.join(', ')}` : ''}`)
-        for (const a of claimed) process.stdout.write(ask.formatQuestion(spec.folder, store.questions.find((q) => q.id === a.id)))
+        for (const a of claimed) process.stdout.write(ask.formatClaimed(store.questions.find((q) => q.id === a.id)))
         return
       }
       if (window.codes.length > 1) return say(`${window.codes.length} answers arrived in that window — claim one by its code rather than guessing between them, or pass --all for a batch`)
@@ -6984,7 +6984,7 @@ async function specEnvAsk(dir, config, positional, flags) {
       return
     }
     say(`${spec.folder} — claimed ${payload.code}`)
-    process.stdout.write(ask.formatQuestion(spec.folder, claimed.question))
+    process.stdout.write(ask.formatClaimed(claimed.question))
     return
   }
 

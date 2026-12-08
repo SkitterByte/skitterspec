@@ -25,23 +25,28 @@ by the asset tests and one real question answered from a phone.
 - [x] Update `docs/reference.html` and run
       `node scripts/docs-freshness.js verify reference`
 - [x] Run `pnpm build` and `pnpm test`; green before the phase is done
+- [x] A claim prints the answer first (`q1 answered: Left`, then its note and
+      when), not the question and its options again; found in the phone test
+- [x] Add `pnpm build` to the restart step: the server runs the built
+      `packages/skitterspec`, so a restart without a build reloads old code
 
 ## Manual steps
 
-- [ ] Put this branch live, so the primary checkout runs its engine: type
+- [x] Put this branch live, so the primary checkout runs its engine: type
       `/spec-live feat-spec-page-questions`
-- [ ] Restart the review server with the primary checkout's own engine (the
+- [x] Restart the review server with the primary checkout's own engine (the
       `skitterspec` on PATH is an installed release, without the answer
       route). This mints a new token, so every review link open now stops
       working; take the new links from what it prints
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec
+  pnpm build
   node packages/common/bin/skitterspec.js spec-env review serve --stop
   node packages/common/bin/skitterspec.js spec-env review serve --host 0.0.0.0
   ```
 
-- [ ] Post a test question, open the spec's page on the phone (it opens on
+- [x] Post a test question, open the spec's page on the phone (it opens on
       Questions), pick an option and press Send, then claim it in the
       terminal; the claim prints the option you picked
 
