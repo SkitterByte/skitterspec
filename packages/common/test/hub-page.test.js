@@ -646,3 +646,44 @@ test('checks.json: absent, readable, corrupt; each answer round-trips; a corrupt
   assert.strictEqual(refused.status, 409)
   assert.strictEqual(fs.readFileSync(path.join(dir, 'checks.json'), 'utf-8'), '{ hand edit', 'never written over')
 })
+
+// feat-spec-page-questions: the hub lists each open question under Needs you,
+// with a link to answer it on the spec's page.
+const asking = (extra = {}) => ({
+  ok: true,
+  data: {
+    groups: {
+      needsYou: [r('alpha', '/a', 'feat-ask', 'answer', 'phase 2 of 3 · 1 question open', { type: 'question', sentence: 'A question waits for you: Which <group>?', questions: [{ id: 'q1', text: 'Which <group>?' }], ...extra })],
+      running: [], parked: [], done: [], backlog: [],
+    },
+    cannotTell: [],
+  },
+})
+
+test('an open question is a Question under Needs you, with its text and a link to answer it', () => {
+  const m = buildModel({ board: asking(), serverFor: up, now: NOW })
+  const row = m.groups.needsYou[0]
+  assert.strictEqual(row.type, 'question')
+  assert.deepStrictEqual(row.questions, [{ id: 'q1', text: 'Which <group>?' }])
+  const html = renderHubPage(m, { now: NOW })
+  assert.match(html, /A question waits for you/)
+  assert.match(html, /<strong>Which &lt;group&gt;\?<\/strong>/)
+  assert.match(html, /href="http:\/\/127\.0\.0\.1:7760\/tok\/feat-ask\?tab=questions"/)
+  assert.doesNotMatch(html, /<group>/, 'the question is escaped')
+})
+
+test('stays silent: a row with no questions draws no question section', () => {
+  const m = buildModel({ board: BOARD, serverFor: up, now: NOW })
+  assert.deepStrictEqual(m.groups.needsYou[0].questions, [])
+  assert.doesNotMatch(renderHubPage(m, { now: NOW }), /question waits for you|questions could not be read/)
+})
+
+test('an unreadable question store is named on the row and not counted', () => {
+  const m = buildModel({ board: asking({ verb: 'verdict', type: 'review', sentence: 'Phase 2 of 3 is built and waits for your verdict.', questions: [], questionsUnreadable: true }), serverFor: up, now: NOW })
+  const row = m.groups.needsYou[0]
+  assert.strictEqual(row.questionsUnreadable, true)
+  assert.deepStrictEqual(row.questions, [])
+  const html = renderHubPage(m, { now: NOW })
+  assert.match(html, /Its questions could not be read/)
+  assert.doesNotMatch(html, /question waits for you/)
+})

@@ -226,3 +226,38 @@ test('a project name in the cannot-tell page is escaped', async () => {
     h.server.close()
   }
 })
+
+// feat-spec-page-questions: a question answered on a spec's page inside the
+// hub is the second write the hub passes on, and the page's redirect back to
+// its Questions tab comes back on the hub's address, never the project's token.
+test('the answer route is forwarded, and nothing else two segments deep is', () => {
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'answer'], query: '' })
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/other`, { token: HUB, method: 'POST' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer/x`, { token: HUB, method: 'POST' }), { kind: 'method' })
+})
+
+test('a form answer through the hub is forwarded, and its redirect points back into the hub', async () => {
+  const p = await project((req, res) => {
+    res.writeHead(303, { location: `/${PROJ}/feat-x?tab=questions`, 'content-type': 'text/plain; charset=utf-8' })
+    res.end('')
+  })
+  const h = await hub({ port: p.port })
+  try {
+    const out = await new Promise((resolve, reject) => {
+      const body = 'id=q1&option=left'
+      const req = http.request({ host: '127.0.0.1', port: h.port, path: `/${HUB}/p/alpha/feat-x/answer`, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) } }, (res) => {
+        res.resume()
+        res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location }))
+      })
+      req.on('error', reject)
+      req.write(body)
+      req.end()
+    })
+    assert.strictEqual(out.status, 303)
+    assert.strictEqual(out.location, `/${HUB}/p/alpha/feat-x?tab=questions`)
+    assert.deepStrictEqual(p.seen.map((s) => [s.method, s.url, s.body]), [['POST', `/${PROJ}/feat-x/answer`, 'id=q1&option=left']])
+  } finally {
+    h.server.close()
+    p.server.close()
+  }
+})

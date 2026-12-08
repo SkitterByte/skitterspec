@@ -1051,28 +1051,24 @@ function inFlightRows(from) {
   const dir = anchor.dir
   const { config, present } = loadEnvConfig(dir)
   attachProject(config, anchor)
-  const rows = (present ? collectInFlight({ dir, provisioned: provisionedSpecs(dir, config) }) : []).map((r) =>
+  const rows = (present ? collectInFlight({ dir, provisioned: provisionedSpecs(dir, config) }) : []).map((r) => {
     // Only a spec whose own copy was read, and which is still in flight, gets
     // a next action — a finished or unreadable one has nothing true to offer.
-    isInFlight(r) && r.found
-      ? {
-          ...r,
-          next: nextAction({
-            spec: r.spec,
-            ...readNextInputs({
-              folder: r.spec,
-              bucket: r.bucket,
-              worktree: r.worktree,
-              outPath: reviewOutPath(dir, r.spec),
-              required: config.review.required,
-              git: gitReader(r.worktree),
-              stateDir: path.join(dir, stateDirLabel(config)),
-              today: localDay(new Date()),
-            }),
-          }),
-        }
-      : r,
-  )
+    if (!(isInFlight(r) && r.found)) return r
+    const inputs = readNextInputs({
+      folder: r.spec,
+      bucket: r.bucket,
+      worktree: r.worktree,
+      outPath: reviewOutPath(dir, r.spec),
+      required: config.review.required,
+      git: gitReader(r.worktree),
+      stateDir: path.join(dir, stateDirLabel(config)),
+      today: localDay(new Date()),
+    })
+    // The open questions ride on the row too, so the board and the hub list
+    // the same ones (feat-spec-page-questions).
+    return { ...r, questions: inputs.questions, next: nextAction({ spec: r.spec, ...inputs }) }
+  })
   return { anchor, present, rows, config }
 }
 

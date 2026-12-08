@@ -227,7 +227,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | The question store and its wait | ✅ | [01-ask-engine.md](01-ask-engine.md) |
 | 2 | The spec page | ✅ | [02-spec-page.md](02-spec-page.md) |
 | 3 | Skills ask through the page | ✅ | [03-skills-ask.md](03-skills-ask.md) |
-| 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
+| 4 | Questions on the hub | ✅ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ⬜ | [06-spec-as-page.md](06-spec-as-page.md) |
 
@@ -269,3 +269,6 @@ None.
 - 2026-12-08 — Follow-up surfaced: while a spec is live, `spec-env manual`
   reads the phase file from the detached worktree, which lags the live
   checkout; not in scope here.
+- 2026-12-08 — Phase 4: open questions are a new next action, `answer`,
+  ranked after a waiting pass. The hub forwards an answer posted from the
+  embedded spec page, its second forwarded write.

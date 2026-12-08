@@ -147,11 +147,12 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   if (!token || segments[0] !== token) return { kind: 'notfound' }
   const verb = String(method || 'GET').toUpperCase()
   // A project's pages, through the hub (phase 5): any read below the
-  // project, and a POST only to a spec's own page, which is its verdict.
+  // project, and a POST only to a spec's own page, which is its verdict, or
+  // to its answer route (feat-spec-page-questions), which is a question's.
   if (segments[1] === PROXY_ROUTE && segments.length >= 4) {
     const route = { kind: 'proxy', project: segments[2], path: segments.slice(3), query: rawQuery || '' }
     if (verb === 'GET' || verb === 'HEAD') return route
-    if (verb === 'POST' && route.path.length === 1) return route
+    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && route.path[1] === 'answer'))) return route
     return { kind: 'method' }
   }
   // A Check's answer (phase 6): a POST, and only a POST. A GET here would be
@@ -282,7 +283,9 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
           prefix: `/${token}/${PROXY_ROUTE}/${encodeURIComponent(route.project)}/`,
           cssHref: `/${token}/${CSS_ROUTE}`,
         })
-        return send(out.status, out.body, out.type)
+        // A form answer is sent back to its page with a redirect, already
+        // rewritten to the hub's address by the forwarder.
+        return send(out.status, out.body, out.type, out.location ? { Location: out.location } : {})
       } catch (error) {
         return send(502, `forward failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }

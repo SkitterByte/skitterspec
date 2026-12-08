@@ -394,3 +394,38 @@ test('readNextInputs: an active run is running; a stopped one, an ended one or n
   fs.writeFileSync(path.join(stateDir, 'runs', 'feat-a.json'), '{nope')
   assert.strictEqual(inputsAt(root, { stateDir }).running, false)
 })
+
+// feat-spec-page-questions: an open question is the next thing, after a pass
+// someone already sent; an unreadable store (null) is not counted and hides
+// nothing behind it.
+test('an open question comes after a waiting pass and before an armed gate', () => {
+  const asked = nextAction(flying({ questions: [{ id: 'q1', text: 'Which group?' }], gate: 'armed' }))
+  assert.strictEqual(asked.verb, 'answer')
+  assert.strictEqual(asked.why, 'asked: Which group?')
+  assert.match(asked.state, /1 question open/)
+  assert.strictEqual(nextAction(flying({ questions: [{ id: 'q1', text: 'x' }], passes: ['123456'] })).verb, 'claim')
+  assert.match(nextAction(flying({ questions: [{ id: 'q1', text: 'a' }, { id: 'q2', text: 'b' }] })).why, /2 questions are open/)
+})
+
+test('stays silent: no questions, and an unreadable store, leave the precedence as it was', () => {
+  assert.strictEqual(nextAction(flying({ questions: [], gate: 'armed' })).verb, 'verdict')
+  assert.strictEqual(nextAction(flying({ questions: null, gate: 'armed' })).verb, 'verdict')
+})
+
+test('readNextInputs reads the open questions, and null for an unreadable store', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-nextq-'))
+  try {
+    const ask = require('../src/env/ask.js')
+    const out = path.join(dir, 'feat-a.html')
+    const git = () => ''
+    let store = ask.addQuestion(ask.emptyQuestions('feat-a'), ask.validateQuestion({ text: 'Go?', options: ['y'] }).question, { at: new Date().toISOString() }).store
+    store = ask.addQuestion(store, ask.validateQuestion({ text: 'Done?', options: ['y'] }).question, { at: new Date().toISOString() }).store
+    store = ask.answerQuestion(store, { id: 'q2', option: 'y', at: new Date().toISOString() }).store
+    ask.writeQuestions(out, store)
+    assert.deepStrictEqual(readNextInputs({ folder: 'feat-a', bucket: null, worktree: dir, outPath: out, git }).questions, [{ id: 'q1', text: 'Go?' }])
+    fs.writeFileSync(ask.questionsPath(out), 'nope')
+    assert.strictEqual(readNextInputs({ folder: 'feat-a', bucket: null, worktree: dir, outPath: out, git }).questions, null)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

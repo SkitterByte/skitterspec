@@ -92,3 +92,22 @@ test('a parked or due wait carries the day it turns; a dateless one carries none
   const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [dated, row('feat-q', 'parked')] }] }))
   assert.deepStrictEqual(json.groups.parked.map((r) => [r.spec, r.on]), [['feat-p', '2026-12-11'], ['feat-q', null]])
 })
+
+// feat-spec-page-questions: the board's JSON carries the open questions the
+// hub lists, so the terminal and the hub cannot disagree about them.
+test('a row with an open question is a Question under Needs you, carrying its questions', () => {
+  const asked = { ...row('feat-q', 'answer'), next: { verb: 'answer', state: 'phase 1 of 2 · 1 question open', command: null, link: null, why: 'asked: Which group?' }, questions: [{ id: 'q1', text: 'Which group?' }] }
+  const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [asked] }] }))
+  const out = json.groups.needsYou[0]
+  assert.deepStrictEqual([out.verb, out.type, out.questions, out.questionsUnreadable], ['answer', 'question', [{ id: 'q1', text: 'Which group?' }], false])
+  assert.strictEqual(out.sentence, 'A question waits for you: Which group?')
+})
+
+test('stays silent: no questions is an empty list; an unreadable store is flagged, not counted', () => {
+  const json = boardJson(assembleBoard({ projects: [{ name: 'p', repo: '/p', here: true, rows: [row('feat-a', 'next'), { ...row('feat-b', 'verdict'), questions: null }] }] }))
+  const all = Object.values(json.groups).flat()
+  const a = all.find((r) => r.spec === 'feat-a')
+  const b = all.find((r) => r.spec === 'feat-b')
+  assert.deepStrictEqual([a.questions, a.questionsUnreadable], [[], false])
+  assert.deepStrictEqual([b.questions, b.questionsUnreadable], [[], true])
+})

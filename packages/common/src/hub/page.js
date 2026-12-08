@@ -383,12 +383,29 @@ function itemHtml(r, needs = [], now = new Date()) {
   // The open manual steps, commands and all (feat-manual-steps-inline). A
   // served page already draws the same panel, so only the hub's own item does.
   const steps = r.served ? '' : stepsPanelHtml(r.spec, r.manual)
+  const asked = questionsHtml(r)
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
     `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
-    `<div class="bd${r.served && !answered && !gone ? ' slim' : ''}">${gone}${answered}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
+    `<div class="bd${r.served && !answered && !gone && !asked ? ' slim' : ''}">${gone}${answered}${asked}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
+}
+
+/**
+ * The spec's open questions, each with a link to answer it on the spec's page
+ * (feat-spec-page-questions), and a line when its question store could not be
+ * read. Empty when there is neither.
+ */
+function questionsHtml(r) {
+  const qs = Array.isArray(r.questions) ? r.questions : []
+  const unreadable = r.questionsUnreadable
+    ? '<section class="state"><h2>Its questions could not be read</h2><p class="mu">The question store will not parse, so any question in it is not shown or counted here.</p></section>'
+    : ''
+  if (!qs.length) return unreadable
+  const answer = r.url ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>` : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
+  const items = qs.map((q) => `<li><strong>${esc(q.text)}</strong></li>`).join('')
+  return `<section class="sec"><h3 style="font-weight:500">${qs.length === 1 ? 'A question waits for you' : `${qs.length} questions wait for you`}</h3><ul class="stack g8">${items}</ul>${answer}</section>${unreadable}`
 }
 
 function nowPlace(model, { row = null, readLine = '', now = new Date() } = {}) {

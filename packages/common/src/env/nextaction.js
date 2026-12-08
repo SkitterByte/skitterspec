@@ -104,6 +104,20 @@ function nextAction(a) {
     }
   }
 
+  // AN OPEN QUESTION NEXT: an agent is waiting on it (feat-spec-page-questions).
+  // An unreadable store (null) is not counted here; the row names it instead,
+  // so it never hides the rest of the precedence.
+  const questions = Array.isArray(a.questions) ? a.questions : []
+  if (questions.length) {
+    return {
+      verb: 'answer',
+      state: `${progress} · ${plural(questions.length, 'question')} open`,
+      command: null,
+      link: null,
+      why: questions.length === 1 ? `asked: ${questions[0].text}` : `${questions.length} questions are open`,
+    }
+  }
+
   // `off` is a project that set `review.required: false` — silence, not a
   // finding, so it falls through to the rest of the precedence.
   if (a.gate === 'unreadable') return tell(progress, 'the review gate is not readable')
@@ -313,6 +327,11 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
   const gate = g.state === 'armed' ? 'armed' : g.state === 'clear' ? 'clear' : required === false ? 'off' : 'unreadable'
   const pending = readPending(outPath, folder)
   const passes = pending.corrupt ? null : pending.pending.passes.filter((p) => p && p.code).map((p) => p.code)
+  // Open questions (feat-spec-page-questions): `[{ id, text }]`, or null when
+  // the store cannot be read. Null is named on the row and never counted.
+  const ask = require('./ask.js')
+  const qs = ask.readQuestions(outPath, folder)
+  const questions = qs.corrupt ? null : ask.openQuestions(qs.store).map((q) => ({ id: q.id, text: q.text }))
   const dirty = dirtyPaths(git)
   const copy = bucket ? readCopy(worktree, bucket, folder, io) : null
   return {
@@ -322,6 +341,7 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
     running: runIsActive(stateDir, folder),
     gate,
     passes,
+    questions,
     dirty: dirty === null ? null : dirty.length,
   }
 }

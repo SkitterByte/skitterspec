@@ -142,6 +142,12 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         product: typeof r.product === 'string' && r.product ? r.product : null,
         // The day a parked or due wait turns, where it has one.
         on: typeof r.on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.on) ? r.on : null,
+        // Its open questions (feat-spec-page-questions), text only; an
+        // unreadable store is named, never counted.
+        questions: Array.isArray(r.questions)
+          ? r.questions.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string').map((q) => ({ id: q.id, text: q.text }))
+          : [],
+        questionsUnreadable: r.questionsUnreadable === true,
         group,
         url: reachable && group !== 'done' ? `http://${host}:${srv.port}/${srv.token ? srv.token + '/' : ''}${encodeURIComponent(r.spec)}` : null,
         // The hub can show its page: the project's review server is running.

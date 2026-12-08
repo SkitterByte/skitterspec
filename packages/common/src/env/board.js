@@ -93,6 +93,10 @@ function boardJson({ rows, cannotTell }) {
           product: r.product || null,
           // The day a parked or due wait turns, `YYYY-MM-DD`; null without one.
           on: (r.next && r.next.on) || null,
+          // Its open questions, `[{ id, text }]` (feat-spec-page-questions);
+          // `questionsUnreadable` where the store could not be read.
+          questions: Array.isArray(r.questions) ? r.questions : [],
+          questionsUnreadable: r.questions === null,
         }))]),
     ),
     cannotTell,

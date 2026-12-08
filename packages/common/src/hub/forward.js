@@ -95,7 +95,10 @@ function createForwarder({ repoOf, serverFor, request = http.request, timeoutMs 
             const type = res.headers['content-type'] || 'application/octet-stream'
             let out = Buffer.concat(chunks)
             if (TEXT.test(type)) out = rewrite(out.toString('utf8'), { token: srv.token, prefix })
-            done({ status: res.statusCode || 502, type, body: out })
+            // A redirect (a form answer going back to its page) is rewritten
+            // like the page's own links, so it never names the project's token.
+            const location = typeof res.headers.location === 'string' ? rewrite(res.headers.location, { token: srv.token, prefix }) : null
+            done({ status: res.statusCode || 502, type, body: out, ...(location ? { location } : {}) })
           })
           res.on('error', () => failed('broke off its answer'))
         },
