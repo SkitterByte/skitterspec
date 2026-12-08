@@ -47,6 +47,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'stage',
   'checks',
   'manual',
+  'ask',
   'status',
   'resolve',
   'resume',
@@ -559,6 +560,8 @@ Usage:
                                 checks [spec]     run complete.checks in the spec's worktree
                                                   (advisory — always exits 0)
                                 manual [spec]     the open manual steps, commands verbatim
+                                ask [spec]        a question for the reader, answered on the page or here
+                                                  (--file <q.json> asks · wait --since · answer <id> · --claim-since)
                                                   (--results <file|->: tick the steps the pasted output marks ok)
                                                   (--script sh|ps prints a run-all script)
                                 status            list provisioned specs + port blocks
@@ -6855,6 +6858,148 @@ function reshowStack(dir, config, spec, out) {
   return { tiers, live }
 }
 
+// `spec-env ask` — a question put to the reader part-way through a run,
+// answered on the spec's page or in the tab (feat-spec-page-questions).
+//
+//   ask <spec> --file <q.json|->             post a question
+//   ask <spec> [--json]                      list its questions
+//   ask wait <spec> --since <iso>            wait for a page answer in the window
+//   ask answer <spec> <id> --option|--text   record the tab's answer
+//   ask <spec> --claim-since <iso> | --claim <code>   claim one answer
+//
+// Every refusal names why and writes nothing; a store that will not parse is
+// reported and never written over.
+async function specEnvAsk(dir, config, positional, flags) {
+  const ask = require('./env/ask.js')
+  const sub = positional[0] === 'wait' || positional[0] === 'answer' ? positional[0] : null
+  const specArg = sub ? positional[1] : positional[0]
+  const say = (line) => process.stdout.write(`spec-env ask: ${line}\n`)
+  const fail = (line) => {
+    say(line)
+    process.exitCode = 1
+  }
+  let spec
+  try {
+    spec = resolveSpecWithWorktree(dir, config, specArg)
+  } catch (err) {
+    return fail(err.message)
+  }
+  const out = reviewOutPath(dir, spec.folder, flags.out)
+  const file = ask.questionsPath(out)
+  const now = () => new Date().toISOString()
+  const read = () => ask.readQuestions(out, spec.folder)
+  const unreadable = () => fail(`${file} is not readable JSON — move it aside rather than losing the questions it holds; nothing was changed`)
+
+  if (sub === 'wait') {
+    if (!flags.since) return fail('--since <iso> is required — it is the window that decides which answer is yours')
+    const timeoutMs = flags.timeout === undefined || flags.timeout === null ? null : Number(flags.timeout) * 1000
+    if (timeoutMs !== null && !Number.isFinite(timeoutMs)) return fail(`--timeout ${flags.timeout} is not a number of seconds`)
+    if (!flags.json) say(`${spec.folder} — waiting for an answer sent since ${flags.since}`)
+    const heartbeatMs = resolveHeartbeatMs(flags)
+    const onHeartbeat =
+      flags.json || heartbeatMs === 0
+        ? null
+        : ({ elapsedMs }) =>
+            process.stderr.write(`spec-env ask wait: ${spec.folder} — still waiting (${Math.round(elapsedMs / 60000)}m), window since ${flags.since}\n`)
+    const result = await waitForPass(
+      () => {
+        const r = read()
+        return { pending: r.store, corrupt: r.corrupt }
+      },
+      flags.since,
+      { timeoutMs, onHeartbeat, heartbeatMs: heartbeatMs || WAIT_HEARTBEAT_MS, itemsOf: ask.heldAnswers },
+    )
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, since: flags.since, ...result }, null, 2) + '\n')
+      return
+    }
+    if (result.state === 'arrived') {
+      say(`${spec.folder} — an answer arrived`)
+      process.stdout.write(`  arrived: ${result.code}\n  claim it: skitterspec spec-env ask ${spec.folder} --claim-since ${flags.since}\n`)
+    } else if (result.state === 'ambiguous') {
+      say(`${spec.folder} — ${result.count} answers arrived in that window; claim one by its code rather than guessing`)
+    } else if (result.state === 'timeout') {
+      say(`${spec.folder} — no answer within ${flags.timeout}s`)
+    } else {
+      fail(`--since ${flags.since} is not a timestamp — there is no window to wait in`)
+    }
+    return
+  }
+
+  const r = read()
+  if (r.corrupt) return unreadable()
+
+  if (sub === 'answer') {
+    const id = positional[2]
+    if (!id) return fail('name the question: ask answer <spec> <id> --option <value> | --text "<words>"')
+    const res = ask.answerQuestion(r.store, { id, option: flags.option ?? null, text: flags.text ?? null, at: now(), via: 'tab' })
+    if (!res.ok) return fail(`${spec.folder} — ${res.reason}; nothing recorded`)
+    ask.writeQuestions(out, res.store)
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, ...ask.answerPayload(res.question) }, null, 2) + '\n')
+      return
+    }
+    say(`${spec.folder} — ${id} answered from the tab; it is closed on the page`)
+    return
+  }
+
+  if (flags.claim || flags.claimSince) {
+    let code = flags.claim
+    if (!code) {
+      const window = passesSince(r.store, flags.claimSince, ask.heldAnswers)
+      if (!window.usable) return say(`--claim-since ${flags.claimSince} is not a timestamp — nothing claimed`)
+      if (window.codes.length === 0) return say(`no answer has arrived since ${flags.claimSince} — nothing claimed`)
+      if (window.codes.length > 1) return say(`${window.codes.length} answers arrived in that window — claim one by its code rather than guessing between them`)
+      code = window.codes[0]
+    }
+    const claimed = ask.claimAnswer(r.store, String(code).trim(), { at: now() })
+    if (!claimed.question) return say(`no unclaimed answer has code ${code} — nothing claimed`)
+    ask.writeQuestions(out, claimed.store)
+    const payload = ask.answerPayload(claimed.question)
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, claimed: payload }, null, 2) + '\n')
+      return
+    }
+    say(`${spec.folder} — claimed ${payload.code}`)
+    process.stdout.write(ask.formatQuestion(spec.folder, claimed.question))
+    return
+  }
+
+  if (flags.file !== undefined) {
+    let raw
+    try {
+      raw = JSON.parse(!flags.file || flags.file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(flags.file), 'utf8'))
+    } catch (e) {
+      return fail(`could not read the question (${e.code || e.message})`)
+    }
+    const v = ask.validateQuestion(raw)
+    if (!v.ok) return fail(`${v.reason}; nothing asked`)
+    const at = now()
+    const added = ask.addQuestion(r.store, v.question, { at })
+    ask.writeQuestions(out, added.store)
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, asked: added.question, since: at }, null, 2) + '\n')
+      return
+    }
+    say(`${spec.folder} — asked ${added.question.id}`)
+    process.stdout.write(ask.formatQuestion(spec.folder, added.question))
+    process.stdout.write(
+      `  wait:   skitterspec spec-env ask wait ${spec.folder} --since ${at}\n` +
+        `  answer: skitterspec spec-env ask answer ${spec.folder} ${added.question.id} --option <value>${added.question.free ? ' | --text "<words>"' : ''}\n`,
+    )
+    return
+  }
+
+  if (flags.json) {
+    process.stdout.write(JSON.stringify({ spec: spec.folder, questions: r.store.questions }, null, 2) + '\n')
+    return
+  }
+  const open = ask.openQuestions(r.store)
+  if (!open.length) return say(`${spec.folder} — no open questions`)
+  say(`${spec.folder} — ${open.length} open question${open.length === 1 ? '' : 's'}`)
+  for (const q of open) process.stdout.write(ask.formatQuestion(spec.folder, q))
+}
+
 async function specEnvReviewWait(dir, config, specArg, flags) {
   let spec
   try {
@@ -9908,6 +10053,9 @@ async function specEnv(rest) {
     else if (args[i] === '--outcome') flags.outcome = args[++i]
     else if (args[i] === '--claim') flags.claim = args[++i]
     else if (args[i] === '--claim-since') flags.claimSince = args[++i]
+    else if (args[i] === '--file') flags.file = args[++i] ?? ''
+    else if (args[i] === '--option') flags.option = args[++i] ?? ''
+    else if (args[i] === '--text') flags.text = args[++i] ?? ''
     else if (args[i] === '--heartbeat') flags.heartbeat = args[++i]
     else if (args[i] === '--reshow-every') flags.reshowEvery = args[++i]
     else if (args[i] === '--since') flags.since = args[++i]
@@ -10157,6 +10305,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'manual':
       specEnvManual(dir, config, positional[0], flags)
+      break
+    case 'ask':
+      await specEnvAsk(dir, config, positional, flags)
       break
     case 'review':
       // `serve` is the one review sub-action rather than a verb of its own: it

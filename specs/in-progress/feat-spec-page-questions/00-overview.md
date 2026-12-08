@@ -224,7 +224,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The question store and its wait | ⬜ | [01-ask-engine.md](01-ask-engine.md) |
+| 1 | The question store and its wait | ✅ | [01-ask-engine.md](01-ask-engine.md) |
 | 2 | The spec page | ⬜ | [02-spec-page.md](02-spec-page.md) |
 | 3 | Skills ask through the page | ⬜ | [03-skills-ask.md](03-skills-ask.md) |
 | 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
@@ -251,3 +251,6 @@ None.
   step per screen, pass / fail / problem, result states, script on the spec
   page for copy, paste and drafts, message blanks, and two sorting aids.
   Waits on `feat-hub-restyle` for the stylesheet. Screens in `design/`.
+- 2026-12-08 — Phase 1: the review wait and window take the held list as a
+  parameter, so `ask wait` and `--claim-since` reuse them unchanged; a tab
+  answer is stored already claimed. `ask wait` has no re-show yet (phase 3).

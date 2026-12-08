@@ -15,6 +15,7 @@
  * 266KB patch cost nothing to produce.
  */
 
+const { readSidecar, writeSidecar } = require('./sidecar.js')
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
@@ -1178,36 +1179,23 @@ function emptyPending(specFolder) {
  * silently find nothing.
  */
 function readPending(outPath, specFolder) {
-  let raw
-  try {
-    raw = fs.readFileSync(reviewPendingPath(outPath), 'utf8')
-  } catch {
-    return { pending: emptyPending(specFolder), corrupt: false, present: false }
-  }
-  try {
-    const parsed = JSON.parse(raw)
-    return {
-      pending: {
-        version: parsed.version || PENDING_VERSION,
-        spec: parsed.spec || specFolder,
-        passes: Array.isArray(parsed.passes) ? parsed.passes : [],
-        // Press ids already claimed, so a resend is recognised (`addPending`).
-        // Absent stays absent: a store written before this reads as before.
-        ...(Array.isArray(parsed.spent) ? { spent: parsed.spent.filter((s) => typeof s === 'string') } : {}),
-      },
-      corrupt: false,
-      present: true,
-    }
-  } catch {
-    return { pending: emptyPending(specFolder), corrupt: true, present: true }
-  }
+  const { store, corrupt, present } = readSidecar(
+    reviewPendingPath(outPath),
+    () => emptyPending(specFolder),
+    (parsed) => ({
+      version: parsed.version || PENDING_VERSION,
+      spec: parsed.spec || specFolder,
+      passes: Array.isArray(parsed.passes) ? parsed.passes : [],
+      // Press ids already claimed, so a resend is recognised (`addPending`).
+      // Absent stays absent: a store written before this reads as before.
+      ...(Array.isArray(parsed.spent) ? { spent: parsed.spent.filter((x) => typeof x === 'string') } : {}),
+    }),
+  )
+  return { pending: store, corrupt, present }
 }
 
 function writePending(outPath, pending) {
-  const p = reviewPendingPath(outPath)
-  fs.mkdirSync(path.dirname(p), { recursive: true })
-  fs.writeFileSync(p, JSON.stringify(pending, null, 2) + '\n')
-  return p
+  return writeSidecar(reviewPendingPath(outPath), pending)
 }
 
 const PENDING_CODE_LENGTH = 6
@@ -1436,10 +1424,13 @@ function claimPending(pending, code) {
  * 4): including it would auto-claim a pass whose age — the one tell a stranger
  * has — could not be established.
  */
-function passesSince(pending, since) {
+// `itemsOf` names the held list, so the question store's answers are read by
+// the same window rule (feat-spec-page-questions): `{ code, at }` is the whole
+// contract an item has to meet.
+function passesSince(pending, since, itemsOf = (s) => s.passes) {
   const from = Date.parse(since)
   if (!Number.isFinite(from)) return { codes: [], usable: false }
-  const codes = (pending.passes || [])
+  const codes = (itemsOf(pending) || [])
     .filter((p) => {
       const at = Date.parse(p.at)
       return Number.isFinite(at) && at >= from
@@ -1595,6 +1586,7 @@ async function waitForPass(
     onHeartbeat = null,
     heartbeatMs = WAIT_HEARTBEAT_MS,
     now = () => Date.now(),
+    itemsOf = (s) => s.passes,
   } = {},
 ) {
   if (!Number.isFinite(Date.parse(since))) return { state: 'unusable' }
@@ -1611,7 +1603,7 @@ async function waitForPass(
     // an answer. `readPending` already reports `corrupt` rather than throwing.
     const read = readStore()
     if (read && !read.corrupt) {
-      const window = passesSince(read.pending, since)
+      const window = passesSince(read.pending, since, itemsOf)
       if (window.usable) {
         if (window.codes.length === 1) return { state: 'arrived', code: window.codes[0] }
         if (window.codes.length > 1) return { state: 'ambiguous', count: window.codes.length }
