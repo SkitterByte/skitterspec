@@ -130,7 +130,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The verb, its scripts and the report rule | ⬜ | [01-verb.md](01-verb.md) |
+| 1 | The verb, its scripts and the report rule | ✅ | [01-verb.md](01-verb.md) |
 | 2 | Steps on the review page and the hub | ⬜ | [02-pages.md](02-pages.md) |
 | 3 | Pasted results tick the steps | ⬜ | [03-paste-back.md](03-paste-back.md) |
 
@@ -141,3 +141,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-08 — Spec created, from the follow-up raised in `feat-agent-names`.
+- 2026-12-08 — Phase 1: the run-all script stops at the first step that is
+  not `ok`, so steps that build on each other never run past a failure; an
+  unrun step has no marker and stays open. The step header reads
+  `=== step N begins: … ===` so step text can never pass for an outcome.
+- 2026-12-08 — Found while building phase 1: the hub's agent chip judged
+  "Not seen since" against today's date rather than the page's, so a
+  `feat-agent-names` test went red the day after it landed. Fixed in its own
+  commit (`fix(hub)`, Refs #458).

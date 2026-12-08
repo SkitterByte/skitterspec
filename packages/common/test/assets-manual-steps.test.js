@@ -33,7 +33,15 @@ test('spec-next has a manual-steps section inside §3', () => {
 test('the steps are listed verbatim, never only pointed at', () => {
   assert.match(section, /verbatim and numbered/)
   assert.match(section, /never only the phase file's path/)
-  assert.match(section, /never fenced/)
+  assert.match(section, /every command in it/)
+})
+
+// feat-manual-steps-inline: the commands come from the engine, so the
+// terminal shows what the review page and the hub show, and never a file.
+test('the steps and their commands come from spec-env manual, words unfenced', () => {
+  assert.match(section, /skitterspec spec-env manual <spec>/)
+  assert.match(section, /the step's words are never fenced/)
+  assert.match(section, /run-all/)
 })
 
 test('it asks with exactly the three answers', () => {
@@ -77,6 +85,9 @@ test('the report contract lists open manual steps in Next, a row each', () => {
   assert.match(rows, /A count is not a list/)
   assert.match(rows, /Copy them from the phase file, never from an earlier message/)
   assert.match(rows, /every skill's block/)
+  assert.match(rows, /skitterspec spec-env manual <spec>/, 'the commands are printed, from the engine')
+  assert.match(rows, /above the verdict sentence/)
+  assert.doesNotMatch(rows, /script stays in the phase file/, 'the rule that let a file stand in is gone')
   assert.match(section, /Open manual steps are rows/, '/spec-next points at the rule')
 })
 

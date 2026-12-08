@@ -77,9 +77,18 @@ only, each step gets its own row, and a closing row says what comes after:
 
 Copy them from the phase file, never from an earlier message: its
 `## Manual steps` section where it has one, otherwise the tasks a person must
-do. A step's script stays in the phase file, and the row names the step.
-A count is not a list ("run the seven steps"), and neither is the file's path.
+do. A count is not a list ("run the seven steps"), and neither is the file's path.
 This applies to every skill's block.
+
+**Every command is on screen, too.** A row cannot hold a script, so where the
+steps come from a `## Manual steps` section, print what
+`skitterspec spec-env manual <spec>` prints **above the verdict sentence**,
+verbatim: each step numbered, each script in its own fenced block, then the
+two run-all commands. That is engine output quoted, which is what a fence is
+for. The rows below it name the same steps by the same numbers. Never write
+"the scripts are in <file>" in place of the scripts: a reader has to be able
+to run each step from the terminal, one at a time, or all at once and paste
+the output back.
 A report with no open manual steps keeps its one-row `Next`.
 
 ## Field vocabulary, in this order

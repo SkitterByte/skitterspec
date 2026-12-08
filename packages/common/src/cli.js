@@ -46,6 +46,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'review',
   'stage',
   'checks',
+  'manual',
   'status',
   'resolve',
   'resume',
@@ -554,6 +555,8 @@ Usage:
                                                   documents and everything else
                                 checks [spec]     run complete.checks in the spec's worktree
                                                   (advisory — always exits 0)
+                                manual [spec]     the open manual steps, commands verbatim
+                                                  (--script sh|ps prints a run-all script)
                                 status            list provisioned specs + port blocks
                                 resolve <spec>    print resolved slug/type/branch/paths
                                 title             what a session standing in --dir should be
@@ -6469,6 +6472,42 @@ function specEnvChecks(dir, config, specArg, flags = {}) {
   process.stdout.write(formatChecks(spec.folder, results) + '\n')
 }
 
+// `spec-env manual [spec]` — the open manual steps of the phase that owes them,
+// each with its commands verbatim (feat-manual-steps-inline). `--script sh|ps`
+// prints one script that runs them in order instead. The report, the review page
+// and the hub all print this, so none of them can name a file in its place.
+function specEnvManual(dir, config, specArg, flags = {}) {
+  const spec = resolveSpecWithWorktree(dir, config, specArg)
+  const { manualSteps, formatManual, scriptFor, runAllCommands } = require('./env/manual.js')
+  const found = spec.path ? manualSteps(spec.path, { phase: flags.phase ?? null }) : null
+  // Nobody could read the phase files: that is not "no steps".
+  if (found === null) {
+    process.stderr.write(`spec-env manual: ${spec.folder} — its phase files could not be read, so no steps can be listed.\n`)
+    process.exitCode = 1
+    return
+  }
+  if (flags.script) {
+    if (flags.script !== 'sh' && flags.script !== 'ps') {
+      process.stderr.write(`spec-env manual: --script takes sh or ps, not "${flags.script}".\n`)
+      process.exitCode = 1
+      return
+    }
+    const script = scriptFor(spec.folder, found, flags.script)
+    if (!script) {
+      process.stderr.write(`spec-env manual: ${spec.folder} — no open manual steps, so there is nothing to run.\n`)
+      return
+    }
+    process.stdout.write(script)
+    return
+  }
+  if (flags.json) {
+    const out = { spec: spec.folder, phase: found.phase, steps: found.steps, commands: found.steps.length ? runAllCommands(spec.folder) : null }
+    process.stdout.write(JSON.stringify(out, null, 2) + '\n')
+    return
+  }
+  process.stdout.write(formatManual(spec.folder, found))
+}
+
 function specEnvStage(dir, config, specArg, flags = {}, invokedFrom = dir) {
   const spec = resolveSpecWithWorktree(dir, config, specArg)
 
@@ -9750,6 +9789,7 @@ async function specEnv(rest) {
     else if (args[i] === '--offered') flags.offered = true
     else if (args[i] === '--allow-migrations') flags.allowMigrations = true
     else if (args[i] === '--phase') flags.phase = args[++i]
+    else if (args[i] === '--script') flags.script = args[++i]
     else if (args[i] === '--on') flags.on = args[++i] ?? ''
     else if (args[i] === '--in') flags.in = args[++i] ?? ''
     else if (args[i] === '--record-primary') flags.recordPrimary = true
@@ -9983,6 +10023,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'checks':
       specEnvChecks(dir, config, positional[0], flags)
+      break
+    case 'manual':
+      specEnvManual(dir, config, positional[0], flags)
       break
     case 'review':
       // `serve` is the one review sub-action rather than a verb of its own: it

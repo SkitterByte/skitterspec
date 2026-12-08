@@ -330,10 +330,18 @@ to **judgment**: there is no `(manual)` tag to look for among the tasks.
 
 Build the tasks before the first manual one as usual, to green.
 Then **stop at it** and print
-**every remaining manual step of this phase, verbatim and numbered** —
-never fenced, and **never only the phase file's path**. A pointer to the file
-sends the reader out of the terminal to find out what to do, which is the
-failure this exists to fix; the steps themselves are what they act on.
+**every remaining manual step of this phase, verbatim and numbered**, with
+**every command in it** — and **never only the phase file's path**. A pointer
+to the file sends the reader out of the terminal to find out what to do, which
+is the failure this exists to fix; the steps themselves are what they act on.
+
+**The engine prints them; you relay it.** Run
+`skitterspec spec-env manual <spec>` and put its output above the block, as
+written: each step numbered in prose, each script in its own fenced block
+(commands are what fences are for; the step's words are never fenced), then
+the two run-all commands, sh and PowerShell. The run-all script pauses at each
+step it cannot run and marks every result, so the reader can do the steps one
+at a time, or all at once and paste the output back.
 
 **Steps you had to write are saved first.** When the phase file holds only a
 vague manual task — "check it on the running host" — and you wrote the steps

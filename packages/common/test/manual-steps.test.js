@@ -1,0 +1,251 @@
+'use strict'
+
+/**
+ * `spec-env manual` (feat-manual-steps-inline phase 1): a phase's open manual
+ * steps, printed with every command verbatim, and a run-all script per shell.
+ *
+ * The parser is a twin of sync-core's, so the first test holds the two to the
+ * same answers. The scripts are run for real: a marker that never prints, or a
+ * pause that never pauses, is the failure that matters.
+ */
+
+const { test } = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+const manual = require('../src/env/manual.js')
+const core = require('../../sync-core/src/manual-steps.js')
+
+function scratch() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-manual-'))
+  return { dir, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }
+}
+
+const PHASE = (n, mark, body) => `# Phase ${n} — Phase ${n} title ${mark}
+
+> Spec: [00-overview.md](00-overview.md) · **Status:** ${mark === '✅' ? 'Done' : mark === '🔄' ? 'In progress' : 'Not started'}
+
+**Goal:** a goal.
+
+## Tasks
+
+- [x] Build it
+
+${body}`
+
+const STEPS = `## Manual steps
+
+- [x] Already done
+
+  \`\`\`sh
+  echo done before
+  \`\`\`
+
+- [ ] Add the spike hook to the settings, merging with what is
+      there already
+
+  \`\`\`json
+  { "hooks": {} }
+  \`\`\`
+
+- [ ] Clear the log
+
+  \`\`\`sh
+  node spike.cjs clean
+  \`\`\`
+
+- [ ] Look at the hub
+  - [ ] a nested box is part of the step above
+- [~] In progress counts as open
+
+## Notes
+
+\`\`\`md
+## Manual steps
+- [ ] an example inside a fence is not a step
+\`\`\`
+`
+
+// ── the twin ───────────────────────────────────────────────────────────────
+
+test('the parser agrees with sync-core on every fixture', () => {
+  const fixtures = [
+    STEPS,
+    '## Manual steps\n\nnothing here\n',
+    '# no section at all\n\n- [ ] a task\n',
+    '## Manual steps\n\n- [ ] one\n\n  ````sh\n  echo ```\n  ````\n\n- [X] two\n',
+    '## Manual steps\n\n  - [ ] indented\n  - [ ] twice\n### Sub\n\n  ```kql\n  T | take 1\n  ```\n',
+  ]
+  for (const f of fixtures) assert.deepStrictEqual(manual.parseManualSteps(f.split('\n')), core.parseManualSteps(f.split('\n')), f.slice(0, 40))
+})
+
+// ── which phase ────────────────────────────────────────────────────────────
+
+function specWith(phases) {
+  const s = scratch()
+  fs.writeFileSync(path.join(s.dir, '00-overview.md'), '# Spec\n')
+  phases.forEach((body, i) => fs.writeFileSync(path.join(s.dir, `0${i + 1}-p${i + 1}.md`), body))
+  return s
+}
+
+test('finds the first unfinished phase with open steps, numbered as the file reads', () => {
+  const s = specWith([PHASE(1, '✅', STEPS), PHASE(2, '🔄', STEPS), PHASE(3, '⬜', STEPS)])
+  try {
+    const found = manual.manualSteps(s.dir)
+    assert.strictEqual(found.phase.n, 2)
+    assert.strictEqual(found.phase.title, 'Phase 2 title')
+    assert.deepStrictEqual(found.steps.map((x) => x.n), [2, 3, 4, 5])
+    assert.strictEqual(manual.manualSteps(s.dir, { phase: 3 }).phase.n, 3)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('stays silent on a phase with no section, and on every step ticked', () => {
+  const s = specWith([PHASE(1, '🔄', '## Notes\n\n- [ ] by hand: check the page\n'), PHASE(2, '⬜', '## Manual steps\n\n- [x] done\n')])
+  try {
+    const found = manual.manualSteps(s.dir)
+    assert.deepStrictEqual(found, { phase: null, steps: [] })
+    assert.strictEqual(manual.formatManual('feat-x', found), 'spec-env manual: feat-x — no open manual steps\n')
+    assert.strictEqual(manual.scriptFor('feat-x', found, 'sh'), null)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a spec folder that cannot be read is cannot-tell, not "no steps"', () => {
+  assert.strictEqual(manual.manualSteps(path.join(os.tmpdir(), 'skitterspec-no-such-spec-folder')), null)
+})
+
+// ── the printed list ───────────────────────────────────────────────────────
+
+test('prints each open step with its blocks verbatim, and the run-all commands', () => {
+  const s = specWith([PHASE(1, '🔄', STEPS)])
+  try {
+    const text = manual.formatManual('feat-x', manual.manualSteps(s.dir))
+    assert.match(text, /^spec-env manual: feat-x — phase 1 \(Phase 1 title\), 4 open steps/)
+    assert.match(text, /\n2\. Add the spike hook to the settings, merging with what is there already\n\n```json\n\{ "hooks": \{\} \}\n```\n/)
+    assert.match(text, /\n3\. Clear the log\n\n```sh\nnode spike\.cjs clean\n```\n/)
+    assert.doesNotMatch(text, /echo done before/, 'a ticked step is not printed')
+    assert.match(text, /spec-env manual feat-x --script sh > steps\.sh && sh steps\.sh 2>&1 \| tee steps\.out/)
+    assert.match(text, /--script ps > steps\.ps1/)
+    assert.doesNotMatch(text, /\d\d-p1\.md/, 'never the file in place of the steps')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a block holding backticks gets a fence long enough to hold it', () => {
+  const text = manual.renderSteps([{ n: 1, text: 'x', code: [{ lang: 'md', body: 'a\n```\nb' }] }])
+  assert.match(text, /````md\na\n```\nb\n````/)
+})
+
+// ── the sh script, run ─────────────────────────────────────────────────────
+
+const found = (steps) => ({ phase: { n: 1, title: 't', file: '01-t.md' }, steps: steps.map((st, i) => ({ n: i + 1, done: false, mark: ' ', ...st })) })
+
+function runSh(script, answer) {
+  const s = scratch()
+  try {
+    fs.writeFileSync(path.join(s.dir, 'steps.sh'), script)
+    fs.writeFileSync(path.join(s.dir, 'tty'), `${answer}\n`)
+    return spawnSync('sh', [path.join(s.dir, 'steps.sh')], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, SKITTERSPEC_TTY: path.join(s.dir, 'tty') },
+    })
+  } finally {
+    s.cleanup()
+  }
+}
+
+const markers = (out) => out.split('\n').filter((l) => /^=== step \d+: /.test(l))
+
+test('the sh script runs, pauses and marks: sh runs, anything else asks', { skip: process.platform === 'win32' }, () => {
+  const steps = found([
+    { text: "Say it's ok", code: [{ lang: 'sh', body: "echo 'hello from step one'\ncd /" }] },
+    { text: 'Check the page', code: [] },
+    { text: 'Run the query', code: [{ lang: 'sql', body: 'SELECT 1;' }] },
+  ])
+  const yes = runSh(manual.scriptFor('feat-x', steps, 'sh'), 'y')
+  assert.strictEqual(yes.status, 0, yes.stderr)
+  assert.match(yes.stdout, /hello from step one/)
+  assert.match(yes.stdout, /Run this \(sql\) yourself:\nSELECT 1;/)
+  assert.deepStrictEqual(markers(yes.stdout), ['=== step 1: ok ===', '=== step 2: ok ===', '=== step 3: ok ==='])
+  assert.match(yes.stdout, /=== step 1 begins: Say it's ok ===/)
+})
+
+test('the sh script stops at the first step not confirmed, and marks it so', { skip: process.platform === 'win32' }, () => {
+  const steps = found([{ text: 'one', code: [] }, { text: 'two', code: [{ lang: 'sh', body: 'echo never' }] }])
+  const no = runSh(manual.scriptFor('feat-x', steps, 'sh'), 'n')
+  assert.notStrictEqual(no.status, 0)
+  assert.deepStrictEqual(markers(no.stdout), ['=== step 1: not confirmed ==='])
+  assert.doesNotMatch(no.stdout, /never/)
+})
+
+test('the sh script stops at a failing block, with its exit code', { skip: process.platform === 'win32' }, () => {
+  const steps = found([{ text: 'fails', code: [{ lang: 'bash', body: 'echo trying\nexit 3' }] }, { text: 'after', code: [{ lang: 'sh', body: 'echo never' }] }])
+  const r = runSh(manual.scriptFor('feat-x', steps, 'sh'), 'y')
+  assert.strictEqual(r.status, 3)
+  assert.deepStrictEqual(markers(r.stdout), ['=== step 1: exit 3 ==='])
+  assert.doesNotMatch(r.stdout, /never/)
+})
+
+test('a powershell block is shown in the sh script, never run', () => {
+  const steps = found([{ text: 'ps only', code: [{ lang: 'powershell', body: 'Get-Date' }] }])
+  const script = manual.scriptFor('feat-x', steps, 'sh')
+  assert.match(script, /cat <<'SKITTERSPEC_STEP'\nGet-Date\nSKITTERSPEC_STEP/)
+  assert.match(script, /if ! confirm/)
+})
+
+test('a heredoc tag never matches a line of the body', () => {
+  const steps = found([{ text: 'x', code: [{ lang: 'sql', body: 'SKITTERSPEC_STEP' }] }])
+  assert.match(manual.scriptFor('feat-x', steps, 'sh'), /cat <<'SKITTERSPEC_STEP_'\nSKITTERSPEC_STEP\nSKITTERSPEC_STEP_/)
+})
+
+// ── the PowerShell script ──────────────────────────────────────────────────
+
+function powershell() {
+  for (const cmd of process.platform === 'win32' ? ['powershell', 'pwsh'] : ['pwsh']) {
+    const r = spawnSync(cmd, ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], { encoding: 'utf8' })
+    if (r.status === 0) return cmd
+  }
+  return null
+}
+
+const PS = powershell()
+
+test('the PowerShell script runs, pauses and marks', { skip: !PS && 'no PowerShell on this machine' }, () => {
+  const steps = found([
+    { text: 'say hello', code: [{ lang: 'powershell', body: "Write-Output 'hello from ps'" }] },
+    { text: 'check by hand', code: [{ lang: 'sh', body: 'echo sh-only' }] },
+    { text: 'fails', code: [{ lang: 'pwsh', body: 'cmd /c exit 4' }] },
+  ])
+  const s = scratch()
+  try {
+    fs.writeFileSync(path.join(s.dir, 'steps.ps1'), manual.scriptFor('feat-x', steps, 'ps'))
+    fs.writeFileSync(path.join(s.dir, 'tty'), 'y\n')
+    const r = spawnSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(s.dir, 'steps.ps1')], {
+      encoding: 'utf8',
+      env: { ...process.env, SKITTERSPEC_TTY: path.join(s.dir, 'tty') },
+    })
+    assert.match(r.stdout, /hello from ps/)
+    assert.match(r.stdout, /echo sh-only/)
+    const ms = markers(r.stdout.replace(/\r/g, ''))
+    assert.deepStrictEqual(ms.slice(0, 2), ['=== step 1: ok ===', '=== step 2: ok ==='])
+    if (process.platform === 'win32') assert.deepStrictEqual(ms.slice(2), ['=== step 3: exit 4 ==='])
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('the PowerShell script shows sh and sql blocks and asks, quoting safely', () => {
+  const steps = found([{ text: "it's sql", code: [{ lang: 'sql', body: "SELECT 'a';\n'@" }] }])
+  const script = manual.scriptFor('feat-x', steps, 'ps')
+  assert.match(script, /Write-Output '=== step 1 begins: it''s sql ==='/)
+  assert.match(script, /Write-Output @'\nSELECT 'a';\n '@\n'@/)
+  assert.match(script, /if \(-not \(Confirm-Step\)\)/)
+  assert.throws(() => manual.scriptFor('feat-x', steps, 'fish'), /sh or ps/)
+})
