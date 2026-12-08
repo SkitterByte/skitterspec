@@ -6712,6 +6712,40 @@ function verdictSaid(v) {
  * error: `gate --check` is called by a commit hook, and a hook that fails on a
  * repo it could not resolve would block every commit in it.
  */
+/**
+ * Is this spec being cancelled, in its own worktree? The gate's one allowance
+ * for a commit that abandons the work under review.
+ *
+ * A POSITIVE SIGNAL, AND ONLY THE MOVE (`.claude/rules/negative-checks.md`
+ * rule 1): the spec's folder stands in `cancelled/` AND in no other bucket.
+ * `/spec-cancel` `git mv`s it, so both halves hold; a folder merely copied into
+ * `cancelled/` beside the live one fails the second half and is refused, or a
+ * one-line copy would be a way past every review.
+ *
+ * WHAT WOULD FOOL THIS: a spec moved to `cancelled/` by hand, never cancelled
+ * on the tracker. That still abandons the bucket the work lives in, and the
+ * commit that records it is the cancel in all but name. Anything unreadable
+ * answers false, which keeps the refusal.
+ */
+function cancelledInTree(config, spec) {
+  try {
+    const tree = spec && spec.worktreePath
+    if (!tree || !fs.existsSync(tree)) return false
+    let cancelled = false
+    for (const root of rootsOf(config)) {
+      for (const bucket of ['backlog', 'in-progress', 'complete', 'cancelled']) {
+        const p = path.join(tree, ...root.dir.split('/'), bucket, spec.folder, '00-overview.md')
+        if (!fs.existsSync(p)) continue
+        if (bucket !== 'cancelled') return false
+        cancelled = true
+      }
+    }
+    return cancelled
+  } catch {
+    return false
+  }
+}
+
 function gateTarget(dir, config, specArg) {
   try {
     const spec = resolveSpecWithWorktree(dir, config, specArg)
@@ -7033,6 +7067,18 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
         reason: `this command is not running inside ${target.spec.folder}'s worktree`,
         gate: judged.gate,
       }
+    } else if (cancelledInTree(config, target.spec)) {
+      // A CANCELLATION OWES NO VERDICT (bug-cancel-blocked-by-gate). The work
+      // under review is being thrown away, so there is nothing left to answer
+      // about it — and refusing here stopped `/spec-cancel` part-way, the spec
+      // moved and the tracker already reading Cancelled. `cancelled` rather
+      // than `clear`: the gate's record is untouched, because nothing was
+      // concluded about the phase. Like every non-`armed` state it exits 0.
+      judged = {
+        state: 'cancelled',
+        reason: `${target.spec.folder} is being cancelled`,
+        gate: judged.gate,
+      }
     } else if (permitHonoured(judged.gate, { head: gitReader(target.spec.worktreePath)(['rev-parse', 'HEAD']) })) {
       // A PRECONDITION, NOT AN ANSWER. The operator pressed `live-on`, whose
       // handling commits the phase before `live take` will touch it, so this
@@ -7111,6 +7157,10 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
     process.stdout.write(
       `spec-env review gate: ${target.spec.folder} — ${judged.reason}.\n` +
         '  the phase still owes a verdict; this permits the commit and nothing else.\n',
+    )
+  } else if (judged.state === 'cancelled') {
+    process.stdout.write(
+      `spec-env review gate: ${judged.reason} — a cancel owes no verdict, so its commit goes ahead.\n`,
     )
   } else {
     process.stdout.write(
@@ -7264,13 +7314,19 @@ function specEnvReviewAllow(dir, config, tier, _specArg, flags) {
  */
 function splitSkipArgs(dir, config, rest) {
   const args = (rest || []).filter((a) => a !== undefined && a !== null)
-  if (args.length >= 2) return { specArg: args[0], reason: args[1] }
-  if (args.length === 1) {
-    return gateTarget(dir, config, args[0]).spec
-      ? { specArg: args[0], reason: null }
-      : { specArg: null, reason: args[0] }
+  if (!args.length) return { specArg: null, reason: null }
+  // SEVERAL POSITIONALS ARE NOT "SPEC, THEN REASON" EITHER (bug-cancel-blocked-
+  // by-gate). `/spec-skip` quotes `$ARGUMENTS`, and an operator who also typed
+  // quotes — as the gate's own refusal once told them to — has the two pairs
+  // cancel and the shell split the reason into words. Reading the first word
+  // as a spec then refused every such skip. So the same positive signal decides
+  // here as for one positional: the first is a spec only where it resolves to
+  // one, and every other word is the reason, joined back with spaces.
+  if (gateTarget(dir, config, args[0]).spec) {
+    const reason = args.slice(1).join(' ')
+    return { specArg: args[0], reason: reason || null }
   }
-  return { specArg: null, reason: null }
+  return { specArg: null, reason: args.join(' ') }
 }
 
 function specEnvReviewSkip(dir, config, rest, flags) {

@@ -82,6 +82,13 @@ worktree and offers `--force` as the way through — and forcing would destroy t
 cancellation record this skill just wrote. Committing first means teardown never
 needs `--force`. Do not `git push`.
 
+**A phase page still owing a verdict does not stop this commit.** The review
+gate lets a commit through once the spec stands in `cancelled/` and nowhere
+else, because a cancel throws away the work under review. So never ask for a
+`/spec-skip` here, and never record one: the reason goes in the Changelog, and
+the gate's own record stays as it was. If the hook still refuses, the move did
+not land; check `git status` before anything else.
+
 ## 6. Report
 
 **The block is emitted when the run ends, not where this section sits.** The

@@ -42,6 +42,10 @@ test('it pre-executes one engine verb and relays it, like the other commands', (
   assert.match(TEXT, /^allowed-tools: Bash\(\{\{exec\}\} skitterspec spec-env review skip:\*\)$/m)
 })
 
+test('its hint does not ask for the quotes the template already supplies', () => {
+  assert.match(TEXT, /^argument-hint: "<reason>"$/m)
+})
+
 // --- what it must not soften -------------------------------------------------
 
 test('it refuses with no reason, and says the refusal is the feature', () => {
@@ -57,7 +61,11 @@ test('it does not claim to be a third exit', () => {
 // --- the refusal that sends you here -----------------------------------------
 
 test('the hook names the command rather than the incantation', () => {
-  assert.match(HOOK, /\/spec-skip "<reason>"/)
+  // UNQUOTED (bug-cancel-blocked-by-gate). The template already quotes
+  // `$ARGUMENTS`, so quotes typed as the refusal once showed cancelled them and
+  // the shell split the reason into words.
+  assert.match(HOOK, /\/spec-skip <reason>/)
+  assert.doesNotMatch(HOOK, /\/spec-skip "<reason>"/)
   assert.match(HOOK, /\/spec-reviewed/)
   // And it hands all three to the operator rather than picking one itself: a
   // hook that told Claude to skip would be the gate lifting itself.

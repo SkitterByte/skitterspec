@@ -475,3 +475,41 @@ test('a refused commit does not clear it', async () => {
     cleanup(dir)
   }
 })
+
+/* ==========================================================================
+ * bug-cancel-blocked-by-gate — a reason in several words
+ * ========================================================================== */
+
+test('a quoted reason that the shell split into words is still one reason', async () => {
+  // RED BEFORE THE FIX. `/spec-skip` wraps `$ARGUMENTS` in quotes, and the
+  // hook's own refusal told the operator to type `/spec-skip "<reason>"` — so
+  // the two sets of quotes cancelled and the shell handed the engine one word
+  // per word. With two or more positionals the first was taken as the spec, and
+  // the skip refused: `spec not found under specs/**: cancelled`.
+  const { dir } = scaffold()
+  try {
+    await cli(dir, 'feat-alpha')
+    await cli(dir, 'arm', 'feat-alpha', '--phase', '2')
+    const skipped = await cli(dir, 'skip', 'cancelled', '—', 'test', 'spec')
+    assert.strictEqual(skipped.code, 0, skipped.out)
+    assert.match(skipped.out, /reason: cancelled — test spec/)
+    assert.strictEqual((await cli(dir, 'gate', 'feat-alpha', '--check')).code, 0)
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('a named spec keeps every word of the reason after it', async () => {
+  // The two-positional form took `args[1]` and dropped the rest, so a split
+  // reason was silently cut to its first word.
+  const { dir } = scaffold({ worktrees: ['beta', 'gamma'] })
+  try {
+    await cli(dir, 'arm', 'feat-alpha', '--phase', '2')
+    const skipped = await cli(dir, 'skip', 'feat-alpha', 'worktree', 'torn', 'down')
+    assert.strictEqual(skipped.code, 0, skipped.out)
+    const json = JSON.parse((await cli(dir, 'gate', 'feat-alpha', '--json')).out)
+    assert.deepStrictEqual(json.log.map((e) => [e.by, e.reason]), [['skip', 'worktree torn down']])
+  } finally {
+    cleanup(dir)
+  }
+})

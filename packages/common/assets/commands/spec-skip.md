@@ -1,6 +1,6 @@
 ---
 description: Move on from a phase without a verdict, with the reason on the record — clears the review gate
-argument-hint: "\"<reason>\""
+argument-hint: "<reason>"
 allowed-tools: Bash({{exec}} skitterspec spec-env review skip:*)
 disable-model-invocation: true
 ---
