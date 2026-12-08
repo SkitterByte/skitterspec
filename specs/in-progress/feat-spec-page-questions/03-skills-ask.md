@@ -2,9 +2,9 @@
 github_issue_id: "#465"
 ---
 
-# Phase 3 — Skills ask through the page 🔄
+# Phase 3 — Skills ask through the page ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** the lifecycle skills post their decision points and wait, proven
 by the asset tests and one real question answered from a phone.
@@ -58,7 +58,7 @@ by the asset tests and one real question answered from a phone.
   node packages/common/bin/skitterspec.js spec-env ask feat-spec-page-questions --claim-since "$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ)"
   ```
 
-- [ ] Start an autonomous run that will stop on a question, answer it from
+- [x] Start an autonomous run that will stop on a question, answer it from
       the phone, and check the run carries on with that answer
 
 ## Notes

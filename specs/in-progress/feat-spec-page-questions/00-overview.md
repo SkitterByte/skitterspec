@@ -226,7 +226,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The question store and its wait | ✅ | [01-ask-engine.md](01-ask-engine.md) |
 | 2 | The spec page | ✅ | [02-spec-page.md](02-spec-page.md) |
-| 3 | Skills ask through the page | 🔄 | [03-skills-ask.md](03-skills-ask.md) |
+| 3 | Skills ask through the page | ✅ | [03-skills-ask.md](03-skills-ask.md) |
 | 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ⬜ | [06-spec-as-page.md](06-spec-as-page.md) |
@@ -262,3 +262,10 @@ None.
   a new spec's first grill has no folder and so no page, and stays in the tab.
 - 2026-12-08 — Follow-up surfaced: a brand-new spec's grill cannot be answered
   from a phone, because the page needs the spec's folder; not in scope here.
+- 2026-12-08 — Phase 3 passed on a phone: a page answer was claimed, and an
+  autonomous run (a throwaway probe spec) stopped on an open decision, took
+  the answer from the page and carried on. The phone test found the claim
+  printing the options again (fixed) and the restart step missing a build.
+- 2026-12-08 — Follow-up surfaced: while a spec is live, `spec-env manual`
+  reads the phase file from the detached worktree, which lags the live
+  checkout; not in scope here.
