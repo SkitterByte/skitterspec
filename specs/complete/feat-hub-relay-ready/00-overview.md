@@ -148,3 +148,5 @@ None.
   reads the spec's own worktree. A live spec's page reads the primary
   checkout, whose HEAD moves with every landing. Tests are in a new
   `env-review-envelope.test.js`.
+- 2026-12-08 — Completed; all phases done, tests green. index and reference
+  re-read against the change and stamped (no edits needed).
