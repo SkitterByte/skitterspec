@@ -40,6 +40,9 @@ row:
   the reader must make, and the **review banner**, only when the run is actually
   waiting on a verdict. The banner, its tier stack and the wait are defined in
   `.claude/skills/spec-diff/review-wait.md`. Read it before rendering one.
+  Where the spec's page is served, the picker's choice is posted to the page
+  instead, under the **question banner** of
+  `.claude/skills/spec-diff/ask-wait.md`, which comes first when both apply.
 
 **An autonomous run reports once**, at its end or its stop, not per phase:
 each phase's rows are already on its snapshot. Ending on `pause`, its banner's
@@ -152,7 +155,10 @@ Do not add prose after the block, invent rows, or emit a second block.
 **Always present.** A recorded `none` is a decision; a missing line is an
 oversight. A follow-up is something this work surfaced that this spec will not
 fix. "Could be tidier" is not a follow-up, and neither is anything already in
-the spec's Open questions. When there is one, offer to `/spec` it on the spot.
+the spec's Open questions. When there is one, offer to `/spec` it on the spot:
+through the spec's page where it is served
+(`.claude/skills/spec-diff/ask-wait.md`), with `Spec it now` and `Not now`,
+and in the tab otherwise, since a `file://` page starts no wait.
 If the offer is declined, write one dated line into the spec's Changelog:
 
 ```

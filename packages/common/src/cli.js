@@ -561,7 +561,7 @@ Usage:
                                                   (advisory — always exits 0)
                                 manual [spec]     the open manual steps, commands verbatim
                                 ask [spec]        a question for the reader, answered on the page or here
-                                                  (--file <q.json> asks · wait --since · answer <id> · --claim-since)
+                                                  (--file <q.json> asks · wait --since · answer <id> · --claim-since [--all])
                                                   (--results <file|->: tick the steps the pasted output marks ok)
                                                   (--script sh|ps prints a run-all script)
                                 status            list provisioned specs + port blocks
@@ -6949,7 +6949,30 @@ async function specEnvAsk(dir, config, positional, flags) {
       const window = passesSince(r.store, flags.claimSince, ask.heldAnswers)
       if (!window.usable) return say(`--claim-since ${flags.claimSince} is not a timestamp — nothing claimed`)
       if (window.codes.length === 0) return say(`no answer has arrived since ${flags.claimSince} — nothing claimed`)
-      if (window.codes.length > 1) return say(`${window.codes.length} answers arrived in that window — claim one by its code rather than guessing between them`)
+      // `--all` CLAIMS EVERY ANSWER IN THE WINDOW, for a batch of questions
+      // posted together (the grill). That chooses nothing: the first answer to
+      // a question wins, so each one here answers a different question. Without
+      // it, two in one window stay a refusal, as a pass's do.
+      if (flags.allAnswers) {
+        let store = r.store
+        const claimed = []
+        for (const c of window.codes) {
+          const one = ask.claimAnswer(store, c, { at: now() })
+          if (!one.question) continue
+          store = one.store
+          claimed.push(ask.answerPayload(one.question))
+        }
+        ask.writeQuestions(out, store)
+        const open = ask.openQuestions(store).map((q) => q.id)
+        if (flags.json) {
+          process.stdout.write(JSON.stringify({ spec: spec.folder, claimed, open }, null, 2) + '\n')
+          return
+        }
+        say(`${spec.folder} — claimed ${claimed.length} answer${claimed.length === 1 ? '' : 's'}${open.length ? `; still open: ${open.join(', ')}` : ''}`)
+        for (const a of claimed) process.stdout.write(ask.formatQuestion(spec.folder, store.questions.find((q) => q.id === a.id)))
+        return
+      }
+      if (window.codes.length > 1) return say(`${window.codes.length} answers arrived in that window — claim one by its code rather than guessing between them, or pass --all for a batch`)
       code = window.codes[0]
     }
     const claimed = ask.claimAnswer(r.store, String(code).trim(), { at: now() })
@@ -10055,6 +10078,7 @@ async function specEnv(rest) {
     else if (args[i] === '--claim-since') flags.claimSince = args[++i]
     else if (args[i] === '--file') flags.file = args[++i] ?? ''
     else if (args[i] === '--option') flags.option = args[++i] ?? ''
+    else if (args[i] === '--all') flags.allAnswers = true
     else if (args[i] === '--text') flags.text = args[++i] ?? ''
     else if (args[i] === '--heartbeat') flags.heartbeat = args[++i]
     else if (args[i] === '--reshow-every') flags.reshowEvery = args[++i]

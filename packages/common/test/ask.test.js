@@ -261,3 +261,30 @@ test('cli: ask wait refuses with no window, and returns on a timeout with nothin
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('cli: two answers in one window refuse a plain claim, and --all claims each to its own question', async () => {
+  const dir = scaffold()
+  try {
+    const since = iso(-1000)
+    await cli(['spec-env', 'ask', 'feat-x', '--file', path.join(dir, 'q.json'), '--dir', dir])
+    await cli(['spec-env', 'ask', 'feat-x', '--file', path.join(dir, 'q.json'), '--dir', dir])
+    await cli(['spec-env', 'ask', 'feat-x', '--file', path.join(dir, 'q.json'), '--dir', dir])
+    const out = path.join(dir, '.spec-env', 'reviews', 'feat-x.html')
+    let store = ask.readQuestions(out, 'feat-x').store
+    store = ask.answerQuestion(store, { id: 'q1', option: 'left', at: iso() }).store
+    store = ask.answerQuestion(store, { id: 'q2', option: 'right', at: iso() }).store
+    ask.writeQuestions(out, store)
+
+    const plain = await cli(['spec-env', 'ask', 'feat-x', '--claim-since', since, '--dir', dir])
+    assert.match(plain.out, /2 answers arrived in that window .* --all for a batch/)
+    assert.strictEqual(ask.heldAnswers(ask.readQuestions(out, 'feat-x').store).length, 2, 'the refusal claimed nothing')
+
+    const all = JSON.parse((await cli(['spec-env', 'ask', 'feat-x', '--claim-since', since, '--all', '--json', '--dir', dir])).out)
+    assert.deepStrictEqual(all.claimed.map((a) => [a.id, a.option]).sort(), [['q1', 'left'], ['q2', 'right']])
+    assert.deepStrictEqual(all.open, ['q3'])
+    const again = await cli(['spec-env', 'ask', 'feat-x', '--claim-since', since, '--all', '--dir', dir])
+    assert.match(again.out, /no answer has arrived since/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

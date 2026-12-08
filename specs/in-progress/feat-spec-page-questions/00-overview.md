@@ -226,7 +226,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The question store and its wait | ✅ | [01-ask-engine.md](01-ask-engine.md) |
 | 2 | The spec page | ✅ | [02-spec-page.md](02-spec-page.md) |
-| 3 | Skills ask through the page | ⬜ | [03-skills-ask.md](03-skills-ask.md) |
+| 3 | Skills ask through the page | 🔄 | [03-skills-ask.md](03-skills-ask.md) |
 | 4 | Questions on the hub | ⬜ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ⬜ | [06-spec-as-page.md](06-spec-as-page.md) |
@@ -257,3 +257,8 @@ None.
 - 2026-12-08 — Phase 2: Review stays the diff page with a tab strip; the
   other tabs are separate script-free pages, and an answer is a plain form
   post. An option may carry a note, per the design.
+- 2026-12-08 — Phase 3: `ask --claim-since --all` added for a batch, since
+  two answers in one window answer different questions. Decision 4 narrowed:
+  a new spec's first grill has no folder and so no page, and stays in the tab.
+- 2026-12-08 — Follow-up surfaced: a brand-new spec's grill cannot be answered
+  from a phone, because the page needs the spec's folder; not in scope here.

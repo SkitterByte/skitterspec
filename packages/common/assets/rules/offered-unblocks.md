@@ -42,6 +42,12 @@ and never add a third option.
 - **`bypass`**: run the command, then carry on.
 - **Cancel**: stop, and record nothing.
 
+**Where the spec's page is served, ask through it**
+(`.claude/skills/spec-diff/ask-wait.md`): the two options in that order, the
+label verbatim and no `hint` on either, so neither reads as recommended. Then
+end the turn waiting, and act on the claimed answer as on a pick. A `file://`
+page starts no wait: ask in the tab as before.
+
 ### A worked `satisfy`: the gap between release branches
 
 Under `baseBranchPattern`, the gap between release branches refuses with:
@@ -58,7 +64,8 @@ Run the command, then retry the command that refused.
 
 ## A bypass is offered once per obligation
 
-Spend the offer by recording it **when you raise the picker**, for example
+Spend the offer by recording it **when you raise the picker**, or post it to
+the page, which raises it too. For example
 `skitterspec spec-env review gate <spec> --offered`. After that the engine
 declares no offer for the same arming. It counts as spent once it is raised,
 even if declined. **Do not spend it by reading**: `review gate --json` on every

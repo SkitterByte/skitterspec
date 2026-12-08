@@ -93,6 +93,13 @@ On a stop:
 2. End exactly as a supervised phase would: the `⏸`/`❌`/`⚠️` block `SKILL.md`
    names for that case, then (where a page was rendered) arm the gate and wait.
    For a blocker or epic wait, nothing was built, so there is no page.
+   **A decision the spec left open is asked, not only reported.** Post it to
+   the spec's page as `.claude/skills/spec-diff/ask-wait.md` says, with the
+   defensible answers as options and the one you would pick first, marked
+   `Recommended`, then end under the question banner. A claimed answer is
+   recorded in the spec's Changelog and the loop carries on with it, as it
+   would after `Commit & Continue`. A `file://` page starts no wait: report the
+   stop, ask in the tab, and wait for `/spec-next`.
 3. **The run stays active.** When the operator presses `Commit & Continue`, or
    types `/spec-next`, `run resolve` returns the run's own mode and ending
    (`modeFrom: "run"`), and the loop picks up where it stopped. `/spec-auto off`

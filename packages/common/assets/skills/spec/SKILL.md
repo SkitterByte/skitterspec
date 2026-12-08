@@ -64,6 +64,14 @@ not write the spec until this is resolved.
   one) rather than spending a round trip on each. When an answer would change
   what you ask next, ask that one alone and wait for it. Give your
   **recommended answer** either way.
+- **Where the spec's page is served, the batch goes through it**
+  (`.claude/skills/spec-diff/ask-wait.md`): one post per question, the
+  recommendation first with `Recommended` in its `hint`, then the question
+  banner and the wait. Claim with `--all`, and wait again on the same window
+  while any is open. That needs the spec's folder to exist, so it applies
+  once Phase B has written it (a question raised while reviewing the draft),
+  and to a spec being re-grilled. **A new spec's first grill has no page yet**,
+  and a `file://` page starts no wait: use the multi-question tool as above.
 - If a question can be answered by **reading the codebase, read it** instead of
   asking. Verify endpoints/models/files actually exist before relying on them.
 - Cover, at minimum, the areas that apply:
