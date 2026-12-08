@@ -7,59 +7,54 @@ github_issue_id: "#470"
 > Spec: [00-overview.md](00-overview.md)
 
 **Goal:** a reader can work a spec's manual steps from its page alone, copying
-each script and pasting each result back, proven by `spec-steps.test.js` and
+each script and sending each result back, proven by `spec-steps.test.js` and
 one real run from a phone.
+
+Builds on `feat-manual-steps-inline`, which already reads a phase's open steps
+and their scripts (`env/manual.js`), draws the Steps panel with Copy on the
+review page and the hub, prints the run-all scripts, and ticks steps from
+pasted run-all output (`spec-env manual --results`). This phase adds what that
+spec did not: every phase's steps at once, a result sent from the page per
+script, and Done from the page. Waiting on a result while the session is
+alive, judging it, and the extra step shapes are phase 7.
 
 ## Tasks
 
-- [ ] Add `env/steps.js`: read every open step from `## Manual steps` and
-      `## Proof` across the phase files, with its fenced scripts, and read a
-      proof's `Query:` file into the step
-- [ ] Add the `Result:` line to the phase grammar in `env/phases.js`, and to
-      `assets/rules/spec-format.md` and the `/spec` template, with the
-      where, what and expected wording for a step
-- [ ] Render Steps to `design/PStep*.html` and `DStep*.html`: one step per
-      screen on a phone with an index (`PStepIndex`), the list beside the
-      step on a desktop; each script in full with its language label
-- [ ] Add the result box under each script that wants one, and the Done
-      control; POST both to the review server, admitted by the token
-- [ ] Add the `<spec>.steps.json` store: keyed by phase, step and script,
-      bounded size, validated like a pass; a corrupt store shows steps and
-      takes nothing
-- [ ] Add the problem kind: "Something went wrong" on every step that sends
-      something back, the `{kind, reason, text}` post, a replacement script
-      marked under the old one, and earlier attempts kept
-      (`PStepWrong`, `PStepWrongFix`, `PStepFail`, `PStepWaitWrong`)
-- [ ] Add the page script: Copy, Paste where the clipboard is available,
-      drafts in `localStorage`, and the message blanks filling the preview
-      (`PStepMessage`); the form still works with script off
+- [ ] Extend `env/manual.js` to read every open step across the phase files
+      in phase order, not only the first phase that owes them, and a
+      `## Proof` as a step whose `Query:` file is read inline (a missing file
+      is named, and the step still shown)
+- [ ] Add the `Result:` line to the phase grammar (`env/phases.js`),
+      `assets/rules/spec-format.md` and the `/spec` template: a step that
+      wants a result back, with what a good one looks like
+- [ ] Add the `<spec>.steps.json` store on `env/sidecar.js`: Done presses and
+      results keyed by phase, step and script, bounded, validated like an
+      answer; a corrupt store still shows the steps and takes nothing
+- [ ] Add the Steps tab to the spec page, first in the tab order (decision
+      22), shown only when a step is open: one step per screen on a phone
+      with an index (`PStepIndex`, `PStepScript`), the list beside the step on
+      a desktop (`DStepScript`), each script in full with its language label
+      and Copy, reusing the panel's copy blocks
+- [ ] Under each script whose step has a `Result:` line, a result box; on
+      each step, Done. Both are plain form posts to a token-admitted
+      `<spec>/step` route on the review server, forwarded by the hub
 - [ ] Keep a proof's Passed disabled until a result is in (`PStepProof`)
-- [ ] Mark a step "at the desk" when it carries a shell script
-- [ ] Add `spec-env steps <spec> --json`, and have `/spec-next` and
-      `/spec-resume` apply what is waiting: tick, write the result, commit
-- [ ] Add `spec-env steps wait <spec> --since` and `--claim-since`, sharing
-      the ask wait; have `/spec-next` end a manual-steps stop waiting on it
-- [ ] On a claimed result, have the skill judge it against the step's
-      expected value and record pass, fail or problem with one line of why, shown
-      under the result on the page
-- [ ] Have the skills write a step found mid-run into `## Manual steps`
-      before telling the reader about it
-- [ ] Add the `text` block (a message to send, blanks named) and the
-      `Waiting on:` line to the grammar, the format rule and the page
-- [ ] Show open steps under Needs you on the hub, with a link to the Steps
-      section
+- [ ] Mark a step "at the desk" when it carries a shell script (decision 28)
+- [ ] Add `spec-env steps <spec> --json` (the store, with each entry's step),
+      and have `/spec-next` and `/spec-resume` apply what is waiting: tick the
+      step, write the result under its `Result:` line (a proof's `Actual` and
+      `evidence/`), commit, and say the tick was the reader's
+- [ ] On the hub, a spec with open steps links to its Steps tab; the panel
+      stays only where the page is not served
 - [ ] Add `packages/common/test/spec-steps.test.js`, with the stays-silent
-      cases: no manual steps, a step with no script, a query file that is
-      missing (named, and the step still shown)
+      cases: no manual steps (no Steps tab), a step with no script, a query
+      file that is missing (named, the step still shown), a corrupt store
 - [ ] Update `docs/review.html` and `docs/hub.html` and run
       `node scripts/docs-freshness.js verify review hub`
 - [ ] Run `pnpm build` and `pnpm test`; green before the phase is done
 
 ## Manual steps
 
-- [ ] With a run stopped at its manual steps and its tab left alone, paste
-      a result on the phone and check the page shows pass or fail and the
-      next step, without touching the terminal
 - [ ] On the phone, open a spec with a SQL step and a proof: copy the script
-      from the page, paste a result back, press Done, then run `/spec-resume`
+      from the page, send a result back, press Done, then run `/spec-resume`
       and check the phase file holds the tick and the result

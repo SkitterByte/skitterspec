@@ -230,6 +230,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 4 | Questions on the hub | ✅ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ⬜ | [06-spec-as-page.md](06-spec-as-page.md) |
+| 7 | Steps answered while the run waits | ⬜ | [07-steps-live.md](07-steps-live.md) |
 
 ## Open questions
 
@@ -272,3 +273,10 @@ None.
 - 2026-12-08 — Phase 4: open questions are a new next action, `answer`,
   ranked after a waiting pass. The hub forwards an answer posted from the
   embedded spec page, its second forwarded write.
+- 2026-12-08 — Phase 5 re-scoped onto `env/manual.js`, which
+  `feat-manual-steps-inline` landed today with the step reader, the Steps
+  panel and Copy, the run-all scripts and `--results`. Phase 5 keeps every
+  phase's steps on one Steps tab, a result per script, Done from the page and
+  the agent applying them. The live wait, judging a result, the problem kind,
+  the page script and the `text` and `Waiting on:` shapes move to a new
+  phase 7, after the spec-as-page phase.
