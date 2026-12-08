@@ -155,3 +155,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-08 — Phase 3: a step is ticked only by its own `ok` marker and only
   when its words still match the script's header; markers are read at the end
   of a line, because a piped run puts the confirm prompt on the marker's line.
+- 2026-12-08 — Completed; all phases done, tests green.
