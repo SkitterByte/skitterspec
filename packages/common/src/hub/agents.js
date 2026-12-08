@@ -85,6 +85,9 @@ function agentOf(beat, now = new Date()) {
     state,
     at: new Date(at).toISOString(),
     ageMs: age,
+    // The instant this was judged at, so a page drawn from it says "since
+    // 08:37" against the same clock that called it gone, not today's.
+    asOf: now.toISOString(),
     // `on` is the only word that draws anything (decision 9): `unknown`
     // proves nothing, and nothing is ever said for it.
     remote: beat.remote === 'on',

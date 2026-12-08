@@ -188,7 +188,7 @@ function agentState(a, now = new Date()) {
 }
 
 /** The chip a card's agent slot holds, and the remote chip beside it. */
-function agentSlotHtml(a, now = new Date()) {
+function agentSlotHtml(a, now = a && a.asOf ? new Date(a.asOf) : new Date()) {
   if (!a) return ''
   return `<span class="chip ${AGENT_CHIP[a.state]}">${esc(agentState(a, now))}</span>${remoteHtml(a)}`
 }
