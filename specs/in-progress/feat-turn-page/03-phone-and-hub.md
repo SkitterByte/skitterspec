@@ -34,3 +34,11 @@ current item; proven by `spec-page.test.js` and `hub-page.test.js`.
   - Where: the hub on a phone, a spec in Needs you
   - Result: the card moves to Running, "Reading your answer", then back to
     Needs you with the next item's type, or off the list when done
+
+  - Sent from the page, 2026-12-09 13:51 UTC:
+
+  ```result
+  Here's my answer
+  ```
+
+  - Judged problem: Not a fail, but it doesn't say what the card showed, and the hub running now is the installed engine, which can't show the new card words. A hub running this branch is needed to check it.
