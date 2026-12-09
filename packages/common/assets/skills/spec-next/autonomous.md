@@ -113,7 +113,10 @@ worse than one that waits.
 
 `run status --json` names the ending. Then:
 
-- **`pause`.** Render the final page, arm the gate for the last phase, and wait
+- **`pause`.** Post your turn with
+  **one review item covering every phase the run built**
+  (`{ "phases": [2, 3, 4] }`), as
+  `.claude/skills/spec-diff/turn.md` says. Then render the final page, arm the gate for the last phase, and wait
   exactly as `SKILL.md` §5 does:
 
   ```

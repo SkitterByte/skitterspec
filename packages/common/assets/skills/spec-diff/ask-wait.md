@@ -4,6 +4,10 @@ Read this before putting a decision point to the reader, from any skill. It is
 the question's twin of `review-wait.md`: post, show the banner, wait, claim.
 The report block itself is in `.claude/rules/spec-reports.md`.
 
+**Post your turn first, and take it after every answer** (`turn.md`): the
+ordered list of what you need, so the page shows one item at a time. This
+file's wait is the one for the turn's current item.
+
 ## Which questions go through the page
 
 **Only a skill's decision points**, the ones that name this file:
@@ -94,6 +98,8 @@ question, numbered `q1`, `q2`, with its options.
 3. Act on `claimed`: `option` is the value picked, `label` its words, and
    `answer` the reader's note or own words. A batch with questions still open
    waits again on the **same** `--since`.
+4. Where a turn is posted, take your turn (`turn.md`, *After every item*):
+   post it again with `--reply`, then wait on its new current item.
 
 ## Steps sent from the page
 
@@ -119,8 +125,10 @@ each result, Done, problem or sent message wakes the run.
    `replaced`, and say so. A step found mid-run goes into the phase file too,
    never only into the chat. A Done press needs no verdict.
 4. Apply and commit: `spec-env steps <spec> --apply`, then commit what it
-   names as `docs(spec): steps from the page — <spec>`. With steps still open,
-   wait again on a **new** `--since`; with none, carry on with the phase.
+   names as `docs(spec): steps from the page — <spec>`. Then take your turn
+   (`turn.md`, *After every item*): post it again with `--reply`. With steps
+   still open, wait again on a **new** `--since`; with none, carry on with the
+   phase.
 
 Its banner is the question banner's shape, headed
 `## ⏸ Steps waiting: <N> open` and pointing at the Steps tab

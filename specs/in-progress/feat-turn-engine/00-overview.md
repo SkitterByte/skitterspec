@@ -139,7 +139,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The turn file, its verbs and its order rule | ✅ | [01-turn-file.md](01-turn-file.md) |
 | 2 | Picked up, the wait stamp and the hub groups | ✅ | [02-picked-up.md](02-picked-up.md) |
-| 3 | The skills post their turn | ⬜ | [03-skills.md](03-skills.md) |
+| 3 | The skills post their turn | ✅ | [03-skills.md](03-skills.md) |
 
 ## Open questions
 
@@ -165,3 +165,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   and `unread` (Needs you, Look). The hub's board is cached, so a card can
   lag a state by its cache time; `feat-turn-page`'s polling reads the turn
   directly.
+- 2026-12-09 — Phase 3: the rule lives in one shared file,
+  `spec-diff/turn.md`, which `ask-wait.md`, `review-wait.md`, `spec-next`
+  and `autonomous.md` point at, rather than being restated in each. A
+  manual-steps stop's turn holds the steps alone; the phase's review joins
+  only once the phase has ended.

@@ -407,7 +407,9 @@ named in `Notes` with its reason, and is asked about like any open step.
 Then list only what is still open. `nothing waiting from the page` says
 nothing in the report.
 
-**Where the page is served, the stop waits on the steps as well.** After
+**Where the page is served, the stop waits on the steps as well.** Post
+your turn first, its items the open steps in order and no review item, as
+`.claude/skills/spec-diff/turn.md` says. After
 the render, start the steps wait beside the review wait and end the turn
 under the steps banner: each result sent from the page wakes the run, which
 judges it, says on the page whether it passed, and waits again until the
@@ -583,6 +585,11 @@ one, which is where a reader deciding whether to commit will look.
 gate: the phase is finished, so `Commit` and `Commit & Continue` are the right
 verbs for it. A render part-way through a run takes `--buttons midrun` and
 offers `Continue` instead; `/spec-diff` owns that case.
+
+**Then post your turn** (`.claude/skills/spec-diff/turn.md`), so
+the page shows the review as the one thing left: a `review` item for this
+phase, after any question you still need answered. After the verdict, post it
+again with `--reply`.
 
 **Then arm the gate**, so the phase now owes a verdict:
 

@@ -75,6 +75,11 @@ reviewers goes in the banner.
 
 **The wait is the engine's command. Do not write one.**
 
+Where the reader is asked for more than the verdict, post your turn first
+(`turn.md`): the review is its last item, and this wait runs once it is the
+current one. After the verdict is claimed and routed, post the turn again
+with `--reply` before anything else waits.
+
 1. Note the moment you start waiting, as an ISO timestamp.
 2. Run `skitterspec spec-env review wait <spec> --since <timestamp>` under the
    harness's persistent watch primitive where it has one (Claude Code:
