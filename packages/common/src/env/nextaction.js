@@ -131,6 +131,20 @@ function nextAction(a) {
     }
   }
 
+  // A STOP ON THE PERSON'S STEPS (bug-steps-not-needs-you): the agent's turn
+  // says its current item is manual steps, or a proof only a person passes.
+  // Read before the gate and before `dirty`, because such a stop never arms
+  // the gate (the phase did not end) and always leaves the phase's code
+  // uncommitted, so `dirty` used to file it as building.
+  // WHAT WOULD FOOL THIS: a turn left posted after its steps were done
+  // elsewhere. The turn derives its current item from the answer files, so
+  // only steps done outside the page (ticked by hand) can lag, and the cost
+  // is a row asking for steps someone already did, which is the side to err on.
+  const cur = a.turn && a.turn.current
+  if (cur && (cur.type === 'steps' || cur.type === 'proof')) {
+    return { verb: 'steps', state: `${progress} · steps waiting`, command: null, link: null, why: cur.title ? `do: ${cur.title}` : 'do the steps on its page' }
+  }
+
   // `off` is a project that set `review.required: false` — silence, not a
   // finding, so it falls through to the rest of the precedence.
   if (a.gate === 'unreadable') return tell(progress, 'the review gate is not readable')

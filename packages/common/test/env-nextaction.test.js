@@ -473,3 +473,46 @@ test('readNextInputs: an armed gate reads its page\'s open notes, phase and butt
   fs.writeFileSync(out.replace(/\.html$/, '.gate.json'), JSON.stringify({ version: 1, spec: 'feat-a', armed: false }))
   assert.strictEqual(readNextInputs(base).page, null, 'nothing is read where no verdict is owed')
 })
+
+// ── bug-steps-not-needs-you ──────────────────────────────────────────────────
+// Seen 2026-12-09 on feat-hub-address phase 3: /spec-next stopped at its
+// manual steps and posted a turn whose current item was the steps, but the
+// board filed the row under Running as "building — nothing to run yet". A
+// manual-steps stop never arms the gate and always leaves the phase's code
+// uncommitted, so the dirty tree won before the turn was ever read.
+const stepsTurn = (type = 'steps') => ({ turn: 6, current: { id: 'p3s1', type, title: 'Scan the code' }, more: 0, status: null })
+
+test('a turn waiting on the person\'s steps is Needs you, even with a dirty tree', () => {
+  const { groupOf, actionTypeOf } = require('../src/env/inflight.js')
+  const a = nextAction(flying({ dirty: 14, turn: stepsTurn() }))
+  assert.strictEqual(a.verb, 'steps')
+  assert.match(a.state, /phase 2 of 3/)
+  const row = { found: true, bucket: 'in-progress', next: a }
+  assert.strictEqual(groupOf(row), 'needsYou')
+  assert.strictEqual(actionTypeOf(row), 'steps')
+})
+
+test('a turn waiting on a proof is Needs you too', () => {
+  const a = nextAction(flying({ dirty: 3, turn: stepsTurn('proof') }))
+  assert.strictEqual(a.verb, 'steps')
+})
+
+// STAYS SILENT: a turn whose current item is the review, or no turn at all,
+// leaves a dirty tree reading as building, as it always did.
+test('a dirty tree with no turn waiting on steps is still building', () => {
+  assert.strictEqual(nextAction(flying({ dirty: 4 })).verb, 'building')
+  assert.strictEqual(nextAction(flying({ dirty: 4, turn: stepsTurn('review') })).verb, 'building')
+  assert.strictEqual(nextAction(flying({ dirty: 4, turn: { turn: 2, current: null, more: 0, status: null } })).verb, 'building')
+})
+
+// An answer in flight still outranks it: the reader has done their part.
+test('a steps answer already sent reads as reading, not steps', () => {
+  const t = { ...stepsTurn(), status: { state: 'sent' } }
+  assert.strictEqual(nextAction(flying({ dirty: 4, turn: t })).verb, 'reading')
+})
+
+test('a steps row says in words that it waits on the person', () => {
+  const { sentenceOf } = require('../src/env/inflight.js')
+  const a = nextAction(flying({ dirty: 2, turn: stepsTurn() }))
+  assert.strictEqual(sentenceOf({ found: true, bucket: 'in-progress', next: a }), 'Phase 2 of 3 waits on steps only you can do.')
+})

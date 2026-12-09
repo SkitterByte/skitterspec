@@ -156,7 +156,7 @@ function groupOf(row) {
  * a Check, never a Question.
  */
 const ACTION_TYPES = Object.freeze(['question', 'review', 'steps', 'pickup', 'continue', 'complete', 'check', 'look'])
-const TYPE_OF = Object.freeze({ answer: 'question', verdict: 'review', claim: 'pickup', next: 'continue', complete: 'complete', due: 'check', ask: 'check' })
+const TYPE_OF = Object.freeze({ answer: 'question', steps: 'steps', verdict: 'review', claim: 'pickup', next: 'continue', complete: 'complete', due: 'check', ask: 'check' })
 
 /**
  * A Needs you row's action type; null for a row in any other group.
@@ -224,6 +224,8 @@ function sentenceOf(row) {
       return /^asked: /.test(n.why || '') ? ending(`A question waits for you: ${n.why.replace(/^asked: /, '')}`) : ending(sentenceCase(n.why || 'Questions wait for you'))
     case 'verdict':
       return `${phase} is built and waits for your verdict.`
+    case 'steps':
+      return `${phase} waits on steps only you can do.`
     case 'claim':
       return /passes waiting/.test(n.state || '') ? 'Verdicts are waiting to be picked up.' : 'A verdict is waiting to be picked up.'
     case 'complete':
