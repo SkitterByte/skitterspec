@@ -2,9 +2,9 @@
 github_issue_id: "#498"
 ---
 
-# Phase 2 — Waiting, not picked up, plan changed, done 🔄
+# Phase 2 — Waiting, not picked up, plan changed, done ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** after an answer the page follows the agent through its turn and
 moves on by itself; proven by `spec-page.test.js` and a live check.
@@ -29,7 +29,7 @@ moves on by itself; proven by `spec-page.test.js` and a live check.
 
 ## Manual steps
 
-- [ ] Answer a question from the spec page and watch it through
+- [x] Answer a question from the spec page and watch it through
   - Where: a spec with a turn posted and its agent waiting, on the desktop.
     Two things must be in place first, or there is nothing to answer: a
     review server started from this branch (the installed engine has no
@@ -45,6 +45,11 @@ moves on by itself; proven by `spec-page.test.js` and a live check.
   ```
 
   - Judged problem: Not a fail: this spec has no question posted to answer, and the server running is the installed engine without the turn view. I've added the setup to the step.
-- [ ] Answer one with the agent's tab closed
+- [x] Answer one with the agent's tab closed
   - Where: the same spec, its session ended
   - Result: the amber box at once, with `/spec-resume <spec>`
+  - 2026-12-09: run on a branch server (port 7762). Step 1's answer went
+    Sent 13:21:48.319, Picked up 0.18s later, then Replying once claimed,
+    and the page moved on to the next question after the re-post. Step 2
+    showed the amber box with `/spec-resume feat-turn-page`, confirmed by
+    the reader.
