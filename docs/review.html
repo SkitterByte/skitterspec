@@ -12,10 +12,12 @@ covers:
   - packages/common/assets/rules/spec-reports.md
   - packages/common/src/env/run.js
   - packages/common/src/env/report.js
+  - packages/common/src/env/specpage.js
+  - packages/common/src/env/steps.js
   - packages/common/src/env/runpage.js
   - packages/common/assets/skills/spec-next/autonomous.md
   - packages/common/assets/hooks/run-compact.cjs
-verified: eeb62a9b0c14
+verified: 76e20ed58f3e
 -->
 <html lang="en">
 <head>
@@ -691,7 +693,7 @@ verified: eeb62a9b0c14
     <div class="section-head reveal">
       <div class="eyebrow">One page per spec</div>
       <h2>Questions, the review, a summary and the history, under one address.</h2>
-      <p class="lede">A served page has tabs: <b>Questions</b> and <b>Review</b>, the two that can need you, then <b>Summary</b> and <b>History</b>. The address opens on the first that needs you: an open question, otherwise the review. <b>Review</b> is the diff page as it always was. <b>Questions</b> shows each question a skill has asked while it runs, with its options and a box for a note or your own words; <b>Send</b> records the answer, and the waiting agent picks it up the way it picks up a verdict. The first answer wins. A second, from the page or the terminal, is refused rather than merged. <b>Summary</b> shows the latest report and where each phase stands, and after two hours away it starts with what changed since you last looked. <b>History</b> lists every phase's report, every verdict and every answered question, newest first. None of it is stored for the page: it is read from the same files the review already keeps. A page written to a file has no tabs, because it has no server to answer.</p>
+      <p class="lede">A served page has tabs: <b>Steps</b>, <b>Questions</b> and <b>Review</b>, the three that can need you, then <b>Summary</b> and <b>History</b>. <b>Steps</b> is there only while a manual step or a proof is open. The address opens on the first that needs you: the steps a phase in progress has stopped at, then an open question, otherwise the review. <b>Review</b> is the diff page as it always was. <b>Questions</b> shows each question a skill has asked while it runs, with its options and a box for a note or your own words; <b>Send</b> records the answer, and the waiting agent picks it up the way it picks up a verdict. The first answer wins. A second, from the page or the terminal, is refused rather than merged. <b>Steps</b> lists every open manual step of every unfinished phase, in phase order, and each phase's open proof, with its query file shown inline (a file that is not there is named, and the step still shown). A step opens as one screen on a phone, and beside the list on a desktop: each script in full with its language and <b>Copy</b> (shown only where the browser lets a page write the clipboard), the step's <code>Where:</code>, and an <b>At the desk</b> mark on a step that runs a shell script. Under each script whose step has a <code>Result:</code> line there is a box to send what it printed, and every step has <b>Done</b>. A proof's <b>Passed</b> stays disabled until its result is in. These are plain form posts to <code>&lt;spec&gt;/step</code>, admitted by the token like a verdict, and they write the spec's <code>.steps.json</code> store and nothing else: the page never writes the repo. The next <code>/spec-next</code> or <code>/spec-resume</code> runs <code>skitterspec spec-env steps &lt;spec&gt; --apply</code>, which ticks each step pressed Done, writes each result under its <code>Result:</code> line, fills a proof's <code>Actual</code> and <code>evidence/</code>, and commits, saying the tick was yours. A press for a step whose words have changed since is not applied, and a store that cannot be read is said on the tab and takes nothing. A sent result is committed with the spec, so the box asks you to leave out secrets. <b>Summary</b> shows the latest report and where each phase stands, and after two hours away it starts with what changed since you last looked. <b>History</b> lists every phase's report, every verdict and every answered question, newest first. None of it is stored for the page: it is read from the same files the review already keeps. A page written to a file has no tabs, because it has no server to answer.</p>
     </div>
   </div>
 </section>

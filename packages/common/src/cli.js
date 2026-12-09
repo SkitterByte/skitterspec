@@ -47,6 +47,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'stage',
   'checks',
   'manual',
+  'steps',
   'ask',
   'status',
   'resolve',
@@ -560,10 +561,12 @@ Usage:
                                 checks [spec]     run complete.checks in the spec's worktree
                                                   (advisory — always exits 0)
                                 manual [spec]     the open manual steps, commands verbatim
-                                ask [spec]        a question for the reader, answered on the page or here
-                                                  (--file <q.json> asks · wait --since · answer <id> · --claim-since [--all])
                                                   (--results <file|->: tick the steps the pasted output marks ok)
                                                   (--script sh|ps prints a run-all script)
+                                steps [spec]      results and presses sent from the page's Steps tab
+                                                  (--apply writes them into the phase files · --json)
+                                ask [spec]        a question for the reader, answered on the page or here
+                                                  (--file <q.json> asks · wait --since · answer <id> · --claim-since [--all])
                                 status            list provisioned specs + port blocks
                                 resolve <spec>    print resolved slug/type/branch/paths
                                 title             what a session standing in --dir should be
@@ -3390,7 +3393,19 @@ function resolveSpecWithWorktree(dir, config, specArg) {
   // one of them answer for this spec would swap one wrong branch's view for
   // another's. A worktree left behind by a declined teardown can still answer
   // with a stale bucket — that is a leftover to prune, not a lookup to distrust.
-  const preferDirs = worktreeGuess === dir ? [] : [worktreeGuess]
+  //
+  // A SPEC LIVE IN THE PRIMARY CHECKOUT IS READ THERE (feat-spec-page-questions
+  // phase 5). `/spec-live` hands its branch to the primary checkout and leaves
+  // the worktree detached at the commit it was on, so the worktree's files go
+  // stale with the first edit made live. Only a positive signal turns this on:
+  // the live receipt names this spec AND the primary checkout is on the branch
+  // it names. A receipt left behind after the checkout moved on reads as not
+  // live, and the worktree is preferred as before.
+  const receipt = readReceipt(dir, config)
+  const liveHere = Boolean(
+    receipt && receipt.spec === path.basename(specArg) && receipt.branch && currentBranch(gitReader(dir)) === receipt.branch,
+  )
+  const preferDirs = worktreeGuess === dir || liveHere ? [] : [worktreeGuess]
   // A SPECLESS BRANCH RESOLVES TOO, on the registry's word and nothing else.
   // `/no-spec` work has a worktree and a branch and no document under
   // `specs/**`, so every verb below — down, integrate, review, resolve, status —
@@ -3399,7 +3414,7 @@ function resolveSpecWithWorktree(dir, config, specArg) {
   // consults it only after the folder search has come up empty, and only for a
   // name the engine itself wrote down.
   return resolveSpec(specArg, dir, config, {
-    searchDirs,
+    searchDirs: liveHere ? searchDirs.filter((p) => p !== worktreeGuess) : searchDirs,
     preferDirs,
     specless: speclessMap(dir, config),
   })
@@ -6510,6 +6525,45 @@ function specEnvManual(dir, config, specArg, flags = {}) {
     return
   }
   process.stdout.write(formatManual(spec.folder, found))
+}
+
+// `spec-env steps [spec] [--apply] [--json]` — what was sent from the spec
+// page's Steps tab (feat-spec-page-questions phase 5): results, Done and
+// Passed. Bare, it lists what is waiting; `--apply` writes it into the phase
+// files (a tick, a result under its script, a proof's Actual and evidence) and
+// never commits, so the skill that ran it commits and says the tick was the
+// reader's. A store that will not parse is reported and nothing is applied.
+function specEnvSteps(dir, config, specArg, flags = {}) {
+  const spec = resolveSpecWithWorktree(dir, config, specArg)
+  const steps = require('./env/steps.js')
+  const out = reviewOutPath(dir, spec.folder)
+  const read = steps.readSteps(out, spec.folder)
+  if (read.corrupt) {
+    if (flags.json) process.stdout.write(JSON.stringify({ spec: spec.folder, corrupt: true, entries: [] }, null, 2) + '\n')
+    else process.stderr.write(steps.formatSteps(spec.folder, { corrupt: true }))
+    process.exitCode = 1
+    return
+  }
+  if (flags.applySteps) {
+    if (!spec.path) {
+      process.stderr.write(`spec-env steps: ${spec.folder} — its folder could not be found, so nothing was applied.\n`)
+      process.exitCode = 1
+      return
+    }
+    const res = steps.applySteps(spec.path, out, spec.folder)
+    const rel = (f) => path.relative(spec.worktreePath || dir, f) || f
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, applied: res.applied, skipped: res.skipped, files: res.files.map(rel) }, null, 2) + '\n')
+      return
+    }
+    process.stdout.write(steps.formatSteps(spec.folder, { applied: { ...res, files: res.files.map(rel) } }))
+    return
+  }
+  if (flags.json) {
+    process.stdout.write(JSON.stringify({ spec: spec.folder, waiting: steps.waitingEntries(read.store), entries: read.store.entries }, null, 2) + '\n')
+    return
+  }
+  process.stdout.write(steps.formatSteps(spec.folder, { store: read.store }))
 }
 
 // `spec-env manual <spec> --results <file|->`: the run-all output, pasted back.
@@ -10089,6 +10143,7 @@ async function specEnv(rest) {
     else if (args[i] === '--phase') flags.phase = args[++i]
     else if (args[i] === '--script') flags.script = args[++i]
     else if (args[i] === '--results') flags.results = args[++i] ?? ''
+    else if (args[i] === '--apply') flags.applySteps = true
     else if (args[i] === '--on') flags.on = args[++i] ?? ''
     else if (args[i] === '--in') flags.in = args[++i] ?? ''
     else if (args[i] === '--record-primary') flags.recordPrimary = true
@@ -10325,6 +10380,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'manual':
       specEnvManual(dir, config, positional[0], flags)
+      break
+    case 'steps':
+      specEnvSteps(dir, config, positional[0], flags)
       break
     case 'ask':
       await specEnvAsk(dir, config, positional, flags)

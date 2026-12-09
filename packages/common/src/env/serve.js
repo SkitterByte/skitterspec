@@ -107,6 +107,9 @@ function routeFor(url, { token = null } = {}) {
     // THE ANSWER ROUTE (feat-spec-page-questions): POST-only, admitted by the
     // token in the path as a pass is. A GET here is not a page.
     if (segments[1] === 'answer') return { kind: 'answer', spec: segments[0] }
+    // THE STEP ROUTE (phase 5): a result, a Done or a Passed from the Steps
+    // tab. POST-only, admitted by the token like the answer route.
+    if (segments[1] === 'step') return { kind: 'step', spec: segments[0] }
     const m = /^phase-(\d+)$/.exec(segments[1])
     if (m) return { kind: 'snapshot', spec: segments[0], phase: Number(m[1]) }
     return { kind: 'notfound' }
@@ -135,7 +138,10 @@ function routeFor(url, { token = null } = {}) {
   // `?tab=` picks the spec page's tab; anything unknown falls back to the
   // default in `pickTab`, so it is passed through as read.
   const tab = query.get('tab')
-  return tab === null ? { kind: 'spec', spec: segments[0], branch } : { kind: 'spec', spec: segments[0], branch, tab }
+  // `&step=5.2` names one step on the Steps tab (phase 5); it rides only with a tab.
+  const step = query.get('step')
+  if (tab === null) return { kind: 'spec', spec: segments[0], branch }
+  return step === null ? { kind: 'spec', spec: segments[0], branch, tab } : { kind: 'spec', spec: segments[0], branch, tab, step }
 }
 
 function escapeHtml(s) {
@@ -539,12 +545,35 @@ function receiveAnswer(spec, dir, body) {
 }
 
 /**
+ * A result, a Done or a Passed from the Steps tab (phase 5). Writes the steps
+ * store and nothing else: the page never writes the repo (decision 12). The
+ * press is checked against the spec's steps as they read now, so a step done
+ * since the page was drawn is refused, not stored. A store that will not parse
+ * is refused rather than written over. null, a 404, for a spec this server
+ * cannot resolve.
+ */
+function receiveStep(spec, dir, body) {
+  if (!spec) return null
+  const steps = require('./steps.js')
+  const { guide } = require('./manual.js')
+  const out = reviewOutPath(dir, spec.folder, null)
+  const read = steps.readSteps(out, spec.folder)
+  if (read.corrupt) return { error: 'the steps store is not readable JSON, so nothing was recorded' }
+  const g = spec.path ? guide(spec.path) : null
+  if (!g) return { error: 'the spec\'s phase files could not be read, so nothing was recorded' }
+  const res = steps.addStepEntry(read.store, g, body)
+  if (!res.ok) return { error: res.reason }
+  if (!res.repeat) steps.writeSteps(out, res.store)
+  return { id: res.entry.id, phase: res.entry.phase, step: res.entry.step }
+}
+
+/**
  * The spec page for one request: the tab asked for, or the first that needs
  * the reader (feat-spec-page-questions). Review is the diff page with the tab
  * strip on top; the other tabs are their own small pages. Every response sets
  * the cookie "Since you were here" counts from, after reading the old one.
  */
-function specPageFor(dir, config, spec, { branch = false, tab = null, cookie = '', error = null } = {}) {
+function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, cookie = '', error = null } = {}) {
   if (!spec) return null
   const ask = require('./ask.js')
   const page = require('./specpage.js')
@@ -552,12 +581,16 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, cookie = '
   const out = reviewOutPath(dir, spec.folder, null)
   const qs = ask.readQuestions(out, spec.folder)
   const openQuestions = qs.corrupt ? 0 : ask.openQuestions(qs.store).length
-  const chosen = page.pickTab(tab, { openQuestions })
+  // The open steps (phase 5), read from the spec's own folder per request.
+  const manual = require('./manual.js')
+  const g = spec.path ? manual.guide(spec.path) || [] : []
+  const openSteps = manual.guideCount(g)
+  const chosen = page.pickTab(tab, { openQuestions, openSteps, stepsNeed: manual.guideNeedsReader(g) })
   const now = new Date()
   const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
 
   if (chosen === 'review') {
-    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions }) })
+    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions, openSteps }) })
     return r && r.html ? { ...r, cookie: seen } : r
   }
 
@@ -569,7 +602,10 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, cookie = '
     questions: qs.corrupt ? [] : qs.store.questions,
   })
   let body
-  if (chosen === 'questions') {
+  if (chosen === 'steps') {
+    const st = require('./steps.js').readSteps(out, spec.folder)
+    body = page.stepsPane(g, st.store, { action: `${encodeURIComponent(spec.folder)}/step`, focus: page.parseStepRef(step), error, corrupt: st.corrupt })
+  } else if (chosen === 'questions') {
     body = qs.corrupt
       ? '<p class="state fail">The question store could not be read, so no question can be shown or answered here. Nothing was changed.</p>'
       : page.questionsPane(qs.store, { action: `${encodeURIComponent(spec.folder)}/answer`, error })
@@ -584,7 +620,7 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, cookie = '
   } else {
     body = page.historyPane(events)
   }
-  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions }), cookie: seen }
+  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps }), cookie: seen }
 }
 
 /**
@@ -924,6 +960,12 @@ function questionsUrl(pathToken, spec) {
   return (pathToken ? '/' + pathToken : '') + '/' + encodeURIComponent(spec) + '?tab=questions'
 }
 
+// Where a step post is sent back to: the same step on the Steps tab.
+function stepUrl(pathToken, spec, phase, step) {
+  const ref = Number.isInteger(phase) && Number.isInteger(step) ? `&step=${phase}.${step === 0 ? 'P' : step}` : ''
+  return (pathToken ? '/' + pathToken : '') + '/' + encodeURIComponent(spec) + '?tab=steps' + ref
+}
+
 function readBody(req, limit = MAX_PASS_BYTES) {
   return new Promise((resolve) => {
     let size = 0
@@ -947,7 +989,7 @@ function readBody(req, limit = MAX_PASS_BYTES) {
   })
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
   return http.createServer((req, res) => {
     const send = (code, body, type = 'text/html; charset=utf-8', headers = {}) => {
       res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...headers })
@@ -986,6 +1028,40 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         }
         if (form) return send(303, '', 'text/plain; charset=utf-8', { location: questionsUrl(token, route.spec) })
         return send(200, JSON.stringify({ code: out.code, id: out.id }), 'application/json; charset=utf-8')
+      })
+      return
+    }
+
+    // A STEP'S RESULT OR PRESS (phase 5), handled as an answer is: the token
+    // admits it, it writes the steps store only, and a form post is sent back
+    // to the step it came from.
+    if (route.kind === 'step') {
+      if (req.method !== 'POST' || !step) return send(404, 'not found', 'text/plain; charset=utf-8')
+      const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
+      readBody(req).then((read) => {
+        if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
+        let body
+        if (form) {
+          const q = new URLSearchParams(read.body)
+          body = { phase: q.get('phase'), step: q.get('step'), script: q.get('script'), kind: q.get('kind'), text: q.get('text') }
+        } else {
+          try {
+            body = JSON.parse(read.body)
+          } catch {
+            return send(400, 'not JSON', 'text/plain; charset=utf-8')
+          }
+        }
+        const out = step(route.spec, body)
+        if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+        const num = (v) => (/^\d{1,4}$/.test(String(v ?? '')) ? Number(v) : null)
+        if (out.error) {
+          if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
+          const ref = num(body.phase) !== null && num(body.step) !== null ? `${num(body.phase)}.${num(body.step) === 0 ? 'P' : num(body.step)}` : null
+          const page = render(route.spec, { tab: 'steps', step: ref, error: out.error })
+          return page && page.html ? send(422, page.html) : send(422, out.error, 'text/plain; charset=utf-8')
+        }
+        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: stepUrl(token, route.spec, out.phase, out.step) })
+        return send(200, JSON.stringify(out), 'application/json; charset=utf-8')
       })
       return
     }
@@ -1086,7 +1162,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     try {
       if (route.kind === 'index') return send(200, renderIndex(resolveEntries(), { token, epics: resolveEpics(), project }))
-      const out = render(route.spec, { branch: route.branch, tab: route.tab, cookie: req.headers.cookie || '' })
+      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, cookie: req.headers.cookie || '' })
       if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
       if (out.error) return send(409, out.error, 'text/plain; charset=utf-8')
       return send(200, out.html, undefined, out.cookie ? { 'set-cookie': out.cookie } : {})
@@ -1335,6 +1411,7 @@ function serverHooks(dir, config) {
     },
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
+    step: (folder, body) => receiveStep(resolveOne(folder), dir, body),
     // The run index, built per request from the run record and the report
     // sidecar; a spec this daemon cannot resolve is a 404, not an empty run.
     runPage: (folder, { token: t = null } = {}) => {
@@ -1411,6 +1488,7 @@ module.exports = {
   receivePass,
   receiveAnswer,
   specPageFor,
+  receiveStep,
   createReviewServer,
   startReviewServer,
 }

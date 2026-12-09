@@ -230,8 +230,10 @@ test('a project name in the cannot-tell page is escaped', async () => {
 // feat-spec-page-questions: a question answered on a spec's page inside the
 // hub is the second write the hub passes on, and the page's redirect back to
 // its Questions tab comes back on the hub's address, never the project's token.
-test('the answer route is forwarded, and nothing else two segments deep is', () => {
+test('the answer and step routes are forwarded, and nothing else two segments deep is', () => {
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'answer'], query: '' })
+  // phase 5: a manual step's result or press, sent from the page's Steps tab.
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/step`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'step'], query: '' })
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/other`, { token: HUB, method: 'POST' }), { kind: 'method' })
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer/x`, { token: HUB, method: 'POST' }), { kind: 'method' })
 })

@@ -132,6 +132,13 @@ If it names anything else, stop with `❌`, print the path, and write nothing.
 
 ## 3. Show where it stands
 
+**Apply what the page sent, first.** Run
+`skitterspec spec-env steps <spec> --apply`, as `/spec-next` §3 does: results,
+Done and Passed sent from the Steps tab are written into the phase files, and
+where it changed anything you commit those files with a pathspec on both
+halves, saying the ticks were the reader's. `nothing waiting from the page`
+says nothing.
+
 Before acting on the message, read the spec's `00-overview.md` and the phase
 file for `progress.current` (else the first unfinished one). Then put any
 `blockers` in front of the reader, one per line: its `kind` where it has one,

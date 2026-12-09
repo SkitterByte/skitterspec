@@ -381,14 +381,15 @@ function itemHtml(r, needs = [], now = new Date()) {
       `<p class="mu">It may have stopped or had its tab closed. To bring it back, at your desktop:</p>${commandHtml(resumeLine(a))}</section>`
     : ''
   // The open manual steps, commands and all (feat-manual-steps-inline). A
-  // served page already draws the same panel, so only the hub's own item does.
-  const steps = r.served ? '' : stepsPanelHtml(r.spec, r.manual)
+  // served spec is worked on its own page's Steps tab (feat-spec-page-questions
+  // phase 5), so the hub links there; the panel stays only where no page is.
+  const steps = r.served ? stepsLinkHtml(r) : stepsPanelHtml(r.spec, r.manual)
   const asked = questionsHtml(r)
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
     `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
-    `<div class="bd${r.served && !answered && !gone && !asked ? ' slim' : ''}">${gone}${answered}${asked}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
+    `<div class="bd${r.served && !answered && !gone && !asked && !steps ? ' slim' : ''}">${gone}${answered}${asked}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
 
@@ -406,6 +407,17 @@ function questionsHtml(r) {
   const answer = r.url ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>` : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
   const items = qs.map((q) => `<li><strong>${esc(q.text)}</strong></li>`).join('')
   return `<section class="sec"><h3 style="font-weight:500">${qs.length === 1 ? 'A question waits for you' : `${qs.length} questions wait for you`}</h3><ul class="stack g8">${items}</ul>${answer}</section>${unreadable}`
+}
+
+/**
+ * A served spec's open steps as a link to its Steps tab, or '' when it has
+ * none or no page. The steps themselves are drawn on that page, one to a
+ * screen, with a box for each result.
+ */
+function stepsLinkHtml(r) {
+  const n = r.manual && Array.isArray(r.manual.steps) ? r.manual.steps.length : 0
+  if (!n || !r.url) return ''
+  return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(r.url)}?tab=steps" target="_top">Work them on its page</a></section>`
 }
 
 function nowPlace(model, { row = null, readLine = '', now = new Date() } = {}) {

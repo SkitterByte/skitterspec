@@ -148,11 +148,12 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   const verb = String(method || 'GET').toUpperCase()
   // A project's pages, through the hub (phase 5): any read below the
   // project, and a POST only to a spec's own page, which is its verdict, or
-  // to its answer route (feat-spec-page-questions), which is a question's.
+  // to its answer route (feat-spec-page-questions), which is a question's, or
+  // its step route (phase 5), which is a manual step's result or press.
   if (segments[1] === PROXY_ROUTE && segments.length >= 4) {
     const route = { kind: 'proxy', project: segments[2], path: segments.slice(3), query: rawQuery || '' }
     if (verb === 'GET' || verb === 'HEAD') return route
-    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && route.path[1] === 'answer'))) return route
+    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && (route.path[1] === 'answer' || route.path[1] === 'step')))) return route
     return { kind: 'method' }
   }
   // A Check's answer (phase 6): a POST, and only a POST. A GET here would be

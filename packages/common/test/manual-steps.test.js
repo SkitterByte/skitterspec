@@ -315,6 +315,16 @@ test('the hub stays silent: no steps, or a served page that draws them itself', 
   assert.doesNotMatch(renderHubPage(served, { view: 'now', row: 'acme/feat-x' }), /manual-steps/)
 })
 
+test('a served Steps item links to its page\'s Steps tab instead (feat-spec-page-questions phase 5)', () => {
+  const served = hubWith({})
+  served.groups.needsYou[0].manual = found([{ text: 'x', code: [] }, { text: 'y', code: [] }])
+  served.groups.needsYou[0].served = true
+  served.groups.needsYou[0].url = '/hub/p/acme/feat-x'
+  const html = renderHubPage(served, { view: 'now', row: 'acme/feat-x' })
+  assert.match(html, /2 manual steps wait for you/)
+  assert.match(html, /href="\/hub\/p\/acme\/feat-x\?tab=steps"/)
+})
+
 test('stepsForRow reads a Steps row from its worktree, and nothing else', () => {
   const wt = scratch()
   try {

@@ -191,7 +191,9 @@ function manualSteps(specDir, { phase = null } = {}) {
       return null
     }
     if (phase === null && (phaseIsDone(text) || phaseIsCancelled(text))) continue
-    const all = parseManualSteps(text.split('\n'))
+    // A ```result block is a result written back from the page (phase 5's
+    // `spec-env steps --apply`), never a script to run or show as one.
+    const all = parseManualSteps(text.split('\n')).map((s) => ({ ...s, code: s.code.filter((b) => String(b.lang).toLowerCase() !== 'result') }))
     const open = all.map((s, i) => ({ n: i + 1, ...s })).filter((s) => !s.done)
     if (!open.length && phase === null) continue
     const parsed = parsePhase(text, name)
@@ -569,7 +571,205 @@ function stepsForRow(r) {
   }
 }
 
+// --- the guide: every phase's steps, with what each wants back ------------------
+//
+// THE SPEC PAGE'S STEPS TAB (feat-spec-page-questions phase 5) reads every open
+// step of every unfinished phase, in phase order, and each phase's `## Proof`
+// as one more step. A step may carry two fields of its own, each a bullet
+// nested under the step. A bullet, not a bare line: the tracker's parser keeps
+// a task's nested bullets on its ticket and drops a loose paragraph, and a
+// bullet never joins the step's words.
+//
+//   - [ ] Check the API refuses a bad token
+//     - Where: any terminal
+//
+//     ```sh
+//     curl -s -o /dev/null -w '%{http_code}' https://…
+//     ```
+//
+//     - Result: it prints 401
+//
+// `Result:` says the step wants a result sent back, and what a good one looks
+// like. After a script it belongs to that script; before any script it is the
+// step's, and covers every script with none of its own (or, with no script, the
+// step itself). A ```result block is a result already written back by
+// `spec-env steps --apply`: it is never a script, and is kept beside the
+// script it answers.
+
+const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result):(?:\*\*)?[ \t]*(.*)$/i
+
+/**
+ * Each step's `where`, `result` and scripts, enriched from the same lines
+ * `parseManualSteps` reads. Pure. Script `k` (1-based) is the k-th fenced block
+ * that is not a ```result block; script 0 is the step itself.
+ */
+function guideSteps(lines) {
+  const { inFence, openers, end } = sectionOpeners(lines)
+  return openers.map((b, k) => {
+    const stop = k + 1 < openers.length ? openers[k + 1].start : end
+    const scripts = []
+    let where = null
+    let stepResult = null
+    const written = []
+    for (let i = b.end; i < stop; ) {
+      if (inFence[i] && FENCE_OPEN_RE.test(lines[i])) {
+        const { block, next } = fenceAt(lines, i)
+        if (String(block.lang).toLowerCase() === 'result') {
+          if (scripts.length) scripts[scripts.length - 1].written.push(block.body)
+          else written.push(block.body)
+        } else {
+          scripts.push({ lang: block.lang, body: block.body, result: null, written: [] })
+        }
+        i = next
+        continue
+      }
+      const f = inFence[i] ? null : FIELD_RE.exec(lines[i])
+      if (f) {
+        const key = f[1].toLowerCase()
+        const val = collapse(f[2]) || null
+        if (key === 'where' && where === null) where = val
+        if (key === 'result') {
+          if (scripts.length) scripts[scripts.length - 1].result = val
+          else stepResult = val
+        }
+      }
+      i++
+    }
+    for (const s of scripts) if (s.result === null && stepResult !== null) s.result = stepResult
+    const desk = scripts.some((s) => runsIn(s, 'sh') || runsIn(s, 'ps'))
+    return {
+      text: b.text,
+      done: b.mark === 'x',
+      where,
+      result: stepResult,
+      // The step itself wants a result only where no script can carry one.
+      wantsResult: scripts.length ? false : stepResult !== null,
+      written,
+      desk,
+      scripts,
+    }
+  })
+}
+
+// The repo root above a spec folder: the nearest directory holding `.git`
+// (a file in a worktree, a folder in a checkout). Null when none is found.
+function repoRootOf(dir) {
+  let at = path.resolve(dir)
+  for (;;) {
+    if (fs.existsSync(path.join(at, '.git'))) return at
+    const up = path.dirname(at)
+    if (up === at) return null
+    at = up
+  }
+}
+
+/**
+ * A proof's query file, read so the page shows it inline (decision 10). It is
+ * looked for beside the spec, then at the repo root. `{ text }`, or
+ * `{ missing: true }` when neither holds it: the step is still shown, with the
+ * path named, never dropped.
+ */
+function readQueryFile(specDir, rel) {
+  if (!rel) return null
+  // Only a path inside the repo is read: a query names a file the spec keeps.
+  if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) return { missing: true }
+  const roots = [specDir, repoRootOf(specDir)].filter(Boolean)
+  for (const root of roots) {
+    try {
+      const text = fs.readFileSync(path.join(root, rel), 'utf8')
+      return { text: text.length > 200000 ? text.slice(0, 200000) : text }
+    } catch {}
+  }
+  return { missing: true }
+}
+
+// How many task boxes under `## Tasks` are still open. Pure.
+function openTasks(text) {
+  const lines = String(text).split('\n')
+  const inFence = fenceMask(lines)
+  const start = lines.findIndex((l, i) => !inFence[i] && /^##\s+Tasks\s*$/i.test(l))
+  if (start === -1) return 0
+  let n = 0
+  for (let i = start + 1; i < lines.length && (inFence[i] || !SECTION_END_RE.test(lines[i])); i++) {
+    if (!inFence[i] && /^-\s*\[ \]/.test(lines[i])) n++
+  }
+  return n
+}
+
+/**
+ * Every unfinished phase that owes a person something, in phase order:
+ * `[{ n, title, file, inProgress, tasksOpen, steps, proof }]`, where `steps`
+ * are the OPEN steps (numbered by their place in the section, as the file
+ * reads) and `proof` is the phase's open proof or null. A phase with neither
+ * is left out. Null when the folder cannot be read: nobody could look, which
+ * is not "no steps".
+ */
+function guide(specDir) {
+  const { parsePhase, phaseIsDone, phaseIsCancelled } = require('./resolve.js')
+  const { readProof } = require('./phases.js')
+  let names
+  try {
+    names = fs
+      .readdirSync(specDir)
+      .filter((n) => /^\d\d-.+\.md$/.test(n) && n !== '00-overview.md')
+      .sort()
+  } catch {
+    return null
+  }
+  const out = []
+  for (const name of names) {
+    let text
+    try {
+      text = fs.readFileSync(path.join(specDir, name), 'utf8')
+    } catch {
+      return null
+    }
+    if (phaseIsDone(text) || phaseIsCancelled(text)) continue
+    const steps = guideSteps(text.split('\n'))
+      .map((s, i) => ({ n: i + 1, ...s }))
+      .filter((s) => !s.done)
+    const p = readProof(text)
+    const proof = p && !p.passed ? { ...p, queryFile: p.query ? readQueryFile(specDir, p.query) : null } : null
+    if (!steps.length && !proof) continue
+    const parsed = parsePhase(text, name)
+    out.push({
+      n: Number(name.slice(0, 2)),
+      title: parsed ? parsed.title : '',
+      file: name,
+      inProgress: /^#\s.*🔄\s*$/mu.test(text) || /^>.*\*\*Status:\*\*\s*in progress/im.test(text),
+      tasksOpen: openTasks(text),
+      steps,
+      proof,
+    })
+  }
+  return out
+}
+
+/** How many steps (a proof counting as one) the guide holds. Pure. */
+function guideCount(g) {
+  return (g || []).reduce((n, p) => n + p.steps.length + (p.proof ? 1 : 0), 0)
+}
+
+/**
+ * Whether the steps need the reader now: a phase in progress whose tasks are
+ * all built is stopped at its steps. Steps in a later phase are listed but do
+ * not take the page's first tab from a review or a question. Pure.
+ */
+function guideNeedsReader(g) {
+  return (g || []).some((p) => p.inProgress && p.tasksOpen === 0 && (p.steps.length || p.proof))
+}
+
 module.exports = {
+  _sectionOpeners: sectionOpeners,
+  _fenceAt: fenceAt,
+  guide,
+  guideSteps,
+  guideCount,
+  guideNeedsReader,
+  readQueryFile,
+  openTasks,
+  labelOf,
+  copyBlockHtml,
   stepsForRow,
   stepsPanelHtml,
   parseManualSteps,

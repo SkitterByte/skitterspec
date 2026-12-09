@@ -5,14 +5,16 @@
  * what the spec needs and what it has done (feat-spec-page-questions phase 2).
  *
  * Tab order is decision 22's: the tabs that may need the reader first
- * (Questions, Review), a divider, then the record (Summary, History). Steps
- * and Spec join in phases 5 and 6. The bare address opens on the first tab
- * that needs the reader: an open question, else the review.
+ * (Steps, Questions, Review), a divider, then the record (Summary, History).
+ * Spec joins in phase 6. Steps shows only while a step is open. The bare
+ * address opens on the first tab that needs the reader: steps a phase in
+ * progress is stopped at, else an open question, else the review.
  *
  * Review is the diff page as it always was, with the tab strip on top. The
  * other tabs are their own small pages in the hub's design (`assets/hub`
- * tokens plus `assets/review/spec.css`), each a plain link away. They carry no
- * script: a question is a form, so an answer can be sent with script off.
+ * tokens plus `assets/review/spec.css`), each a plain link away. A question
+ * and a step's result are forms, so either can be sent with script off; the
+ * Steps tab's only script is Copy.
  *
  * EVERY VALUE IS ESCAPED. Questions, answers, report rows and notes are text
  * that arrived through a file or a browser, never markup.
@@ -25,8 +27,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const ASSETS = path.join(__dirname, '..', '..', 'assets')
-const TABS = ['questions', 'review', 'summary', 'history']
-const LABELS = { questions: 'Questions', review: 'Review', summary: 'Summary', history: 'History' }
+const { labelOf } = require('./manual.js')
+
+const TABS = ['steps', 'questions', 'review', 'summary', 'history']
+const LABELS = { steps: 'Steps', questions: 'Questions', review: 'Review', summary: 'Summary', history: 'History' }
 // "Since you were here" shows after this long away (decision 28).
 const AWAY_MS = 2 * 60 * 60 * 1000
 
@@ -40,8 +44,9 @@ const inline = (s) =>
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
 
 /** Which tab a request shows. Pure. An unknown name falls back to the default. */
-function pickTab(asked, { openQuestions = 0 } = {}) {
-  if (TABS.includes(asked)) return asked
+function pickTab(asked, { openQuestions = 0, openSteps = 0, stepsNeed = false } = {}) {
+  if (TABS.includes(asked) && (asked !== 'steps' || openSteps > 0)) return asked
+  if (stepsNeed && openSteps > 0) return 'steps'
   return openQuestions > 0 ? 'questions' : 'review'
 }
 
@@ -52,9 +57,11 @@ function when(at) {
 }
 
 /** The tab strip. `hrefFor(tab)` builds each link. Pure. */
-function tabsHtml(active, { openQuestions = 0, hrefFor = (t) => `?tab=${t}` } = {}) {
-  const items = TABS.map((t) => {
-    const count = t === 'questions' && openQuestions ? `<b>${openQuestions}</b>` : ''
+function tabsHtml(active, { openQuestions = 0, openSteps = 0, hrefFor = (t) => `?tab=${t}` } = {}) {
+  // Steps is drawn only while a step is open: a spec with none has no tab.
+  const items = TABS.filter((t) => t !== 'steps' || openSteps > 0).map((t) => {
+    const n = t === 'questions' ? openQuestions : t === 'steps' ? openSteps : 0
+    const count = n ? `<b>${n}</b>` : ''
     const cls = ['tab', t === active ? 'on' : '', t === 'summary' ? 'gap' : ''].filter(Boolean).join(' ')
     const current = t === active ? ' aria-current="page"' : ''
     return `<a class="${cls}" href="${esc(hrefFor(t))}"${current}>${LABELS[t]}${count}</a>`
@@ -119,6 +126,238 @@ function questionsPane(store, { action, error = null } = {}) {
   if (answered.length) parts.push(`<section class="stack g8"><h2 class="t-head">Answered</h2><div class="list">${answered.map(answeredHtml).join('')}</div></section>`)
   return parts.join('')
 }
+
+// ── Steps ────────────────────────────────────────────────────────────────────
+//
+// Every open manual step of the spec, in phase order, and each phase's open
+// proof (phase 5). On a phone a step is one screen, reached from the index; on
+// a desktop the index sits beside it (decision 23). A result and Done are plain
+// form posts to `<spec>/step`, so the tab works with script off; the only
+// script is Copy, shown where the clipboard can be written (decision 26).
+
+const STEP_RESULT_NOTE = 'Saved with the spec and committed, so leave out secrets.'
+
+function stepHref(phase, step) {
+  return `?tab=steps&step=${phase}.${step === 0 ? 'P' : step}`
+}
+
+/** `?step=5.2` or `5.P` as `{ phase, step }` (step 0 the proof), else null. Pure. */
+function parseStepRef(ref) {
+  const m = /^(\d{1,3})\.(\d{1,4}|P)$/i.exec(String(ref || ''))
+  return m ? { phase: Number(m[1]), step: /^p$/i.test(m[2]) ? 0 : Number(m[2]) } : null
+}
+
+function copyBlock(body, label, title = '') {
+  return (
+    `<div class="ex-h">${title ? `<strong>${esc(title)}</strong>` : ''}<span class="lang">${esc(label)}</span>` +
+    '<button class="btn push" type="button" data-copy hidden>Copy</button></div>' +
+    `<pre class="sc">${esc(body)}</pre>`
+  )
+}
+
+function hidden(fields) {
+  return Object.entries(fields)
+    .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
+    .join('')
+}
+
+function sentHtml(entries) {
+  return entries
+    .filter((e) => e.kind === 'result')
+    .map(
+      (e) =>
+        `<div class="ex-r"><span class="t-label">Result, sent ${esc(when(e.at))}${e.appliedAt ? (e.skipped ? ', not written back' : ', written to the spec') : ''}</span>` +
+        `<pre class="sent">${esc(e.text)}</pre></div>`,
+    )
+    .join('')
+}
+
+function resultForm({ action, phase, step, script, sent }) {
+  const id = `r-${phase}-${step}-${script}`
+  return (
+    `<form class="ex-r stack g8" method="post" action="${esc(action)}">${hidden({ phase, step, script, kind: 'result' })}` +
+    `<label class="t-label" for="${id}">${sent ? 'Send a new result' : 'Result'}</label>` +
+    `<textarea class="in mono" id="${id}" name="text" rows="3" maxlength="20000" required placeholder="Paste what it printed"></textarea>` +
+    `<div class="line"><button class="btn pri" type="submit">Send result</button></div>` +
+    `<p class="small muted">${STEP_RESULT_NOTE}</p></form>`
+  )
+}
+
+function goodHtml(text) {
+  return text ? `<div class="ex-g"><span class="t-label">A good result</span><div>${inline(text)}</div></div>` : ''
+}
+
+// One open step's screen. Pure.
+function stepScreen(p, s, entries, action) {
+  const parts = []
+  parts.push(`<h2 class="t-title">${inline(s.text)}</h2>`)
+  const facts = []
+  if (s.where) facts.push(`<dt>Where</dt><dd>${inline(s.where)}</dd>`)
+  if (facts.length) parts.push(`<dl class="wd">${facts.join('')}</dl>`)
+  if (s.desk) parts.push('<p class="line"><span class="chip">At the desk</span><span class="small muted">It runs a shell script, so a terminal is easier than a phone.</span></p>')
+  s.scripts.forEach((sc, k) => {
+    const script = k + 1
+    const mine = entries.filter((e) => e.kind === 'result' && e.script === script)
+    parts.push(
+      `<section class="ex">${copyBlock(sc.body, labelOf(sc.lang), s.scripts.length > 1 ? `Script ${script}` : '')}` +
+        (sc.result !== null ? goodHtml(sc.result) + sentHtml(mine) + resultForm({ action, phase: p.n, step: s.n, script, sent: mine.length > 0 }) : '') +
+        '</section>',
+    )
+  })
+  if (s.wantsResult) {
+    const mine = entries.filter((e) => e.kind === 'result' && e.script === 0)
+    parts.push(`<section class="ex">${goodHtml(s.result)}${sentHtml(mine)}${resultForm({ action, phase: p.n, step: s.n, script: 0, sent: mine.length > 0 })}</section>`)
+  }
+  const done = entries.find((e) => e.kind === 'done')
+  parts.push(
+    done
+      ? `<p class="state">Marked done ${esc(when(done.at))}. ${done.appliedAt ? (done.skipped ? `Not ticked: ${esc(done.skipped)}.` : 'Ticked in the spec.') : 'The agent ticks it in the spec on its next run.'}</p>`
+      : `<form method="post" action="${esc(action)}">${hidden({ phase: p.n, step: s.n, kind: 'done' })}<button class="btn pri full" type="submit">Done</button></form>`,
+  )
+  return parts.join('')
+}
+
+// A phase's open proof as a step (`PStepProof`). Pure.
+function proofScreen(p, proof, entries, action) {
+  const parts = [`<div class="line"><span class="t-label">Proof, after the deploy</span><span class="chip needs push">Yours to pass</span></div>`]
+  parts.push(`<h2 class="t-title">${inline(proof.hypothesis || 'Proof')}</h2>`)
+  if (proof.query) {
+    const q = proof.queryFile
+    parts.push(
+      q && !q.missing
+        ? `<section class="ex">${copyBlock(q.text, labelOf(String(proof.query).split('.').pop()), proof.query)}</section>`
+        : `<p class="state fail">The query file <code class="mono">${esc(proof.query)}</code> is not in the spec's folder or the repo, so it cannot be shown.</p>`,
+    )
+  }
+  const results = entries.filter((e) => e.kind === 'result')
+  parts.push(
+    `<section class="ex">${proof.command ? copyBlock(proof.command, 'command', 'Run it') : ''}${goodHtml(proof.expected)}` +
+      (proof.actual ? `<div class="ex-r"><span class="t-label">Actual, in the spec</span><div>${inline(proof.actual)}</div>${proof.evidence ? `<div class="small muted">${inline(proof.evidence)}</div>` : ''}</div>` : '') +
+      sentHtml(results) +
+      resultForm({ action, phase: p.n, step: 0, script: 0, sent: results.length > 0 }) +
+      '</section>',
+  )
+  const passed = entries.find((e) => e.kind === 'passed')
+  const can = results.length > 0 || Boolean(proof.actual)
+  parts.push(
+    passed
+      ? `<p class="state">Passed ${esc(when(passed.at))}. ${passed.appliedAt ? 'Ticked in the spec.' : 'The agent ticks it on its next run.'}</p>`
+      : `<form class="stack g8" method="post" action="${esc(action)}">${hidden({ phase: p.n, step: 0, kind: 'passed' })}` +
+          '<p class="small muted">Passing says you read the result and the change did what the spec promised. Only you can pass it.</p>' +
+          `<button class="btn pri full" type="submit"${can ? '' : ' disabled'}>Passed</button>` +
+          (can ? '' : '<p class="small muted">Send the result first.</p>') +
+          '</form>',
+  )
+  return parts.join('')
+}
+
+function indexRow(p, n, text, state, focused, hint = '') {
+  return (
+    `<a class="row${focused ? ' on' : ''}" href="${esc(stepHref(p.n, n))}"${focused ? ' aria-current="step"' : ''}>` +
+    `<span class="num${focused ? ' now' : ''}">${n === 0 ? 'P' : esc(n)}</span>` +
+    `<div class="b"><span>${inline(text)}</span>${hint ? `<span class="small hint">${esc(hint)}</span>` : ''}` +
+    `${state ? `<span class="small muted">${esc(state)}</span>` : ''}</div><span class="go" aria-hidden="true">›</span></a>`
+  )
+}
+
+// What a row opens onto, so a list read on a phone says there is more behind
+// it: the step's scripts, whether it asks for a result, and that a tap opens it.
+function rowHint(s) {
+  const bits = []
+  if (s.scripts.length === 1) bits.push(`${labelOf(s.scripts[0].lang)} script`)
+  else if (s.scripts.length > 1) bits.push(`${s.scripts.length} scripts`)
+  if (s.wantsResult || s.scripts.some((sc) => sc.result)) bits.push('send its result')
+  bits.push('tap to open')
+  return bits.join(' · ')
+}
+
+function proofHint(proof) {
+  const bits = []
+  if (proof.query) bits.push('query')
+  if (proof.command) bits.push('command')
+  bits.push('tap to open')
+  return bits.join(' · ')
+}
+
+function rowState(entries, extra = []) {
+  const bits = [...extra]
+  const results = entries.filter((e) => e.kind === 'result').length
+  if (results) bits.push(results === 1 ? 'a result sent' : `${results} results sent`)
+  if (entries.some((e) => e.kind === 'done')) bits.push('marked done')
+  if (entries.some((e) => e.kind === 'passed')) bits.push('passed')
+  return bits.join(' · ')
+}
+
+/**
+ * The Steps tab. `guide` is `manual.guide(specDir)`, `store` the steps
+ * sidecar's, `focus` the step shown (`{ phase, step }`) or null for the index.
+ * Pure.
+ */
+function stepsPane(guide, store, { action, focus = null, error = null, corrupt = false } = {}) {
+  const { entriesFor } = require('./steps.js')
+  const g = guide || []
+  const parts = []
+  if (error) parts.push(`<p class="state fail" role="alert">${esc(error)}</p>`)
+  if (corrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent. The steps are still listed.</p>')
+  if (!g.length) {
+    parts.push('<p class="state">No manual step is open.</p>')
+    return parts.join('')
+  }
+  const all = []
+  for (const p of g) {
+    for (const s of p.steps) all.push({ p, n: s.n, s })
+    if (p.proof) all.push({ p, n: 0, proof: p.proof })
+  }
+  const at = focus ? all.findIndex((x) => x.p.n === focus.phase && x.n === focus.step) : -1
+  const ent = (x) => (corrupt ? [] : entriesFor(store, x.p.n, x.n))
+  const index = g
+    .map((p) => {
+      const rows = all
+        .filter((x) => x.p === p)
+        .map((x) =>
+          x.proof
+            ? indexRow(p, 0, x.proof.hypothesis || 'Proof', rowState(ent(x), ['only you can pass it']), all[at] === x, proofHint(x.proof))
+            : indexRow(p, x.n, x.s.text, rowState(ent(x), x.s.desk ? ['at the desk'] : []), all[at] === x, rowHint(x.s)),
+        )
+        .join('')
+      return `<section class="stack g8"><h2 class="t-head">Phase ${esc(p.n)}${p.title ? `: ${esc(p.title)}` : ''}</h2><div class="list">${rows}</div></section>`
+    })
+    .join('')
+  if (at === -1) {
+    if (focus) parts.push('<p class="state">That step is not open any more. Here is what is.</p>')
+    parts.push(`<div class="steps-wrap"><nav class="step-idx stack g16" aria-label="Steps">${index}</nav></div>`)
+    return parts.join('')
+  }
+  const x = all[at]
+  const prev = all[at - 1]
+  const next = all[at + 1]
+  const screen = x.proof ? proofScreen(x.p, x.proof, ent(x), action) : stepScreen(x.p, x.s, ent(x), action)
+  const label = x.proof ? `Phase ${x.p.n}, proof` : `Phase ${x.p.n}, step ${x.n}`
+  const foot =
+    `<div class="line foot">${prev ? `<a class="btn" href="${esc(stepHref(prev.p.n, prev.n))}">Back</a>` : '<a class="btn" href="?tab=steps">All steps</a>'}` +
+    (next ? `<a class="btn push" href="${esc(stepHref(next.p.n, next.n))}">${next.proof ? 'The proof' : `Step ${esc(next.n)}`}</a>` : '') +
+    '</div>'
+  parts.push(
+    `<div class="steps-wrap has-step"><nav class="step-idx stack g16" aria-label="Steps">${index}</nav>` +
+      `<article class="step-one stack g16"><div class="line"><span class="t-label">${esc(label)}</span><a class="btn quiet push" href="?tab=steps">All steps</a></div>${screen}${foot}</article></div>`,
+  )
+  return parts.join('')
+}
+
+// Copy, and nothing else (decision 26): shown only where the clipboard can be
+// written, which plain HTTP on the LAN cannot. It copies the script as written.
+const COPY_SCRIPT = `<script>
+(function () {
+  if (!navigator.clipboard || !window.isSecureContext) return
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.hidden = false
+    b.addEventListener('click', function () {
+      var pre = b.closest('.ex-h').nextElementSibling
+      navigator.clipboard.writeText(pre ? pre.textContent : '').then(function () { b.textContent = 'Copied' }, function () { b.textContent = 'Copy failed' })
+    })
+  })
+})()
+</script>`
 
 // ── Summary ──────────────────────────────────────────────────────────────────
 
@@ -277,7 +516,7 @@ function specCss() {
  * A whole tab page: Questions, Summary or History. Pure but for the stylesheet,
  * which is read once.
  */
-function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, sub = '' }) {
+function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '' }) {
   const title = `${LABELS[tab]} · ${spec}`
   return `<!doctype html>
 <html lang="en">
@@ -292,10 +531,10 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, sub
 ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title mono">${esc(spec)}</h1>
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 </header>
-${tabsHtml(tab, { openQuestions })}
+${tabsHtml(tab, { openQuestions, openSteps })}
 <main class="stack g16 pad">
 ${body}
-</main>
+</main>${tab === 'steps' ? '\n' + COPY_SCRIPT : ''}
 </body>
 </html>
 `
@@ -305,8 +544,8 @@ ${body}
  * The strip the diff page carries above its header, in the diff page's own
  * styling (its stylesheet defines `.spec-tabs`). Pure.
  */
-function reviewTabsHtml({ openQuestions = 0 } = {}) {
-  return tabsHtml('review', { openQuestions })
+function reviewTabsHtml({ openQuestions = 0, openSteps = 0 } = {}) {
+  return tabsHtml('review', { openQuestions, openSteps })
 }
 
 /**
@@ -335,6 +574,9 @@ module.exports = {
   tabsHtml,
   reviewTabsHtml,
   questionsPane,
+  stepsPane,
+  parseStepRef,
+  stepHref,
   summaryPane,
   historyEvents,
   historyPane,

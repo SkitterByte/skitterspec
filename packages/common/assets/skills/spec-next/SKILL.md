@@ -388,6 +388,25 @@ on the base branch — so nothing could have been tested. The stop is a report:
    branch itself is `/spec-land` in trunk mode, and in PR mode it waits for
    the merge.
 
+**What the page sent is applied first.** A reader can work the steps from
+the spec page's Steps tab: a result under a script, Done on a step, Passed on a
+proof. Each waits in the steps store until a run applies it. Before listing or
+asking about any step, run
+
+```
+skitterspec spec-env steps <spec> --apply
+```
+
+It ticks each step pressed Done, writes each result under its `Result:` line,
+fills a proof's `Actual` and `evidence/`, and ticks `Passed` only where the
+reader pressed it. It never commits. Where it changed anything, commit the
+files it names with a pathspec on both halves, as
+`docs(spec): steps from the page — <spec>`, and say in `Notes` that the ticks
+were the reader's, sent from the page. A step it lists as **not applied** is
+named in `Notes` with its reason, and is asked about like any open step.
+Then list only what is still open. `nothing waiting from the page` says
+nothing in the report.
+
 **The operator's next message is the answer** — "all done", "step 5 failed:
 …", or the run-all output pasted back.
 

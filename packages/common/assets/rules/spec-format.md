@@ -155,6 +155,28 @@ language:
 
 Only the outermost checkboxes are steps. A nested checkbox belongs to the step
 above it. A step is done when ticked `[x]`. Steps count as tasks, as before.
+
+A step may say where it is done and what a good result is, each as a bullet
+nested under the step:
+
+````
+- [ ] Check the API refuses a bad token
+  - Where: any terminal
+
+  ```sh
+  curl -s -o /dev/null -w '%{http_code}' https://api.example/session
+  ```
+
+  - Result: it prints 401
+````
+
+`Result:` asks for the result back. After a script it is that script's; before
+any script it is the step's, covering each script with none of its own. The
+spec's page shows a box under each such script, and Done on every step; what is
+sent waits in `.spec-env/` until `skitterspec spec-env steps <spec> --apply`
+ticks the step and writes the result under its `Result:` line as a
+` ```result ` block. A result block is a record, never a script.
+
 Manual steps written inline among a phase's tasks, as older specs do, stay
 valid, but nothing recognises them as manual steps.
 
