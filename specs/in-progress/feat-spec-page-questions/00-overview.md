@@ -228,7 +228,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | The spec page | ✅ | [02-spec-page.md](02-spec-page.md) |
 | 3 | Skills ask through the page | ✅ | [03-skills-ask.md](03-skills-ask.md) |
 | 4 | Questions on the hub | ✅ | [04-hub-questions.md](04-hub-questions.md) |
-| 5 | Manual steps as a guide | ⬜ | [05-manual-steps.md](05-manual-steps.md) |
+| 5 | Manual steps as a guide | ✅ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ⬜ | [06-spec-as-page.md](06-spec-as-page.md) |
 | 7 | Steps answered while the run waits | ⬜ | [07-steps-live.md](07-steps-live.md) |
 
@@ -280,3 +280,21 @@ None.
   the agent applying them. The live wait, judging a result, the problem kind,
   the page script and the `text` and `Waiting on:` shapes move to a new
   phase 7, after the spec-as-page phase.
+- 2026-12-08 — Phase 5 built. The `Result:` and `Where:` lines are read in
+  `env/manual.js` (`guideSteps`), which owns the `## Manual steps` grammar,
+  rather than `env/phases.js`, which owns the proof's. They are bullets
+  nested under the step (`- Where:`, `- Result:`), because the tracker's
+  parser keeps a task's nested bullets on the ticket and drops a loose
+  paragraph; the step's words and sync-core's twin are unchanged. A result
+  written back is a `- Sent from the page` bullet and a ```result block,
+  never a script. While a spec is live, `resolveSpecWithWorktree` now reads
+  the primary checkout rather than the detached worktree, which fixes the
+  first follow-up recorded on 2026-12-08. The steps open the page only when a phase in progress has
+  every task built; steps in later phases are listed but do not take the
+  first tab from a review or a question.
+- 2026-12-09 — Phase 5 tried on the phone. Three fixes came out of it: each
+  index row now says what it opens onto ("sql script · send its result · tap
+  to open") and ends in a chevron; `steps --apply` re-reads the store before
+  writing it back, so a press landing mid-apply is kept; and the step screen's
+  grid column no longer grows to its longest script line, which pushed the
+  page and the Passed button past a phone's right edge.
