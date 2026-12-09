@@ -429,3 +429,47 @@ test('readNextInputs reads the open questions, and null for an unreadable store'
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// ── the verdicts a hub row may send (feat-hub-verdicts) ─────────────────────
+
+const { hubVerdicts } = require('../src/env/nextaction.js')
+
+const offered = (page, over = {}) => {
+  const inputs = flying({ gate: 'armed', page, ...over })
+  return hubVerdicts(nextAction(inputs), inputs)
+}
+
+test('hubVerdicts: a page with nothing open offers Commit, and Commit & Continue while a phase is left', () => {
+  assert.deepStrictEqual(offered({ openNotes: 0, phase: 1, buttons: null }), ['commit', 'commit-continue'])
+  assert.deepStrictEqual(offered({ openNotes: 0, phase: 1, buttons: 'committing' }), ['commit', 'commit-continue'])
+  assert.deepStrictEqual(offered({ openNotes: 0, phase: 3, buttons: null }, { phases: phases(true, true, true) }), ['commit'], 'nothing left to continue to')
+  assert.deepStrictEqual(offered({ openNotes: 0, phase: 1, buttons: 'manual' }), ['commit'])
+  assert.deepStrictEqual(offered({ openNotes: 0, phase: 1, buttons: 'fix' }), ['commit'])
+})
+
+test('hubVerdicts stays silent: open notes, unreadable notes, another button set, or no verdict owed', () => {
+  assert.deepStrictEqual(offered({ openNotes: 2, phase: 1, buttons: null }), [], 'a page carrying a comment needs reading')
+  assert.deepStrictEqual(offered({ openNotes: null, phase: 1, buttons: null }), [], 'notes that would not parse are cannot-tell')
+  for (const buttons of ['midrun', 'authoring', 'snapshot', 'final', 'refresh', 'nospec']) {
+    assert.deepStrictEqual(offered({ openNotes: 0, phase: 1, buttons }), [], buttons)
+  }
+  assert.deepStrictEqual(offered({ openNotes: 0, phase: 1, buttons: null }, { passes: ['324199'] }), [], 'a pass already waits: the row is a pick-up')
+  assert.deepStrictEqual(offered(null), [])
+  const clear = flying()
+  assert.deepStrictEqual(hubVerdicts(nextAction(clear), clear), [])
+})
+
+test('readNextInputs: an armed gate reads its page\'s open notes, phase and button set', () => {
+  const root = tmpTree()
+  const out = path.join(root, '.spec-env', 'reviews', 'feat-a.html')
+  fs.mkdirSync(path.dirname(out), { recursive: true })
+  fs.writeFileSync(out.replace(/\.html$/, '.gate.json'), JSON.stringify({ version: 1, spec: 'feat-a', armed: true, phase: '2' }))
+  fs.writeFileSync(out.replace(/\.html$/, '.notes.json'), JSON.stringify({ version: 1, spec: 'feat-a', comments: [{ id: 'c1', file: 'a.js', note: 'why?' }, { id: 'c2', file: 'b.js', note: 'ok', resolved: true }] }))
+  fs.writeFileSync(out.replace(/\.html$/, '.render.json'), JSON.stringify({ spec: 'feat-a', buttons: 'manual' }))
+  const base = { folder: 'feat-a', bucket: 'in-progress', worktree: root, outPath: out, required: true, git: () => '' }
+  assert.deepStrictEqual(readNextInputs(base).page, { openNotes: 1, phase: 2, buttons: 'manual' })
+  fs.writeFileSync(out.replace(/\.html$/, '.notes.json'), '{not json')
+  assert.strictEqual(readNextInputs(base).page.openNotes, null)
+  fs.writeFileSync(out.replace(/\.html$/, '.gate.json'), JSON.stringify({ version: 1, spec: 'feat-a', armed: false }))
+  assert.strictEqual(readNextInputs(base).page, null, 'nothing is read where no verdict is owed')
+})

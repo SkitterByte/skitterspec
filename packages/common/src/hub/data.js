@@ -148,6 +148,10 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
           ? r.questions.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string').map((q) => ({ id: q.id, text: q.text }))
           : [],
         questionsUnreadable: r.questionsUnreadable === true,
+        // The verdicts this row may send from the hub (feat-hub-verdicts):
+        // the engine's list, and only where the project's server is up,
+        // since a press with nowhere to go sends nothing (decision 2).
+        verdicts: group === 'needsYou' && srv && r.review && Array.isArray(r.review.verdicts) ? r.review.verdicts.filter((v) => v === 'commit' || v === 'commit-continue') : [],
         group,
         url: reachable && group !== 'done' ? `http://${host}:${srv.port}/${srv.token ? srv.token + '/' : ''}${encodeURIComponent(r.spec)}` : null,
         // The hub can show its page: the project's review server is running.
@@ -247,8 +251,15 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
     }
     return flight
   }
+  let waitNext = false
   return {
     get() {
+      // After an invalidate the next reader waits for a fresh read, rather
+      // than being handed the answer it is known to be out of date against.
+      if (waitNext) {
+        waitNext = false
+        return refresh().then((fresh) => (fresh.value && fresh.value.ok ? { ...fresh, refreshing: false } : entry ? { ...entry, refreshing: false } : { ...fresh, refreshing: false }))
+      }
       if (entry && now() - entry.at < ttlMs) return Promise.resolve({ ...entry, refreshing: false })
       if (entry && stale) {
         refresh()
@@ -259,6 +270,10 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
     /** Start a read now, for a server that wants its first page to be quick. */
     warm() {
       refresh()
+    },
+    /** The next `get` reads again and waits for it: something was just changed. */
+    invalidate() {
+      waitNext = true
     },
   }
 }

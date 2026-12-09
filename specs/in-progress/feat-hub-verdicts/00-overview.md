@@ -91,7 +91,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Verdicts on the hub | ⬜ | [01-inline-verdicts.md](01-inline-verdicts.md) |
+| 1 | Verdicts on the hub | ✅ | [01-inline-verdicts.md](01-inline-verdicts.md) |
 | 2 | Answers on the hub | ⬜ | [02-inline-answers.md](02-inline-answers.md) |
 
 ## Open questions
@@ -104,3 +104,12 @@ None.
 - 2026-12-07 — Design handoff applied: decision 3 relaxed so the desktop
   pane can send typed text (Reuben chose the design over the first
   decision); Next for you added (decision 6). Screens in `design/`.
+- 2026-12-09 — Phase 1 built. The hub's page forward from
+  feat-hub-restyle already carried a page's own POST; the new
+  `_forward/<project>/<spec>` route is for the row's buttons, which are
+  plain forms, so the hub builds the JSON pass (verdict, phase, press id)
+  itself. The engine decides what a row offers (`hubVerdicts`): Commit,
+  plus Commit & Continue only while a phase is left, Commit alone on a
+  `manual` or `fix` page, nothing on any other button set or where notes
+  are open or unreadable. The receipt on the row is kept in the hub's
+  memory for 15 minutes; the project's pending store stays the record.

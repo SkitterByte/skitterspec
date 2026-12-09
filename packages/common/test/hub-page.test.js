@@ -687,3 +687,59 @@ test('an unreadable question store is named on the row and not counted', () => {
   assert.match(html, /Its questions could not be read/)
   assert.doesNotMatch(html, /question waits for you/)
 })
+
+// --- verdicts on the hub (feat-hub-verdicts, phase 1) -------------------------------
+
+const withReview = (review) => {
+  const b = JSON.parse(JSON.stringify(BOARD))
+  b.data.groups.needsYou[0].review = review
+  return b
+}
+
+test('a Review row whose page has nothing open offers its verdicts as plain forms to the hub', () => {
+  const m = buildModel({ board: withReview({ verdicts: ['commit', 'commit-continue'], phase: 1 }), serverFor: up, now: NOW })
+  assert.deepStrictEqual(m.groups.needsYou[0].verdicts, ['commit', 'commit-continue'])
+  m.groups.needsYou[0].pressId = 'hub-feedface'
+  const html = renderHubPage(m, { now: NOW })
+  const forms = html.match(/<form method="post" action="\.\/_forward\/alpha\/feat-review"[^]*?<\/form>/g) || []
+  assert.strictEqual(forms.length, 2)
+  assert.match(forms[0], /name="verdict" value="commit"/)
+  assert.match(forms[1], /name="verdict" value="commit-continue"[^]*>Commit &amp; Continue</)
+  assert.ok(forms.every((f) => f.includes('name="passId" value="hub-feedface"')), 'one press id per render')
+})
+
+test('stays silent: no verdict where the engine offered none, the server is down, or the row is not Needs you', () => {
+  assert.deepStrictEqual(buildModel({ board: BOARD, serverFor: up, now: NOW }).groups.needsYou[0].verdicts, [], 'an older engine sends no review')
+  assert.deepStrictEqual(buildModel({ board: withReview(null), serverFor: up, now: NOW }).groups.needsYou[0].verdicts, [])
+  const down = buildModel({ board: withReview({ verdicts: ['commit'], phase: 1 }), serverFor: () => null, now: NOW })
+  assert.deepStrictEqual(down.groups.needsYou[0].verdicts, [], 'a press with nowhere to go is never offered')
+  assert.doesNotMatch(renderHubPage(down, { now: NOW }), /_forward/)
+  const odd = buildModel({ board: withReview({ verdicts: ['complete', 'changes'], phase: 1 }), serverFor: up, now: NOW })
+  assert.deepStrictEqual(odd.groups.needsYou[0].verdicts, [], 'only the two committing verdicts the hub sends')
+})
+
+test('what became of a press is on its row, in the project\'s words, and sent only when the project said so', () => {
+  const m = () => buildModel({ board: withReview({ verdicts: ['commit'], phase: 1 }), serverFor: up, now: NOW })
+  const shown = (sent) => {
+    const model = m()
+    model.groups.needsYou[0].sent = { verdict: 'commit', ...sent }
+    return renderHubPage(model, { now: NOW })
+  }
+  const ok = shown({ ok: true, code: '418207' })
+  assert.match(ok, /Sent Commit to alpha's review server/)
+  assert.match(ok, /418207/)
+  assert.doesNotMatch(ok, /_forward/, 'a press that was taken is not offered again')
+  const named = m()
+  named.groups.needsYou[0].sent = { verdict: 'commit', ok: true, code: '1' }
+  named.groups.needsYou[0].agent = { name: 'SKS 3', session: 'abc', state: 'waiting', at: NOW.toISOString() }
+  assert.match(renderHubPage(named, { now: NOW }), /Sent Commit to SKS 3/)
+  const refused = shown({ ok: false, kind: 'refused', why: 'notes blob: <phase> is stale' })
+  assert.match(refused, /Commit was refused/)
+  assert.match(refused, /notes blob: &lt;phase&gt; is stale/)
+  assert.match(refused, /_forward/, 'a refused press can be pressed again')
+  const down = shown({ ok: false, kind: 'down', why: 'alpha\'s review server is not running, so nothing was sent', command: 'skitterspec spec-env review serve --host 0.0.0.0' })
+  assert.match(down, /Commit was not sent/)
+  assert.match(down, /skitterspec spec-env review serve --host 0\.0\.0\.0/)
+  assert.doesNotMatch(down, /Sent Commit/)
+  assert.match(shown({ ok: false, kind: 'unreachable', why: 'it could not be reached' }), /Cannot tell whether Commit was taken/)
+})

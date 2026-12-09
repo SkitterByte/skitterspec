@@ -114,4 +114,56 @@ function createForwarder({ repoOf, serverFor, request = http.request, timeoutMs 
   }
 }
 
-module.exports = { createForwarder, cannotTellPage, rewrite, FORWARD_TIMEOUT_MS, MAX_FORWARD_BYTES }
+// The verdicts a hub row may send (feat-hub-verdicts, phase 1): committing
+// ones only, and the engine's board says which of them a row offers.
+const HUB_VERDICTS = Object.freeze(['commit', 'commit-continue'])
+const SERVE_COMMAND = 'skitterspec spec-env review serve --host 0.0.0.0'
+
+/**
+ * A verdict pressed on a hub row, sent to its project's review server as the
+ * same pass its own page would POST (`feat-hub-verdicts`, decisions 1, 2, 5).
+ *
+ * THE HUB NEVER WRITES A PROJECT'S FILES. It builds the pass and hands it to
+ * `forward`, which POSTs it to the project's server; that server validates it
+ * and writes its pending store exactly as for a press on its own page.
+ *
+ * Four answers, and only one says the verdict was taken:
+ *   - `{ ok: true, code, state }`            the project's server took it
+ *   - `{ ok: false, kind: 'down', command }`  no server: NOTHING WAS SENT
+ *   - `{ ok: false, kind: 'refused', why }`   it answered no; `why` is its
+ *                                             own words, verbatim
+ *   - `{ ok: false, kind: 'unreachable', why }` cannot tell whether it landed
+ *
+ * `rowOf(project, spec)` is the board's row, or null; a spec the board does
+ * not name, or a verdict that row does not offer, is refused before anything
+ * is asked.
+ */
+function createVerdictSender({ repoOf, serverFor, forward, rowOf }) {
+  return async ({ project, spec, verdict, passId = null }) => {
+    const row = await rowOf(project, spec)
+    if (!row) return { ok: false, kind: 'refused', status: 404, why: `${project}/${spec} is not on the board` }
+    const offered = row.review && Array.isArray(row.review.verdicts) ? row.review.verdicts : []
+    if (!HUB_VERDICTS.includes(verdict) || !offered.includes(verdict)) {
+      return { ok: false, kind: 'refused', status: 409, why: `${spec} is not offering ${verdict} here; open its page` }
+    }
+    const repo = await repoOf(project)
+    if (!repo || !serverFor(repo)) return { ok: false, kind: 'down', status: 502, command: SERVE_COMMAND, why: `${project}'s review server is not running, so nothing was sent` }
+    const pass = { version: 1, spec, verdict, accepted: [], unaccepted: [], comments: [], ...(Number.isInteger(row.review.phase) ? { phase: row.review.phase } : {}), ...(passId ? { passId } : {}) }
+    const out = await forward({ project, path: [spec], method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(pass), prefix: '/', cssHref: '' })
+    const text = Buffer.isBuffer(out.body) ? out.body.toString('utf8') : String(out.body || '')
+    if (out.status === 200) {
+      try {
+        const got = JSON.parse(text)
+        return { ok: true, code: got.code || null, state: got.state || null }
+      } catch {
+        return { ok: false, kind: 'unreachable', status: 502, why: `${project}'s review server answered in a shape the hub does not know, so it cannot tell whether the verdict was taken` }
+      }
+    }
+    // The forwarder's own 502 is a request that failed on the way: whether
+    // the pass landed cannot be told, so it is never reported as refused.
+    if (out.status === 502 && /^text\/html/i.test(out.type || '')) return { ok: false, kind: 'unreachable', status: 502, why: `${project}'s review server could not be reached, so the hub cannot tell whether the verdict was taken` }
+    return { ok: false, kind: 'refused', status: out.status, why: text.trim() || `${project}'s review server answered ${out.status}` }
+  }
+}
+
+module.exports = { createForwarder, createVerdictSender, cannotTellPage, rewrite, HUB_VERDICTS, SERVE_COMMAND, FORWARD_TIMEOUT_MS, MAX_FORWARD_BYTES }

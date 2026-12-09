@@ -387,7 +387,7 @@ const {
   appendChangelog,
   waitsMetByRebase,
 } = require('./env/epic.js')
-const { nextAction, readNextInputs, actionText } = require('./env/nextaction.js')
+const { nextAction, readNextInputs, actionText, hubVerdicts } = require('./env/nextaction.js')
 const {
   epicTree,
   workingTree,
@@ -1071,7 +1071,12 @@ function inFlightRows(from) {
     })
     // The open questions ride on the row too, so the board and the hub list
     // the same ones (feat-spec-page-questions).
-    return { ...r, questions: inputs.questions, next: nextAction({ spec: r.spec, ...inputs }) }
+    const next = nextAction({ spec: r.spec, ...inputs })
+    // What a hub row may press for it (feat-hub-verdicts), and the phase the
+    // press is given against, so a stale one is caught by the project.
+    const verdicts = hubVerdicts(next, inputs)
+    const review = verdicts.length ? { verdicts, phase: inputs.page.phase } : null
+    return { ...r, questions: inputs.questions, next, review }
   })
   return { anchor, present, rows, config }
 }

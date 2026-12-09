@@ -20,7 +20,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const { phaseIsDone, phaseIsCancelled } = require('./resolve.js')
-const { readGate, readPending, gateState } = require('./review.js')
+const { readGate, readPending, gateState, readNotes, readRenderRecord, phaseNumber } = require('./review.js')
 const { dirtyPaths } = require('./classify.js')
 const { blockingNext, waitState } = require('./resume.js')
 const { readRun } = require('./run.js')
@@ -334,6 +334,19 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
   const questions = qs.corrupt ? null : ask.openQuestions(qs.store).map((q) => ({ id: q.id, text: q.text }))
   const dirty = dirtyPaths(git)
   const copy = bucket ? readCopy(worktree, bucket, folder, io) : null
+  // What the page waiting on a verdict holds, for a verdict pressed on the hub
+  // (feat-hub-verdicts): its open notes (null when the sidecar will not
+  // parse), the phase the gate waits on, and the button set its last render
+  // declared. Read only where a gate is armed; nothing else asks.
+  let page = null
+  if (g.state === 'armed') {
+    const notes = readNotes(outPath, folder)
+    page = {
+      openNotes: notes.corrupt ? null : notes.notes.comments.filter((c) => c && !c.resolved).length,
+      phase: phaseNumber(gateRead.gate.phase),
+      buttons: readRenderRecord(outPath, folder).buttons,
+    }
+  }
   return {
     bucket,
     phases: copy && copy.phases ? copy.phases.map((p) => ({ n: p.n, done: phaseIsDone(p.text), cancelled: phaseIsCancelled(p.text) })) : null,
@@ -343,7 +356,37 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
     passes,
     questions,
     dirty: dirty === null ? null : dirty.length,
+    page,
   }
+}
+
+/**
+ * The committing verdicts a hub row may send without its page being opened
+ * (feat-hub-verdicts, phase 1), or `[]`. Pure.
+ *
+ * ONLY A PAGE WITH NOTHING OPEN ON IT. A committing verdict is refused while a
+ * comment is unresolved (`judgeVerdict`), so a page carrying one needs
+ * reading, and the hub offers nothing. Notes that could not be read are the
+ * cannot-tell case and offer nothing too (`.claude/rules/negative-checks.md`
+ * rule 4): the harmless branch is opening the page.
+ *
+ * The set follows the page's own: `committing` (or no record, its default)
+ * offers Commit, plus Commit & Continue where a phase is left to build;
+ * `manual` and `fix` offer Commit alone; any other set offers nothing here.
+ *
+ * WHAT WOULD FOOL THIS: a comment typed on the page but never sent lives in
+ * that browser only, so the hub cannot see it. Pressing Commit here then
+ * commits without it, which is what pressing Commit on the page without
+ * sending it would have done too.
+ */
+function hubVerdicts(next, inputs) {
+  if (!next || next.verb !== 'verdict' || !inputs || !inputs.page) return []
+  const { openNotes, buttons } = inputs.page
+  if (openNotes !== 0) return []
+  const left = Array.isArray(inputs.phases) && inputs.phases.some((p) => !p.done && !p.cancelled)
+  if (buttons === null || buttons === undefined || buttons === 'committing') return left ? ['commit', 'commit-continue'] : ['commit']
+  if (buttons === 'manual' || buttons === 'fix') return ['commit']
+  return []
 }
 
 /**
@@ -475,4 +518,4 @@ function epicPlan(status, { rows = [], next = null } = {}) {
   return { progress, groups, steps }
 }
 
-module.exports = { nextAction, epicNext, epicRows, epicPlan, actionText, readNextInputs, readPhases, readCopy, readBlocker, runIsActive }
+module.exports = { hubVerdicts, nextAction, epicNext, epicRows, epicPlan, actionText, readNextInputs, readPhases, readCopy, readBlocker, runIsActive }

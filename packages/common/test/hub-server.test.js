@@ -345,3 +345,27 @@ test('status before any start says so and exits 0; an unknown verb prints usage'
   assert.strictEqual(await hubCommand(['start', '--port', 'eighty', '--state-dir', tmp()], { out: port, env: {} }), 1)
   assert.match(port.text(), /--port wants a number/)
 })
+
+test('with a verdict sender, every write but the verdict route is still refused (feat-hub-verdicts)', async () => {
+  let asked = 0
+  const verdict = async () => {
+    asked += 1
+    return { ok: true, code: '123456' }
+  }
+  const server = createHubServer({ token: TOKEN, render: () => 'page', verdict })
+  const { port } = await startHubServer(server, { port: 0 })
+  try {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      for (const p of [`/${TOKEN}/`, `/${TOKEN}/feat-x`, `/${TOKEN}/_forward/a`, `/${TOKEN}/_forward/a/b/c`, `/${TOKEN}/_day`]) {
+        const res = await request(port, p, method)
+        assert.strictEqual(res.status, 405, `${method} ${p}`)
+      }
+      if (method !== 'POST') assert.strictEqual((await request(port, `/${TOKEN}/_forward/a/b`, method)).status, 405, `${method} to the verdict route`)
+    }
+    assert.strictEqual(asked, 0, 'nothing but a POST to the verdict route reaches the sender')
+    assert.strictEqual((await request(port, `/${TOKEN}/_forward/a/b`, 'POST')).status, 303)
+    assert.strictEqual(asked, 1)
+  } finally {
+    server.close()
+  }
+})

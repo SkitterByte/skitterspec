@@ -97,6 +97,9 @@ function boardJson({ rows, cannotTell }) {
           // `questionsUnreadable` where the store could not be read.
           questions: Array.isArray(r.questions) ? r.questions : [],
           questionsUnreadable: r.questions === null,
+          // The verdicts the hub may send for it, `{ verdicts, phase }`
+          // (feat-hub-verdicts); null where the page needs opening.
+          review: r.review || null,
         }))]),
     ),
     cannotTell,

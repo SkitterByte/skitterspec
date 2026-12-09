@@ -16,7 +16,10 @@
  * `/p/<project>/<spec>`, forwarded untouched to that project's review server
  * (`forward.js`) — the verdict a page inside the hub sends; and a POST to
  * `/check/<project>/<spec>`, the answer to a Check, kept in the hub's own
- * state (`state.js`) and never in a project.
+ * state (`state.js`) and never in a project; and a POST to
+ * `/_forward/<project>/<spec>`, a verdict pressed on a hub row, sent as a
+ * pass to that project's review server and written by it, never by the hub
+ * (feat-hub-verdicts).
  *
  * Dependency-free, in the shape of `env/serve.js`: pure functions for the
  * route, the settings and the addresses, an injectable render callback, and a
@@ -39,6 +42,8 @@ const CSS_ROUTE = '_hub.css'
 // never shadows one, and one letter keeps the forwarded address short.
 const PROXY_ROUTE = 'p'
 const CHECK_ROUTE = 'check'
+// A leading underscore can never be a spec's or a project's place name.
+const FORWARD_ROUTE = '_forward'
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -161,6 +166,11 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   if (segments[1] === CHECK_ROUTE && segments.length === 4) {
     return verb === 'POST' ? { kind: 'check', project: segments[2], spec: segments[3] } : { kind: 'method' }
   }
+  // A verdict pressed on a hub row (feat-hub-verdicts): a POST, and only a
+  // POST, for the same reason as a Check's.
+  if (segments[1] === FORWARD_ROUTE && segments.length === 4) {
+    return verb === 'POST' ? { kind: 'verdict', project: segments[2], spec: segments[3] } : { kind: 'method' }
+  }
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
   // The places share the index address, told apart by the query. An
   // unknown `view` is Now, not an error. `?view=project`, the first design's
@@ -234,7 +244,7 @@ function hostOf(req) {
  * and may be async; `view` is `now`, `today`, `parked`, `projects` or
  * `project`. A render that throws answers 500 and the server stays up.
  */
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -247,6 +257,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
     if (route.kind === 'proxy') return proxy(route)
     if (route.kind === 'check') return answer(route)
+    if (route.kind === 'verdict') return press(route)
     // A Check's answer, as a plain form post: same origin only, a known spec
     // that is a Check, then back to its item. A refusal says why in words.
     async function answer(route) {
@@ -263,6 +274,27 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}` })
       } catch (error) {
         return send(500, `answer failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
+    // A verdict pressed on a row, as a plain form post: same origin only, then
+    // back to its row, where what became of it is shown (decision 5). Every
+    // outcome goes back to the row, a refusal included: the row says it in
+    // the project's own words, and never says sent unless the project did.
+    async function press(route) {
+      const sendIt = verdict || (render && render.verdict)
+      // A hub built without a sender is read-only here, as it always was.
+      if (!sendIt) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the verdict must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, 4096)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      try {
+        const out = await sendIt({ project: route.project, spec: route.spec, verdict: form.get('verdict'), passId: form.get('passId') || null })
+        if (!out.ok && out.status === 404) return send(404, `${out.why}\n`, 'text/plain; charset=utf-8')
+        const row = encodeURIComponent(`${route.project}/${route.spec}`)
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}` })
+      } catch (error) {
+        return send(500, `verdict failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
     }
     async function proxy(route) {
@@ -392,7 +424,7 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
  */
 function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css', stateDir = null } = {}) {
   const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
-  const { createForwarder } = require('./forward.js')
+  const { createForwarder, createVerdictSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
   const { renderHubPage } = require('./page.js')
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
@@ -411,6 +443,14 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     // so a step ticked a moment ago is gone (feat-manual-steps-inline).
     const { stepsForRow } = require('../env/manual.js')
     for (const r of Object.values(model.groups || {}).flat()) r.manual = stepsForRow(r)
+    // What a verdict pressed here became (feat-hub-verdicts, decision 5).
+    for (const r of Object.values(model.groups || {}).flat()) {
+      r.sent = sentFor(`${r.project}/${r.spec}`)
+      // One press id per render, so a double click on the same form is one
+      // pass to the project (its pending store answers a repeat with the
+      // first delivery), while a later render is a new press.
+      if (r.verdicts && r.verdicts.length) r.pressId = `hub-${require('node:crypto').randomBytes(8).toString('hex')}`
+    }
     return renderHubPage(model, { view, row, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
   }
   render.warm = () => {
@@ -426,6 +466,35 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     return row ? row.repo : null
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
+  // A verdict pressed on a row: checked against the board's row, sent through
+  // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
+  // a receipt, not state: the project's pending store is the record, and a
+  // hub restart forgets only the line that said so.
+  const rowOf = async (project, spec) => {
+    const b = await board.get()
+    const groups = (b.value && b.value.ok && b.value.data && b.value.data.groups) || {}
+    return Object.values(groups).flat().find((r) => r && r.project === project && r.spec === spec) || null
+  }
+  const sendVerdict = createVerdictSender({ repoOf, serverFor: reviewServerFor, forward: render.forward, rowOf })
+  const sent = new Map()
+  const SENT_TTL_MS = 15 * 60_000
+  const sentFor = (key) => {
+    const s = sent.get(key)
+    if (!s) return null
+    if (Date.now() - s.atMs > SENT_TTL_MS) {
+      sent.delete(key)
+      return null
+    }
+    return s
+  }
+  render.verdict = async ({ project, spec, verdict, passId }) => {
+    const out = await sendVerdict({ project, spec, verdict, passId })
+    if (out.status !== 404) sent.set(`${project}/${spec}`, { ...out, verdict, at: new Date().toISOString(), atMs: Date.now() })
+    // The row moves once the board is read again: read it on the next
+    // request, so the page this redirects to is not the one it left.
+    if (out.ok && board.invalidate) board.invalidate()
+    return out
+  }
   // A Check's answer: only for a spec the board names, and only while it is a
   // Check — an answer to anything else would be kept and never shown.
   render.check = async ({ project, spec, answer, until }) => {

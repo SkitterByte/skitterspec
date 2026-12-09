@@ -263,3 +263,159 @@ test('a form answer through the hub is forwarded, and its redirect points back i
     p.server.close()
   }
 })
+
+/* --------------------------------------------------------------------------
+ * Verdicts pressed on a hub row (feat-hub-verdicts, phase 1)
+ * ------------------------------------------------------------------------ */
+
+const fsx = require('node:fs')
+const osx = require('node:os')
+const pathx = require('node:path')
+const { createVerdictSender } = require('../src/hub/forward.js')
+const { createReviewServer } = require('../src/env/serve.js')
+const { validateNotesBlob, readPending, writePending, addPending, claimPending } = require('../src/env/review.js')
+
+// The board's row for a Review whose page has nothing open on it.
+const ROW = { project: 'alpha', spec: 'feat-x', repo: '/a', review: { verdicts: ['commit', 'commit-continue'], phase: 2 } }
+
+/** A hub with a verdict sender, over a stand-in project at `port`. */
+async function verdictHub({ port, token = PROJ, row = ROW }) {
+  const repoOf = async (name) => (name === 'alpha' ? '/a' : null)
+  const serverFor = (repo) => (repo === '/a' && port ? { port, token, loopbackOnly: true } : null)
+  const forward = createForwarder({ repoOf, serverFor })
+  const verdict = createVerdictSender({ repoOf, serverFor, forward, rowOf: async (p, s) => (row && p === row.project && s === row.spec ? row : null) })
+  const server = createHubServer({ token: HUB, forward, verdict })
+  const addr = await startHubServer(server, { port: 0 })
+  return { server, port: addr.port, verdict }
+}
+
+function press(port, path, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body), ...headers } }, (res) => {
+      let text = ''
+      res.on('data', (c) => (text += c))
+      res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body: text }))
+    })
+    req.on('error', reject)
+    req.write(body)
+    req.end()
+  })
+}
+
+test('the verdict route: a POST, and only a POST, to one spec', () => {
+  assert.deepStrictEqual(routeFor(`/${HUB}/_forward/alpha/feat-x`, { token: HUB, method: 'POST' }), { kind: 'verdict', project: 'alpha', spec: 'feat-x' })
+  assert.deepStrictEqual(routeFor(`/${HUB}/_forward/alpha/feat-x`, { token: HUB, method: 'GET' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/${HUB}/_forward/alpha`, { token: HUB, method: 'POST' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/x/_forward/alpha/feat-x`, { token: HUB, method: 'POST' }), { kind: 'notfound' })
+})
+
+test('a verdict pressed on the hub is claimed by the waiting agent exactly as one pressed on the spec page', async () => {
+  // The REAL review server, writing a real pending store, so the claim below
+  // is the one `/spec-reviewed` and `review --claim-since` make.
+  const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'hub-verdict-'))
+  const out = pathx.join(dir, 'feat-x.html')
+  const receive = (spec, blob) => {
+    try {
+      validateNotesBlob(blob, spec)
+    } catch (e) {
+      return { error: e.message }
+    }
+    const added = addPending(readPending(out, spec).pending, { blob, at: new Date().toISOString(), render: null, passId: blob.passId || null })
+    if (!added.repeat) writePending(out, added.pending)
+    return { code: added.code, ...(added.repeat ? { state: added.repeat } : {}) }
+  }
+  const proj = createReviewServer({ resolveEntries: () => [], render: () => ({ html: '<p>page</p>' }), receive, token: PROJ })
+  const { port: pport } = await startHubServer(proj, { port: 0 })
+  const h = await verdictHub({ port: pport })
+  try {
+    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
+    assert.strictEqual(res.status, 303)
+    assert.strictEqual(res.location, `/${HUB}/?row=${encodeURIComponent('alpha/feat-x')}`, 'back to its row')
+    const held = readPending(out, 'feat-x').pending.passes
+    assert.strictEqual(held.length, 1)
+    const claimed = claimPending(readPending(out, 'feat-x').pending, held[0].code)
+    assert.ok(claimed.pass, 'the agent claims it by its code')
+    const parsed = validateNotesBlob(claimed.pass.blob, 'feat-x')
+    assert.deepStrictEqual([parsed.verdict, parsed.phase, parsed.passId, parsed.comments.length], ['commit-continue', 2, 'hub-0123abcd', 0])
+    // A second press of the same form is the same press, not a second pass.
+    await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
+    assert.strictEqual(readPending(out, 'feat-x').pending.passes.length, 1)
+  } finally {
+    h.server.close()
+    proj.close()
+    fsx.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('with the project\'s review server down, the hub sends nothing and names the command', async () => {
+  const h = await verdictHub({ port: null })
+  try {
+    const out = await h.verdict({ project: 'alpha', spec: 'feat-x', verdict: 'commit' })
+    assert.strictEqual(out.ok, false)
+    assert.strictEqual(out.kind, 'down')
+    assert.strictEqual(out.command, 'skitterspec spec-env review serve --host 0.0.0.0')
+    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit')
+    assert.strictEqual(res.status, 303, 'back to the row, which says it was not sent')
+  } finally {
+    h.server.close()
+  }
+})
+
+test('the project\'s refusal is relayed verbatim, never reported as sent', async () => {
+  const p = await project((req, res) => {
+    res.writeHead(422, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end('notes blob: phase 2 is not the phase this page waits on')
+  })
+  const h = await verdictHub({ port: p.port })
+  try {
+    const out = await h.verdict({ project: 'alpha', spec: 'feat-x', verdict: 'commit' })
+    assert.deepStrictEqual([out.ok, out.kind, out.why], [false, 'refused', 'notes blob: phase 2 is not the phase this page waits on'])
+    const sent = JSON.parse(p.seen[0].body)
+    assert.deepStrictEqual([p.seen[0].url, sent.verdict, sent.spec, sent.phase], [`/${PROJ}/feat-x`, 'commit', 'feat-x', 2], 'the pass a page would send, to the spec\'s own page')
+  } finally {
+    h.server.close()
+    p.server.close()
+  }
+})
+
+test('a server that cannot be reached is cannot tell, not refused', async () => {
+  const p = await project(() => {})
+  const port = p.port
+  p.server.close()
+  const h = await verdictHub({ port })
+  try {
+    const out = await h.verdict({ project: 'alpha', spec: 'feat-x', verdict: 'commit' })
+    assert.deepStrictEqual([out.ok, out.kind], [false, 'unreachable'])
+  } finally {
+    h.server.close()
+  }
+})
+
+test('a verdict the row does not offer, or a spec the board does not name, asks nothing', async () => {
+  const p = await project((req, res) => res.end('{}'))
+  const h = await verdictHub({ port: p.port, row: { ...ROW, review: { verdicts: ['commit'], phase: 3 } } })
+  try {
+    for (const verdict of ['commit-continue', 'changes', 'complete', null]) {
+      const out = await h.verdict({ project: 'alpha', spec: 'feat-x', verdict })
+      assert.deepStrictEqual([out.ok, out.kind, out.status], [false, 'refused', 409], String(verdict))
+    }
+    assert.strictEqual((await press(h.port, `/${HUB}/_forward/alpha/feat-nobody`, 'verdict=commit')).status, 404)
+    assert.strictEqual(p.seen.length, 0, 'the project was never asked')
+  } finally {
+    h.server.close()
+    p.server.close()
+  }
+})
+
+test('a verdict from another site is refused, and nothing is asked', async () => {
+  const p = await project((req, res) => res.end('{}'))
+  const h = await verdictHub({ port: p.port })
+  try {
+    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit', { origin: 'http://evil.example' })
+    assert.strictEqual(res.status, 403)
+    assert.strictEqual(p.seen.length, 0)
+  } finally {
+    h.server.close()
+    p.server.close()
+  }
+})

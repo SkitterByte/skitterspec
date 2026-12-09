@@ -22,6 +22,11 @@
  * and Stop asking are plain forms that post to `./check/<project>/<spec>`,
  * kept in the hub's state and never in a project, so they work with script
  * off. Everything else the item does is show the spec's own page (phase 5).
+ *
+ * AND ONE KIND IS FORWARDED: a committing verdict on a Review row whose page
+ * has nothing open on it (feat-hub-verdicts). Its buttons are plain forms to
+ * `./_forward/<project>/<spec>`; the hub sends the pass to the project's own
+ * review server and the item then shows what that server said.
  */
 
 const { stepsPanelHtml } = require('../env/manual.js')
@@ -356,7 +361,7 @@ function arrowsHtml(r, needs) {
  */
 function itemHtml(r, needs = [], now = new Date()) {
   if (!r) return ''
-  const answered = checkHtml(r, now)
+  const answered = checkHtml(r, now) + sentHtml(r) + verdictsHtml(r)
   const down = r.serverDown
     ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p>${commandHtml(SERVE)}</section>`
     : ''
@@ -391,6 +396,43 @@ function itemHtml(r, needs = [], now = new Date()) {
     `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
     `<div class="bd${r.served && !answered && !gone && !asked && !steps ? ' slim' : ''}">${gone}${answered}${asked}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
+}
+
+const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
+const forwardAction = (r) => `./_forward/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
+
+/**
+ * A Review row's verdicts, as plain forms (feat-hub-verdicts, phase 1): only
+ * those the engine offered for it, and none once a press was taken, since
+ * the row is then waiting on its agent and not on the reader.
+ */
+function verdictsHtml(r) {
+  const list = Array.isArray(r.verdicts) ? r.verdicts.filter((v) => VERDICT_WORD[v]) : []
+  if (!list.length || (r.sent && r.sent.ok)) return ''
+  const id = r.pressId ? `<input type="hidden" name="passId" value="${esc(r.pressId)}">` : ''
+  const buttons = list
+    .map((v, i) => `<form method="post" action="${esc(forwardAction(r))}" style="display:inline"><input type="hidden" name="verdict" value="${esc(v)}">${id}<button class="b${i === list.length - 1 ? ' p' : ''}" type="submit">${esc(VERDICT_WORD[v])}</button></form>`)
+    .join('')
+  return `<section class="sec"><h3 style="font-weight:500">Nothing is open on its page</h3><p class="mu">Send a verdict from here, or read the page below first.</p><div class="ac" style="display:flex;gap:8px;flex-wrap:wrap">${buttons}</div></section>`
+}
+
+/**
+ * What a verdict pressed here became (decision 5), in the words of the
+ * project's server: sent only when it said so, and a refusal as it gave it.
+ */
+function sentHtml(r) {
+  const s = r.sent
+  if (!s) return ''
+  const word = VERDICT_WORD[s.verdict] || s.verdict
+  const to = r.agent && r.agent.name ? `${esc(r.agent.name)}` : `${esc(r.project)}'s review server`
+  if (s.ok) {
+    if (s.state === 'spent') return `<section class="state"><h2>${esc(word)} was already taken</h2><p class="mu">That press reached ${to} earlier and has been picked up.</p></section>`
+    const code = s.code ? ` Its code is <strong class="mono">${esc(s.code)}</strong>.` : ''
+    return `<section class="state"><h2>Sent ${esc(word)} to ${to}</h2><p class="mu">${s.state === 'waiting' ? 'It was already waiting there.' : 'The agent waiting on this page picks it up.'}${code}</p></section>`
+  }
+  if (s.kind === 'down') return `<section class="state"><h2>${esc(word)} was not sent</h2><p class="mu">${esc(cap(s.why || ''))}. In that project, run:</p>${commandHtml(s.command || SERVE)}</section>`
+  if (s.kind === 'unreachable') return `<section class="state"><h2>Cannot tell whether ${esc(word)} was taken</h2><p class="mu">${esc(cap(s.why || ''))}. Open its page to see.</p></section>`
+  return `<section class="state"><h2>${esc(word)} was refused</h2><p class="mu">${to} said:</p><div class="sx"><pre>${esc(s.why || '')}</pre></div></section>`
 }
 
 /**
@@ -718,4 +760,4 @@ ${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COP
 `
 }
 
-module.exports = { renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
+module.exports = { verdictsHtml, sentHtml, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
