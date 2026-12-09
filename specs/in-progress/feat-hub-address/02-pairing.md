@@ -36,7 +36,7 @@ that was never paired still gets the plain 404.
 
 ## Manual steps
 
-- [ ] On the phone, open the tokened network link once, then open the bare
+- [x] On the phone, open the tokened network link once, then open the bare
       `http://192.168.0.241:7790/`. The hub opens.
   - Where: Android Chrome, on the same Wi-Fi
 - [ ] Open the tokened tailnet-name link once, then the bare
