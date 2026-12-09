@@ -140,7 +140,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Names before IPs in `hub url` | ⬜ | [01-names.md](01-names.md) |
+| 1 | Names before IPs in `hub url` | ✅ | [01-names.md](01-names.md) |
 | 2 | Pair once, bare address, home-screen icon | ⬜ | [02-pairing.md](02-pairing.md) |
 | 3 | QR code in the terminal and on the hub | ⬜ | [03-qr.md](03-qr.md) |
 | 4 | Tailnet HTTPS with `hub tailnet` | ⬜ | [04-tailnet.md](04-tailnet.md) |

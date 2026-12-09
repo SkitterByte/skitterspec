@@ -77,10 +77,11 @@ async function startHub(stateDir, settings, procEnv = {}) {
  *
  * `addresses` is this machine's offerable addresses, best first, and
  * `isTailnet` tells a tailnet address from a LAN one — both supplied by the
- * CLI, which already ranks them for the review server. `procEnv` is added to
+ * CLI, which already ranks them for the review server. `resolveNames` returns
+ * `{ lan, tailnet }`, the proven names (`names.js`). `procEnv` is added to
  * the server process's environment.
  */
-async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {} } = {}) {
+async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {}, resolveNames = null } = {}) {
   const { sub, flags } = parseArgs(args)
   const say = (s) => out.write(s)
   if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {
@@ -97,7 +98,18 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
   }
   const stateDir = hubStateDir({ override: flags.stateDir, env })
   const proc = procFor(stateDir)
-  const tiersOf = (settings) => hubTiers({ settings, addresses, isTailnet })
+  // Names to type in place of the IPs (feat-hub-address), looked up once per
+  // run and only for a verb that prints links. No resolver means no names,
+  // which is what every test that does not ask for them gets.
+  let names = null
+  if (sub !== 'stop' && resolveNames) {
+    try {
+      names = await resolveNames()
+    } catch {
+      names = null
+    }
+  }
+  const tiersOf = (settings) => hubTiers({ settings, addresses, isTailnet, names })
   const report = (head, settings, extra = {}) => {
     if (flags.json) {
       say(JSON.stringify({ ...extra, stateDir, tiers: settings ? tiersOf(settings) : [] }, null, 2) + '\n')

@@ -579,7 +579,7 @@ function isLoopbackHost(host) {
  * A tier that is off keeps its line and says what turns it on, so a reader
  * never has to work out why a link is missing.
  */
-function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
+function hubTiers({ settings, addresses = [], isTailnet = () => false, names = null }) {
   const at = (address) => `http://${address}:${settings.port}/${settings.token}/`
   const tiers = [{ tier: 'local', url: at('127.0.0.1') }]
   if (isLoopbackHost(settings.host)) {
@@ -590,10 +590,17 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
   }
   const lan = addresses.filter((a) => !isTailnet(a))
   const tailnet = addresses.filter((a) => isTailnet(a))
-  tiers.push(lan.length ? { tier: 'network', url: at(lan[0]) } : { tier: 'network', url: null, note: 'no network address on this machine' })
-  tiers.push(
-    tailnet.length ? { tier: 'remote', url: at(tailnet[0]), label: 'tailnet' } : { tier: 'remote', url: null, note: 'no tailnet address on this machine' },
-  )
+  // A proven name leads and the address it stands for follows as an
+  // alternate (feat-hub-address): the name survives a new DHCP lease, and the
+  // address is still there for a phone that cannot resolve the name.
+  const lanName = names && names.lan
+  const tailName = names && names.tailnet
+  if (!lan.length) tiers.push({ tier: 'network', url: null, note: 'no network address on this machine' })
+  else if (lanName) tiers.push({ tier: 'network', url: at(lanName), alternates: [{ url: at(lan[0]) }] })
+  else tiers.push({ tier: 'network', url: at(lan[0]) })
+  if (!tailnet.length) tiers.push({ tier: 'remote', url: null, note: 'no tailnet address on this machine' })
+  else if (tailName) tiers.push({ tier: 'remote', url: at(tailName), label: 'tailnet', alternates: [{ url: at(tailnet[0]), label: 'tailnet' }] })
+  else tiers.push({ tier: 'remote', url: at(tailnet[0]), label: 'tailnet' })
   return tiers
 }
 
@@ -850,8 +857,13 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
 }
 
 /** The tiers as the lines the CLI prints. */
+// Alternates print as indented `also:` lines under their tier, as the review
+// server's do.
 function formatTiers(tiers) {
-  return tiers.map((t) => `  ${(t.tier + ':').padEnd(9)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`)
+  return tiers.flatMap((t) => [
+    `  ${(t.tier + ':').padEnd(9)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`,
+    ...(t.alternates || []).map((a) => `    also:  ${a.url}${a.label ? ` (${a.label})` : ''}`),
+  ])
 }
 
 // Entry point: run detached by the CLI with the state directory as its one

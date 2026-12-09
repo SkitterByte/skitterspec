@@ -10793,6 +10793,7 @@ async function run(argv) {
     process.exitCode = await require('./hub/command.js').hubCommand(rest, {
       addresses: offerableLanAddresses(),
       isTailnet: isTailnetAddress,
+      resolveNames: () => require('./hub/names.js').machineNames({ addresses: offerableLanAddresses(), isTailnet: isTailnetAddress }),
     })
     return
   }
