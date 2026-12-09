@@ -67,23 +67,38 @@ from the state the run leaves behind. Where the skill did not commit, write
 ### Open manual steps are rows
 
 When the next action includes steps only a person can do and some are still
-open, `Next` lists every one of them, one per row. The label goes on the first row
-only, each step gets its own row, and a closing row says what comes after:
+open, first ask whether they can be done from the state the run leaves behind.
+
+**If they can, `Next` lists every one of them, one per row.** The label goes on
+the first row only, each step gets its own row, and a closing row says what
+comes after. Put no prerequisite in front of steps that do not need it:
 
 | | |
 |---|---|
 | **Follow-ups** | none |
-| **Next** | `/spec-live`, then: |
-| | 1. Open Settings → Business Unit Setup |
+| **Next** | 1. Open Settings → Business Unit Setup |
 | | 2. Set one process up, press **Check again**; its card turns ✓ |
 | | then `/spec-next` to finish phase 5 |
+
+**If something must happen first** (a commit, `/spec-live`, a restart), `Next`
+is that one action, with a closing row saying the steps follow once it is
+done. List no steps and print no scripts yet: the reader cannot act on them,
+the action lists them again, and a listing above it pushes it off screen:
+
+| | |
+|---|---|
+| **Follow-ups** | none |
+| **Next** | `Commit` on the page, then `/spec-live` |
+| | the steps follow once it is live |
+
+When you cannot tell which applies, it is the second shape.
 
 Copy them from the phase file, never from an earlier message: its
 `## Manual steps` section where it has one, otherwise the tasks a person must
 do. A count is not a list ("run the seven steps"), and neither is the file's path.
 This applies to every skill's block.
 
-**Every command is on screen, too.** A row cannot hold a script, so where the
+**Every command is on screen, too, when the steps are listed.** A row cannot hold a script, so where the
 steps come from a `## Manual steps` section, print what
 `skitterspec spec-env manual <spec>` prints **above the verdict sentence**,
 verbatim: each step numbered, each script in its own fenced block, then the

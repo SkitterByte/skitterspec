@@ -329,7 +329,20 @@ A phase without the section, as every spec written before it has, falls back
 to **judgment**: there is no `(manual)` tag to look for among the tasks.
 
 Build the tasks before the first manual one as usual, to green.
-Then **stop at it** and print
+Then **stop at it**.
+
+**First ask whether the steps can be done as things stand.** Ask one
+question: would each step see this run's code from the state the run leaves
+behind, uncommitted, in this worktree? Sometimes yes: a check that runs from
+the worktree itself, or a daemon started from it. Often no: a step on the
+running dev server, the shared host, or the base branch needs a commit,
+`/spec-live` or a land first. Write the answer into the `Why` row in one
+clause, for example *the hub runs from the worktree, so the steps need
+nothing first*. **When you cannot tell, treat it as needing an action**
+(`.claude/rules/negative-checks.md` rule 4). Steps that may not work are
+worse than steps that come one action later.
+
+**Steps that can be done now are listed now.** Print
 **every remaining manual step of this phase, verbatim and numbered**, with
 **every command in it** — and **never only the phase file's path**. A pointer
 to the file sends the reader out of the terminal to find out what to do, which
@@ -352,6 +365,16 @@ puts them on the ticket. The conversation does not survive a `/clear`, and a lat
 makes up its own set lists different steps from the ones the reader was shown.
 A phase whose manual steps are already tasks is left as it is.
 
+**Steps that need an action first are not listed yet.** Print nothing above
+the block. `Next` is that one action and nothing after it but a closing row:
+*the steps follow once it is done*. A listing the reader cannot act on is
+noise: doing the action streams more output, the steps are listed again
+afterwards, and the first listing pushes the one useful action off screen
+(feat-hub-address, 2026-12-09). Where the action is the page's `Commit`, the
+press is the hand-off: `/spec-diff` commits, then lists the steps once. Where
+it is something only a person can do, such as `/spec-live` or a restart, the
+next `/spec-next` lists them.
+
 **The first listing ends the turn, and asks no question.** Asking in the same
 turn fails twice over (ereqs, 2026-11-24): the harness's question dialog can
 cover the text before it, so the reader sees "how did it go?" with no steps;
@@ -367,15 +390,20 @@ on the base branch — so nothing could have been tested. The stop is a report:
    page: the manual steps test this code, and it cannot be reached until it is
    committed. Wait for the verdict as §5 does, under its banner; a `Commit`
    runs through `/spec-diff` §2a.
-2. **End `⚠️`**, `Why` the phase stopped at its manual steps. `Next` first
-   names how to reach the work — `/commit`, then `/spec-live` — then the steps
-   a row each, then a closing row: *tell me how it went, or `/spec-next`*. The
-   rows follow `.claude/rules/spec-reports.md`, *Open manual steps are rows*.
+2. **End `⚠️`**, `Why` the phase stopped at its manual steps, and whether
+   they need an action first. Then one of two shapes, never both:
+   - **Reachable now**: `Next` starts at step 1, a row each, then a closing
+     row: *tell me how it went, or `/spec-next`*. Put no `/commit` in front
+     of steps that do not need it.
+   - **Needs an action first**: `Next` is that action alone, usually
+     `Commit` on the page, else `/commit`, then `/spec-live`, then the
+     closing row *the steps follow once it is done*. No step rows.
+   The rows follow `.claude/rules/spec-reports.md`, *Open manual steps are rows*.
 
    **Where live refuses the branch** (it changes migrations, which would
    change the shared database), never guess the way round it. Read
-   `live.refusedReach` from `env.config.json` and name what it says, after
-   `/commit`:
+   `live.refusedReach` from `env.config.json` and name what it says as the
+   action, after `/commit`:
    - `worktree` — run it from the spec's worktree (its path), on its own dev
      ports with `skitterspec spec-env dev up <spec>`;
    - `pr` — `/spec-pr`, a draft PR for the project's pipeline to deploy;

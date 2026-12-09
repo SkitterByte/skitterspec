@@ -101,7 +101,8 @@ test('the report contract lists open manual steps in Next, a row each', () => {
 })
 
 test('the example continues Next on label-less rows, and Next stays last', () => {
-  const table = rows.split('\n').filter((l) => l.startsWith('|'))
+  // The first example table only: the second shape has its own.
+  const table = rows.split('\n\n').find((b) => b.includes('| **Next**')).split('\n').filter((l) => l.startsWith('|'))
   const next = table.findIndex((l) => l.startsWith('| **Next**'))
   assert.ok(next > 0, 'the example has a Next row')
   const after = table.slice(next + 1)
@@ -135,7 +136,44 @@ test('the first listing ends the turn and asks no question', () => {
   assert.ok(listed >= 0 && ends > listed && answers > ends, 'list, end the turn, and only then the answers')
 })
 
-test('Next names how to reach the work before the steps', () => {
+// feat-steps-when-reachable: steps were listed behind a `/commit` they did
+// not need (feat-hub-address, 2026-12-09), and listed before an action the
+// reader had to do first, which only buried the action. Two shapes now.
+test('the stop first asks whether the steps can be done as things stand', () => {
+  assert.match(section, /First ask whether the steps can be done as things stand/)
+  assert.match(section, /Write the answer into the `Why` row/)
+  const ask = section.indexOf('First ask whether')
+  const list = section.indexOf('verbatim and numbered')
+  assert.ok(ask >= 0 && list > ask, 'the question comes before the listing')
+})
+
+test('reachable now: the steps are listed with no prerequisite in front', () => {
+  assert.match(section, /\*\*Reachable now\*\*: `Next` starts at step 1/)
+  assert.match(section, /Put no `\/commit` in front\s+of steps that do not need it/)
+})
+
+test('needs an action first: Next is the action alone, and no steps are listed', () => {
+  assert.match(section, /Steps that need an action first are not listed yet/)
+  assert.match(section, /\*\*Needs an action first\*\*: `Next` is that action alone/)
+  assert.match(section, /No step rows/)
+  assert.match(section, /the steps follow once it is done/)
+})
+
+// STAYS SILENT, the other way: a cannot-tell never prints steps.
+test('a cannot-tell is treated as needing an action', () => {
+  assert.match(section, /When you cannot tell, treat it as needing an action/)
+  assert.match(rows, /When you cannot tell which applies, it is the second shape/)
+})
+
+test('the report contract carries both shapes', () => {
+  assert.match(rows, /If they can, `Next` lists every one of them/)
+  assert.match(rows, /If something must happen first/)
+  assert.match(rows, /List no steps and print no scripts yet/)
+  // The old example led with `/spec-live` and then listed the steps.
+  assert.doesNotMatch(rows, /\| \*\*Next\*\* \| `\/spec-live`, then: \|/)
+})
+
+test('the action names how to reach the work, live and migrations included', () => {
   assert.match(section, /`\/spec-live`/)
   assert.match(section, /migration/)
 })
@@ -168,8 +206,8 @@ test('the stop renders a page with the manual set, and arms nothing', () => {
   assert.match(section, /does not arm/)
 })
 
-test('Next commits the built code before it reaches for the work', () => {
-  assert.match(section, /`\/commit`, then `\/spec-live`/)
+test('where the action is needed, the commit comes before live', () => {
+  assert.match(section, /else `\/commit`, then `\/spec-live`/)
 })
 
 // feat-manual-steps-on-ticket: the `## Manual steps` section is the marker the

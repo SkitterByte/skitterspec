@@ -94,7 +94,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The two shapes in spec-next and the report contract | ⬜ | [01-two-shapes.md](01-two-shapes.md) |
+| 1 | The two shapes in spec-next and the report contract | ✅ | [01-two-shapes.md](01-two-shapes.md) |
 | 2 | A Commit press on the page lists the steps | ⬜ | [02-press-then-steps.md](02-press-then-steps.md) |
 
 ## Open questions
@@ -104,3 +104,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-09 — Spec created from feat-hub-address phase 2 feedback.
+- 2026-12-09 — Phase 1: the always-loaded rules for skitterspec-github came
+  2 characters over the 30000 budget, so the new rule text was tightened to
+  fit. No content was cut.
