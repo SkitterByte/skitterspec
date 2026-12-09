@@ -11,7 +11,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/505"
 > **Raised:** 2026-12-09
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/505
 > **Area:** packages/common/src/cli.js, packages/common/assets/skills/spec-next/SKILL.md, packages/common/assets/rules/spec-reports.md, packages/common/assets/skills/spec-diff/{SKILL,ask-wait}.md, packages/common/test/assets-manual-steps.test.js
-> **Docs:** none: skill and rule text only; no docs page describes the manual-steps stop
+> **Docs:** reference
 
 ## Summary
 
@@ -95,7 +95,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The two shapes in spec-next and the report contract | ✅ | [01-two-shapes.md](01-two-shapes.md) |
-| 2 | A Commit press on the page lists the steps | 🔄 | [02-press-then-steps.md](02-press-then-steps.md) |
+| 2 | A Commit press on the page lists the steps | ✅ | [02-press-then-steps.md](02-press-then-steps.md) |
 
 ## Open questions
 
@@ -111,3 +111,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   re-renders the page and rewrites the render record first. The claim now
   reports `claimed.buttons`, read from the record before that re-render
   (`src/cli.js`, `env-review-claim-buttons.test.js`). The skill routes on it.
+- 2026-12-09 — `Docs:` changed from none to reference: the docs check at
+  completion found `reference.html` describing the old stop. index and review
+  were re-read and are still right.
+- 2026-12-09 — Completed. Both phases are built and the tests pass. Phase 2's
+  manual check is deferred: it can only run once this lands and the skills are
+  updated. The first manual-steps stop after that is the check.

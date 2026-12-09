@@ -2,9 +2,9 @@
 github_issue_id: "#507"
 ---
 
-# Phase 2 — A Commit press on the page lists the steps 🔄
+# Phase 2 — A Commit press on the page lists the steps ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** A Commit pressed on a manual stop's page commits, then lists the
 steps once under the steps banner. The reader goes from the action to the
@@ -28,7 +28,7 @@ steps without typing anything.
 
 ## Manual steps
 
-- [ ] On a spec whose phase stops at manual steps that need a commit, press
+- [ ] (deferred to after landing) On a spec whose phase stops at manual steps that need a commit, press
       Commit on the page. The terminal shows the steps once, under the steps
       banner, and not before.
   - Where: any spec page, phone or desktop
