@@ -243,13 +243,38 @@ const shellWord = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace
  * repeat the page's heading.
  */
 function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
-  const cls = ['cd', HOT.has(r.type) ? 'hot' : '', r.type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : ''].filter(Boolean).join(' ')
-  const word = r.type ? `<b>${esc(TYPE_WORD[r.type])}</b>` : ''
+  const say = turnCard(r)
+  const type = say.type
+  const cls = ['cd', HOT.has(type) ? 'hot' : '', type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : ''].filter(Boolean).join(' ')
+  const word = type ? `<b>${esc(TYPE_WORD[type])}</b>` : ''
   const inner =
-    `<span class="ci">${svg(iconFor(r))}</span><span class="nn">${sessHtml(r.agent)}${esc(r.spec)}</span>` +
+    `<span class="ci">${svg(type ? type : iconFor(r))}</span><span class="nn">${sessHtml(r.agent)}${esc(r.spec)}</span>` +
     `${badge ? `<span class="pb">${esc(badge)}</span>` : '<span></span>'}` +
-    `<span class="ss">${word}${esc(r.sentence)}</span><span class="tt">${agentSlotHtml(r.agent)}</span>${segsHtml(r)}`
+    `<span class="ss">${say.live ? '<span class="live" aria-hidden="true"></span>' : ''}${word}${esc(say.sentence)}</span><span class="tt">${agentSlotHtml(r.agent)}</span>${segsHtml(r)}`
   return href ? `<a class="${cls}" href="${esc(href)}"${on ? ' aria-current="true"' : ''}>${inner}</a>` : `<div class="${cls}">${inner}</div>`
+}
+
+/*
+ * WHAT A CARD SAYS WHILE A TURN IS POSTED (feat-turn-page). The current
+ * item's type, still one of the eight, and how many follow: "Question, then
+ * 2 more". An answer the agent is reading says so under Running, with a live
+ * dot; one nobody picked up is Look, "Answer not picked up", under Needs you.
+ * The groups are the engine's (feat-turn-engine phase 2); only the words are
+ * chosen here. No turn: the engine's own type and sentence, as before.
+ */
+const TURN_CARD_TYPE = Object.freeze({ question: 'question', steps: 'steps', message: 'steps', wait: 'steps', proof: 'steps', review: 'review' })
+const READING = new Set(['sent', 'picked-up', 'replying'])
+
+function turnCard(r) {
+  const t = r.turn
+  const st = t && t.status ? t.status.state : null
+  if (st && READING.has(st) && r.group === 'running') return { type: null, sentence: 'Reading your answer', live: true }
+  if (st === 'not-picked-up' && r.group === 'needsYou') return { type: 'look', sentence: 'Answer not picked up', live: false }
+  if (t && t.current && r.group === 'needsYou' && !st) {
+    const more = t.more ? `, then ${t.more} more` : ''
+    return { type: TURN_CARD_TYPE[t.current.type] || r.type, sentence: `${t.current.title}${more}`, live: false }
+  }
+  return { type: r.type, sentence: r.sentence, live: false }
 }
 
 /** Where a card goes: the item on Now for a Needs you row, else its page. */
@@ -385,7 +410,9 @@ function checkHtml(r, now) {
 }
 
 /** The page's own address inside the hub, for a spec with a served page. */
-const pageSrc = (r) => `./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
+// A spec with a posted turn opens at its current item, so every way into the
+// item (a card, the arrows, a `?row=` link from elsewhere) lands there.
+const pageSrc = (r) => `./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}${r.turn ? '?tab=turn' : ''}`
 
 /**
  * The previous and next Needs you items, in list order, as links: moving
@@ -448,10 +475,11 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   const steps = r.served ? stepsLinkHtml(r) : stepsPanelHtml(r.spec, r.manual)
   const asked = questionsHtml(r)
   const hosted = hostedHtml(r)
+  const said = turnCard(r)
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
-    `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
+    `<div class="mu sm13">${said.type ? `${esc(TYPE_WORD[said.type])}: ` : ''}${esc(said.sentence)}${who}${remoteHtml(a)}</div></div>` +
     `<div class="bd${r.served && !answered && !gone && !asked && !steps && !hosted ? ' slim' : ''}">${gone}${answered}${asked}${hosted}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
@@ -983,6 +1011,37 @@ const ONE_TAP_JS = `(function () {
   })
 })()`
 
+/**
+ * Is any answer in flight on this hub (feat-turn-page decision 5)? Sent,
+ * picked up, being replied to, or not picked up yet: each can change by
+ * itself, so the list is worth reading again. Pure.
+ */
+function answersInFlight(model) {
+  return Object.values((model && model.groups) || {})
+    .flat()
+    .some((r) => r && r.turn && r.turn.status && (READING.has(r.turn.status.state) || r.turn.status.state === 'not-picked-up'))
+}
+
+/**
+ * The hub's one poll, only while an answer is in flight: read this same
+ * address every few seconds and swap in Now's list where it changed, leaving
+ * the opened item, and anything typed into it, alone. It stops once the list
+ * it read has nothing in flight. Dependency-free; with script off the page
+ * is as current as its last load, as before.
+ */
+const POLL_JS = `(function () {
+  var list = document.querySelector('.nl'); if (!list || !window.fetch || !window.DOMParser) return
+  var timer = setInterval(function () {
+    fetch(location.href, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null }).then(function (html) {
+      if (!html) return
+      var doc = new DOMParser().parseFromString(html, 'text/html')
+      var fresh = doc.querySelector('.nl')
+      if (fresh && fresh.innerHTML !== list.innerHTML) list.innerHTML = fresh.innerHTML
+      if (!doc.body.hasAttribute('data-inflight')) clearInterval(timer)
+    }, function () {})
+  }, 5000)
+})()`
+
 function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false, phone = null } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
@@ -1029,9 +1088,9 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 <meta name="apple-mobile-web-app-title" content="Hub">
 <meta name="theme-color" content="#0b5fd0">
 </head>
-<body class="hub c">
+<body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine, phone })}${shape.body}</main>
-${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}
+${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}${place === 'now' && answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
 ${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
 </html>
@@ -1040,6 +1099,8 @@ ${liveScript({ events: './_events', fragment: './_fragment/' })}
 
 module.exports = {
   phoneHtml,
+  turnCard,
+  answersInFlight,
   FIT_JS,
   ideasHtml,
   limitsHtml,

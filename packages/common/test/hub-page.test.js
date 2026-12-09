@@ -853,3 +853,77 @@ test('a hub option looks like the button it is, and a tap marks it and holds the
 function turnlessBoard() {
   return { ok: true, data: { groups: { needsYou: [r('alpha', '/a', 'feat-q', 'answer', 'phase 1 of 2', { type: 'question', sentence: 'Asked: Keep?', questions: [{ id: 'q1', text: 'Keep?', options: [{ value: 'keep', label: 'Keep them' }], free: false }] })], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } }
 }
+
+// --- the turn on the hub (feat-turn-page phase 3) -------------------------------
+//
+// WHAT WOULD FOOL A LOOSER VERSION: checking the words alone. The weight is
+// on the stays-silent pair (a row with no turn reads exactly as before) and
+// on the poll riding only while an answer is in flight. The poll is told
+// apart by its `.nl` read: the live client (feat-hub-live-updates) uses
+// DOMParser on every page.
+
+const { turnCard, answersInFlight, cardHtml, itemHtml } = require('../src/hub/page.js')
+
+const turnBoard = (rows) => ({ ok: true, data: { groups: { needsYou: [], running: [], parked: [], done: [], backlog: [], ...rows }, cannotTell: [] } })
+const withTurn = (current, more, status = null) => ({ turn: 3, current, more, status })
+
+test('a card names the current item\'s type and how many follow, for each type', () => {
+  const cases = [
+    ['question', 'Question'],
+    ['steps', 'Steps'],
+    ['message', 'Steps'],
+    ['wait', 'Steps'],
+    ['proof', 'Steps'],
+    ['review', 'Review'],
+  ]
+  for (const [type, word] of cases) {
+    const m = buildModel({ board: turnBoard({ needsYou: [r('alpha', '/a', 'feat-t', 'verdict', 'phase 5 of 6', { type: 'review', sentence: 'old words', turn: withTurn({ id: 'x', type, title: 'Ask the CTO' }, 2) })] }), serverFor: up, now: NOW })
+    const html = cardHtml(m.groups.needsYou[0])
+    assert.match(html, new RegExp(`<span class="ss"><b>${word}</b>Ask the CTO, then 2 more</span>`), type)
+  }
+  const one = buildModel({ board: turnBoard({ needsYou: [r('alpha', '/a', 'feat-t', 'verdict', 'x', { type: 'review', sentence: 's', turn: withTurn({ id: 'q1', type: 'question', title: 'Which group?' }, 0) })] }), now: NOW })
+  assert.match(cardHtml(one.groups.needsYou[0]), /<b>Question<\/b>Which group\?<\/span>/, 'nothing follows: no count')
+})
+
+test('an answer in flight: Reading your answer under Running, Answer not picked up under Needs you', () => {
+  const m = buildModel({
+    board: turnBoard({
+      running: [r('alpha', '/a', 'feat-read', 'reading', 'x', { sentence: 'Reading your answer.', turn: withTurn({ id: 'q1', type: 'question', title: 'Which?' }, 1, { state: 'replying', sentAt: '2026-12-07T10:40:00Z', since: '2026-12-07T10:40:01Z' }) })],
+      needsYou: [r('alpha', '/a', 'feat-unread', 'unread', 'x', { type: 'look', sentence: 'Answer not picked up.', turn: withTurn({ id: 'q1', type: 'question', title: 'Which?' }, 1, { state: 'not-picked-up', sentAt: '2026-12-07T10:40:00Z', because: 'no-wait' }) })],
+    }),
+    serverFor: up,
+    now: NOW,
+  })
+  assert.match(cardHtml(m.groups.running[0]), /<span class="ss"><span class="live" aria-hidden="true"><\/span>Reading your answer<\/span>/)
+  assert.match(cardHtml(m.groups.needsYou[0]), /<span class="ss"><b>Look<\/b>Answer not picked up<\/span>/)
+  assert.strictEqual(answersInFlight(m), true)
+})
+
+test('stays silent: a row with no turn says what the engine said, and the hub does not poll', () => {
+  const m = buildModel({ board: BOARD, serverFor: up, now: NOW })
+  const row = m.groups.needsYou[0]
+  assert.deepStrictEqual(turnCard(row), { type: 'review', sentence: row.sentence, live: false })
+  assert.match(cardHtml(row), /<b>Review<\/b>Phase 1 of 3 is built and waits for your verdict\./)
+  assert.strictEqual(answersInFlight(m), false)
+  const html = renderHubPage(m, { now: NOW })
+  assert.doesNotMatch(html, /data-inflight|querySelector\('\.nl'\)/)
+  assert.doesNotMatch(itemHtml(row, m.groups.needsYou, NOW), /\?tab=turn/, 'no turn: the page opens as before')
+})
+
+test('the opened item and every way to it land on the current item; the poll rides only while one is in flight', () => {
+  const quiet = buildModel({ board: turnBoard({ needsYou: [r('alpha', '/a', 'feat-t', 'verdict', 'x', { type: 'review', sentence: 's', turn: withTurn({ id: 'q1', type: 'question', title: 'Which group?' }, 2) }), r('alpha', '/a', 'feat-u', 'verdict', 'y', { type: 'review', sentence: 's' })] }), serverFor: up, now: NOW })
+  const row = quiet.groups.needsYou[0]
+  const item = itemHtml(row, quiet.groups.needsYou, NOW)
+  assert.match(item, /<iframe class="pv" src="\.\/p\/alpha\/feat-t\?tab=turn"/)
+  assert.match(item, /<div class="mu sm13">Question: Which group\?, then 2 more/)
+  // The arrows lead to each row's item on Now, which opens its page the same way.
+  assert.match(item, /href="\.\/\?row=alpha%2Ffeat-u"/)
+  const page = renderHubPage(quiet, { now: NOW })
+  assert.doesNotMatch(page, /querySelector\('\.nl'\)/, 'nothing in flight: no poll')
+
+  const busy = buildModel({ board: turnBoard({ running: [r('alpha', '/a', 'feat-t', 'reading', 'x', { sentence: 'Reading your answer.', turn: withTurn({ id: 'q1', type: 'question', title: 'Which?' }, 0, { state: 'sent', sentAt: '2026-12-07T10:40:00Z' }) })] }), serverFor: up, now: NOW })
+  const live = renderHubPage(busy, { now: NOW })
+  assert.match(live, /<body class="hub c" data-inflight>/)
+  assert.match(live, /querySelector\('\.nl'\)/)
+  assert.doesNotMatch(renderHubPage(busy, { view: 'agents', now: NOW }), /querySelector\('\.nl'\)/, 'only Now polls')
+})

@@ -617,3 +617,9 @@ test('served: a finished turn names the next spec on the server whose turn is op
     cleanup(dir)
   }
 })
+
+test('on a phone the turn keeps its words readable: the spec page carries the turn\'s narrow rules', () => {
+  const css = page.turnCss()
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.spec \.agm \{ font-size:15px/)
+  assert.match(css, /\.spec \.stp \{ font-size:14px/)
+})
