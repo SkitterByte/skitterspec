@@ -230,7 +230,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 4 | Questions on the hub | ✅ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ✅ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ✅ | [06-spec-as-page.md](06-spec-as-page.md) |
-| 7 | Steps answered while the run waits | 🔄 | [07-steps-live.md](07-steps-live.md) |
+| 7 | Steps answered while the run waits | ✅ | [07-steps-live.md](07-steps-live.md) |
 
 ## Open questions
 
@@ -304,3 +304,11 @@ None.
   quote of `**Key:**` lines is drawn as a definition table. On a phone the
   file list is a `<details>` under the file's name, not a separate screen, so
   it works with script off. An empty phase file is listed by its slug.
+- 2026-12-09 — Phase 7 built and tried on the phone: a result sent from the
+  Steps tab woke the waiting run, was judged fail then pass on the page, and a
+  problem was read and answered there, all written back into the phase file.
+  The try found two server faults, both fixed with tests: a form post kept
+  only five fields, so a problem's reason and a message's blanks were
+  dropped; and a refused form post was drawn at its POST address, where every
+  relative link and form resolved a folder too deep (the reader's 404). A
+  refusal now redirects to the page's own address with the message.

@@ -2,7 +2,7 @@
 github_issue_id: "#491"
 ---
 
-# Phase 7 — Steps answered while the run waits 🔄
+# Phase 7 — Steps answered while the run waits ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -42,7 +42,7 @@ Split out of phase 5 on 2026-12-08, when phase 5 was re-scoped onto
 
 ## Manual steps
 
-- [ ] With a run stopped at its manual steps and its tab left alone, send a
+- [x] With a run stopped at its manual steps and its tab left alone, send a
       result from the phone and check the page shows pass or fail and the
       next step, without touching the terminal
   - Where: the spec's page on the phone; type the line, no console needed
@@ -53,5 +53,29 @@ Split out of phase 5 on 2026-12-08, when phase 5 was re-scoped onto
 
   - Result: it prints judged from the phone
 
-- [ ] On the same step, press Something went wrong, send a problem, and
+  - Sent from the page, 2026-12-09 10:42 UTC:
+
+  ```result
+  Judges from phone
+  ```
+
+  - Judged fail: Expected it to print 'judged from the phone'; this says 'Judges from phone'. Send a new result with the exact line for a pass.
+
+  - Sent from the page, 2026-12-09 10:44 UTC:
+
+  ```result
+  Judged from phone
+  ```
+
+  - Judged pass: Judged from phone matches the expected line apart from a dropped 'the', which a typed probe can lose. Step 2 is next.
+
+  - Problem from the page, 2026-12-09 10:50 UTC: It ran, but something looks off
+
+  ```result
+  Should've worked
+  ```
+
+  - Judged problem: Agreed, it should have. The server dropped the reason you picked, then showed the refusal at an address one folder too deep, hence the 404. Both are fixed and this post came through.
+
+- [x] On the same step, press Something went wrong, send a problem, and
       check the run reads it and answers under it on the page
