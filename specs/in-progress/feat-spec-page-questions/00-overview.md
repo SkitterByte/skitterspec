@@ -230,7 +230,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 4 | Questions on the hub | ✅ | [04-hub-questions.md](04-hub-questions.md) |
 | 5 | Manual steps as a guide | ✅ | [05-manual-steps.md](05-manual-steps.md) |
 | 6 | The spec as a page | ✅ | [06-spec-as-page.md](06-spec-as-page.md) |
-| 7 | Steps answered while the run waits | ⬜ | [07-steps-live.md](07-steps-live.md) |
+| 7 | Steps answered while the run waits | 🔄 | [07-steps-live.md](07-steps-live.md) |
 
 ## Open questions
 
