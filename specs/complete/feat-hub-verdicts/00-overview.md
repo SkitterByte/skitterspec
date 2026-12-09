@@ -134,3 +134,4 @@ None.
 - 2026-12-09 — Follow-up surfaced: a phase stopped at its manual steps,
   with its code committed, shows on the board as "Continue: phase N is
   ready to build"; not in scope here.
+- 2026-12-09 — Completed; all phases done, tests green. The hub item's own Commit button was tested but not pressed on a phone; the screens go to the driver redesign.
