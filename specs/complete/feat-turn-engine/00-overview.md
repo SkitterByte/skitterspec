@@ -170,3 +170,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   and `autonomous.md` point at, rather than being restated in each. A
   manual-steps stop's turn holds the steps alone; the phase's review joins
   only once the phase has ended.
+- 2026-12-09 — Completed; all phases done, tests green.
