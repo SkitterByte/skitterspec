@@ -85,3 +85,4 @@ red before the fix, for example:
   The card offers only the committing verdicts, so hiding the whole bar
   would have lost Request changes and Discuss.
 - 2026-12-09 — Fixed: all four; tests green.
+- 2026-12-09 — Completed; fix done, tests green. reference.html re-read and stamped.
