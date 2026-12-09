@@ -154,11 +154,13 @@ function readPhases(specDir) {
 function turnContext(outPath, specFolder, specDir) {
   const ask = require('./ask.js')
   const steps = require('./steps.js')
-  const { readNotes } = require('./review.js')
+  const { readNotes, readPending } = require('./review.js')
   const q = ask.readQuestions(outPath, specFolder)
   const s = steps.readSteps(outPath, specFolder)
   const n = readNotes(outPath, specFolder)
+  const p = readPending(outPath, specFolder)
   return {
+    passes: p.corrupt ? null : (p.pending.passes || []).filter((x) => x && x.code).map((x) => ({ code: x.code, at: x.at })),
     questions: q.corrupt ? null : q.store.questions,
     entries: s.corrupt ? null : s.store.entries,
     decisions: n.corrupt ? null : Array.isArray(n.notes.decisions) ? n.notes.decisions : [],
@@ -312,6 +314,168 @@ function orderRefusal(turn, target) {
   return `not yet: "${hit.title}" comes after "${cur.title}", which needs you first`
 }
 
+
+// ── picked up (phase 2) ──────────────────────────────────────────────────────
+//
+// A RUNNING WAIT LEAVES A STAMP (decision 7), one file per kind of wait,
+// `<spec>.wait-<kind>.json`, because a run stopped at its steps waits on the
+// steps and the review at once, and two waits writing one file would lose one.
+// It holds the wait's pid, when it started and ended, and the code it woke on.
+//
+// WHAT COULD MAKE A STAMP LIE: a wait killed hard (SIGKILL, a closed terminal)
+// never writes `endedAt`, so its stamp reads as running. The pid check is what
+// catches that: a stamp whose pid is gone is a wait that is gone. A pid reused
+// by an unrelated process would read as alive, which errs toward "Sent", the
+// harmless word (`.claude/rules/negative-checks.md` rule 4).
+
+const WAIT_KINDS = ['review', 'ask', 'steps']
+const PICKUP_GRACE_MS = 5000
+const FALLBACK_MS = 2 * 60 * 1000
+
+function waitStampPath(outPath, kind) {
+  return outPath.replace(/\.html$/, '') + `.wait-${kind}.json`
+}
+
+/** Record a wait starting. Never throws: a stamp is a courtesy to the page. */
+function startWaitStamp(outPath, kind, { since, pid = process.pid, at = new Date().toISOString() } = {}) {
+  try {
+    writeSidecar(waitStampPath(outPath, kind), { pid, kind, since: since || null, startedAt: at, endedAt: null, woke: null })
+  } catch {}
+}
+
+/** Record a wait ending, and the code it woke on where there was one. Never throws. */
+function endWaitStamp(outPath, kind, { code = null, at = new Date().toISOString() } = {}) {
+  try {
+    const file = waitStampPath(outPath, kind)
+    const read = readSidecar(file, () => null, (x) => x)
+    const prev = read.store && !read.corrupt ? read.store : { kind }
+    writeSidecar(file, { ...prev, endedAt: at, woke: code ? { code, at } : prev.woke || null })
+  } catch {}
+}
+
+/** Is this pid a live process? true, false, or null when the check cannot tell. */
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return null
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    if (err && err.code === 'ESRCH') return false
+    if (err && err.code === 'EPERM') return true
+    return null
+  }
+}
+
+/**
+ * Every wait's stamp, read: `{ running, cannotTell, woke }`. `running` is a
+ * positive signal (a stamp, not ended, whose pid is alive); `cannotTell` is a
+ * stamp that would not parse or a pid the check could not read; `woke` maps
+ * each code a wait woke on to when.
+ */
+function readWaits(outPath, { alive = pidAlive } = {}) {
+  let running = false
+  let cannotTell = false
+  const woke = new Map()
+  for (const kind of WAIT_KINDS) {
+    const r = readSidecar(waitStampPath(outPath, kind), () => null, (x) => x)
+    if (!r.present) continue
+    if (r.corrupt || !r.store) {
+      cannotTell = true
+      continue
+    }
+    const w = r.store
+    if (w.woke && w.woke.code) woke.set(String(w.woke.code), w.woke.at || null)
+    if (w.endedAt) continue
+    const live = alive(w.pid)
+    if (live === true) running = true
+    else if (live === null) cannotTell = true
+  }
+  return { running, cannotTell, woke }
+}
+
+/**
+ * The reader's answer to the current item, given since the turn was posted:
+ * `{ code, at, claimedAt }`, or null for none yet. Pure. Only answers after
+ * `posted` count: one given before belongs to an earlier turn.
+ */
+function answerInFlight(turn, ctx) {
+  const cur = currentItem(turn)
+  if (!cur) return null
+  const after = (at) => at && String(at) >= String(turn.posted)
+  const r = cur.ref
+  if (cur.type === 'question') {
+    const q = (ctx.questions || []).find((x) => x.id === r.question)
+    return q && q.answer && after(q.answer.at) ? { code: String(q.answer.code), at: q.answer.at, claimedAt: q.answer.claimedAt || null } : null
+  }
+  if (cur.type === 'review') {
+    const held = (ctx.passes || []).filter((p) => after(p.at)).pop()
+    if (held) return { code: String(held.code), at: held.at, claimedAt: null }
+    const d = (ctx.decisions || []).filter((x) => x && after(x.at)).pop()
+    return d ? { code: d.code ? String(d.code) : null, at: d.at, claimedAt: d.at } : null
+  }
+  const steps = cur.type === 'proof' ? [0] : r.steps
+  const e = (ctx.entries || []).filter((x) => x.phase === r.phase && steps.includes(x.step) && after(x.at)).sort((a, b) => String(a.at).localeCompare(String(b.at))).pop()
+  return e ? { code: String(e.id), at: e.at, claimedAt: e.claimedAt || null } : null
+}
+
+/**
+ * Where the reader's answer to the current item has got to. Pure. null when
+ * there is nothing to say: no turn, the turn is over, or no answer yet.
+ *
+ *   sent           held, and a wait is running (or it landed under 5s ago)
+ *   picked-up      a wait woke on it, and the agent has not claimed it yet
+ *   replying       claimed, and the agent has not posted again
+ *   not-picked-up  held, and no wait is running; or, where the waits cannot
+ *                  be read, held for over 2 minutes (`because: "cannot-tell"`)
+ *
+ * NOT PICKED UP COMES FROM THE WAIT, NOT A TIMER (decision 8). The timer is
+ * only for a stamp the engine cannot read, and then it errs late.
+ */
+function turnStatus(turn, ctx, waits, { now = Date.now() } = {}) {
+  if (!turn || !Array.isArray(turn.items)) return null
+  const cur = currentItem(turn)
+  const a = cur ? answerInFlight(turn, ctx) : null
+  if (!a) return null
+  const item = { id: cur.id, type: cur.type, title: cur.title }
+  const age = Math.max(0, now - Date.parse(a.at))
+  const base = { item, sentAt: a.at }
+  if (a.claimedAt) return { state: 'replying', ...base, since: a.claimedAt }
+  const woke = a.code && waits && waits.woke ? waits.woke.get(a.code) : undefined
+  if (woke !== undefined) return { state: 'picked-up', ...base, since: woke || a.at }
+  if (waits && waits.running) return { state: 'sent', ...base }
+  if (!waits || waits.cannotTell) return age >= FALLBACK_MS ? { state: 'not-picked-up', ...base, because: 'cannot-tell' } : { state: 'sent', ...base }
+  return age >= PICKUP_GRACE_MS ? { state: 'not-picked-up', ...base, because: 'no-wait' } : { state: 'sent', ...base }
+}
+
+/**
+ * What the board and the hub carry for a spec with a posted turn: the current
+ * item, how many follow it, and the status. Null without a turn. Pure.
+ */
+function turnSummary(turn, status) {
+  if (!turn || !Array.isArray(turn.items)) return null
+  const cur = currentItem(turn)
+  return {
+    turn: turn.turn || null,
+    current: cur ? { id: cur.id, type: cur.type, title: cur.title } : null,
+    more: cur ? turn.items.filter((i) => i.state === 'later').length : 0,
+    status: status || null,
+  }
+}
+
+/**
+ * Why an answer was not picked up, in words, from the agent on the spec
+ * (decision 8). `agent` is the hub's join: an agent, null for "none is on it",
+ * undefined for cannot tell. Pure.
+ */
+function unreadWords(agent, spec) {
+  const resume = `/spec-resume ${spec}`
+  if (agent === undefined) return { because: 'cannot-tell', text: 'Your answer is saved. Skitterspec cannot tell whether an agent is open on it.', resume }
+  if (agent === null) return { because: 'no-agent', text: 'Your answer is saved. No agent is open on it; start one to carry on.', resume: null }
+  const who = agent.name || 'Its agent'
+  if (agent.state === 'working') return { because: 'busy', text: `Your answer is saved. ${who} is busy and will read it when it stops.`, resume: null }
+  return { because: 'stuck', text: `Your answer is saved. ${who} may be stopped at a prompt in its tab. Type ${resume} there.`, resume }
+}
+
 /** What `turn show` prints. Pure. */
 function formatTurn(spec, turn) {
   if (!turn) return `spec-env turn: ${spec} — no turn posted\n`
@@ -344,4 +508,16 @@ module.exports = {
   currentItem,
   orderRefusal,
   formatTurn,
+  WAIT_KINDS,
+  PICKUP_GRACE_MS,
+  FALLBACK_MS,
+  waitStampPath,
+  startWaitStamp,
+  endWaitStamp,
+  pidAlive,
+  readWaits,
+  answerInFlight,
+  turnStatus,
+  turnSummary,
+  unreadWords,
 }

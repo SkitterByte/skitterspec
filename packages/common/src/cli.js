@@ -1079,7 +1079,7 @@ function inFlightRows(from) {
     // press is given against, so a stale one is caught by the project.
     const verdicts = hubVerdicts(next, inputs)
     const review = verdicts.length ? { verdicts, phase: inputs.page.phase } : null
-    return { ...r, questions: inputs.questions, next, review }
+    return { ...r, questions: inputs.questions, turn: inputs.turn, next, review }
   })
   return { anchor, present, rows, config }
 }
@@ -6616,6 +6616,33 @@ async function specEnvSteps(dir, config, positional, flags = {}) {
 
 // The wait a run stopped at its steps ends on (decision 15): the review
 // wait's loop over the steps store, every press held until it is claimed.
+/**
+ * Run a wait with its stamp beside the page (feat-turn-engine decision 7): the
+ * stamp says a wait is running, so the page can tell "sent" from "nobody is
+ * listening", and records the code it woke on, which the page shows as picked
+ * up. A Ctrl-C or a kill that can be caught ends the stamp; one that cannot is
+ * caught by the pid check when the stamp is read.
+ */
+async function stampedWait(out, kind, since, run) {
+  const turn = require('./env/turn.js')
+  turn.startWaitStamp(out, kind, { since })
+  const onSignal = (sig) => {
+    turn.endWaitStamp(out, kind)
+    process.exit(sig === 'SIGINT' ? 130 : 143)
+  }
+  process.once('SIGINT', onSignal)
+  process.once('SIGTERM', onSignal)
+  let result = null
+  try {
+    result = await run()
+    return result
+  } finally {
+    process.removeListener('SIGINT', onSignal)
+    process.removeListener('SIGTERM', onSignal)
+    turn.endWaitStamp(out, kind, { code: result && result.state === 'arrived' ? result.code : null })
+  }
+}
+
 async function specEnvStepsWait(spec, out, flags, say, fail) {
   const steps = require('./env/steps.js')
   if (!flags.since) return fail('--since <iso> is required — it is the window that decides which presses are yours')
@@ -6627,14 +6654,14 @@ async function specEnvStepsWait(spec, out, flags, say, fail) {
     flags.json || heartbeatMs === 0
       ? null
       : ({ elapsedMs }) => process.stderr.write(`spec-env steps wait: ${spec.folder} — still waiting (${Math.round(elapsedMs / 60000)}m), window since ${flags.since}\n`)
-  const result = await waitForPass(
+  const result = await stampedWait(out, 'steps', flags.since, () => waitForPass(
     () => {
       const r = steps.readSteps(out, spec.folder)
       return { pending: r.store, corrupt: r.corrupt }
     },
     flags.since,
     { timeoutMs, onHeartbeat, heartbeatMs: heartbeatMs || WAIT_HEARTBEAT_MS, itemsOf: steps.heldEntries },
-  )
+  ))
   // Several presses in the window are not a refusal here: claiming reads them all.
   const state = result.state === 'ambiguous' ? 'arrived' : result.state
   const count = result.state === 'ambiguous' ? result.count : result.state === 'arrived' ? 1 : 0
@@ -7098,14 +7125,14 @@ async function specEnvAsk(dir, config, positional, flags) {
         ? null
         : ({ elapsedMs }) =>
             process.stderr.write(`spec-env ask wait: ${spec.folder} — still waiting (${Math.round(elapsedMs / 60000)}m), window since ${flags.since}\n`)
-    const result = await waitForPass(
+    const result = await stampedWait(out, 'ask', flags.since, () => waitForPass(
       () => {
         const r = read()
         return { pending: r.store, corrupt: r.corrupt }
       },
       flags.since,
       { timeoutMs, onHeartbeat, heartbeatMs: heartbeatMs || WAIT_HEARTBEAT_MS, itemsOf: ask.heldAnswers },
-    )
+    ))
     if (flags.json) {
       process.stdout.write(JSON.stringify({ spec: spec.folder, since: flags.since, ...result }, null, 2) + '\n')
       return
@@ -7297,11 +7324,11 @@ async function specEnvReviewWait(dir, config, specArg, flags) {
           )
         }
 
-  const result = await waitForPass(() => readPending(out, spec.folder), flags.since, {
+  const result = await stampedWait(out, 'review', flags.since, () => waitForPass(() => readPending(out, spec.folder), flags.since, {
     timeoutMs,
     onHeartbeat,
     heartbeatMs: heartbeatMs || WAIT_HEARTBEAT_MS,
-  })
+  }))
 
   if (flags.json) {
     process.stdout.write(

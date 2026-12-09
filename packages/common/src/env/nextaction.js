@@ -88,6 +88,17 @@ function nextAction(a) {
   const done = phases.filter((p) => p.done).length
   const progress = `phase ${Math.min(done + 1, phases.length)} of ${phases.length}`
 
+  // AN ANSWER IN FLIGHT FIRST (feat-turn-engine): the reader has done their
+  // part and the agent is reading it, or nobody picked it up. Either way it
+  // outranks a held pass, which is the same answer seen from the store.
+  const st = a.turn && a.turn.status
+  if (st && (st.state === 'sent' || st.state === 'picked-up' || st.state === 'replying')) {
+    return { verb: 'reading', state: `${progress} · ${st.state}`, command: null, link: null, why: 'Reading your answer' }
+  }
+  if (st && st.state === 'not-picked-up') {
+    return { verb: 'unread', state: `${progress} · answer not picked up`, command: `/spec-resume ${spec}`, link: null, why: 'Answer not picked up' }
+  }
+
   // A pass first: someone already answered, and only a person in that tab can
   // pick it up (`/spec-reviewed` is user-only by harness enforcement).
   if (a.passes === null || a.passes === undefined) return tell(progress, 'the pending store is not readable')
@@ -319,6 +330,19 @@ function runIsActive(stateDir, spec) {
  *   - `stateDir`  the primary checkout's state folder, where run records sit
  *   - `today`     YYYY-MM-DD, local — dates each wait's state
  */
+/** The turn's summary for a board row, or null. Never throws. */
+function readTurnSummary(outPath, folder, now = Date.now()) {
+  try {
+    const t = require('./turn.js')
+    const read = t.readTurn(outPath, folder)
+    if (read.corrupt || !read.store) return null
+    const status = t.turnStatus(read.store, t.turnContext(outPath, folder, null), t.readWaits(outPath), { now })
+    return t.turnSummary(read.store, status)
+  } catch {
+    return null
+  }
+}
+
 function readNextInputs({ folder, bucket, worktree, outPath, required, git, stateDir = null, today = null, io = defaultIo }) {
   const gateRead = readGate(outPath, folder)
   const g = gateState({ ...gateRead, required })
@@ -342,6 +366,10 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
         free: q.free === true,
         ...(q.detail ? { detail: q.detail } : {}),
       }))
+  // The agent's turn (feat-turn-engine): its current item, how many follow,
+  // and where the reader's answer to it has got to. Null without a turn; a
+  // turn that will not parse is cannot-tell and says nothing here.
+  const turn = readTurnSummary(outPath, folder)
   const dirty = dirtyPaths(git)
   const copy = bucket ? readCopy(worktree, bucket, folder, io) : null
   // What the page waiting on a verdict holds, for a verdict pressed on the hub
@@ -365,6 +393,7 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
     gate,
     passes,
     questions,
+    turn,
     dirty: dirty === null ? null : dirty.length,
     page,
   }

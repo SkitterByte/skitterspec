@@ -138,7 +138,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The turn file, its verbs and its order rule | ✅ | [01-turn-file.md](01-turn-file.md) |
-| 2 | Picked up, the wait stamp and the hub groups | ⬜ | [02-picked-up.md](02-picked-up.md) |
+| 2 | Picked up, the wait stamp and the hub groups | ✅ | [02-picked-up.md](02-picked-up.md) |
 | 3 | The skills post their turn | ⬜ | [03-skills.md](03-skills.md) |
 
 ## Open questions
@@ -156,3 +156,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   rule reads the turn as posted, so once the current item is answered nothing
   opens until the agent posts again; an unreadable turn refuses nothing. The
   turn is served at `<spec>/turn`.
+- 2026-12-09 — Phase 2: one stamp per kind of wait,
+  `<spec>.wait-<kind>.json`, not one `<spec>.wait.json`, because a run
+  stopped at its steps waits on the steps and the review at once. Picked up
+  is a wait waking on the answer, before the claim, which follows seconds
+  later; the claim is replying (amends decision 6). An answer under 5
+  seconds old is never accused. The board's verbs are `reading` (Running)
+  and `unread` (Needs you, Look). The hub's board is cached, so a card can
+  lag a state by its cache time; `feat-turn-page`'s polling reads the turn
+  directly.

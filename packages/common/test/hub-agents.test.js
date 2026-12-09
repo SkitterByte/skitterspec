@@ -210,3 +210,38 @@ test('readBeats: no folder is no agents; a broken file is skipped, the rest read
 test('the hub routes ?view=agents to the Agents place', () => {
   assert.strictEqual(routeFor('/tok/?view=agents', { token: 'tok' }).view, 'agents')
 })
+
+// ── the turn (feat-turn-engine phase 2) ─────────────────────────────────────
+
+const TURN_ROWS = [
+  { group: 'running', spec: 'feat-read', verb: 'reading', worktree: path.join(WT, 'read'), turn: { turn: 2, current: { id: 'q1', type: 'question', title: 'Which?' }, more: 2, status: { state: 'replying', sentAt: ago(MIN), since: ago(MIN / 2) } } },
+  { group: 'needsYou', spec: 'feat-unread', verb: 'unread', type: 'look', worktree: path.join(WT, 'unread'), turn: { turn: 1, current: { id: 'p2s1', type: 'steps', title: 'Check' }, more: 0, status: { state: 'not-picked-up', because: 'no-wait' } } },
+  { group: 'needsYou', spec: 'feat-plain', verb: 'answer', type: 'question', worktree: path.join(WT, 'plain') },
+]
+
+test('turn: a row carries the current item, how many follow and the status; junk is dropped', () => {
+  const model = buildModel({ board: board([...TURN_ROWS, { group: 'needsYou', spec: 'feat-junk', turn: { current: { type: 'poll' }, more: -1, status: { state: 'weird' } } }]), now: NOW })
+  const read = model.groups.running.find((r) => r.spec === 'feat-read')
+  assert.deepStrictEqual([read.turn.current.type, read.turn.more, read.turn.status.state], ['question', 2, 'replying'])
+  const junk = model.groups.needsYou.find((r) => r.spec === 'feat-junk')
+  assert.deepStrictEqual(junk.turn, { turn: null, current: null, more: 0, status: null })
+  assert.strictEqual(model.groups.needsYou.find((r) => r.spec === 'feat-plain').turn, null)
+})
+
+test('turn: an answer not picked up gets words from the agent on it', () => {
+  const stuck = joinAgents(buildModel({ board: board(TURN_ROWS), now: NOW }), { ok: true, beats: [beat('s', { name: 'ACME 1', state: 'waiting', cwd: path.join(WT, 'unread') })] }, NOW)
+  const row = stuck.groups.needsYou.find((r) => r.spec === 'feat-unread')
+  assert.strictEqual(row.unread.because, 'stuck')
+  assert.match(row.unread.text, /ACME 1 .*\/spec-resume feat-unread/)
+  const busy = joinAgents(buildModel({ board: board(TURN_ROWS), now: NOW }), { ok: true, beats: [beat('s', { name: 'ACME 1', state: 'working', cwd: path.join(WT, 'unread') })] }, NOW)
+  assert.strictEqual(busy.groups.needsYou.find((r) => r.spec === 'feat-unread').unread.because, 'busy')
+  const none = joinAgents(buildModel({ board: board(TURN_ROWS), now: NOW }), { ok: true, beats: [beat('s', { cwd: '/repo/acme' })] }, NOW)
+  assert.strictEqual(none.groups.needsYou.find((r) => r.spec === 'feat-unread').unread.because, 'no-agent')
+  const blind = joinAgents(buildModel({ board: board(TURN_ROWS), now: NOW }), null, NOW)
+  assert.strictEqual(blind.groups.needsYou.find((r) => r.spec === 'feat-unread').unread.because, 'cannot-tell', 'no heartbeats read is cannot-tell, and the answer is still said to be saved')
+})
+
+test('turn stays silent: rows reading an answer, or with no turn, get no words', () => {
+  const m = joinAgents(buildModel({ board: board(TURN_ROWS), now: NOW }), { ok: true, beats: [] }, NOW)
+  for (const spec of ['feat-read', 'feat-plain']) assert.strictEqual(Object.values(m.groups).flat().find((r) => r.spec === spec).unread, undefined, spec)
+})

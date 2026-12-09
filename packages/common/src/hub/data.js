@@ -97,6 +97,25 @@ const TYPES = new Set(['question', 'review', 'steps', 'pickup', 'continue', 'com
  * text, and its detail. An older engine sends text alone, which reads as a
  * question with nothing to press: it is answered on its page, as before.
  */
+const TURN_TYPES = new Set(['question', 'steps', 'message', 'wait', 'proof', 'review'])
+const TURN_STATES = new Set(['sent', 'picked-up', 'replying', 'not-picked-up'])
+const str = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : null)
+
+/**
+ * The agent's turn as a row carries it (feat-turn-engine): the current item,
+ * how many follow, and where the reader's answer has got to. Shaped here
+ * because it crossed a process boundary; anything unrecognised is dropped,
+ * and a turn with no readable current item reads as none.
+ */
+function turnOf(t) {
+  if (!t || typeof t !== 'object') return null
+  const c = t.current && typeof t.current === 'object' && TURN_TYPES.has(t.current.type) ? { id: str(t.current.id, 40), type: t.current.type, title: str(t.current.title) || '' } : null
+  const s = t.status && typeof t.status === 'object' && TURN_STATES.has(t.status.state)
+    ? { state: t.status.state, sentAt: str(t.status.sentAt, 40), since: str(t.status.since, 40), because: str(t.status.because, 40) }
+    : null
+  return { turn: Number.isInteger(t.turn) ? t.turn : null, current: c, more: Number.isInteger(t.more) && t.more >= 0 ? t.more : 0, status: s }
+}
+
 function questionOf(q) {
   const options = Array.isArray(q.options)
     ? q.options
@@ -163,6 +182,7 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
           ? r.questions.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string').map(questionOf)
           : [],
         questionsUnreadable: r.questionsUnreadable === true,
+        turn: turnOf(r.turn),
         // The verdicts this row may send from the hub (feat-hub-verdicts):
         // the engine's list, and only where the project's server is up,
         // since a press with nowhere to go sends nothing (decision 2).
@@ -293,4 +313,4 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
   }
 }
 
-module.exports = { runCli, readBoard, readDay, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS, DAY_TIMEOUT_MS }
+module.exports = { turnOf, runCli, readBoard, readDay, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS, DAY_TIMEOUT_MS }

@@ -125,6 +125,20 @@ const ORDER = { waiting: 0, working: 1, gone: 2 }
  * A beats folder that cannot be read is said once (`agentsUnreadable`) and
  * joins nothing: every spec then reads as having no agent it can name.
  */
+/**
+ * An answer nobody picked up (feat-turn-engine decision 8): the agent on the
+ * spec says why, in words. Run on every way out of `joinAgents`, so a hub
+ * that could read no heartbeats still says the answer is saved.
+ */
+function withUnread(rows, model) {
+  const { unreadWords } = require('../env/turn.js')
+  for (const r of rows) {
+    delete r.unread
+    if (r.turn && r.turn.status && r.turn.status.state === 'not-picked-up') r.unread = unreadWords(r.agent, r.spec)
+  }
+  return model
+}
+
 function joinAgents(model, beatsRead, now = new Date()) {
   model.agents = []
   model.agentsUnreadable = null
@@ -134,10 +148,10 @@ function joinAgents(model, beatsRead, now = new Date()) {
   // mode). Null is the positive "no agent is on this spec", said only for a
   // project whose sessions do beat (`.claude/rules/negative-checks.md` rule 1).
   for (const r of rows) delete r.agent
-  if (!beatsRead) return model
+  if (!beatsRead) return withUnread(rows, model)
   if (!beatsRead.ok) {
     model.agentsUnreadable = beatsRead.why || 'they could not be read'
-    return model
+    return withUnread(rows, model)
   }
   const beating = new Set()
   for (const b of beatsRead.beats) {
@@ -160,7 +174,7 @@ function joinAgents(model, beatsRead, now = new Date()) {
     }
   }
   model.agents = agents.sort((x, y) => ORDER[x.state] - ORDER[y.state] || y.ageMs - x.ageMs)
-  return model
+  return withUnread(rows, model)
 }
 
 /** An age as the chips say it: `just now`, `6m`, `3h`, `2d`. Pure. */

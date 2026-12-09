@@ -124,7 +124,7 @@ const GROUPS = Object.freeze([
 ])
 
 const NEEDS_YOU = new Set(['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'cannot-tell'])
-const RUNNING = new Set(['building'])
+const RUNNING = new Set(['building', 'reading'])
 const PARKED = new Set(['held', 'parked'])
 const BACKLOG = new Set(['start', 'blocked'])
 
@@ -236,6 +236,10 @@ function sentenceOf(row) {
       return ending(sentenceCase(n.why.replace(/^ask: /, '')))
     case 'idle':
       return 'It has no phases to build yet.'
+    case 'reading':
+      return 'Reading your answer.'
+    case 'unread':
+      return 'Answer not picked up.'
     case 'building':
       return n.why === 'autonomous run in progress' ? `${phase} is being built by an autonomous run.` : `${phase} is being built.`
     case 'held':

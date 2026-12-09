@@ -100,6 +100,9 @@ function boardJson({ rows, cannotTell }) {
           // The verdicts the hub may send for it, `{ verdicts, phase }`
           // (feat-hub-verdicts); null where the page needs opening.
           review: r.review || null,
+          // The agent's turn (feat-turn-engine): `{ turn, current: { id, type,
+          // title }, more, status }`, or null where none is posted.
+          turn: r.turn || null,
         }))]),
     ),
     cannotTell,
