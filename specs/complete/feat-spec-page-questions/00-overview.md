@@ -312,3 +312,4 @@ None.
   dropped; and a refused form post was drawn at its POST address, where every
   relative link and form resolved a folder too deep (the reader's 404). A
   refusal now redirects to the page's own address with the message.
+- 2026-12-09 — Completed; all phases done, tests green.
