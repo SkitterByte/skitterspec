@@ -15,7 +15,7 @@ const COMMAND = fs.readFileSync(path.join(ASSETS, 'commands', 'spec-hub.md'), 'u
 const PLANNING = fs.readFileSync(path.join(ASSETS, 'rules', 'spec-planning.md'), 'utf8')
 
 test('/spec-hub pre-executes hub url and relays it, running nothing else', () => {
-  assert.match(COMMAND, /^!`\{\{exec\}\} skitterspec hub url`$/m)
+  assert.match(COMMAND, /^!`\{\{exec\}\} skitterspec hub url --qr`$/m)
   assert.match(COMMAND, /^allowed-tools: Bash\(\{\{exec\}\} skitterspec hub url:\*\)$/m)
   assert.match(COMMAND, /Relay the engine output above verbatim\. Add nothing and run nothing else\./)
 })

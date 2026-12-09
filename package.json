@@ -17,7 +17,8 @@
     "@skitterbyte/skitterspec-provider-github": "workspace:*",
     "@skitterbyte/skitterspec-provider-jira": "workspace:*",
     "@skitterbyte/skitterspec-provider-kit": "workspace:*",
-    "@skitterbyte/skitterspec-provider-linear": "workspace:*"
+    "@skitterbyte/skitterspec-provider-linear": "workspace:*",
+    "jsqr": "^1.4.0"
   },
   "scripts": {
     "test": "node scripts/run-tests.js",

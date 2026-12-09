@@ -16,11 +16,11 @@ const path = require('node:path')
 
 const { startProcess, stopProcess, readPid, isAlive } = require('../env/supervise.js')
 const { portsInUseOn, waitListening } = require('../env/ports.js')
-const { hubStateDir, readHubSettings, ensureHubSettings, rotateHubToken, hubTiers, formatTiers } = require('./server.js')
+const { hubStateDir, readHubSettings, ensureHubSettings, rotateHubToken, hubTiers, formatTiers, phoneLink } = require('./server.js')
 
 const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
-  'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json]\n'
+  'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n'
 
 function procFor(stateDir, env = {}) {
   return {
@@ -35,11 +35,12 @@ function procFor(stateDir, env = {}) {
 }
 
 function parseArgs(args) {
-  const flags = { port: null, host: null, stateDir: null, json: false }
+  const flags = { port: null, host: null, stateDir: null, json: false, qr: false }
   const rest = []
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i]
     if (a === '--json') flags.json = true
+    else if (a === '--qr') flags.qr = true
     else if (a === '--port') flags.port = args[(i += 1)]
     else if (a === '--host') flags.host = args[(i += 1)]
     else if (a === '--state-dir') flags.stateDir = args[(i += 1)]
@@ -117,6 +118,16 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
     }
     say(`skitterspec hub: ${head}\n`)
     if (settings) say(formatTiers(tiersOf(settings)).join('\n') + '\n')
+    // The QR code (feat-hub-address, phase 3): the best link a phone can
+    // reach, for a camera to open. No phone link means no code, said so.
+    if (settings && flags.qr) {
+      const link = phoneLink(tiersOf(settings))
+      if (!link) say('\n  no QR code: the hub is on this machine only (start it with --host 0.0.0.0)\n')
+      else {
+        const { encode, toTerminal } = require('./qr.js')
+        say(`\n  scan to open ${link}\n\n${toTerminal(encode(link))}\n`)
+      }
+    }
   }
 
   if (sub === 'stop') {

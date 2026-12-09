@@ -290,7 +290,7 @@ function counts(model) {
 }
 
 /** The sidebar: the four places, each project with what it holds. */
-function sidebarHtml(model, place, { project = null, product = null, readLine = '' } = {}) {
+function sidebarHtml(model, place, { project = null, product = null, readLine = '', phone = null } = {}) {
   const c = counts(model)
   const v = (key, href, label, tail = '') =>
     `<a class="v${place === key ? ' on' : ''}" href="${href}"${place === key ? ' aria-current="page"' : ''}>${label}${tail}</a>`
@@ -317,7 +317,24 @@ function sidebarHtml(model, place, { project = null, product = null, readLine = 
     v('parked', './?view=parked', 'Parked', c.due ? `<span class="w2">${c.due} due</span>` : c.parked ? `<span>${c.parked}</span>` : '') +
     v('agents', './?view=agents', 'Agents', c.waiting ? `<span class="o">${c.waiting}</span>` : '') +
     `<div class="cap">Projects</div>${projects}${unread}` +
-    `<div class="mu" style="margin-top:auto;padding:8px 10px;font-size:12px">${esc(readLine)}</div></nav>`
+    phoneHtml(phone) +
+    `<div class="mu" style="${phone ? '' : 'margin-top:auto;'}padding:8px 10px;font-size:12px">${esc(readLine)}</div></nav>`
+  )
+}
+
+/**
+ * "Open on your phone" (feat-hub-address, phase 3): the QR code of the best
+ * link a phone can reach. Only drawn when the page was opened on this
+ * machine's loopback, so `phone` is null everywhere else: on a phone it would
+ * point at the page already open. `phone.svg` is the encoder's own SVG, built
+ * from a URL the engine composed, and is trusted as markup.
+ */
+function phoneHtml(phone) {
+  if (!phone || !phone.url || !phone.svg) return ''
+  return (
+    `<details class="phone" style="margin-top:auto;padding:8px 10px"><summary class="mu" style="font-size:12px;cursor:pointer">Open on your phone</summary>` +
+    `<div style="width:160px;margin:8px 0">${phone.svg}</div>` +
+    `<div class="mu" style="font-size:11px;overflow-wrap:anywhere">${esc(phone.url)}</div></details>`
   )
 }
 
@@ -966,7 +983,7 @@ const ONE_TAP_JS = `(function () {
   })
 })()`
 
-function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false } = {}) {
+function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false, phone = null } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -1013,7 +1030,7 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 <meta name="theme-color" content="#0b5fd0">
 </head>
 <body class="hub c">
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine, phone })}${shape.body}</main>
 ${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}
 ${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
@@ -1022,6 +1039,7 @@ ${liveScript({ events: './_events', fragment: './_fragment/' })}
 }
 
 module.exports = {
+  phoneHtml,
   FIT_JS,
   ideasHtml,
   limitsHtml,

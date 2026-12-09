@@ -645,6 +645,69 @@ function isLoopbackHost(host) {
 }
 
 /**
+ * The best link for a phone: the tailnet HTTPS address, then the remote
+ * tier, then the network tier. Null when only loopback is offered.
+ */
+function phoneLink(tiers) {
+  for (const name of ['tailnet-https', 'remote', 'network']) {
+    const t = (tiers || []).find((x) => x.tier === name)
+    if (t && t.url) return t.url
+  }
+  return null
+}
+
+/** `{ url, svg }` for the panel, or null; a link too long to encode is null. */
+async function phoneFor(getLink) {
+  let url = null
+  try {
+    url = await getLink()
+  } catch {
+    return null
+  }
+  if (!url) return null
+  try {
+    const { encode, toSvg } = require('./qr.js')
+    return { url, svg: toSvg(encode(url), { title: `QR code for ${url}` }) }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The phone link for the running hub, worked out in the server process and
+ * kept for ten minutes: the names take DNS lookups, and the page must not
+ * wait on them per request. One read at a time.
+ */
+function phoneLinkReader(settings, { ttlMs = 10 * 60_000, now = Date.now } = {}) {
+  let at = 0
+  let value = null
+  let pending = null
+  return () => {
+    if (at && now() - at < ttlMs) return Promise.resolve(value)
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const { offerableLanAddresses } = require('../cli.js')
+          const { isTailnetAddress } = require('../env/review.js')
+          const { machineNames } = require('./names.js')
+          const addresses = offerableLanAddresses()
+          const names = await machineNames({ addresses, isTailnet: isTailnetAddress })
+          return phoneLink(hubTiers({ settings, addresses, isTailnet: isTailnetAddress, names }))
+        } catch {
+          return null
+        }
+      })().then((v) => {
+        value = v
+        at = now()
+        pending = null
+        return v
+      })
+    }
+    return pending
+  }
+}
+
+/**
  * The three doors, in the review server's order and words: `local` the
  * loopback URL, `network` the LAN one, `remote` the tailnet one. PURE —
  * `addresses` is this machine's offerable addresses, best first, and
@@ -696,7 +759,7 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false, names = n
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css', stateDir = null } = {}) {
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css', stateDir = null, phoneLink = null } = {}) {
   const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
   const { createForwarder, createVerdictSender, createAnswerSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
@@ -712,6 +775,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     return ideaReads.get(repo).get()
   }
   const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false } = {}) => {
+    // The QR panel, on this machine's own screen only (feat-hub-address).
+    const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
@@ -766,7 +831,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
         model.ideaDrive = { [project]: paired && token ? `/${token}/_drive/${encodeURIComponent(project)}` : null }
       }
     }
-    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired, started })
+    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired, started, phone })
   }
   render.warm = () => {
     board.warm()
@@ -963,7 +1028,7 @@ if (require.main === module) {
   // leave those reads running after the test stops it.
   const quiet = Boolean(process.env.SKITTERSPEC_HUB_NO_READS)
   const sheet = hubCss()
-  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href, stateDir })
+  const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href, stateDir, phoneLink: phoneLinkReader(read.settings) })
   // The event fan-out holds no stream until a browser connects, so a quiet
   // (test) hub gets one too: with no host running, it sends nothing.
   const events = require('./events.js').createEventHub({ onEvent: (type) => render.hostChanged && render.hostChanged(type) })
@@ -1016,4 +1081,8 @@ module.exports = {
   startHubServer,
   hubTiers,
   formatTiers,
+  phoneLink,
+  phoneFor,
+  phoneLinkReader,
+  isLoopbackHost,
 }

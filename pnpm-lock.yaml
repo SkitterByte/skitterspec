@@ -187,6 +187,9 @@ importers:
       '@skitterbyte/skitterspec-provider-linear':
         specifier: workspace:*
         version: link:packages/linear
+      jsqr:
+        specifier: ^1.4.0
+        version: 1.4.0
 
   packages/azure-boards:
     dependencies:
@@ -290,6 +293,9 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  jsqr@1.4.0:
+    resolution: {integrity: sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==}
+
   kleur@3.0.3:
     resolution: {integrity: sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w==}
     engines: {node: '>=6'}
@@ -306,6 +312,8 @@ snapshots:
   '@skitterbyte/skittership@2.2.0':
     dependencies:
       prompts: 2.4.2
+
+  jsqr@1.4.0: {}
 
   kleur@3.0.3: {}
 
