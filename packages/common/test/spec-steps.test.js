@@ -365,7 +365,7 @@ test('a press is not applied to a step whose words changed since it was sent', (
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-test('one step a screen: its scripts in full with Copy, a result box where one is asked for, Done; all escaped', () => {
+test('one step a screen: its scripts in full with Copy, a result box where one is asked for, Done only where none is; all escaped', () => {
   const g = guideOf()
   const html = page.stepsPane(g, { entries: [] }, { action: 'feat-x/step', focus: { phase: 2, step: 2 } })
   assert.match(html, /class="steps-wrap has-step"/)
@@ -375,11 +375,13 @@ test('one step a screen: its scripts in full with Copy, a result box where one i
   assert.strictEqual((html.match(/name="kind" value="result"/g) || []).length, 1)
   assert.match(html, /A good result<\/span><div>status is healthy/)
   assert.match(html, /At the desk/)
-  assert.match(html, /name="kind" value="done"/)
+  assert.doesNotMatch(html, /name="kind" value="done"/, 'a step that asks for a result is finished by sending it')
+  assert.match(html, /When the agent passes it, the step is done/)
   assert.match(html, /leave out secrets/)
   const plain = page.stepsPane(g, { entries: [] }, { action: 'feat-x/step', focus: { phase: 2, step: 4 } })
   assert.match(plain, /Tell the team &lt;b&gt;it is live&lt;\/b&gt;/)
   assert.doesNotMatch(plain, /value="result"/)
+  assert.match(plain, /name="kind" value="done"/, 'stays: a step that asks for nothing keeps Done')
   assert.doesNotMatch(plain, /At the desk/)
 })
 
@@ -725,6 +727,60 @@ test('served: a problem posted from the form keeps its reason, and lands back on
     assert.strictEqual(odd.status, 303)
   } finally {
     await srv.close()
+    s.cleanup()
+  }
+})
+
+// ── a step finished by its result (feat-turn-page phase 3) ───────────────────
+
+test('a field wrapped over several lines keeps them all, and stops at the next bullet or a blank line', () => {
+  const text = '# Phase 1 — A 🔄\n\n## Manual steps\n\n- [ ] Answer from the hub\n  - Where: the hub on a phone,\n    a spec in Needs you\n  - Result: the card moves to Running, then back to\n    Needs you with the next item\n\n  - Sent from the page:\n'
+  const [s] = manual.guideSteps(text.split('\n'))
+  assert.strictEqual(s.where, 'the hub on a phone, a spec in Needs you')
+  assert.strictEqual(s.result, 'the card moves to Running, then back to Needs you with the next item')
+  const one = manual.guideSteps('# P\n\n## Manual steps\n\n- [ ] Look\n  - Result: green\n- [ ] Next\n'.split('\n'))
+  assert.strictEqual(one[0].result, 'green', 'stays silent: an unwrapped field reads as before')
+})
+
+test('a step with nothing to run asks what you saw, not what it printed', () => {
+  const g = guideOf()
+  const badge = page.stepsPane(g, { entries: [] }, { action: 'a', focus: { phase: 2, step: 3 } })
+  assert.match(badge, /placeholder="Say what you saw"/)
+  assert.doesNotMatch(badge, /name="kind" value="done"/)
+  const api = page.stepsPane(g, { entries: [] }, { action: 'a', focus: { phase: 2, step: 2 } })
+  assert.match(api, /placeholder="Paste what it printed"/)
+})
+
+test('--apply ticks a step once its asked-for result passes, and never on a fail or before a verdict', () => {
+  const s = scratch(specFiles())
+  try {
+    const out = path.join(s.dir, 'feat-x.html')
+    const g = manual.guide(s.sd)
+    let store = steps.readSteps(out, 'feat-x').store
+    const add = (input) => {
+      const r = steps.addStepEntry(store, g, input, { at: iso(-1000) })
+      assert.strictEqual(r.ok, true, r.reason)
+      store = r.store
+      return r.entry.id
+    }
+    const badge = add({ phase: 2, step: 3, kind: 'result', text: 'green' })
+    const api = add({ phase: 2, step: 2, script: 1, kind: 'result', text: 'unhealthy' })
+    steps.writeSteps(out, store)
+    steps.applySteps(s.sd, out, 'feat-x')
+    const file = path.join(s.sd, '02-domain.md')
+    assert.match(fs.readFileSync(file, 'utf8'), /- \[ \] Look at the badge/, 'no verdict yet: not ticked')
+
+    // Judged after it was written back: the next apply still ticks it.
+    store = steps.readSteps(out, 'feat-x').store
+    store = steps.judgeEntry(store, badge, { verdict: 'pass', why: 'green', at: iso() }).store
+    store = steps.judgeEntry(store, api, { verdict: 'fail', why: 'unhealthy', at: iso() }).store
+    steps.writeSteps(out, store)
+    const res = steps.applySteps(s.sd, out, 'feat-x')
+    const text = fs.readFileSync(file, 'utf8')
+    assert.match(text, /- \[x\] Look at the badge/)
+    assert.match(text, /- \[ \] Check the API is up/, 'a fail ticks nothing')
+    assert.ok(res.files.includes(file))
+  } finally {
     s.cleanup()
   }
 })

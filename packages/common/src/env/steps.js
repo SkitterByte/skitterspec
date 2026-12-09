@@ -314,6 +314,50 @@ function writeResult(text, entry) {
   return lines.join('\n')
 }
 
+/**
+ * Tick every open step whose asked-for results have all passed. Returns the
+ * files it wrote. A step that asks for no result is never ticked here: Done
+ * is how a person says it happened.
+ */
+function tickPassedSteps(specDir, store, fileOf) {
+  const manual = require('./manual.js')
+  const passes = ((store && store.entries) || []).filter((e) => e.kind === 'result' && e.step > 0 && e.verdict && e.verdict.kind === 'pass')
+  const written = []
+  for (const phase of [...new Set(passes.map((e) => e.phase))]) {
+    const name = fileOf(phase)
+    if (!name) continue
+    const file = path.join(specDir, name)
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+    const steps = manual.guideSteps(text.split('\n'))
+    let changed = false
+    for (const n of [...new Set(passes.filter((e) => e.phase === phase).map((e) => e.step))]) {
+      const s = steps[n - 1]
+      if (!s || s.done) continue
+      const asks = s.scripts.map((sc, k) => (sc.result !== null && !sc.replaced ? k + 1 : null)).filter((k) => k !== null)
+      if (s.wantsResult) asks.push(0)
+      if (!asks.length) continue
+      const mine = passes.filter((e) => e.phase === phase && e.step === n)
+      if (!asks.every((k) => mine.some((e) => e.script === k))) continue
+      const last = mine[mine.length - 1]
+      const next = tickStep(text, last)
+      if (next !== null) {
+        text = next
+        changed = true
+      }
+    }
+    if (changed) {
+      fs.writeFileSync(file, text)
+      written.push(file)
+    }
+  }
+  return written
+}
+
 function tickStep(text, entry) {
   const manual = require('./manual.js')
   const r = manual.tickSteps(text, [entry.step], { [entry.step]: oneLine(entry.stepText) })
@@ -413,6 +457,15 @@ function applySteps(specDir, outPath, specFolder, { now = new Date() } = {}) {
       skipped.push(e)
     }
   }
+  // A STEP THAT ASKS FOR A RESULT IS DONE WHEN ITS RESULTS PASS
+  // (feat-turn-page). The page offers no Done on such a step, since Done
+  // beside Send result was a way to skip the check, so a pass is what ticks
+  // it: every script that asks for a result (or the step itself, with none)
+  // holding a result the agent judged pass. Read across the whole store, not
+  // only this run's entries, because the judgement often lands after the
+  // result was written back. A step whose words changed is left unticked.
+  const ticked = tickPassedSteps(specDir, store, fileOf)
+  for (const f of ticked) files.add(f)
   if (applied.length || skipped.length) {
     // RE-READ BEFORE WRITING. The page keeps taking presses while this runs,
     // and writing back the store read at the start would drop any press that

@@ -649,7 +649,17 @@ function guideSteps(lines) {
       const f = inFence[i] ? null : FIELD_RE.exec(lines[i])
       if (f) {
         const key = f[1].toLowerCase()
-        const val = collapse(f[2]) || null
+        // A field wrapped over several lines keeps them all: each line
+        // indented past its bullet, up to a blank line, a bullet or a fence.
+        // Read alone, "Result: the card moves to Running, then back to"
+        // told the reader half of what to look for.
+        const bullet = /^[ \t]*/.exec(lines[i])[0].length
+        let text = f[2]
+        while (i + 1 < stop && !inFence[i + 1] && /\S/.test(lines[i + 1]) && /^[ \t]*/.exec(lines[i + 1])[0].length > bullet && !/^[ \t]*[-*+][ \t]/.test(lines[i + 1]) && !FENCE_OPEN_RE.test(lines[i + 1])) {
+          i++
+          text += ' ' + lines[i].trim()
+        }
+        const val = collapse(text) || null
         if (key === 'where' && where === null) where = val
         if (key === 'waiting on' && waitingOn === null) waitingOn = val
         if (key === 'result') {

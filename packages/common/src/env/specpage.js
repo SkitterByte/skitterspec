@@ -209,7 +209,8 @@ function resultForm({ action, phase, step, script }) {
   return (
     `<form class="stack g8" method="post" action="${esc(action)}">${hidden({ phase, step, script, kind: 'result' })}` +
     `<div class="line"><label class="t-label" for="${id}">Result</label><span class="small muted push" data-draft-note hidden>Draft, on this device</span></div>` +
-    `<textarea class="in mono" id="${id}" name="text" rows="3" maxlength="20000" required placeholder="Paste what it printed" data-draft="${esc(draftKey(action, phase, step, script))}"></textarea>` +
+    // Script 0 is the step itself: something seen, not printed.
+    `<textarea class="in mono" id="${id}" name="text" rows="3" maxlength="20000" required placeholder="${script === 0 && step !== 0 ? 'Say what you saw' : 'Paste what it printed'}" data-draft="${esc(draftKey(action, phase, step, script))}"></textarea>` +
     `<div class="line"><button class="btn" type="button" data-paste hidden>Paste</button><button class="btn pri" type="submit">Send result</button></div>` +
     `<p class="small muted">${STEP_RESULT_NOTE}</p></form>`
   )
@@ -331,8 +332,15 @@ function stepScreen(p, s, entries, action) {
     }
     doneLabel = w.what ? w.what.replace(/^./, (c) => c.toUpperCase()) : 'This has happened'
   }
+  // A STEP THAT ASKS FOR A RESULT HAS NO DONE (feat-turn-page). Send result
+  // is how it is finished: the agent judges it, and a pass ticks it. Done
+  // beside it was a way to skip the very check the step exists for.
+  const asksResult = s.wantsResult || s.scripts.some((sc) => sc.result !== null && !sc.replaced)
   if (done) {
     parts.push(`<p class="state">Marked done ${esc(when(done.at))}. ${done.appliedAt ? (done.skipped ? `Not ticked: ${esc(done.skipped)}.` : 'Ticked in the spec.') : 'The agent ticks it in the spec on its next run.'}</p>`)
+  } else if (asksResult) {
+    const passedAll = entries.some((e) => e.kind === 'result' && e.verdict && e.verdict.kind === 'pass')
+    parts.push(`<p class="small muted">${passedAll ? 'The agent passed your result; it ticks the step in the spec on its next run.' : 'Send the result. When the agent passes it, the step is done.'}</p>`)
   } else if (!(s.message && s.waitingOn && !sentMsg)) {
     // A message step that waits on someone offers its wait only once it is sent.
     parts.push(`<form method="post" action="${esc(action)}">${hidden({ phase: p.n, step: s.n, kind: 'done' })}<button class="btn ${s.message && !sentMsg ? '' : 'pri '}full" type="submit">${esc(doneLabel)}</button></form>`)

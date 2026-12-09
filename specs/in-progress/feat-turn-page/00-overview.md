@@ -103,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The turn view and About, on a desktop | ✅ | [01-turn-view.md](01-turn-view.md) |
 | 2 | Waiting, not picked up, plan changed, done | ✅ | [02-states.md](02-states.md) |
-| 3 | The phone, and the hub card | ⬜ | [03-phone-and-hub.md](03-phone-and-hub.md) |
+| 3 | The phone, and the hub card | 🔄 | [03-phone-and-hub.md](03-phone-and-hub.md) |
 
 ## Open questions
 
@@ -130,3 +130,17 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   place. "Next for you" on `TDone` names the next spec on this project's
   review server whose turn is open; the hub's cross-project pick is phase 3.
   Once the agent has replied, its first message folds under the reply.
+- 2026-12-09 — Phase 3: the spec page's turn view was already one column,
+  so the phone needed only its narrow rules (`.spec .agm`, `.spec .stp`).
+  The hub has no notifications of its own, so "a notification link" is
+  read as any `?row=` link: every way into an item opens the spec's page
+  at `?tab=turn`. Only Now polls, swapping its list and leaving the opened
+  item alone. Epic warning at the start: `feat-hub-address` also edits
+  `hub.css` and `hub/page.js`.
+- 2026-12-09 — Folded into phase 3, at the reader's choice: phase 3's own
+  step page showed Send result and Done side by side, and its `Result:` cut
+  off at "then back to". A step that asks for a result now has no Done, and
+  a result judged pass ticks it on the next apply. A step with nothing to
+  run asks "Say what you saw". `Where:` and `Result:` fields read their
+  wrapped lines. The turn view reuses that screen, so a turn would have
+  carried the same confusion.

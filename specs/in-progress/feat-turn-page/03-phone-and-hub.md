@@ -2,26 +2,31 @@
 github_issue_id: "#499"
 ---
 
-# Phase 3 — The phone, and the hub card ⬜
+# Phase 3 — The phone, and the hub card 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
 
 **Goal:** the turn works on a phone, and the hub's card and links lead to the
 current item; proven by `spec-page.test.js` and `hub-page.test.js`.
 
 ## Tasks
 
-- [ ] Phone screens (`TPTurn.html`, `TPTurn2.html`, `TPWait.html`,
+- [x] Phone screens (`TPTurn.html`, `TPTurn2.html`, `TPWait.html`,
       `TPChanged.html`, `TPDone.html`): the opened item is the screen
-- [ ] Hub card: the current item's type and "then N more"; "Reading your
+- [x] Hub card: the current item's type and "then N more"; "Reading your
       answer" under Running; Look, "Answer not picked up" under Needs you
-- [ ] The phone's next and previous arrows, a notification link and Now open
+- [x] The phone's next and previous arrows, a notification link and Now open
       a spec at its current item; About's Go back does too
-- [ ] Poll the hub's rows while any answer is in flight, as the spec page does
-- [ ] Tests: card text for each type and count, both groups, links carry the
+- [x] Poll the hub's rows while any answer is in flight, as the spec page does
+- [x] Tests: card text for each type and count, both groups, links carry the
       current item; `pnpm build && pnpm test` green
-- [ ] Docs: the card and groups in `hub`; run
+- [x] Docs: the card and groups in `hub`; run
       `node scripts/docs-freshness.js verify hub`
+- [x] A step that asks for a result has no Done beside Send result; a
+      passed result ticks it on apply; a step with nothing to run asks
+      "Say what you saw" (found reading this phase's own step page)
+- [x] Read a `Where:` or `Result:` field wrapped over several lines
+- [x] Tests for both; docs in `review`
 
 ## Manual steps
 
