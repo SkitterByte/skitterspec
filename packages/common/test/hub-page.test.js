@@ -141,7 +141,7 @@ test('a card opens its item, and the item shows the spec\'s page through the hub
   assert.strictEqual(m.groups.done[0].served, false, 'a finished spec has no page to open')
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /<a class="cd hot on" href="\.\/\?row=alpha%2Ffeat-review" aria-current="true">/)
-  assert.match(html, /<iframe class="pv" src="\.\/p\/alpha\/feat-review" title="feat-review, its page"><\/iframe>/)
+  assert.match(html, /<iframe class="pv" src="\.\/p\/alpha\/feat-review" title="feat-review, its page"[^>]*><\/iframe>/)
   assert.match(html, /<details class="st"><summary>Start an agent on it/, 'beside a page, the start line folds away')
   for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
     const page = renderHubPage(m, { view, project: 'alpha', row: 'alpha/feat-parked', now: NOW })
@@ -192,8 +192,9 @@ test('every value is escaped', () => {
   const board = { ok: true, data: { groups: { needsYou: [r('<b>p</b>', '/a', 'feat-<script>', 'verdict', 'waits on "x" & <img src=x onerror=alert(1)>', { type: 'review', sentence: '<img src=y>', start: "cd '/x <y>' && claude" })] }, cannotTell: [{ project: '<i>q</i>', reason: '<u>why</u>' }] } }
   const m = buildModel({ board, serverFor: up, host: '127.0.0.1', now: NOW })
   for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
-    // The page's own Copy script is the one `<script>` allowed; strip it first.
-    const html = renderHubPage(m, { view, project: '<b>p</b>', now: NOW }).replace(/<script>[\s\S]*?<\/script>/, '')
+    // The page's own scripts (Copy, and the frame fit) are the only `<script>`s
+    // allowed; they are constants, so strip them all first.
+    const html = renderHubPage(m, { view, project: '<b>p</b>', now: NOW }).replace(/<script>[\s\S]*?<\/script>/g, '')
     for (const raw of ['<b>p</b>', '<script>', '<img', '<i>q</i>', '<u>why</u>', '<y>']) assert.ok(!html.includes(raw), `${view}: ${raw}`)
   }
   const html = renderHubPage(m, { now: NOW })

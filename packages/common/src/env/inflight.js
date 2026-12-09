@@ -217,7 +217,7 @@ function sentenceOf(row) {
   const n = row.next
   if (!n) return ending(`Cannot tell: ${row.reason || 'its copy could not be read'}`)
   const m = /phase (\d+) of (\d+)/.exec(n.state || '')
-  const phase = m ? `Phase ${m[1]} of ${m[2]}` : 'The phase'
+  const phase = m ? `Phase ${m[1]} of ${m[2]}` : /^one pass/.test(n.state || '') ? 'The work' : 'The phase'
   const why = n.why ? ` ${ending(sentenceCase(n.why))}` : ''
   switch (n.verb) {
     case 'answer':

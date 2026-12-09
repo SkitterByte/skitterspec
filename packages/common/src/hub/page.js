@@ -380,7 +380,15 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
     : r.served
       ? `<details class="st"><summary>Start an agent on it${svg('fold')}</summary><div class="sec"><p class="mu">${blurb}</p>${commandHtml(r.start)}</div></details>`
       : `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>`
-  const frame = r.served ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page"></iframe>` : ''
+  // The page in a frame sized to its content (bug-hub-review-view), so the
+  // hub page is the only thing that scrolls. Where the card above offers the
+  // committing verdicts, the page's own Commit buttons are hidden, so Commit
+  // is offered once; Request changes and Discuss stay on the page, which is
+  // the only place to mark it up.
+  const hideCommit = Boolean(verdictsHtml(r))
+  const frame = r.served
+    ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" scrolling="no" data-fit${hideCommit ? ' data-hide-commit' : ''}></iframe>`
+    : ''
   // Who is on it (feat-agent-names): the session's name and state, a panel
   // with the way back when it has gone, and a plain line when nobody is.
   const a = r.agent || null
@@ -406,6 +414,15 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   )
 }
 
+/**
+ * Fit a framed page to its content, and hide its Commit buttons where the
+ * card offers them. The frame is the hub's own proxy, so it is same-origin
+ * and its document can be read. WHAT WOULD FOOL THIS: a page the browser
+ * will not let us read (a cross-origin redirect). Then nothing is changed
+ * and the frame keeps its own scroll, which is how it was before.
+ */
+const FIT_JS = `document.querySelectorAll('iframe[data-fit]').forEach(function(f){function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}f.addEventListener('load',function(){try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}})})`
+
 const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
 const forwardAction = (r) => `./_forward/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
 
@@ -421,7 +438,7 @@ function verdictsHtml(r) {
   const buttons = list
     .map((v, i) => `<form method="post" action="${esc(forwardAction(r))}" style="display:inline"><input type="hidden" name="verdict" value="${esc(v)}">${id}<button class="b${i === list.length - 1 ? ' p' : ''}" type="submit">${esc(VERDICT_WORD[v])}</button></form>`)
     .join('')
-  return `<section class="sec"><h3 style="font-weight:500">Nothing is open on its page</h3><p class="mu">Send a verdict from here, or read the page below first.</p><div class="ac" style="display:flex;gap:8px;flex-wrap:wrap">${buttons}</div></section>`
+  return `<section class="sec"><h3 style="font-weight:500">Waiting for your verdict</h3><p class="mu">No notes are open on its page. Send a verdict here, or read the page below first.</p><div class="ac" style="display:flex;gap:8px;flex-wrap:wrap">${buttons}</div></section>`
 }
 
 /**
@@ -891,11 +908,12 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 </head>
 <body class="hub c">
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
-${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}
+${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}
 </body>
 </html>
 `
 }
 
 module.exports = {
+  FIT_JS,
   answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }

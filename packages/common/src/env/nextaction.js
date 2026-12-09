@@ -86,7 +86,9 @@ function nextAction(a) {
   // is never the next phase and never keeps a spec from completing.
   const phases = a.phases.filter((p) => !p.cancelled)
   const done = phases.filter((p) => p.done).length
-  const progress = `phase ${Math.min(done + 1, phases.length)} of ${phases.length}`
+  // A spec with no phase files (a single-pass bug fix) has no phase to name:
+  // "phase 0 of 0" was printed for one (bug-hub-review-view).
+  const progress = phases.length ? `phase ${Math.min(done + 1, phases.length)} of ${phases.length}` : 'one pass'
 
   // AN ANSWER IN FLIGHT FIRST (feat-turn-engine): the reader has done their
   // part and the agent is reading it, or nobody picked it up. Either way it
