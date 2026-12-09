@@ -117,6 +117,12 @@ function routeFor(url, { token = null } = {}) {
   // THE RUN PAGE'S TOGGLE (feat-spec-auto-command): a POST-only address under
   // the run index. A GET here is not a page, and says so like any unknown path.
   if (segments.length === 3 && segments[1] === 'run' && segments[2] === 'mode') return { kind: 'runmode', spec: segments[0] }
+  // THE DOC ROUTE (phase 6): one of the spec's own files on its Spec tab, by
+  // NAME. A name with a slash, a leading dot or no `.md` is not a page; the
+  // page itself then opens only a name the spec's folder lists.
+  if (segments.length === 3 && segments[1] === 'doc') {
+    return /^[A-Za-z0-9][\w.-]*\.md$/.test(segments[2]) ? { kind: 'spec', spec: segments[0], branch: false, tab: 'spec', doc: segments[2] } : { kind: 'notfound' }
+  }
   if (segments.length > 1) return { kind: 'notfound' }
   // The ta-da page: a window, not a spec. Its query is the window and passed
   // through whole, to be read — and refused if unreadable — by `tada/serve.js`.
@@ -573,7 +579,7 @@ function receiveStep(spec, dir, body) {
  * strip on top; the other tabs are their own small pages. Every response sets
  * the cookie "Since you were here" counts from, after reading the old one.
  */
-function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, cookie = '', error = null } = {}) {
+function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, doc = null, cookie = '', error = null } = {}) {
   if (!spec) return null
   const ask = require('./ask.js')
   const page = require('./specpage.js')
@@ -617,10 +623,14 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
       since: page.sinceFrom(cookie, spec.folder, now.getTime()),
       openQuestions,
     })
+  } else if (chosen === 'spec') {
+    body = spec.path ? page.specPane(spec.path, { spec: spec.folder, file: doc, here: doc ? 'doc' : 'tab' }) : '<p class="state">This spec has no folder to read.</p>'
   } else {
     body = page.historyPane(events)
   }
-  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps }), cookie: seen }
+  // Served from `<spec>/doc/<file>`, two levels down, a tab is `../../<spec>?tab=`.
+  const tabHref = doc ? (t) => `../../${encodeURIComponent(spec.folder)}?tab=${t}` : null
+  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps, tabHref }), cookie: seen }
 }
 
 /**
@@ -1162,7 +1172,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     try {
       if (route.kind === 'index') return send(200, renderIndex(resolveEntries(), { token, epics: resolveEpics(), project }))
-      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, cookie: req.headers.cookie || '' })
+      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, doc: route.doc || null, cookie: req.headers.cookie || '' })
       if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
       if (out.error) return send(409, out.error, 'text/plain; charset=utf-8')
       return send(200, out.html, undefined, out.cookie ? { 'set-cookie': out.cookie } : {})

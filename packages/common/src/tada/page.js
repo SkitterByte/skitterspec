@@ -22,58 +22,9 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 }
 
-// Inline markdown on ALREADY-ESCAPED text: code first, so `**` inside a code
-// span stays literal; then bold, then italic.
-function inline(escaped) {
-  return escaped
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1<em>$2</em>')
-}
-
-/**
- * The markdown a recap uses and nothing more: `#`–`###` headings, `-`/`*`
- * bullets (one level), paragraphs, and inline code, bold and italic. Anything
- * else reads as a paragraph of text — the safe failure for a recap.
- */
-function renderMarkdown(md) {
-  const out = []
-  let list = false
-  let para = []
-  const flushPara = () => {
-    if (para.length) out.push(`<p>${inline(escapeHtml(para.join(' ')))}</p>`)
-    para = []
-  }
-  const closeList = () => {
-    if (list) out.push('</ul>')
-    list = false
-  }
-  for (const raw of String(md || '').split('\n')) {
-    const line = raw.trimEnd()
-    const heading = /^(#{1,3})\s+(.*)$/.exec(line)
-    const bullet = /^\s*[-*]\s+(.*)$/.exec(line)
-    if (!line.trim()) {
-      flushPara()
-      closeList()
-    } else if (heading) {
-      flushPara()
-      closeList()
-      const level = heading[1].length + 1 // the page's own title is the h1
-      out.push(`<h${level}>${inline(escapeHtml(heading[2]))}</h${level}>`)
-    } else if (bullet) {
-      flushPara()
-      if (!list) out.push('<ul>')
-      list = true
-      out.push(`<li>${inline(escapeHtml(bullet[1]))}</li>`)
-    } else {
-      closeList()
-      para.push(line.trim())
-    }
-  }
-  flushPara()
-  closeList()
-  return out.join('\n')
-}
+// The recap is drawn by the engine's one markdown renderer (`env/markdown.js`),
+// which the spec page's Spec tab uses too. Links go only to http(s) addresses.
+const { renderMarkdown } = require('../env/markdown.js')
 
 // `14:05 on Thursday 12 November`, in the reader's local time.
 function timeText(d) {

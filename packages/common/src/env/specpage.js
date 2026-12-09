@@ -6,7 +6,7 @@
  *
  * Tab order is decision 22's: the tabs that may need the reader first
  * (Steps, Questions, Review), a divider, then the record (Summary, History).
- * Spec joins in phase 6. Steps shows only while a step is open. The bare
+ * Spec (phase 6) sits between them. Steps shows only while a step is open. The bare
  * address opens on the first tab that needs the reader: steps a phase in
  * progress is stopped at, else an open question, else the review.
  *
@@ -29,8 +29,8 @@ const path = require('node:path')
 const ASSETS = path.join(__dirname, '..', '..', 'assets')
 const { labelOf } = require('./manual.js')
 
-const TABS = ['steps', 'questions', 'review', 'summary', 'history']
-const LABELS = { steps: 'Steps', questions: 'Questions', review: 'Review', summary: 'Summary', history: 'History' }
+const TABS = ['steps', 'questions', 'review', 'summary', 'spec', 'history']
+const LABELS = { steps: 'Steps', questions: 'Questions', review: 'Review', summary: 'Summary', spec: 'Spec', history: 'History' }
 // "Since you were here" shows after this long away (decision 28).
 const AWAY_MS = 2 * 60 * 60 * 1000
 
@@ -462,6 +462,99 @@ function historyPane(events) {
   return `<div class="list">${items.join('')}</div>`
 }
 
+// ── Spec ─────────────────────────────────────────────────────────────────────
+//
+// The spec's own files, read from its folder on every request and drawn by the
+// engine's markdown renderer (decisions 18 to 20). The overview first, then
+// each phase file with its status. A file is opened by NAME, from the listing
+// of the folder, never by a path; a link to another of the spec's files opens
+// it here, and any other relative link is its words alone.
+
+const DOC_NAME = /^[A-Za-z0-9][\w.-]*\.md$/
+
+/**
+ * The files the Spec tab lists, `[{ name, label, n, status }]`: the overview,
+ * then the phase files in order. [] when the folder cannot be read. Never throws.
+ */
+function specFiles(specDir) {
+  let names
+  try {
+    names = fs.readdirSync(specDir)
+  } catch {
+    return []
+  }
+  const out = []
+  if (names.includes('00-overview.md')) out.push({ name: '00-overview.md', label: 'Overview', n: 0, status: null })
+  const phases = phaseList(specDir)
+  for (const name of names.filter((x) => /^\d\d-.+\.md$/.test(x) && x !== '00-overview.md').sort()) {
+    const n = Number(name.slice(0, 2))
+    const p = phases.find((x) => x.n === n)
+    // An empty or headless phase file is named by its slug.
+    const title = p && p.title && p.title !== name ? p.title : name.replace(/^\d\d-|\.md$/g, '').replace(/-/g, ' ')
+    out.push({ name, label: `${n} ${title}`, n, status: p ? p.status : null })
+  }
+  return out
+}
+
+const STATUS_WORD = { done: 'Done', 'in-progress': 'In progress', cancelled: 'Cancelled', 'not-started': 'Not started' }
+
+function statusDot(status) {
+  if (!status) return ''
+  const cls = { done: 'done', 'in-progress': 'needs', cancelled: 'none', 'not-started': '' }[status] || ''
+  return `<span class="dot ${cls}" role="img" aria-label="${esc(STATUS_WORD[status] || status)}"></span>`
+}
+
+/**
+ * The Spec tab. `here` is where the page is served from: `tab` for
+ * `<spec>?tab=spec`, `doc` for `<spec>/doc/<file>`, which decides how a link
+ * to another file is written. `file` is the name asked for; one not in the
+ * folder's listing is refused and the overview shown. Pure but for reading
+ * the folder.
+ */
+function specPane(specDir, { spec, file = null, here = 'tab' } = {}) {
+  const { render } = require('./markdown.js')
+  const files = specFiles(specDir)
+  if (!files.length) return '<p class="state">The spec\'s files could not be read.</p>'
+  const asked = file && DOC_NAME.test(file) ? files.find((f) => f.name === file) : null
+  const cur = asked || files[0]
+  const parts = []
+  if (file && !asked) parts.push(`<p class="state fail" role="alert">This spec has no file named ${esc(file)}. Here is its overview.</p>`)
+  const hrefOf = (name) => (here === 'doc' ? encodeURIComponent(name) : `${encodeURIComponent(spec)}/doc/${encodeURIComponent(name)}`)
+  let text = ''
+  try {
+    text = fs.readFileSync(path.join(specDir, cur.name), 'utf8')
+  } catch {
+    parts.push(`<p class="state fail">${esc(cur.name)} could not be read.</p>`)
+  }
+  const { SAFE_URL } = require('./markdown.js')
+  const link = (href) => {
+    if (/^#[\w-]+$/.test(href)) return href
+    if (SAFE_URL.test(href)) return href
+    const m = /^(?:\.\/)?([^/#?]+\.md)(#[\w-]+)?$/.exec(href)
+    if (m && files.some((f) => f.name === m[1])) return hrefOf(m[1]) + (m[2] || '')
+    return null
+  }
+  const code = (body, lang) => `<section class="ex">${copyBlock(body.replace(/\n+$/, ''), labelOf(lang || 'text'))}</section>`
+  const { html, headings } = render(text, { shift: 1, link, code, codeClass: 'mono', frontmatter: false, ids: true })
+  const at = files.indexOf(cur)
+  const next = files[at + 1]
+  const list = files
+    .map((f) => `<a class="fi${f === cur ? ' on' : ''}" href="${esc(hrefOf(f.name))}"${f === cur ? ' aria-current="page"' : ''}>${statusDot(f.status)}<span>${esc(f.label)}</span></a>`)
+    .join('')
+  const toc = headings.filter((h) => h.level === 2)
+  parts.push(
+    `<details class="doc-pick"><summary class="btn full"><span>${esc(cur.label)}</span><span class="muted push">File ${at + 1} of ${files.length}</span></summary>` +
+      `<nav class="stack g4" aria-label="Spec files">${list}</nav></details>`,
+    '<div class="doc-wrap">',
+    `<nav class="doc-files stack g4" aria-label="Spec files">${list}</nav>`,
+    `<article class="md">${html || '<p class="muted">This file is empty.</p>'}</article>`,
+    toc.length ? `<nav class="doc-toc stack g4" aria-label="On this page"><span class="small muted">On this page</span>${toc.map((h) => `<a class="fi" href="#${h.id}">${h.html}</a>`).join('')}</nav>` : '<span></span>',
+    '</div>',
+    next ? `<a class="btn full doc-next" href="${esc(hrefOf(next.name))}">Next file: ${esc(next.label)}</a>` : '',
+  )
+  return parts.join('')
+}
+
 // ── what the page reads ──────────────────────────────────────────────────────
 
 /**
@@ -516,7 +609,7 @@ function specCss() {
  * A whole tab page: Questions, Summary or History. Pure but for the stylesheet,
  * which is read once.
  */
-function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '' }) {
+function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null }) {
   const title = `${LABELS[tab]} · ${spec}`
   return `<!doctype html>
 <html lang="en">
@@ -531,10 +624,10 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, ope
 ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title mono">${esc(spec)}</h1>
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 </header>
-${tabsHtml(tab, { openQuestions, openSteps })}
-<main class="stack g16 pad">
+${tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
+<main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}">
 ${body}
-</main>${tab === 'steps' ? '\n' + COPY_SCRIPT : ''}
+</main>${tab === 'steps' || tab === 'spec' ? '\n' + COPY_SCRIPT : ''}
 </body>
 </html>
 `
@@ -577,6 +670,8 @@ module.exports = {
   stepsPane,
   parseStepRef,
   stepHref,
+  specFiles,
+  specPane,
   summaryPane,
   historyEvents,
   historyPane,
