@@ -101,7 +101,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The turn view and About, on a desktop | ⬜ | [01-turn-view.md](01-turn-view.md) |
+| 1 | The turn view and About, on a desktop | ✅ | [01-turn-view.md](01-turn-view.md) |
 | 2 | Waiting, not picked up, plan changed, done | ⬜ | [02-states.md](02-states.md) |
 | 3 | The phone, and the hub card | ⬜ | [03-phone-and-hub.md](03-phone-and-hub.md) |
 
@@ -114,3 +114,13 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-09 — Spec created from the "your turn" design handoff, copied into
   `design/`. Its links to `../pages/` and `../hub.css` point at the second
   handoff in `tmp/hub-design/`, which is git-ignored.
+- 2026-12-09 — Phase 1: the branch forked before `feat-turn-engine` landed,
+  so it was rebased onto main (two spec-only commits, never pushed) to get
+  `env/turn.js`. Built with four deviations from the drawings:
+  - About's four views follow **Your turn** in the tab strip rather than
+    sitting behind a header button; each still carries BackToTurn.
+  - The review item links to the diff page, where the verdict buttons
+    are, rather than drawing the diff inside the turn.
+  - The turn's rules sit between markers in `hub.css`, and the spec page
+    loads that section alone, since the rest of `hub.css` is the hub's shell.
+  - A turn with nothing left opens today's page until phase 2 draws `TDone`.

@@ -298,3 +298,52 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 
 /* The live client lost its stream (feat-hub-live-updates): says how old the view may be. */
 .live-off { position:sticky;top:0;z-index:20;margin:0;padding:8px 16px;background:var(--wait-tint);color:var(--wait-ink);border-bottom:1px solid var(--wait);font-size:13px }
+
+/* ── Your turn (feat-turn-page) ───────────────────────────────────────────
+   The "your turn" design's turn.css. The spec page
+   loads this section on its own, between this line and the end marker, so
+   keep every turn rule inside it. */
+.live { display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:8px;animation:pu 2s infinite }
+.cd .live { margin-right:7px;vertical-align:1px }
+.vd.read svg { color:var(--accent) }
+.agm { display:flex;gap:12px;background:var(--sunken);border-radius:8px;padding:12px 14px;font-size:14px;line-height:21px }
+.agm .tag { align-self:start;margin-top:1px }
+.agm p+p { margin-top:6px }
+.stp { display:flex;gap:6px;list-style:none;font-size:13px;padding:0;margin:0 }
+.stp li { flex:1;border-top:3px solid var(--line);padding-top:7px;color:var(--muted);min-width:0 }
+.stp li.on { border-color:var(--needs);color:var(--ink);font-weight:500 }
+.stp li.dn { border-color:var(--done) }
+.stp li span { display:block;font-size:12px;font-weight:400;color:var(--muted) }
+.lat { display:flex;gap:10px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted) }
+.lat b { font-weight:500;color:var(--ink) }
+.lat span { margin-left:auto }
+.dnr { display:flex;gap:10px;align-items:center;padding:8px 0;font-size:13px }
+.dnr svg { width:14px;height:14px;color:var(--done);stroke-width:2.2 }
+.back2 { display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:8px;background:var(--needs-tint);color:var(--needs-ink);font-size:14px }
+.back2 a { margin-left:auto;color:var(--needs-ink);font-weight:500 }
+.wt { border:1px solid var(--accent);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px }
+.wt h2 { font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px }
+.trk { display:flex;gap:6px;list-style:none;padding:0;margin:0;font-size:13px }
+.trk li { flex:1;border-top:3px solid var(--line);padding-top:6px;color:var(--muted) }
+.trk li.dn { border-color:var(--done);color:var(--ink) }
+.trk li.on { border-color:var(--accent);color:var(--ink) }
+.trk li span { display:block;font-size:12px;color:var(--muted) }
+.wt.amb { border-color:var(--wait) }
+.wt.amb h2 { color:var(--wait-ink) }
+.chg { border-left:0;background:var(--accent-tint);border-radius:8px;padding:12px 14px;font-size:14px;line-height:21px }
+.chg b { font-weight:600 }
+.new { font-size:11px;border-radius:4px;padding:0 5px;background:var(--accent);color:var(--on-accent);margin-left:6px;vertical-align:1px }
+.stp li.wt2 { border-color:var(--accent);color:var(--ink) }
+.wt h2 svg { width:16px;height:16px;stroke:currentColor }
+.stp li span.new { display:inline;color:var(--on-accent);font-size:11px }
+
+/* Phones */
+@media (max-width: 760px) {
+  .c .agm { font-size:15px;line-height:22px }
+  .c .stp { font-size:14px }
+}
+/* The spec page draws the agent's name as a chip, and a long item title must not widen the bar. */
+.agm .chip { align-self:start;margin-top:1px }
+.stp li span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.dnr .push { margin-left:auto }
+/* ── end Your turn ── */

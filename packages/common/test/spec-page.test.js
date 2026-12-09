@@ -281,3 +281,219 @@ test('served: a corrupt question store is shown as unreadable and answers nothin
     cleanup(dir)
   }
 })
+
+// ── the turn (feat-turn-page phase 1) ────────────────────────────────────────
+//
+// WHAT WOULD FOOL A LOOSER VERSION OF THESE: asserting the turn renders. The
+// weight is on what must NOT be there: no form on a done or later item, the
+// old tabs gone while a turn is posted, and a spec with no turn (or a turn
+// that cannot be read, or has nothing left) opening exactly as before.
+
+const turn = require('../src/env/turn.js')
+
+const MANUAL = '# Phase 2 — The page 🔄\n\n> **Status:** In progress\n\n## Tasks\n\n- [x] Build\n\n## Manual steps\n\n- [ ] Check the API is up\n\n```sh\ncurl -s localhost/health\n```\n\n- [ ] Look at the badge\n'
+
+function postTurn(dir, wt, out, items, by = 'SKS 1') {
+  const v = turn.validateTurn({ message: 'Phase 2 is built, but I need you.\n\nThree things, in order.', by, items })
+  assert.ok(v.ok, v.reason)
+  const ctx = turn.turnContext(out, 'feat-alpha', path.join(wt, 'specs', 'in-progress', 'feat-alpha'))
+  const t = turn.deriveTurn(v.turn, turn.readTurn(out, 'feat-alpha').store, ctx, { at: iso(), spec: 'feat-alpha' })
+  turn.writeTurn(out, t)
+  return t
+}
+
+function withManual(dir, wt) {
+  for (const root of [dir, wt]) fs.writeFileSync(path.join(root, 'specs', 'in-progress', 'feat-alpha', '02-page.md'), MANUAL)
+}
+
+const TURN_ITEMS = [
+  { type: 'question', title: 'Which group?', ref: { question: 'q1' } },
+  { type: 'steps', title: 'Check the API', ref: { phase: 2, step: 1 } },
+  { type: 'review', title: 'Phase 2', ref: { phases: [2] } },
+]
+
+const fakeTurn = (states, extra = {}) => ({
+  version: 1,
+  spec: 'feat-x',
+  turn: 3,
+  by: 'SKS 1',
+  posted: iso(-60000),
+  message: 'I need <b>you</b>.',
+  items: states.map((state, k) => ({ id: `i${k}`, type: ['question', 'steps', 'review'][k % 3], title: `Item <${k}>`, ref: [{ question: 'q1' }, { phase: 2, steps: [1] }, { phases: [2] }][k % 3], state, new: false, since: iso(-60000), ...(state === 'done' ? { answer: { text: `answer ${k}`, at: iso(-30000) } } : {}) })),
+  reply: null,
+  ...extra,
+})
+
+test('openTurn: a turn opens only when it was read and still has a current item', () => {
+  const t = fakeTurn(['current', 'later'])
+  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: t }), t)
+  assert.strictEqual(page.openTurn({ present: false, corrupt: false, store: null }), null, 'no turn posted')
+  assert.strictEqual(page.openTurn({ present: true, corrupt: true, store: null }), null, 'a turn nobody can read')
+  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: fakeTurn(['done', 'done']) }), null, 'a turn with nothing left')
+  assert.strictEqual(page.pickTurnTab(null), 'turn')
+  assert.strictEqual(page.pickTurnTab('questions'), 'turn', 'Questions is an item now')
+  assert.strictEqual(page.pickTurnTab('steps'), 'turn')
+  assert.strictEqual(page.pickTurnTab('history'), 'history')
+  assert.strictEqual(page.pickTurnTab('review'), 'review')
+})
+
+test('turnPane: the message, the bar, done folded, the current open, later grey, and every value escaped', () => {
+  let qs = ask.emptyQuestions('feat-x')
+  qs = ask.addQuestion(qs, ask.validateQuestion({ text: 'Which group?', options: ['rg-a', 'rg-b'] }).question, { at: iso(-60000) }).store
+  const t = fakeTurn(['done', 'current', 'later'])
+  t.items[1] = { ...t.items[1], type: 'question', ref: { question: 'q1' }, new: true }
+  const html = page.turnPane(t, { questions: qs.questions, guide: [], steps: null, answerAction: 'feat-x/answer', stepAction: 'feat-x/step' })
+  assert.match(html, /<div class="agm"><span class="chip">SKS 1<\/span>/)
+  assert.match(html, /I need &lt;b&gt;you&lt;\/b&gt;\./)
+  assert.doesNotMatch(html, /<b>you<\/b>|<0>|<1>|<2>/)
+  const bar = /<ol class="stp"[^>]*>(.*?)<\/ol>/.exec(html)[1]
+  assert.deepStrictEqual([...bar.matchAll(/<li class="(\w*)"/g)].map((m) => m[1]), ['dn', 'on', ''])
+  assert.match(bar, /2 Question<span class="new">New<\/span>/)
+  assert.match(html, /<div class="dnr">.*1 Item &lt;0&gt;.*answer 0/)
+  assert.match(html, /<div class="lat"><b>3 Review<\/b>Item &lt;2&gt;<span>after step 2<\/span><\/div>/)
+  assert.match(html, /2 of 3, Question/)
+  // Only the current item is a form, and its form comes back to the turn.
+  assert.strictEqual((html.match(/<form/g) || []).length, 1)
+  assert.match(html, /<form class="q stack g16" method="post" action="feat-x\/answer"><input type="hidden" name="back" value="turn">/)
+})
+
+test('turnPane: a steps item is drawn by the step screen, a review item links to the review', () => {
+  const guide = [{ n: 2, title: 'The page', steps: [{ n: 1, text: 'Check the API is up', scripts: [{ lang: 'sh', body: 'curl -s localhost/health', result: null }], wantsResult: false }] }]
+  const t = fakeTurn(['done', 'current', 'later'])
+  const html = page.turnPane(t, { questions: [], guide, steps: { entries: [] }, answerAction: 'a', stepAction: 'feat-x/step' })
+  assert.match(html, /Check the API is up/)
+  assert.match(html, /curl -s localhost\/health/)
+  assert.match(html, /action="feat-x\/step"><input type="hidden" name="back" value="turn">/)
+  const review = page.turnPane(fakeTurn(['done', 'done', 'current']), { questions: [], guide, steps: null, answerAction: 'a', stepAction: 'b' })
+  assert.match(review, /href="\?tab=review">Open the review/)
+  assert.doesNotMatch(review, /<form/, 'a review is answered on the review, never here')
+})
+
+test('stays silent: a current item whose question the store lacks, or whose step is done, offers no form', () => {
+  const t = fakeTurn(['current', 'later', 'later'])
+  const gone = page.turnPane(t, { questions: [], guide: [], steps: null, answerAction: 'a', stepAction: 'b' })
+  assert.doesNotMatch(gone, /<form/)
+  assert.match(gone, /not in the question store/)
+  const unreadable = page.turnPane(t, { questions: null, guide: [], steps: null, answerAction: 'a', stepAction: 'b' })
+  assert.match(unreadable, /could not be read/)
+  const steps = page.turnPane(fakeTurn(['done', 'current', 'later']), { questions: [], guide: [], steps: null, answerAction: 'a', stepAction: 'b' })
+  assert.match(steps, /is done, or no longer open/)
+  assert.doesNotMatch(steps, /<form/)
+})
+
+test('the turn strip and BackToTurn: the turn first, then About\'s four', () => {
+  const t = fakeTurn(['done', 'current', 'later'])
+  const strip = page.turnTabsHtml('history', t)
+  assert.deepStrictEqual([...strip.matchAll(/>(Your turn|Summary|Spec|History|Reviews)/g)].map((m) => m[1]), ['Your turn', 'Summary', 'Spec', 'History', 'Reviews'])
+  assert.match(strip, /Your turn<b>2 of 3<\/b>/)
+  assert.doesNotMatch(strip, />Questions|>Steps|>Review</)
+  assert.match(page.backToTurnHtml(t), /It’s your turn on this spec: 2 of 3, Item &lt;1&gt;<a href="\?tab=turn">Go back<\/a>/)
+  assert.match(page.turnCss(), /^\/\* ── Your turn[\s\S]*\.agm \{[\s\S]*\.stp \{[\s\S]*end Your turn ── \*\/$/, 'the spec page finds the turn rules in hub.css')
+})
+
+test('served: a posted turn opens the spec on it, and a form answer comes back to it', async () => {
+  const { dir, wt, out } = scaffold()
+  withManual(dir, wt)
+  const s = await serve(dir)
+  try {
+    askOne(out, { text: 'Which group?', options: ['rg-a', 'rg-b'] })
+    postTurn(dir, wt, out, TURN_ITEMS)
+    const html = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.match(html, /<title>Your turn · feat-alpha<\/title>/)
+    assert.match(html, /<div class="agm"/)
+    assert.match(html, /1 of 3, Question/)
+    assert.match(html, /\.stp \{/, 'the turn rules are on the page')
+    assert.strictEqual((html.match(/<form/g) || []).length, 1, 'only the current item is a form')
+    assert.match(html, /<div class="lat"><b>2 Steps<\/b>Check the API/)
+    assert.doesNotMatch(html, /href="\?tab=questions"|href="\?tab=steps"/, 'Steps and Questions are items, not tabs')
+    // Asked for by name, Questions is the turn too.
+    assert.match(await (await fetch(s.base + 'feat-alpha?tab=questions')).text(), /<title>Your turn · feat-alpha<\/title>/)
+
+    const sent = await fetch(s.base + 'feat-alpha/answer', form({ id: 'q1', option: 'rg-a', back: 'turn' }))
+    assert.strictEqual(sent.status, 303)
+    assert.strictEqual(sent.headers.get('location'), '/tok123/feat-alpha?tab=turn')
+    const after = await (await fetch(new URL(sent.headers.get('location'), s.base))).text()
+    assert.match(after, /Answered on this page/)
+    assert.doesNotMatch(after, /<form/, 'answered, so nothing opens until the agent posts again')
+
+    const refused = await fetch(s.base + 'feat-alpha/step', form({ phase: '2', step: '1', kind: 'done', back: 'turn' }))
+    assert.match(refused.headers.get('location'), /\?tab=turn&err=[0-9a-f]{8}$/)
+    assert.match(await (await fetch(new URL(refused.headers.get('location'), s.base))).text(), /not yet/)
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test('served: a steps item is the current form once the question is taken, and posts back to the turn', async () => {
+  const { dir, wt, out } = scaffold()
+  withManual(dir, wt)
+  const s = await serve(dir)
+  try {
+    askOne(out, { text: 'Which group?', options: ['rg-a'] })
+    const r = ask.readQuestions(out, 'feat-alpha')
+    const answered = ask.answerQuestion(r.store, { id: 'q1', option: 'rg-a', at: iso(-1000), via: 'page' }).store
+    answered.questions[0].answer.claimedAt = iso(-500)
+    ask.writeQuestions(out, answered)
+    postTurn(dir, wt, out, TURN_ITEMS)
+    const html = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.match(html, /<div class="dnr">.*1 Which group\?.*rg-a/)
+    assert.match(html, /2 of 3, Steps/)
+    assert.match(html, /Check the API is up/)
+    const done = await fetch(s.base + 'feat-alpha/step', form({ phase: '2', step: '1', kind: 'done', back: 'turn' }))
+    assert.strictEqual(done.status, 303)
+    assert.strictEqual(done.headers.get('location'), '/tok123/feat-alpha?tab=turn')
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test('served: About holds Summary, Spec, History and Reviews, each with a way back to the turn', async () => {
+  const { dir, wt, out } = scaffold()
+  withManual(dir, wt)
+  const s = await serve(dir)
+  try {
+    askOne(out, { text: 'Which group?', options: ['rg-a'] })
+    postTurn(dir, wt, out, TURN_ITEMS)
+    for (const tab of ['summary', 'spec', 'history']) {
+      const html = await (await fetch(s.base + `feat-alpha?tab=${tab}`)).text()
+      assert.match(html, /<div class="back2">It’s your turn on this spec: 1 of 3, Which group\?<a href="\?tab=turn">Go back<\/a><\/div>/, tab)
+      assert.match(html, /Your turn<b>1 of 3<\/b>/, tab)
+    }
+    const doc = await (await fetch(s.base + 'feat-alpha/doc/02-page.md')).text()
+    assert.match(doc, /<a href="\.\.\/\.\.\/feat-alpha\?tab=turn">Go back/)
+    const review = await (await fetch(s.base + 'feat-alpha?tab=review')).text()
+    assert.match(review, /id="review-data"/)
+    assert.match(review, /class="tab on" href="\?tab=review" aria-current="page">Reviews/)
+    assert.match(review, /Your turn<b>1 of 3<\/b>/)
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test('stays silent: no turn, a corrupt turn and a finished turn open the page as today', async () => {
+  const { dir, wt, out } = scaffold()
+  const s = await serve(dir)
+  try {
+    askOne(out, { text: 'Which group?', options: ['rg-a'] })
+    const today = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.match(today, /<title>Questions · feat-alpha<\/title>/)
+    assert.doesNotMatch(today, /<div class="agm"|>Your turn</)
+    fs.writeFileSync(turn.turnPath(out), '{')
+    assert.strictEqual(await (await fetch(s.base + 'feat-alpha')).text().then((h) => /<title>Questions · feat-alpha<\/title>/.test(h)), true, 'a corrupt turn')
+    fs.rmSync(turn.turnPath(out))
+    const r = ask.readQuestions(out, 'feat-alpha')
+    const answered = ask.answerQuestion(r.store, { id: 'q1', option: 'rg-a', at: iso(-1000), via: 'page' }).store
+    answered.questions[0].answer.claimedAt = iso(-500)
+    ask.writeQuestions(out, answered)
+    postTurn(dir, wt, out, [TURN_ITEMS[0]])
+    const over = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.doesNotMatch(over, /<div class="agm"/, 'a turn with nothing left')
+    assert.match(over, /class="tab on" href="\?tab=review" aria-current="page">Review</)
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})

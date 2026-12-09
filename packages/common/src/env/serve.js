@@ -739,14 +739,36 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   const manual = require('./manual.js')
   const g = spec.path ? manual.guide(spec.path) || [] : []
   const openSteps = manual.guideCount(g)
-  const chosen = page.pickTab(tab, { openQuestions, openSteps, stepsNeed: manual.guideNeedsReader(g) })
+  // A POSTED TURN DECIDES WHERE THE SPEC OPENS (feat-turn-page decision 2):
+  // the bare address, and Steps or Questions asked for by name, are the turn;
+  // the record tabs are its About views. No turn, or one that cannot be read
+  // or has nothing left, is today's page, unchanged (decision 3).
+  const turn = page.openTurn(require('./turn.js').readTurn(out, spec.folder))
+  const chosen = turn ? page.pickTurnTab(tab) : page.pickTab(tab, { openQuestions, openSteps, stepsNeed: manual.guideNeedsReader(g) })
   const now = new Date()
   const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
+  // Served from `<spec>/doc/<file>`, two levels down, a tab is `../../<spec>?tab=`.
+  const tabHref = doc ? (t) => `../../${encodeURIComponent(spec.folder)}?tab=${t}` : null
+  const strip = turn ? page.turnTabsHtml(chosen, turn, tabHref ? { hrefFor: tabHref } : {}) : null
 
   const usage = specAgentLinkFor(dir, config, spec, { host }) + specUsageFor(config, spec, now)
   if (chosen === 'review') {
-    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions, openSteps }) + usage })
+    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: (strip || page.reviewTabsHtml({ openQuestions, openSteps })) + usage })
     return r && r.html ? { ...r, cookie: seen } : r
+  }
+
+  if (chosen === 'turn') {
+    const st = require('./steps.js').readSteps(out, spec.folder)
+    const body = page.turnPane(turn, {
+      questions: qs.corrupt ? null : qs.store.questions,
+      guide: g,
+      steps: st.corrupt ? null : st.store,
+      stepsCorrupt: st.corrupt,
+      answerAction: `${encodeURIComponent(spec.folder)}/answer`,
+      stepAction: `${encodeURIComponent(spec.folder)}/step`,
+      error,
+    })
+    return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: 'turn', body, strip }), cookie: seen }
   }
 
   const rep = readReport(out, spec.folder)
@@ -777,9 +799,8 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   } else {
     body = page.historyPane(events)
   }
-  // Served from `<spec>/doc/<file>`, two levels down, a tab is `../../<spec>?tab=`.
-  const tabHref = doc ? (t) => `../../${encodeURIComponent(spec.folder)}?tab=${t}` : null
-  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps, tabHref, usage }), cookie: seen }
+  const lead = turn ? page.backToTurnHtml(turn, { href: tabHref ? tabHref('turn') : '?tab=turn' }) : ''
+  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps, tabHref, usage, strip, lead }), cookie: seen }
 }
 
 /**
@@ -1114,13 +1135,22 @@ const MAX_PASS_BYTES = 1_000_000
  * The check is per-chunk rather than on the finished body: a cap applied after
  * the fact has already done the thing it was meant to prevent.
  */
-// Where a form answer is sent back to: the spec's Questions tab.
-function questionsUrl(pathToken, spec) {
+// Where a form sent from the turn view goes back to (feat-turn-page): the turn.
+function turnUrl(pathToken, spec) {
+  return (pathToken ? '/' + pathToken : '') + '/' + encodeURIComponent(spec) + '?tab=turn'
+}
+
+// Where a form answer is sent back to: the spec's Questions tab, or the turn
+// it was sent from.
+function questionsUrl(pathToken, spec, back = null) {
+  if (back === 'turn') return turnUrl(pathToken, spec)
   return (pathToken ? '/' + pathToken : '') + '/' + encodeURIComponent(spec) + '?tab=questions'
 }
 
-// Where a step post is sent back to: the same step on the Steps tab.
-function stepUrl(pathToken, spec, phase, step) {
+// Where a step post is sent back to: the same step on the Steps tab, or the
+// turn it was sent from.
+function stepUrl(pathToken, spec, phase, step, back = null) {
+  if (back === 'turn') return turnUrl(pathToken, spec)
   const ref = Number.isInteger(phase) && Number.isInteger(step) ? `&step=${phase}.${step === 0 ? 'P' : step}` : ''
   return (pathToken ? '/' + pathToken : '') + '/' + encodeURIComponent(spec) + '?tab=steps' + ref
 }
@@ -1252,7 +1282,8 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
         let body
         if (form) {
-          body = answersFromForm(new URLSearchParams(read.body))
+          const q = new URLSearchParams(read.body)
+          body = { ...answersFromForm(q), back: q.get('back') }
         } else {
           try {
             body = JSON.parse(read.body)
@@ -1264,10 +1295,10 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
         if (out.error) {
           if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
-          return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(out.error)}` })
+          return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec, body.back)}&err=${remember(out.error)}` })
         }
         if (form) {
-          const back = out.partial ? `${questionsUrl(token, route.spec)}&err=${remember(out.partial)}` : questionsUrl(token, route.spec)
+          const back = out.partial ? `${questionsUrl(token, route.spec, body.back)}&err=${remember(out.partial)}` : questionsUrl(token, route.spec, body.back)
           return send(303, '', 'text/plain; charset=utf-8', { location: back })
         }
         const json = out.answers ? { answers: out.answers, ...(out.partial ? { refused: out.partial } : {}) } : { code: out.code, id: out.id }
@@ -1303,9 +1334,9 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         const num = (v) => (/^\d{1,4}$/.test(String(v ?? '')) ? Number(v) : null)
         if (out.error) {
           if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
-          return send(303, '', 'text/plain; charset=utf-8', { location: `${stepUrl(token, route.spec, num(body.phase), num(body.step))}&err=${remember(out.error)}` })
+          return send(303, '', 'text/plain; charset=utf-8', { location: `${stepUrl(token, route.spec, num(body.phase), num(body.step), body.back)}&err=${remember(out.error)}` })
         }
-        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: stepUrl(token, route.spec, out.phase, out.step) })
+        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: stepUrl(token, route.spec, out.phase, out.step, body.back) })
         return send(200, JSON.stringify(out), 'application/json; charset=utf-8')
       })
       return

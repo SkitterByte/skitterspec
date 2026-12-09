@@ -755,6 +755,176 @@ function specPane(specDir, { spec, file = null, here = 'tab' } = {}) {
   return parts.join('')
 }
 
+// ── the turn ─────────────────────────────────────────────────────────────────
+//
+// A POSTED TURN DECIDES WHERE A SPEC OPENS (feat-turn-page decision 2). The
+// agent's message, the TurnBar, the current item open, done items folded to
+// one line and later items one grey line each. Steps, Questions and Review
+// stop being tabs and become items, drawn by the same parts the tabs use. The
+// old record tabs sit behind "About this spec".
+//
+// ONLY THE CURRENT ITEM IS A FORM (decision 4). Done and later items are text
+// with no controls, which matches the server's own order refusal.
+
+const TYPE_WORDS = { question: 'Question', steps: 'Steps', message: 'Message', wait: 'Wait', proof: 'Proof', review: 'Review' }
+const ABOUT_TABS = ['summary', 'spec', 'history', 'review']
+const ABOUT_LABELS = { summary: 'Summary', spec: 'Spec', history: 'History', review: 'Reviews' }
+
+/**
+ * The turn the page opens on, or null for today's page. Pure. Only a turn
+ * that was read and still has a current item counts: no turn, a turn that
+ * will not parse, and a turn with nothing left are all today's page
+ * (decision 3), so a reader is never stranded on a turn the engine cannot
+ * vouch for.
+ */
+function openTurn(read) {
+  if (!read || read.corrupt || !read.store || !Array.isArray(read.store.items)) return null
+  const t = read.store
+  return t.items.some((i) => i && i.state === 'current') ? t : null
+}
+
+/** Where the turn is: `{ n, of, item }` for its current item, or null. Pure. */
+function turnPlace(turn) {
+  const items = (turn && turn.items) || []
+  const k = items.findIndex((i) => i.state === 'current')
+  return k === -1 ? null : { n: k + 1, of: items.length, item: items[k] }
+}
+
+/** Which view a request shows while a turn is posted: the turn, or an About tab. Pure. */
+function pickTurnTab(asked) {
+  return ABOUT_TABS.includes(asked) ? asked : 'turn'
+}
+
+/** The strip while a turn is posted: the turn, then About's four. Pure. */
+function turnTabsHtml(active, turn, { hrefFor = (t) => `?tab=${t}` } = {}) {
+  const at = turnPlace(turn)
+  const first = `<a class="tab${active === 'turn' ? ' on' : ''}" href="${esc(hrefFor('turn'))}"${active === 'turn' ? ' aria-current="page"' : ''}>Your turn${at ? `<b>${at.n} of ${at.of}</b>` : ''}</a>`
+  const rest = ABOUT_TABS.map((t, k) => {
+    const cls = ['tab', t === active ? 'on' : '', k === 0 ? 'gap' : ''].filter(Boolean).join(' ')
+    return `<a class="${cls}" href="${esc(hrefFor(t))}"${t === active ? ' aria-current="page"' : ''}>${ABOUT_LABELS[t]}</a>`
+  })
+  return `<nav class="spec-tabs" aria-label="Spec sections">${first}${rest.join('')}</nav>`
+}
+
+/** BackToTurn: the bar on every About view that leads back to the current item. Pure. */
+function backToTurnHtml(turn, { href = '?tab=turn' } = {}) {
+  const at = turnPlace(turn)
+  if (!at) return ''
+  return `<div class="back2">It’s your turn on this spec: ${at.n} of ${at.of}, ${esc(at.item.title)}<a href="${esc(href)}">Go back</a></div>`
+}
+
+function paragraphs(text) {
+  return String(text)
+    .split(/\n\s*\n/)
+    .map((p) => `<p>${inline(p.trim()).replace(/\n/g, '<br>')}</p>`)
+    .join('')
+}
+
+function agentMessageHtml(turn) {
+  const by = turn.by || 'The agent'
+  return (
+    `<div class="agm"><span class="chip">${esc(by)}</span><div>${paragraphs(turn.message || '')}` +
+    `<p class="small muted">Turn ${esc(turn.turn || 1)}, posted ${esc(when(turn.posted))}</p></div></div>`
+  )
+}
+
+function turnBarHtml(turn) {
+  const items = turn.items
+    .map((i, k) => {
+      const cls = i.state === 'done' ? 'dn' : i.state === 'current' ? 'on' : ''
+      const sub = i.state === 'done' ? 'Done' : esc(i.title)
+      return `<li class="${cls}"${i.state === 'current' ? ' aria-current="step"' : ''}>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}${i.new ? '<span class="new">New</span>' : ''}<span>${sub}</span></li>`
+    })
+    .join('')
+  return `<ol class="stp" aria-label="This turn">${items}</ol>`
+}
+
+const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>'
+
+function doneItemHtml(i, k) {
+  const a = i.answer
+  return (
+    `<div class="dnr">${TICK}<span>${k + 1} ${esc(i.title)}</span>` +
+    (a && a.text ? `<span class="muted">${esc(a.text)}</span>` : '') +
+    (a && a.at ? `<span class="muted push">${esc(when(a.at))}</span>` : '') +
+    '</div>'
+  )
+}
+
+function laterItemHtml(i, k) {
+  return `<div class="lat"><b>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}</b>${esc(i.title)}<span>after step ${k}</span></div>`
+}
+
+// Every form in the current item comes back to the turn, not to the tab it
+// was drawn for: the server reads `back=turn` and redirects there.
+const backToTurn = (html) => html.replace(/(<form\b[^>]*>)/g, '$1<input type="hidden" name="back" value="turn">')
+
+/**
+ * The current item, drawn by the part its tab used. `data` carries what the
+ * page read: `questions` (null when the store would not parse), `guide`
+ * (`manual.guide`), `steps` (the steps store, null when corrupt) and the
+ * two POST actions. Pure.
+ */
+function currentItemHtml(item, data) {
+  const { entriesFor } = require('./steps.js')
+  const r = item.ref || {}
+  if (item.type === 'question') {
+    if (!data.questions) return '<p class="state fail">The question store could not be read, so this question cannot be shown or answered here. Nothing was changed.</p>'
+    const q = data.questions.find((x) => x.id === r.question)
+    if (!q) return `<p class="state">The agent asked about ${esc(r.question)}, which is not in the question store. Answer it in the agent's tab.</p>`
+    return q.answer ? `<div class="list">${answeredHtml(q)}</div>` : openQuestionHtml(q, data.answerAction)
+  }
+  if (item.type === 'review') {
+    const phases = (r.phases || []).join(', ')
+    return (
+      `<h2 class="t-title">Review ${esc(item.title)}</h2>` +
+      `<p class="muted">${(r.phases || []).length > 1 ? `Phases ${esc(phases)}` : `Phase ${esc(phases)}`}: the diff, its checks and the verdict buttons are on the review.</p>` +
+      '<a class="btn pri full" href="?tab=review">Open the review</a>'
+    )
+  }
+  const g = data.guide || []
+  const p = g.find((x) => x.n === r.phase)
+  const store = data.steps
+  const ent = (n) => (store ? entriesFor(store, r.phase, n) : [])
+  if (item.type === 'proof') {
+    if (!p || !p.proof) return `<p class="state">The proof of phase ${esc(r.phase)} is not open any more.</p>`
+    return proofScreen(p, p.proof, ent(0), data.stepAction)
+  }
+  const steps = r.steps || []
+  return steps
+    .map((n) => {
+      const s = p && p.steps.find((x) => x.n === n)
+      const body = s ? stepScreen(p, s, ent(n), data.stepAction) : `<p class="state">Step ${esc(n)} of phase ${esc(r.phase)} is done, or no longer open.</p>`
+      return steps.length > 1 ? `<article class="stack g16"><span class="t-label">Phase ${esc(r.phase)}, step ${esc(n)}</span>${body}</article>` : body
+    })
+    .join('')
+}
+
+/**
+ * The turn view (`TTurn`, `TTurn2`, `TTurn3`). `turn` is one `openTurn`
+ * accepted. Pure.
+ */
+function turnPane(turn, data = {}) {
+  const at = turnPlace(turn)
+  const parts = []
+  if (data.error) parts.push(`<p class="state fail" role="alert">${esc(data.error)}</p>`)
+  if (data.stepsCorrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
+  parts.push(agentMessageHtml(turn), turnBarHtml(turn))
+  turn.items.forEach((i, k) => {
+    if (i.state === 'done') parts.push(doneItemHtml(i, k))
+  })
+  if (at) {
+    parts.push(
+      `<section class="stack g16" aria-label="Now"><div class="line"><span class="chip needs">${at.n} of ${at.of}, ${esc(TYPE_WORDS[at.item.type] || at.item.type)}</span>` +
+        (at.item.new ? '<span class="chip">New</span>' : '') +
+        `</div>${backToTurn(currentItemHtml(at.item, data))}</section>`,
+    )
+  }
+  const later = turn.items.map((i, k) => (i.state === 'later' ? laterItemHtml(i, k) : '')).join('')
+  if (later) parts.push(`<div>${later}</div>`)
+  return parts.join('')
+}
+
 // ── what the page reads ──────────────────────────────────────────────────────
 
 /**
@@ -797,12 +967,31 @@ let cssCache = null
 function specCss() {
   if (cssCache === null) {
     try {
-      cssCache = ['hub/tokens.css', 'review/spec.css'].map((f) => fs.readFileSync(path.join(ASSETS, f), 'utf8')).join('\n')
+      cssCache = ['hub/tokens.css', 'review/spec.css'].map((f) => fs.readFileSync(path.join(ASSETS, f), 'utf8')).join('\n') + '\n' + turnCss()
     } catch {
       cssCache = ''
     }
   }
   return cssCache
+}
+
+// THE TURN'S RULES LIVE IN hub.css (decision 1), between two markers, and the
+// spec page takes that section alone: the rest of hub.css is the hub's shell
+// and would restyle this page. No markers, no turn rules: the turn view is
+// then unstyled, never broken, and a test holds the markers in place.
+const TURN_CSS_START = '/* ── Your turn (feat-turn-page)'
+const TURN_CSS_END = '/* ── end Your turn ── */'
+
+function turnCss() {
+  let text = ''
+  try {
+    text = fs.readFileSync(path.join(ASSETS, 'hub', 'hub.css'), 'utf8')
+  } catch {
+    return ''
+  }
+  const a = text.indexOf(TURN_CSS_START)
+  const b = text.indexOf(TURN_CSS_END)
+  return a === -1 || b < a ? '' : text.slice(a, b + TURN_CSS_END.length)
 }
 
 /**
@@ -824,11 +1013,13 @@ function agentLinkHtml(agent, href = null) {
 }
 
 /**
- * A whole tab page: Questions, Summary or History. Pure but for the stylesheet,
- * which is read once.
+ * A whole tab page: Questions, Summary or History, or the turn and its About
+ * views. Pure but for the stylesheet, which is read once. `strip` replaces
+ * the tab strip, and `lead` sits above the body (BackToTurn), while a turn is
+ * posted.
  */
-function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null, usage = '' }) {
-  const title = `${LABELS[tab]} · ${spec}`
+function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null, usage = '', strip = null, lead = '' }) {
+  const title = `${tab === 'turn' ? 'Your turn' : strip ? ABOUT_LABELS[tab] : LABELS[tab]} · ${spec}`
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -842,10 +1033,10 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, ope
 ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title mono">${esc(spec)}</h1>
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 </header>${usage}
-${tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
+${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}>
-${body}
-</main>${tab === 'steps' || tab === 'spec' ? '\n' + COPY_SCRIPT : ''}
+${lead}${body}
+</main>${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}
 ${liveScript({ spec })}
 </body>
 </html>
@@ -887,6 +1078,13 @@ module.exports = {
   proofScreen,
   problemForm,
   specCss,
+  openTurn,
+  turnPlace,
+  pickTurnTab,
+  turnTabsHtml,
+  backToTurnHtml,
+  turnPane,
+  turnCss,
   phaseList,
   TABS,
   AWAY_MS,
