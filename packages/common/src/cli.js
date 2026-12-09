@@ -49,6 +49,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'manual',
   'steps',
   'ask',
+  'turn',
   'status',
   'resolve',
   'resume',
@@ -568,6 +569,8 @@ Usage:
                                                   (--apply writes them into the phase files · --json)
                                 ask [spec]        a question for the reader, answered on the page or here
                                                   (--file <q.json> asks · wait --since · answer <id> · --claim-since [--all])
+                                turn post|show    the agent's turn: what it needs, in order, one at a time
+                                                  (post <spec> --file <turn.json> [--reply "<text>" --changed])
                                 status            list provisioned specs + port blocks
                                 resolve <spec>    print resolved slug/type/branch/paths
                                 title             what a session standing in --dir should be
@@ -7002,6 +7005,67 @@ function reshowStack(dir, config, spec, out) {
 //
 // Every refusal names why and writes nothing; a store that will not parse is
 // reported and never written over.
+/**
+ * `spec-env turn post <spec> --file <turn.json> [--reply <text> --changed]`
+ * and `spec-env turn show <spec> [--json]` (feat-turn-engine). The agent posts
+ * its message and the items in order; the engine derives each item's state
+ * from the answer files and writes the turn beside the review page.
+ */
+async function specEnvTurn(dir, config, positional, flags) {
+  const turn = require('./env/turn.js')
+  const sub = positional[0]
+  const say = (line) => process.stdout.write(`spec-env turn: ${line}\n`)
+  const fail = (line) => {
+    say(line)
+    process.exitCode = 1
+  }
+  if (sub !== 'post' && sub !== 'show') return fail('usage: spec-env turn post <spec> --file <turn.json> [--reply "<text>" --changed] | turn show <spec> [--json]')
+  let spec
+  try {
+    spec = resolveSpecWithWorktree(dir, config, positional[1])
+  } catch (err) {
+    return fail(err.message)
+  }
+  const out = reviewOutPath(dir, spec.folder, flags.out)
+  const prev = turn.readTurn(out, spec.folder)
+  if (prev.corrupt) return fail(`${turn.turnPath(out)} is not readable JSON — move it aside; nothing was changed`)
+
+  if (sub === 'show') {
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, turn: prev.store }, null, 2) + '\n')
+      return
+    }
+    process.stdout.write(turn.formatTurn(spec.folder, prev.store))
+    return
+  }
+
+  if (flags.file === undefined) return fail('post needs --file <turn.json> (or --file - to read stdin)')
+  let raw
+  try {
+    raw = JSON.parse(!flags.file || flags.file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(flags.file), 'utf8'))
+  } catch (err) {
+    return fail(`the turn is not readable JSON (${err.message}); nothing was posted`)
+  }
+  const v = turn.validateTurn(raw)
+  if (!v.ok) return fail(`${v.reason}; nothing was posted`)
+  const at = new Date().toISOString()
+  const rep = turn.shapeReply(typeof flags.reply === 'string' ? flags.reply : null, flags.changed === true, at)
+  if (rep.reason) return fail(`${rep.reason}; nothing was posted`)
+  if (flags.changed && !rep.reply) return fail('--changed goes with --reply, which says what changed; nothing was posted')
+  const ctx = turn.turnContext(out, spec.folder, spec.path || null)
+  for (const it of v.turn.items) {
+    const why = turn.unresolved(it, ctx)
+    if (why) return fail(`${it.id}: ${why}; nothing was posted`)
+  }
+  const next = turn.deriveTurn(v.turn, prev.store, ctx, { at, spec: spec.folder, reply: rep.reply })
+  turn.writeTurn(out, next)
+  if (flags.json) {
+    process.stdout.write(JSON.stringify({ spec: spec.folder, turn: next }, null, 2) + '\n')
+    return
+  }
+  process.stdout.write(turn.formatTurn(spec.folder, next))
+}
+
 async function specEnvAsk(dir, config, positional, flags) {
   const ask = require('./env/ask.js')
   const sub = positional[0] === 'wait' || positional[0] === 'answer' ? positional[0] : null
@@ -10213,6 +10277,8 @@ async function specEnv(rest) {
     else if (args[i] === '--option') flags.option = args[++i] ?? ''
     else if (args[i] === '--all') flags.allAnswers = true
     else if (args[i] === '--text') flags.text = args[++i] ?? ''
+    else if (args[i] === '--reply') flags.reply = args[++i] ?? ''
+    else if (args[i] === '--changed') flags.changed = true
     else if (args[i] === '--heartbeat') flags.heartbeat = args[++i]
     else if (args[i] === '--reshow-every') flags.reshowEvery = args[++i]
     else if (args[i] === '--since') flags.since = args[++i]
@@ -10471,6 +10537,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'ask':
       await specEnvAsk(dir, config, positional, flags)
+      break
+    case 'turn':
+      await specEnvTurn(dir, config, positional, flags)
       break
     case 'review':
       // `serve` is the one review sub-action rather than a verb of its own: it

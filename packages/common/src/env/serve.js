@@ -110,6 +110,9 @@ function routeFor(url, { token = null } = {}) {
     // THE STEP ROUTE (phase 5): a result, a Done or a Passed from the Steps
     // tab. POST-only, admitted by the token like the answer route.
     if (segments[1] === 'step') return { kind: 'step', spec: segments[0] }
+    // THE TURN (feat-turn-engine): the agent's ordered list, read as JSON by
+    // the spec page and the hub. A read; a POST here is not a route.
+    if (segments[1] === 'turn') return { kind: 'turn', spec: segments[0] }
     const m = /^phase-(\d+)$/.exec(segments[1])
     if (m) return { kind: 'snapshot', spec: segments[0], phase: Number(m[1]) }
     return { kind: 'notfound' }
@@ -502,6 +505,8 @@ function receivePass(dir, config, spec, blob) {
     // entry that was wrong, so there is nothing for the reader to guess.
     return { error: err.message }
   }
+  const early = turnRefusal(dir, spec, { kind: 'review' })
+  if (early) return { error: early }
   const out = reviewOutPath(dir, spec.folder, null)
   const read = readPending(out, spec.folder)
   if (read.corrupt) {
@@ -525,6 +530,20 @@ function receivePass(dir, config, spec, blob) {
 }
 
 /**
+ * Why an answer from a page or the hub may not land yet, or null
+ * (feat-turn-engine decision 4). Only an item the posted turn holds as later
+ * is refused; no turn, or one that cannot be read, refuses nothing. An
+ * unreadable turn is cannot-tell, and refusing on it would block every answer
+ * over a file nobody can see (`.claude/rules/negative-checks.md` rule 4).
+ */
+function turnRefusal(dir, spec, target) {
+  const turn = require('./turn.js')
+  const read = turn.readTurn(reviewOutPath(dir, spec.folder, null), spec.folder)
+  if (read.corrupt || !read.store) return null
+  return turn.orderRefusal(read.store, target)
+}
+
+/**
  * An answer from the spec page (feat-spec-page-questions). Writes the question
  * store and nothing else; the engine's `answerQuestion` refuses an unknown
  * question, one already answered, an option it never offered, free text where
@@ -540,6 +559,8 @@ function receiveAnswer(spec, dir, body) {
   if (read.corrupt) return { error: 'the question store is not readable JSON, so nothing was recorded' }
   const str = (v) => (typeof v === 'string' ? v : null)
   const b = body && typeof body === 'object' ? body : {}
+  const early = turnRefusal(dir, spec, { kind: 'question', id: str(b.id) || '' })
+  if (early) return { error: early }
   const res = ask.answerQuestion(read.store, {
     id: str(b.id) || '',
     option: str(b.option),
@@ -569,6 +590,12 @@ function receiveStep(spec, dir, body) {
   if (read.corrupt) return { error: 'the steps store is not readable JSON, so nothing was recorded' }
   const g = spec.path ? guide(spec.path) : null
   if (!g) return { error: 'the spec\'s phase files could not be read, so nothing was recorded' }
+  const b = body && typeof body === 'object' ? body : {}
+  const num = (v) => (typeof v === 'number' ? v : /^\d{1,4}$/.test(String(v ?? '')) ? Number(v) : NaN)
+  if (Number.isInteger(num(b.phase)) && Number.isInteger(num(b.step))) {
+    const early = turnRefusal(dir, spec, { kind: 'step', phase: num(b.phase), step: num(b.step) })
+    if (early) return { error: early }
+  }
   const res = steps.addStepEntry(read.store, g, body)
   if (!res.ok) return { error: res.reason }
   if (!res.repeat) steps.writeSteps(out, res.store)
@@ -1001,7 +1028,7 @@ function readBody(req, limit = MAX_PASS_BYTES) {
   })
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1093,6 +1120,17 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         return send(200, JSON.stringify(out), 'application/json; charset=utf-8')
       })
       return
+    }
+
+    // THE TURN, as JSON (feat-turn-engine). A read only, admitted by the token
+    // like every page. No turn posted answers `{ turn: null }`; a server built
+    // without the hook is an older one and says not found.
+    if (route.kind === 'turn') {
+      if (req.method !== 'GET' || !turn) return send(404, 'not found', 'text/plain; charset=utf-8')
+      const out = turn(route.spec)
+      if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+      if (out.error) return send(422, out.error, 'text/plain; charset=utf-8')
+      return send(200, JSON.stringify({ turn: out.turn }), 'application/json; charset=utf-8')
     }
 
     // THE ONE WRITE PATH, and it writes to a holding area rather than to the
@@ -1441,6 +1479,12 @@ function serverHooks(dir, config) {
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
     step: (folder, body) => receiveStep(resolveOne(folder), dir, body),
+    turn: (folder) => {
+      const one = resolveOne(folder)
+      if (!one) return null
+      const read = require('./turn.js').readTurn(reviewOutPath(dir, one.folder, null), one.folder)
+      return read.corrupt ? { error: 'the turn is not readable JSON' } : { turn: read.store }
+    },
     // The run index, built per request from the run record and the report
     // sidecar; a spec this daemon cannot resolve is a 404, not an empty run.
     runPage: (folder, { token: t = null } = {}) => {
@@ -1518,6 +1562,7 @@ module.exports = {
   receiveAnswer,
   specPageFor,
   receiveStep,
+  turnRefusal,
   createReviewServer,
   startReviewServer,
 }

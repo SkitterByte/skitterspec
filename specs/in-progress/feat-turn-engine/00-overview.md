@@ -137,7 +137,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The turn file, its verbs and its order rule | ⬜ | [01-turn-file.md](01-turn-file.md) |
+| 1 | The turn file, its verbs and its order rule | ✅ | [01-turn-file.md](01-turn-file.md) |
 | 2 | Picked up, the wait stamp and the hub groups | ⬜ | [02-picked-up.md](02-picked-up.md) |
 | 3 | The skills post their turn | ⬜ | [03-skills.md](03-skills.md) |
 
@@ -151,3 +151,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   (`tmp/hub-design/turn/TURN.md`), with its three open points settled.
   Answers keep their own routes (decision 2), which replaces the brief's
   item id on every answer.
+- 2026-12-09 — Phase 1: an item's id defaults to its ref (`q3`,
+  `p2s1-2`, `review-5`), and a steps item may name several steps. The order
+  rule reads the turn as posted, so once the current item is answered nothing
+  opens until the agent posts again; an unreadable turn refuses nothing. The
+  turn is served at `<spec>/turn`.

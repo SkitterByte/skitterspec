@@ -1,0 +1,347 @@
+'use strict'
+
+/**
+ * The agent's turn (feat-turn-engine): when an agent stops for the reader, it
+ * posts one ordered list of what it needs, which the spec page and the hub
+ * read. `<spec>.turn.json` sits beside the review page's other sidecars, never
+ * in the spec's folder: it is rewritten after every item (decision 1).
+ *
+ * THE AGENT SAYS WHAT AND IN WHAT ORDER; THE ENGINE SAYS WHERE IT GOT TO
+ * (decision 3). A post is `{ message, items: [{ type, title, ref }] }`. Each
+ * item's state (done, current, later), whether it is new, and the turn number
+ * are derived here from the answer files the items point at (decision 2):
+ *
+ * - `question` → `{ question: "q3" }`, done once its answer is claimed;
+ * - `steps`, `message`, `wait` → `{ phase, step }` (or `step: [1, 2]`), done
+ *   once every step is ticked, or its press was read: Done or Sent claimed, a
+ *   result or problem judged pass;
+ * - `proof` → `{ phase }`, done once Passed is ticked or its press was read;
+ * - `review` → `{ phases: [5, 6] }`, done once a verdict was recorded after
+ *   the item first appeared. One item, however many phases (decision 9).
+ *
+ * ONLY THE CURRENT ITEM IS ANSWERABLE FROM A PAGE (decision 4). The gate is
+ * the turn as POSTED, not a live re-derivation: once the reader answers the
+ * current item, nothing else opens until the agent takes its turn and posts
+ * again. That is what keeps two answers from crossing.
+ */
+
+const fs = require('node:fs')
+const path = require('node:path')
+const { readSidecar, writeSidecar } = require('./sidecar.js')
+
+const TURN_VERSION = 1
+const TURN_SUFFIX = '.turn.json'
+const TYPES = ['question', 'steps', 'message', 'wait', 'proof', 'review']
+const STEP_TYPES = ['steps', 'message', 'wait']
+const MAX_ITEMS = 12
+const MAX_MESSAGE = 4000
+const MAX_TITLE = 200
+const MAX_REPLY = 2000
+const MAX_BY = 40
+const ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+function turnPath(outPath) {
+  return outPath.replace(/\.html$/, '') + TURN_SUFFIX
+}
+
+/** Never throws. No file is `present: false`: no turn is posted. */
+function readTurn(outPath, specFolder) {
+  return readSidecar(
+    turnPath(outPath),
+    () => null,
+    (parsed) => ({ ...parsed, version: parsed.version || TURN_VERSION, spec: parsed.spec || specFolder, items: Array.isArray(parsed.items) ? parsed.items.filter((i) => i && typeof i === 'object') : [] }),
+  )
+}
+
+function writeTurn(outPath, turn) {
+  return writeSidecar(turnPath(outPath), turn)
+}
+
+const isText = (s) => typeof s === 'string' && s.trim().length > 0
+const posInt = (v) => Number.isInteger(v) && v > 0 && v < 100
+
+/** The id an item gets when the post names none: its ref, spelled short. Pure. */
+function refId(type, ref) {
+  if (type === 'question') return String(ref.question).toLowerCase()
+  if (type === 'review') return `review-${ref.phases.join('-')}`
+  if (type === 'proof') return `p${ref.phase}-proof`
+  return `p${ref.phase}s${ref.steps.join('-')}`
+}
+
+/** Shape one item's ref by its type, or say why it is not one. Pure. */
+function shapeRef(type, ref) {
+  if (!ref || typeof ref !== 'object' || Array.isArray(ref)) return { reason: 'each item needs a ref saying what it is about' }
+  if (type === 'question') return isText(ref.question) && /^q\d{1,4}$/.test(ref.question) ? { ref: { question: ref.question } } : { reason: 'a question item names its question id, e.g. { "question": "q3" }' }
+  if (type === 'review') {
+    const phases = Array.isArray(ref.phases) ? ref.phases : posInt(ref.phase) ? [ref.phase] : null
+    if (!phases || !phases.length || !phases.every(posInt)) return { reason: 'a review item names its phases, e.g. { "phases": [5] }' }
+    return { ref: { phases: [...new Set(phases)].sort((a, b) => a - b) } }
+  }
+  if (!posInt(ref.phase)) return { reason: `a ${type} item names its phase` }
+  if (type === 'proof') return { ref: { phase: ref.phase } }
+  const steps = Array.isArray(ref.step) ? ref.step : [ref.step]
+  if (!steps.length || !steps.every(posInt)) return { reason: `a ${type} item names its step, or a list of steps` }
+  return { ref: { phase: ref.phase, steps: [...new Set(steps)].sort((a, b) => a - b) } }
+}
+
+/**
+ * Shape a turn as a skill posts it. Pure. Bounds every text the page will
+ * show; the page escapes it wherever it is drawn.
+ * @returns {{ ok: true, turn: { message, by, items } } | { ok: false, reason: string }}
+ */
+function validateTurn(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'a turn is a JSON object' }
+  if (!isText(raw.message)) return { ok: false, reason: 'a turn needs its message, in your own words' }
+  if (raw.message.length > MAX_MESSAGE) return { ok: false, reason: `the message is longer than ${MAX_MESSAGE} characters` }
+  if (raw.by !== undefined && raw.by !== null && (typeof raw.by !== 'string' || raw.by.length > MAX_BY)) return { ok: false, reason: `by is a short name, at most ${MAX_BY} characters` }
+  if (!Array.isArray(raw.items)) return { ok: false, reason: 'items is a list' }
+  if (raw.items.length > MAX_ITEMS) return { ok: false, reason: `at most ${MAX_ITEMS} items` }
+  const items = []
+  for (const [k, it] of raw.items.entries()) {
+    const n = k + 1
+    if (!it || typeof it !== 'object' || Array.isArray(it)) return { ok: false, reason: `item ${n} is not an object` }
+    if (!TYPES.includes(it.type)) return { ok: false, reason: `item ${n}'s type is one of ${TYPES.join(', ')}` }
+    if (!isText(it.title)) return { ok: false, reason: `item ${n} needs a title` }
+    if (it.title.length > MAX_TITLE) return { ok: false, reason: `item ${n}'s title is longer than ${MAX_TITLE} characters` }
+    const shaped = shapeRef(it.type, it.ref)
+    if (shaped.reason) return { ok: false, reason: `item ${n}: ${shaped.reason}` }
+    const id = it.id === undefined || it.id === null ? refId(it.type, shaped.ref) : it.id
+    if (typeof id !== 'string' || !ID_RE.test(id)) return { ok: false, reason: `item ${n}'s id is short lowercase letters, digits and dashes` }
+    if (items.some((x) => x.id === id)) return { ok: false, reason: `id "${id}" is used twice; give one of them an id` }
+    items.push({ id, type: it.type, title: it.title.trim(), ref: shaped.ref })
+  }
+  return { ok: true, turn: { message: raw.message.trim(), by: isText(raw.by) ? raw.by.trim() : null, items } }
+}
+
+// ── what the answer files say ────────────────────────────────────────────────
+
+/**
+ * Every step of every phase file, done or not, and each proof: what a ref is
+ * checked against. `manual.guide` lists only OPEN steps, so a ref missing from
+ * it may be done or may not exist; this reads both. null where the spec's
+ * folder cannot be read, which is cannot-tell and never "no such step".
+ */
+function readPhases(specDir) {
+  const { guideSteps } = require('./manual.js')
+  const { phaseIsDone } = require('./resolve.js')
+  const { readProof } = require('./phases.js')
+  let names
+  try {
+    names = fs.readdirSync(specDir).filter((n) => /^\d\d-.+\.md$/.test(n) && n !== '00-overview.md')
+  } catch {
+    return null
+  }
+  const out = new Map()
+  for (const name of names) {
+    let text
+    try {
+      text = fs.readFileSync(path.join(specDir, name), 'utf8')
+    } catch {
+      return null
+    }
+    const done = phaseIsDone(text)
+    const steps = guideSteps(text.split('\n')).map((s, i) => ({ n: i + 1, done: done || Boolean(s.done) }))
+    const p = readProof(text)
+    out.set(Number(name.slice(0, 2)), { done, steps, proof: p ? { passed: done || Boolean(p.passed) } : null })
+  }
+  return out
+}
+
+/**
+ * Everything derivation reads, from disk. Each store keeps the sidecar's three
+ * states: a corrupt one is passed on as corrupt, never as empty.
+ */
+function turnContext(outPath, specFolder, specDir) {
+  const ask = require('./ask.js')
+  const steps = require('./steps.js')
+  const { readNotes } = require('./review.js')
+  const q = ask.readQuestions(outPath, specFolder)
+  const s = steps.readSteps(outPath, specFolder)
+  const n = readNotes(outPath, specFolder)
+  return {
+    questions: q.corrupt ? null : q.store.questions,
+    entries: s.corrupt ? null : s.store.entries,
+    decisions: n.corrupt ? null : Array.isArray(n.notes.decisions) ? n.notes.decisions : [],
+    phases: specDir ? readPhases(specDir) : null,
+  }
+}
+
+/**
+ * A ref that names nothing the spec has, or null when it resolves — or when
+ * the lookup could not see (a store or folder unreadable). Pure. Refusing a
+ * post on an absence is an accusation, so only an absence from a store that
+ * was read counts (`.claude/rules/negative-checks.md` rule 1).
+ */
+function unresolved(item, ctx) {
+  const r = item.ref
+  if (item.type === 'question') {
+    if (!ctx.questions) return null
+    return ctx.questions.some((q) => q.id === r.question) ? null : `there is no question ${r.question}; post it with spec-env ask first`
+  }
+  if (!ctx.phases) return null
+  const phases = item.type === 'review' ? r.phases : [r.phase]
+  for (const p of phases) if (!ctx.phases.has(p)) return `the spec has no phase ${p}`
+  if (item.type === 'proof') return ctx.phases.get(r.phase).proof ? null : `phase ${r.phase} has no proof`
+  if (STEP_TYPES.includes(item.type)) {
+    const have = ctx.phases.get(r.phase).steps
+    for (const s of r.steps) if (!have.some((x) => x.n === s)) return `phase ${r.phase} has no manual step ${s}`
+  }
+  return null
+}
+
+const read = (e) => Boolean(e.claimedAt)
+const passed = (e) => e.verdict && e.verdict.kind === 'pass'
+
+/** Has the reader's part of one step been taken in? Pure. */
+function stepDone(ctx, phase, n) {
+  const p = ctx.phases && ctx.phases.get(phase)
+  const s = p && p.steps.find((x) => x.n === n)
+  if (s && s.done) return true
+  return (ctx.entries || []).some((e) => e.phase === phase && e.step === n && read(e) && (e.kind === 'done' || e.kind === 'sent' || passed(e)))
+}
+
+/**
+ * Is an item done, and with what? Pure. `{ done: false }`, or
+ * `{ done: true, answer: { text, at } | null }` — the one line a done item
+ * folds to on the page.
+ */
+function itemDone(item, ctx, since) {
+  const r = item.ref
+  if (item.type === 'question') {
+    const q = (ctx.questions || []).find((x) => x.id === r.question)
+    if (!q || !q.answer || !q.answer.claimedAt) return { done: false }
+    const a = q.answer
+    const label = a.option !== null && a.option !== undefined ? (q.options.find((o) => o.value === a.option) || {}).label || a.option : null
+    return { done: true, answer: { text: label ? (a.text ? `${label} — ${a.text}` : label) : a.text, at: a.at } }
+  }
+  if (item.type === 'review') {
+    const d = (ctx.decisions || []).filter((x) => x && x.at && (!since || String(x.at) >= String(since)))
+    if (!d.length) return { done: false }
+    const last = d[d.length - 1]
+    return { done: true, answer: { text: String(last.verdict), at: last.at } }
+  }
+  if (item.type === 'proof') {
+    const p = ctx.phases && ctx.phases.get(r.phase)
+    const press = (ctx.entries || []).filter((e) => e.phase === r.phase && e.step === 0 && read(e) && (e.kind === 'passed' || passed(e)))
+    if (!(p && p.proof && p.proof.passed) && !press.length) return { done: false }
+    return { done: true, answer: press.length ? { text: press[press.length - 1].kind, at: press[press.length - 1].at } : null }
+  }
+  if (!r.steps.every((n) => stepDone(ctx, r.phase, n))) return { done: false }
+  const last = (ctx.entries || []).filter((e) => e.phase === r.phase && r.steps.includes(e.step) && read(e)).pop()
+  return { done: true, answer: last ? { text: last.text ? last.text.split('\n')[0].slice(0, MAX_TITLE) : last.kind, at: last.at } : null }
+}
+
+/**
+ * The whole turn, from a validated post, the previous turn and the answer
+ * files. Pure.
+ *
+ * - `turn` counts up from the previous one.
+ * - An item keeps the `since` it first appeared with, so a review's verdict is
+ *   read from when the review was asked for, however many re-posts later.
+ * - `new` marks an item the previous turn did not have. The first turn marks
+ *   nothing: everything is new, so nothing is.
+ */
+function deriveTurn(post, prev, ctx, { at, spec, reply = null }) {
+  const before = prev && Array.isArray(prev.items) ? prev.items : null
+  let current = false
+  const items = post.items.map((it) => {
+    const was = before ? before.find((x) => x.id === it.id) : null
+    const since = was && was.since ? was.since : at
+    const d = itemDone(it, ctx, since)
+    let state
+    if (d.done) state = 'done'
+    else if (!current) {
+      state = 'current'
+      current = true
+    } else state = 'later'
+    return {
+      ...it,
+      state,
+      new: Boolean(before && !was),
+      since,
+      ...(d.done && d.answer ? { answer: d.answer } : {}),
+    }
+  })
+  return {
+    version: TURN_VERSION,
+    spec,
+    turn: prev && Number.isInteger(prev.turn) ? prev.turn + 1 : 1,
+    by: post.by,
+    posted: at,
+    message: post.message,
+    items,
+    reply,
+  }
+}
+
+/** The reply to the last item, as `--reply` and `--changed` give it. Pure. */
+function shapeReply(text, changed, at) {
+  if (text === undefined || text === null) return { reply: null }
+  if (!isText(text)) return { reason: '--reply needs its text' }
+  if (text.length > MAX_REPLY) return { reason: `the reply is longer than ${MAX_REPLY} characters` }
+  return { reply: { text: text.trim(), changed: Boolean(changed), at } }
+}
+
+const currentItem = (turn) => (turn && Array.isArray(turn.items) ? turn.items.find((i) => i.state === 'current') || null : null)
+
+/** Does an answer land on this item? Pure. */
+function targets(item, target) {
+  if (target.kind === 'question') return item.type === 'question' && item.ref.question === target.id
+  if (target.kind === 'review') return item.type === 'review'
+  if (target.kind === 'step') {
+    if (target.step === 0) return item.type === 'proof' && item.ref.phase === target.phase
+    return STEP_TYPES.includes(item.type) && item.ref.phase === target.phase && item.ref.steps.includes(target.step)
+  }
+  return false
+}
+
+/**
+ * Why a page or hub answer may not land, or null when it may (decision 4).
+ * Pure. Only an item the posted turn holds as LATER is refused: an answer to
+ * the current item lands; one to something the turn does not mention is not
+ * this rule's business, and its own store judges it. No turn, or a turn with
+ * nothing current, refuses nothing — today's behaviour, unchanged.
+ */
+function orderRefusal(turn, target) {
+  if (!turn || !Array.isArray(turn.items)) return null
+  const cur = currentItem(turn)
+  if (!cur) return null
+  if (targets(cur, target)) return null
+  const hit = turn.items.find((i) => i.state === 'later' && targets(i, target))
+  if (!hit) return null
+  return `not yet: "${hit.title}" comes after "${cur.title}", which needs you first`
+}
+
+/** What `turn show` prints. Pure. */
+function formatTurn(spec, turn) {
+  if (!turn) return `spec-env turn: ${spec} — no turn posted\n`
+  const mark = { done: '✓', current: '▶', later: '·' }
+  const out = [`spec-env turn: ${spec} — turn ${turn.turn}${turn.by ? ` by ${turn.by}` : ''}, posted ${turn.posted}`, '', ...turn.message.split('\n').map((l) => `  ${l}`), '']
+  if (turn.reply) out.push(`  reply${turn.reply.changed ? ' (the plan changed)' : ''}: ${turn.reply.text}`, '')
+  turn.items.forEach((i, k) => {
+    out.push(`  ${mark[i.state] || '?'} ${k + 1}. ${i.type}: ${i.title}${i.new ? '  [new]' : ''}`)
+    if (i.state === 'done' && i.answer) out.push(`       ${i.answer.text}${i.answer.at ? ` · ${i.answer.at}` : ''}`)
+  })
+  const cur = currentItem(turn)
+  out.push('', cur ? `  current: ${cur.title}` : '  nothing left: the turn is over')
+  return out.join('\n') + '\n'
+}
+
+module.exports = {
+  TURN_SUFFIX,
+  TYPES,
+  MAX_ITEMS,
+  turnPath,
+  readTurn,
+  writeTurn,
+  validateTurn,
+  readPhases,
+  turnContext,
+  unresolved,
+  itemDone,
+  deriveTurn,
+  shapeReply,
+  currentItem,
+  orderRefusal,
+  formatTurn,
+}

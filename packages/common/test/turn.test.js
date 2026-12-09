@@ -1,0 +1,264 @@
+'use strict'
+
+/**
+ * The agent's turn (feat-turn-engine phase 1): a post validated, each item's
+ * state derived from the answer files, new items found against the previous
+ * turn, and `spec-env turn post|show` over a real repo.
+ *
+ * WHAT WOULD FOOL A LOOSER VERSION OF THIS FILE: asserting only that a turn
+ * is written. The weight is in what derivation must NOT do: mark everything
+ * new on the first turn, mark anything new on an identical re-post, count a
+ * held (unread) answer as done, count a verdict from before the review was
+ * asked for, or refuse a post because a store could not be read. Timestamps
+ * are computed.
+ */
+
+const { test } = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { execFileSync } = require('node:child_process')
+
+const turn = require('../src/env/turn.js')
+const { run } = require('../src/cli.js')
+const { reviewOutPath } = require('../src/env/review.js')
+
+const iso = (ms = 0) => new Date(Date.now() + ms).toISOString()
+
+const post = (items, extra = {}) => {
+  const v = turn.validateTurn({ message: 'Phase 5 is built, but I need you.', items, ...extra })
+  assert.ok(v.ok, v.reason)
+  return v.turn
+}
+
+const Q = { type: 'question', title: 'Which resource group?', ref: { question: 'q1' } }
+const S = { type: 'steps', title: 'Run two checks on Demo', ref: { phase: 2, step: [1, 2] } }
+const R = { type: 'review', title: 'Phase 2, 4 files', ref: { phases: [2] } }
+
+const phases = (stepsDone = [false, false]) =>
+  new Map([[2, { done: false, steps: stepsDone.map((d, i) => ({ n: i + 1, done: d })), proof: { passed: false } }]])
+
+const ctx = (over = {}) => ({
+  questions: [{ id: 'q1', text: 'Which?', options: [{ value: 'a', label: 'Group A' }], answer: null }],
+  entries: [],
+  decisions: [],
+  phases: phases(),
+  ...over,
+})
+
+const answered = (claimedAt) => [{ id: 'q1', text: 'Which?', options: [{ value: 'a', label: 'Group A' }], answer: { code: '111111', at: iso(-5000), via: 'page', option: 'a', text: null, claimedAt } }]
+
+// ── validation ──────────────────────────────────────────────────────────────
+
+test('validate: a good post is shaped, ids come from refs, steps sort and dedupe', () => {
+  const t = post([Q, S, R])
+  assert.deepStrictEqual(t.items.map((i) => i.id), ['q1', 'p2s1-2', 'review-2'])
+  assert.deepStrictEqual(t.items[1].ref, { phase: 2, steps: [1, 2] })
+  const one = post([{ type: 'message', title: 'Ask the CTO', ref: { phase: 2, step: 3 }, id: 'cto' }])
+  assert.deepStrictEqual(one.items[0], { id: 'cto', type: 'message', title: 'Ask the CTO', ref: { phase: 2, steps: [3] } })
+})
+
+test('validate: each refusal says why', () => {
+  const bad = [
+    [{}, /message/],
+    [{ message: 'x', items: 'no' }, /list/],
+    [{ message: 'x', items: [{ type: 'poll', title: 't', ref: {} }] }, /type is one of/],
+    [{ message: 'x', items: [{ type: 'question', title: 't', ref: { question: 'nope' } }] }, /question id/],
+    [{ message: 'x', items: [{ type: 'steps', title: 't', ref: { phase: 2 } }] }, /step/],
+    [{ message: 'x', items: [{ type: 'review', title: 't', ref: { phases: [] } }] }, /phases/],
+    [{ message: 'x', items: [{ type: 'question', title: '', ref: { question: 'q1' } }] }, /title/],
+    [{ message: 'x', items: [Q, Q] }, /used twice/],
+    [{ message: 'x', items: [{ ...Q, id: 'Bad Id' }] }, /id is short/],
+    [{ message: 'x', items: Array.from({ length: 13 }, (_, i) => ({ type: 'question', title: 't', ref: { question: `q${i + 1}` } })) }, /at most 12/],
+  ]
+  for (const [raw, why] of bad) {
+    const v = turn.validateTurn(raw)
+    assert.strictEqual(v.ok, false, JSON.stringify(raw))
+    assert.match(v.reason, why)
+  }
+})
+
+// ── derivation ──────────────────────────────────────────────────────────────
+
+test('derive: the first not done is current, the rest later; the first turn marks nothing new', () => {
+  const t = turn.deriveTurn(post([Q, S, R]), null, ctx(), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(t.turn, 1)
+  assert.deepStrictEqual(t.items.map((i) => i.state), ['current', 'later', 'later'])
+  assert.deepStrictEqual(t.items.map((i) => i.new), [false, false, false])
+  assert.strictEqual(turn.currentItem(t).id, 'q1')
+})
+
+test('derive: a held answer is not done; a claimed one is, with what was given', () => {
+  const held = turn.deriveTurn(post([Q, S]), null, ctx({ questions: answered(null) }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(held.items[0].state, 'current', 'an answer nobody has read yet is not done')
+  const read = turn.deriveTurn(post([Q, S]), null, ctx({ questions: answered(iso(-1000)) }), { at: iso(), spec: 'feat-x' })
+  assert.deepStrictEqual(read.items.map((i) => i.state), ['done', 'current'])
+  assert.strictEqual(read.items[0].answer.text, 'Group A')
+})
+
+test('derive: steps are done when ticked, or every press was read and passed', () => {
+  const ticked = turn.deriveTurn(post([S]), null, ctx({ phases: phases([true, true]) }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(ticked.items[0].state, 'done')
+  const half = turn.deriveTurn(post([S]), null, ctx({ phases: phases([true, false]) }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(half.items[0].state, 'current')
+  const entries = [
+    { id: 'a', phase: 2, step: 1, kind: 'done', at: iso(-3000), claimedAt: iso(-2000) },
+    { id: 'b', phase: 2, step: 2, kind: 'result', text: 'healthy\nmore', at: iso(-3000), claimedAt: iso(-2000), verdict: { kind: 'pass', why: 'ok' } },
+  ]
+  const pressed = turn.deriveTurn(post([S]), null, ctx({ entries }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(pressed.items[0].state, 'done')
+  assert.strictEqual(pressed.items[0].answer.text, 'healthy')
+  const failed = entries.map((e) => (e.id === 'b' ? { ...e, verdict: { kind: 'fail', why: 'no' } } : e))
+  assert.strictEqual(turn.deriveTurn(post([S]), null, ctx({ entries: failed }), { at: iso(), spec: 'feat-x' }).items[0].state, 'current', 'a result judged fail leaves the step open')
+})
+
+test('derive: a review is done only by a verdict recorded after it was asked for', () => {
+  const asked = iso(-10000)
+  const first = turn.deriveTurn(post([R]), null, ctx({ decisions: [{ verdict: 'commit', at: iso(-20000) }] }), { at: asked, spec: 'feat-x' })
+  assert.strictEqual(first.items[0].state, 'current', 'an older phase\'s verdict does not answer this review')
+  const again = turn.deriveTurn(post([R]), first, ctx({ decisions: [{ verdict: 'commit', at: iso(-20000) }, { verdict: 'commit-continue', at: iso(-5000) }] }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(again.items[0].since, asked, 'an item keeps the moment it first appeared')
+  assert.strictEqual(again.items[0].state, 'done')
+  assert.strictEqual(again.items[0].answer.text, 'commit-continue')
+})
+
+test('derive: new marks only what the previous turn lacked, and an identical re-post marks nothing', () => {
+  const first = turn.deriveTurn(post([Q, S]), null, ctx(), { at: iso(-5000), spec: 'feat-x' })
+  const same = turn.deriveTurn(post([Q, S]), first, ctx(), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(same.turn, 2)
+  assert.deepStrictEqual(same.items.map((i) => i.new), [false, false])
+  const cto = { type: 'message', title: 'Ask the CTO', ref: { phase: 2, step: 3 }, id: 'cto' }
+  const changed = turn.deriveTurn(post([Q, cto, S]), same, ctx(), { at: iso(), spec: 'feat-x', reply: { text: 'No Front Door yet', changed: true, at: iso() } })
+  assert.deepStrictEqual(changed.items.map((i) => i.new), [false, true, false])
+  assert.strictEqual(changed.reply.changed, true)
+})
+
+test('unresolved: a ref naming nothing is refused; a store that could not be read refuses nothing', () => {
+  const t = post([{ type: 'question', title: 't', ref: { question: 'q9' } }, { type: 'steps', title: 't', ref: { phase: 2, step: 7 } }, { type: 'review', title: 't', ref: { phases: [4] } }, { type: 'proof', title: 't', ref: { phase: 2 } }])
+  const c = ctx()
+  assert.match(turn.unresolved(t.items[0], c), /no question q9/)
+  assert.match(turn.unresolved(t.items[1], c), /no manual step 7/)
+  assert.match(turn.unresolved(t.items[2], c), /no phase 4/)
+  assert.strictEqual(turn.unresolved(t.items[3], c), null)
+  const blind = { questions: null, entries: null, decisions: null, phases: null }
+  for (const it of t.items) assert.strictEqual(turn.unresolved(it, blind), null, `${it.id}: cannot tell is not "no such thing"`)
+})
+
+test('reply: --changed without words, or words too long, are refused', () => {
+  assert.deepStrictEqual(turn.shapeReply(null, false, 'x'), { reply: null })
+  assert.match(turn.shapeReply('  ', true, 'x').reason, /needs its text/)
+  assert.match(turn.shapeReply('a'.repeat(2001), false, 'x').reason, /longer/)
+})
+
+// ── the order rule ──────────────────────────────────────────────────────────
+
+test('order: the current item lands, a later one is refused with both names, the rest are not this rule\'s business', () => {
+  const t = turn.deriveTurn(post([Q, S, R]), null, ctx(), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(turn.orderRefusal(t, { kind: 'question', id: 'q1' }), null)
+  assert.match(turn.orderRefusal(t, { kind: 'step', phase: 2, step: 2 }), /Run two checks on Demo.*Which resource group/)
+  assert.match(turn.orderRefusal(t, { kind: 'review' }), /comes after/)
+  assert.strictEqual(turn.orderRefusal(t, { kind: 'question', id: 'q7' }), null, 'a question the turn does not hold')
+  assert.strictEqual(turn.orderRefusal(t, { kind: 'step', phase: 3, step: 1 }), null)
+})
+
+test('order stays silent: no turn, a finished turn, a malformed one', () => {
+  assert.strictEqual(turn.orderRefusal(null, { kind: 'review' }), null)
+  const over = turn.deriveTurn(post([Q]), null, ctx({ questions: answered(iso()) }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(turn.currentItem(over), null)
+  assert.strictEqual(turn.orderRefusal(over, { kind: 'review' }), null)
+  assert.strictEqual(turn.orderRefusal({ items: 'x' }, { kind: 'review' }), null)
+})
+
+// ── the CLI, over a real repo ───────────────────────────────────────────────
+
+function git(cwd, ...args) {
+  return execFileSync('git', ['-C', cwd, ...args], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+}
+
+async function cli(argv) {
+  const orig = process.stdout.write
+  const code = process.exitCode
+  let out = ''
+  process.stdout.write = (chunk) => {
+    out += chunk
+    return true
+  }
+  try {
+    await run(argv)
+  } finally {
+    process.stdout.write = orig
+  }
+  const exit = process.exitCode
+  process.exitCode = code
+  return { out, exit }
+}
+
+const PHASE = '# Phase 2 — Domain 🔄\n\n> **Status:** In progress\n\n## Tasks\n\n- [x] Build\n\n## Manual steps\n\n- [ ] Check the API\n\n  ```sh\n  curl -s x\n  ```\n\n- [ ] Look at the badge\n'
+
+function scaffold() {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-turn-cli-')))
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'user.email', 'test@example.com')
+  git(dir, 'config', 'user.name', 'Test')
+  const w = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), text)
+  }
+  w('specs/.core/env.config.json', JSON.stringify({ baseBranch: 'main', docker: { enabled: false }, guards: { baseIsLandingZone: true } }))
+  w('.gitignore', '/.spec-env/\n')
+  w('specs/in-progress/feat-x/00-overview.md', '# X\n\n> **Type:** Feature\n')
+  w('specs/in-progress/feat-x/02-domain.md', PHASE)
+  w('q.json', JSON.stringify({ text: 'Which way?', options: ['left', 'right'] }))
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'init')
+  return dir
+}
+
+test('cli: post derives and writes beside the page, show reads it back, a re-post counts up', async () => {
+  const dir = scaffold()
+  try {
+    assert.strictEqual((await cli(['spec-env', 'ask', 'feat-x', '--file', path.join(dir, 'q.json'), '--json', '--dir', dir])).exit, undefined)
+    const t = path.join(dir, 't.json')
+    fs.writeFileSync(t, JSON.stringify({ message: 'I need two things.', by: 'SKS 1', items: [{ type: 'question', title: 'Which way?', ref: { question: 'q1' } }, { type: 'steps', title: 'Check the API', ref: { phase: 2, step: 1 } }] }))
+    const posted = await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--json', '--dir', dir])
+    assert.strictEqual(posted.exit, undefined, posted.out)
+    const body = JSON.parse(posted.out).turn
+    assert.deepStrictEqual(body.items.map((i) => i.state), ['current', 'later'])
+    const file = turn.turnPath(reviewOutPath(dir, 'feat-x', null))
+    assert.ok(fs.existsSync(file), 'the turn sits beside the page')
+    assert.ok(!fs.readdirSync(path.join(dir, 'specs/in-progress/feat-x')).some((n) => n.includes('turn')), 'never in the spec folder')
+
+    const shown = await cli(['spec-env', 'turn', 'show', 'feat-x', '--dir', dir])
+    assert.match(shown.out, /turn 1 by SKS 1/)
+    assert.match(shown.out, /▶ 1\. question: Which way\?/)
+
+    await cli(['spec-env', 'ask', 'answer', 'feat-x', 'q1', '--option', 'left', '--dir', dir])
+    const again = await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--reply', 'Left it is. Nothing changes.', '--json', '--dir', dir])
+    const next = JSON.parse(again.out).turn
+    assert.strictEqual(next.turn, 2)
+    assert.deepStrictEqual(next.items.map((i) => i.state), ['done', 'current'])
+    assert.deepStrictEqual(next.reply && [next.reply.text, next.reply.changed], ['Left it is. Nothing changes.', false])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('cli: a ref to nothing, bad JSON and --changed alone post nothing', async () => {
+  const dir = scaffold()
+  try {
+    const t = path.join(dir, 't.json')
+    fs.writeFileSync(t, JSON.stringify({ message: 'x', items: [{ type: 'question', title: 'Gone', ref: { question: 'q4' } }] }))
+    const none = await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--dir', dir])
+    assert.strictEqual(none.exit, 1)
+    assert.match(none.out, /no question q4.*nothing was posted/)
+    fs.writeFileSync(t, '{')
+    assert.match((await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--dir', dir])).out, /not readable JSON/)
+    fs.writeFileSync(t, JSON.stringify({ message: 'x', items: [{ type: 'steps', title: 'Check', ref: { phase: 2, step: 1 } }] }))
+    assert.match((await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--changed', '--dir', dir])).out, /--changed goes with --reply/)
+    assert.ok(!fs.existsSync(turn.turnPath(reviewOutPath(dir, 'feat-x', null))), 'nothing was written')
+    assert.match((await cli(['spec-env', 'turn', 'show', 'feat-x', '--dir', dir])).out, /no turn posted/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
