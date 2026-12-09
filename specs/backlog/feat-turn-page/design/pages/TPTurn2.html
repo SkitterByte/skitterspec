@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your turn: steps (phone)</title>
+<link rel="stylesheet" href="../../tokens.css">
+<link rel="stylesheet" href="../../hub.css">
+<link rel="stylesheet" href="../turn.css">
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column}</style>
+</head>
+<body class="hub c">
+<div style="max-width:390px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:2px 4px"><a class="ib" style="display:inline-flex" href="../../pages/NPNow.html" aria-label="Back to Now"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg></a><span class="mu" style="font-size:14px">Now</span><span class="nav">1 of 9<button class="ib" aria-label="Previous"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg></button><button class="ib" aria-label="Next"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></button></span></div><div class="rh"><div class="a"><span class="tag">LSC 1</span><h1>feat-tendering-demo</h1></div><div class="mu sm13">Phase 5 of 6. Waiting on you</div></div><div class="bd"><ol class="stp"><li class="dn">1 Question<span>Done</span></li><li class="on">2 Steps<span>2 health checks</span></li><li class="">3 Review<span>Phase 5</span></li></ol><div class="dnr"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.300 3.300L13 4.700"></path></svg><span>1 Resource group</span><span class="mu">rg-tendering-prod</span><span class="mu" style="margin-left:auto">10:44</span></div><div><h2 class="h">Check the Demo API is up and refuses a bad token</h2><p class="mu">In any terminal. Send what each prints.</p></div><div class="ck"><svg class="" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.300 3.300L13 4.700"></path></svg><span>Is it up?</span><span class="mu">Healthy</span><span class="mu" style="margin-left:auto">10:39</span></div><div class="sec"><h3 style="font-weight:500">Does it refuse a bad token?</h3><div class="sx"><div class="t">sh<button class="b gh" style="margin-left:auto;color:var(--accent)">Copy</button></div><pre>curl -s -o /dev/null -w &#x27;%{http_code}\n&#x27; \
+  -H &#x27;Authorization: Bearer wrong&#x27; \
+  https://tendering-api-demo.example.net/session</pre></div><p class="mu">It should print <code class="mono" style="color:var(--ink)">401</code>.</p><textarea class="ta" rows="2" aria-label="Result" placeholder="Paste what it printed"></textarea><div class="ac"><button class="b p">Send result</button><button class="b gh">Something went wrong</button></div></div></div></div>
+</body>
+</html>

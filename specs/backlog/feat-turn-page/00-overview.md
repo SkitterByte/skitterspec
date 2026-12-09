@@ -1,0 +1,116 @@
+---
+github_identifier: "#496"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/496"
+---
+
+# A spec that needs you opens on your turn
+
+> **Type:** Feature
+> **Name:** feat-turn-page (the spec folder name — the handle you paste into `/spec-start`)
+> **Author:** Reuben Greaves
+> **Raised:** 2026-12-09
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/496
+> **Area:** packages/common/src/env/specpage.js, packages/common/src/hub/{page,data}.js, packages/common/assets/hub/hub.css, packages/common/assets/review/{page.html,spec.css}
+> **Epic:** epic-hub
+> **Waits on:** feat-turn-engine
+> **Docs:** review, hub
+
+## Summary
+
+Opening a spec that needs you shows one ordered list of what the agent needs,
+one item at a time, with the agent's own message on top, instead of six tabs
+and no order. After each answer the page shows the agent reading it, says
+when it has not been picked up, and shows the new plan when the agent changes
+it. The hub's card names the current item and how many follow.
+
+## Problem
+
+The spec page opens on the first tab that needs the reader, but Steps,
+Questions and Review sit side by side, so a reader can review before doing
+the steps the review depends on, or leave with an item undone. Once an answer
+is sent from a phone, nothing says whether an agent took it. The design of
+2026-12-09 (`design/`, epic-hub decision 8) fixes both; `feat-turn-engine`
+supplies the data.
+
+## Acceptance criteria
+
+- A spec with a posted turn opens on it: the agent's message, the TurnBar,
+  the current item open, done items folded to one line, later items one grey
+  line each (proven by `node --test packages/common/test/spec-page.test.js`).
+- Summary, Spec, History and Reviews sit behind "About this spec", with a bar
+  back to the turn; a spec with no turn opens as it does today (proven by
+  `spec-page.test.js`, the no-turn case as its stays-silent pair).
+- After an answer the page shows the Waiting box (Sent, Picked up, Replying),
+  later items marked "may change", and moves on by itself when the agent
+  re-posts; with script off a Refresh link does the same (proven by
+  `spec-page.test.js` for each state's markup, and the manual check in
+  phase 2).
+- Not picked up shows the amber box with the `/spec-resume <spec>` line, plan
+  changed shows the reply on top with New items, and a finished turn shows
+  "That's everything for now" (proven by `spec-page.test.js`).
+- The hub card reads "<type>, then N more", "Reading your answer" under
+  Running and "Answer not picked up" under Needs you, and the phone's arrows
+  and a notification link open at the current item (proven by
+  `node --test packages/common/test/hub-page.test.js`).
+
+## Decisions
+
+1. **The design in `design/` is what is built**: `TURN.md`, `turn.css` and
+   the 13 screens (`T…` desktop, `TP…` phone). Its rules join
+   `assets/hub/hub.css`, as the design system's bundle does. The pages are
+   drawings: take markup and classes, never ship them.
+2. **A posted turn decides where a spec opens.** This overrides
+   `feat-spec-page-questions` decision 22 while a turn is posted. Steps,
+   Questions and Review stop being tabs and become items, built from the
+   parts they already have (ScriptBox, QuestionCard, MessageStep, WaitStep,
+   ProofStep, ReviewBar).
+3. **No turn means today's page.** A spec whose agent predates the turn, or
+   that needs nothing, opens on Summary or its first tab as now.
+4. **Only the current item is a form.** Done and later items carry no
+   controls, matching the server's refusal in `feat-turn-engine` decision 4.
+5. **Both pages poll the turn while an answer is in flight**, every few
+   seconds, and swap in the new state; polling stops when nothing is in
+   flight. With script off the Waiting box has a Refresh link. This widens
+   the spec page's script past Copy, Paste and drafts
+   (`feat-spec-page-questions` decision 26), still dependency-free.
+6. **The page words what the engine reports.** Stage names, the heartbeat's
+   reason and the resume command come from `turnStatus`; the page never
+   guesses a state the engine called cannot-tell.
+
+## Solution overview
+
+`specpage.js` gains a turn view drawn from `spec-env turn show`'s data: the
+message, the TurnBar, the current item rendered by the existing item parts,
+and folded done and later lines. The old tabs move to an About view. A small
+script polls the served turn and status while an answer is in flight.
+`hub/page.js` takes the current item's type and count for the card, and the
+groups `feat-turn-engine` phase 2 adds.
+
+## Impact
+
+| Surface | Change | Detail |
+|---------|--------|--------|
+| Route/UI | update | spec page opens on its turn; About view holds Summary, Spec, History, Reviews |
+| Route/UI | update | hub card: "<type>, then N more", "Reading your answer", "Answer not picked up" |
+| Route/UI | update | phone arrows and notification links open at the current item |
+
+## Phases
+
+Each phase lives in its own file in this folder. Status: ⬜ not started ·
+🔄 in progress · ✅ done · ➖ cancelled.
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | The turn view and About, on a desktop | ⬜ | [01-turn-view.md](01-turn-view.md) |
+| 2 | Waiting, not picked up, plan changed, done | ⬜ | [02-states.md](02-states.md) |
+| 3 | The phone, and the hub card | ⬜ | [03-phone-and-hub.md](03-phone-and-hub.md) |
+
+## Open questions
+
+- None.
+
+## Changelog
+
+- 2026-12-09 — Spec created from the "your turn" design handoff, copied into
+  `design/`. Its links to `../pages/` and `../hub.css` point at the second
+  handoff in `tmp/hub-design/`, which is git-ignored.
