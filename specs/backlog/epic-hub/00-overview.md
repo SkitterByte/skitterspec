@@ -59,6 +59,19 @@ terminals. This one does neither.
    It lands once, in `feat-hub-restyle`, straight after `feat-hub-page`;
    session numbers and the spec page wait on it, and each spec holds the
    screens it owns in its own `design/` folder.
+8. **A spec that needs you opens on its turn** (design of 2026-12-09). The
+   agent posts one ordered list of what it needs, taken one item at a time,
+   and takes its own turn after every item, because an answer can change what
+   comes next. This overrides the spec page's tabs as the way in
+   (`feat-spec-page-questions`) and the card's text (`feat-hub-restyle`): the
+   card names the current item and how many follow. Settled with it:
+   - the turn is a sidecar beside the rendered page and its `.pending.json`,
+     written through an engine verb, never in the tracked spec folder;
+   - "not picked up" comes from whether a wait is running and whether the
+     answer was claimed, with the heartbeat choosing the words, and a fixed
+     time only where neither can be read;
+   - a turn covering several phases has one review item.
+   Two members carry it: `feat-turn-engine`, then `feat-turn-page`.
 
 ## Solution overview
 
@@ -71,6 +84,10 @@ Its progress is its members':
 - `feat-spec-page-questions`: one page per spec, with questions answered and
   manual steps worked there.
 - `feat-hub-verdicts`: verdicts and answers given on the hub itself.
+- `feat-turn-engine`: the turn file, the wait's liveness, and the skills
+  posting a turn at every stop and after every item (decision 8).
+- `feat-turn-page`: the spec page opening on its turn, its waiting states,
+  and the card and groups that follow from it.
 
 ## Open questions
 
@@ -81,3 +98,5 @@ None.
 - 2026-12-07 — Epic created.
 - 2026-12-07 — `feat-hub-restyle` added and the order changed (decision 7)
   after the design handoff; session names became numbers.
+- 2026-12-09 — Decision 8 and two members added after the "your turn" design
+  handoff; the epic stays open for them.
