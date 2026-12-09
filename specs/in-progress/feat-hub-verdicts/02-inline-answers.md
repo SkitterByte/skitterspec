@@ -25,5 +25,24 @@ by `hub-forward.test.js`.
 
 ## Manual steps
 
-- [ ] Answer one real question and press one real verdict from the phone's
-      hub page, and check both tabs carried on
+The hub must be running this branch: `/spec-live feat-hub-verdicts`, then
+`skitterspec hub stop` and `skitterspec hub start` (the link is unchanged).
+Before these steps, the run posts a real question (`q1`) to this spec and
+arms a phase 2 verdict, so both are waiting on the hub.
+
+- [x] On the phone, open the hub's Now and tap feat-hub-verdicts, which shows
+      as a Question. Press one of its two option buttons.
+  - Where: the hub on your phone (the network or tailnet link)
+  - Result: the item says Sent “<the option>” to skitterspec's review server,
+    and the Questions tab on the spec page shows q1 answered
+
+  ```result
+  2026-12-09 11:22Z — q1 answered "Reads right, keep it" (fine), via page,
+  code 867203; claimed by the waiting run in the terminal tab.
+  ```
+- [ ] Open feat-hub-verdicts again; it is now a Review with Commit and
+      Commit & Continue. Press Commit.
+  - Where: the hub on your phone
+  - Result: the item says Sent Commit, then Next for you offers the next item
+    (or says nothing else needs you), and the agent in the terminal tab
+    picks up both the answer and the verdict

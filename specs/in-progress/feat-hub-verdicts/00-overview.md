@@ -119,3 +119,7 @@ None.
   The board's open questions now carry their options, `free` and detail.
   Next for you is server-drawn (`?flow=1`), with a small script that keeps
   skips in `sessionStorage`; with script off it walks the list in order.
+- 2026-12-09 — Phase 2's manual step rewritten as two concrete steps: the
+  first wording named no question or verdict to use, and nothing existed
+  to press. The run now posts a real question (q1, on the receipt wording)
+  and arms a phase 2 verdict before the check.
