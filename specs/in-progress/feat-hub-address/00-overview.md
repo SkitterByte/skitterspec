@@ -64,6 +64,9 @@ on every network address (`hub/server.js` routes anything without it to a
    `100.100.100.100`. If a name cannot be resolved, the IP stays the main link
    (`.claude/rules/negative-checks.md` rule 4). Rejected: printing
    `os.hostname()` as-is, because Linux without avahi would print a dead link.
+   **Amended 2026-12-09:** the `.local` name never leads. It follows the
+   network IP as an `also:` line marked "Apple devices", because Chrome on
+   Android can't resolve it. The tailnet name still leads its tier.
 2. **Pairing is a cookie that holds the token.** A tokened page request sets
    `hub=<token>` as `HttpOnly; SameSite=Strict; Path=/; Max-Age=400 days`, plus
    `Secure` when the request came in over HTTPS. A bare `GET /` whose cookie
@@ -153,3 +156,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-09 — Spec created. `feat-hub-verdicts` had already completed
   when this was written, so its wait is met from the start.
+- 2026-12-09 — Phase 2 manual test: Chrome on Android gave
+  `DNS_PROBE_FINISHED_NXDOMAIN` for `Reubens-MacBook-Pro.local`, while the
+  IP link opened. Decision 1 is amended so the network tier leads with the
+  IP and keeps `.local` as an "Apple devices" alternate. The phase 2 manual
+  steps are rewritten for Android Chrome (the spec had assumed an iPhone).

@@ -655,13 +655,17 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false, names = n
   }
   const lan = addresses.filter((a) => !isTailnet(a))
   const tailnet = addresses.filter((a) => isTailnet(a))
-  // A proven name leads and the address it stands for follows as an
-  // alternate (feat-hub-address): the name survives a new DHCP lease, and the
-  // address is still there for a phone that cannot resolve the name.
+  // Names (feat-hub-address). The tailnet name LEADS its tier: the Tailscale
+  // app resolves it on every phone, and it survives a new address.
+  // The `.local` name only FOLLOWS the network IP, as an alternate. Proven on
+  // this machine is not resolvable on the phone: Chrome on Android answers
+  // NXDOMAIN for `.local` (DNS_PROBE_FINISHED_NXDOMAIN, seen 2026-12-09 with
+  // Private DNS on), so a `.local` link first would be a dead link first for
+  // every Android reader.
   const lanName = names && names.lan
   const tailName = names && names.tailnet
   if (!lan.length) tiers.push({ tier: 'network', url: null, note: 'no network address on this machine' })
-  else if (lanName) tiers.push({ tier: 'network', url: at(lanName), alternates: [{ url: at(lan[0]) }] })
+  else if (lanName) tiers.push({ tier: 'network', url: at(lan[0]), alternates: [{ url: at(lanName), label: 'Apple devices' }] })
   else tiers.push({ tier: 'network', url: at(lan[0]) })
   if (!tailnet.length) tiers.push({ tier: 'remote', url: null, note: 'no tailnet address on this machine' })
   else if (tailName) tiers.push({ tier: 'remote', url: at(tailName), label: 'tailnet', alternates: [{ url: at(tailnet[0]), label: 'tailnet' }] })

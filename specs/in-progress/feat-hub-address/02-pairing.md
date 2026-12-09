@@ -36,8 +36,13 @@ that was never paired still gets the plain 404.
 
 ## Manual steps
 
-- [ ] On the phone, open the tokened network link once, then open
-      `http://<name>.local:7790/`. The hub opens.
-  - Where: iPhone Safari, on the same Wi-Fi
-- [ ] Use "Add to Home Screen", then open the icon. The hub opens full screen.
-  - Where: iPhone Safari
+- [ ] On the phone, open the tokened network link once, then open the bare
+      `http://192.168.0.241:7790/`. The hub opens.
+  - Where: Android Chrome, on the same Wi-Fi
+- [ ] Open the tokened tailnet-name link once, then the bare
+      `http://reubens-macbook-pro.taileeb343.ts.net:7790/`. The hub opens.
+  - Where: Android Chrome, with Tailscale on
+- [ ] Chrome menu › "Add to Home screen", then open the icon. The hub opens.
+      On plain HTTP Chrome makes a shortcut and may open it in a tab; full
+      screen needs HTTPS (phase 4).
+  - Where: Android Chrome
