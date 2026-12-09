@@ -30,9 +30,21 @@ moves on by itself; proven by `spec-page.test.js` and a live check.
 ## Manual steps
 
 - [ ] Answer a question from the spec page and watch it through
-  - Where: a spec with a turn posted and its agent waiting, on the desktop
+  - Where: a spec with a turn posted and its agent waiting, on the desktop.
+    Two things must be in place first, or there is nothing to answer: a
+    review server started from this branch (the installed engine has no
+    turn view), and a question the agent posted with `spec-env ask` as the
+    turn's current item. The agent sets both up and says when they are.
   - Result: Sent, then Picked up within a second, then Replying, then the
     next item opens without a reload
+
+  - Sent from the page, 2026-12-09 13:16 UTC:
+
+  ```result
+  is 42 the answer to everything
+  ```
+
+  - Judged problem: Not a fail: this spec has no question posted to answer, and the server running is the installed engine without the turn view. I've added the setup to the step.
 - [ ] Answer one with the agent's tab closed
   - Where: the same spec, its session ended
   - Result: the amber box at once, with `/spec-resume <spec>`
