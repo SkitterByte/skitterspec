@@ -303,6 +303,7 @@ const {
   readGate,
   writeGate,
   writeRenderRecord,
+  readRenderRecord,
   armGate,
   disarmGate,
   gateState,
@@ -8174,6 +8175,15 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       // disjoint from `VERDICTS` by construction, and the gate reads the
       // verdict. This is a field beside it, not a widening of it.
       action: parsed.action || null,
+      // THE BUTTON SET OF THE PAGE THE PRESS CAME FROM (feat-steps-when-
+      // reachable): a Commit on a `manual` page is the hand-off to the steps
+      // (`/spec-diff` §2a). Read from the render record now, BEFORE this
+      // claim re-renders the page and rewrites that record with its own set.
+      // WHAT WOULD FOOL THIS: another CLI render of this spec between the
+      // page and the press. That records a different set, and the skill then
+      // stops at the commit, which is the harmless way to be wrong. Absent or
+      // unreadable is null, and null is read as cannot-tell.
+      buttons: readRenderRecord(out, spec.folder).buttons,
     }
     // Off the printed payload, so `--json` keeps its shape: the decision log
     // below is the only reader.

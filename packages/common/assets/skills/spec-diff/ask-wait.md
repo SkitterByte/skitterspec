@@ -105,7 +105,9 @@ question, numbered `q1`, `q2`, with its options.
 
 A run stopped at its manual steps waits on them as it waits on a review
 (`/spec-next`, *Manual steps*). The reader works them on the Steps tab, and
-each result, Done, problem or sent message wakes the run.
+each result, Done, problem or sent message wakes the run. A stop whose steps
+needed a commit first starts this wait after the Commit press instead
+(`SKILL.md` §2a, *`commit` on a manual stop's page*).
 
 1. Note the moment, and run
    `skitterspec spec-env steps wait <spec> --since <since>` as above: watched,

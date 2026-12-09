@@ -235,3 +235,29 @@ test('spec-format documents the section, and keeps inline steps valid', () => {
   assert.match(fmt, /^## Manual steps$/m)
   assert.match(fmt, /inline among a phase's tasks, as older specs do, stay\s+valid/)
 })
+
+// feat-steps-when-reachable, phase 2: a stop that needed a commit first
+// ended on the Commit press, so the press is what lists the steps.
+const diff = asset('skills', 'spec-diff', 'SKILL.md')
+const pressed = diff.split("### `commit` on a manual stop's page")[1]?.split('\n### ')[0] ?? ''
+
+test('a Commit pressed on a manual stop\'s page lists the steps once, then waits on them', () => {
+  assert.ok(pressed, 'spec-diff §2a has a section for it')
+  assert.match(pressed, /Only when the claim's `claimed\.buttons` is `manual`/)
+  assert.match(pressed, /skitterspec spec-env manual <spec>/)
+  assert.match(pressed, /start the steps\s+wait/)
+  assert.match(pressed, /steps banner/)
+  assert.ok(diff.indexOf("### `commit` on a manual stop's page") < diff.indexOf('### `commit-continue`'), 'it sits in §2a, before commit-continue')
+})
+
+// STAYS SILENT: any other Commit, and a cannot-tell, stop at the commit.
+test('any other Commit stops at the commit, and cannot-tell lists nothing', () => {
+  assert.match(pressed, /Any other `commit` stops at the commit/)
+  assert.match(pressed, /absent or unreadable is cannot-tell, and stops at\s+the commit/)
+  assert.match(pressed, /end on that action instead\s+and list no steps/)
+})
+
+test('the steps wait names the press as where a needs-a-commit stop picks up', () => {
+  const wait = asset('skills', 'spec-diff', 'ask-wait.md')
+  assert.match(wait, /starts this wait after the Commit press/)
+})

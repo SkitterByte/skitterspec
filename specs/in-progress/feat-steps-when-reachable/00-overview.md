@@ -10,7 +10,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/505"
 > **Author:** Reuben Greaves
 > **Raised:** 2026-12-09
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/505
-> **Area:** packages/common/assets/skills/spec-next/SKILL.md, packages/common/assets/rules/spec-reports.md, packages/common/assets/skills/spec-diff/{SKILL,ask-wait}.md, packages/common/test/assets-manual-steps.test.js
+> **Area:** packages/common/src/cli.js, packages/common/assets/skills/spec-next/SKILL.md, packages/common/assets/rules/spec-reports.md, packages/common/assets/skills/spec-diff/{SKILL,ask-wait}.md, packages/common/test/assets-manual-steps.test.js
 > **Docs:** none: skill and rule text only; no docs page describes the manual-steps stop
 
 ## Summary
@@ -95,7 +95,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The two shapes in spec-next and the report contract | ✅ | [01-two-shapes.md](01-two-shapes.md) |
-| 2 | A Commit press on the page lists the steps | ⬜ | [02-press-then-steps.md](02-press-then-steps.md) |
+| 2 | A Commit press on the page lists the steps | 🔄 | [02-press-then-steps.md](02-press-then-steps.md) |
 
 ## Open questions
 
@@ -107,3 +107,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-09 — Phase 1: the always-loaded rules for skitterspec-github came
   2 characters over the 30000 budget, so the new rule text was tightened to
   fit. No content was cut.
+- 2026-12-09 — Phase 2: the claim JSON had no button set, because the claim
+  re-renders the page and rewrites the render record first. The claim now
+  reports `claimed.buttons`, read from the record before that re-render
+  (`src/cli.js`, `env-review-claim-buttons.test.js`). The skill routes on it.

@@ -308,6 +308,29 @@ failed commit there is no outcome to record — say what failed instead.
 
 **Nothing is pushed.** The commit is local, exactly as `/commit` leaves it.
 
+### `commit` on a manual stop's page — then the steps
+
+**Only when the claim's `claimed.buttons` is `manual`**: the set of the page
+the press came from, read before the claim's own re-render rewrites it.
+Any other `commit` stops at the commit, as it always has. This is the page a
+`/spec-next` stop renders when its steps needed the commit first. Its report
+ended on that one action and listed no steps
+(`/spec-next`, *Manual steps*), so the press is the hand-off, and the steps
+come now, once:
+
+1. Run `skitterspec spec-env manual <spec>` and print its output above the
+   block, verbatim, as `/spec-next` does.
+2. Where something only a person can do still stands between the commit and
+   the steps, such as `/spec-live` or a restart, end on that action instead
+   and list no steps. The next `/spec-next` lists them.
+3. Otherwise post the turn with the open steps as its items, start the steps
+   wait, and end under the steps banner (`ask-wait.md`, *Steps sent from the
+   page*). `Next` is the steps, a row each.
+
+A `buttons` value that is absent or unreadable is cannot-tell, and stops at
+the commit: listing steps the reader may not be able to reach is the failure
+this exists to end.
+
 ### `commit-continue` — then the next phase, and no further
 
 On `commit-continue`, once the commit is in, carry on into **`/spec-next`**.
