@@ -532,3 +532,70 @@ test('a question the board does not list as open, or a server that is down, asks
     down.server.close()
   }
 })
+
+/* --------------------------------------------------------------------------
+ * A tap the hub showed nothing for (bug-hub-answer-taps)
+ * ------------------------------------------------------------------------ */
+
+// The hub's real renderer, its board a fixed row with an open question, its
+// review server the real answer route above. `reviewServerFor` reads a
+// project's `.spec-env`, so it is pointed at that route for this test only.
+async function renderingHub(port) {
+  const data = require('../src/hub/data.js')
+  const real = data.reviewServerFor
+  data.reviewServerFor = (repo) => (repo === '/a' ? { port, token: PROJ, loopbackOnly: true } : null)
+  const row = { project: 'alpha', repo: '/a', spec: 'feat-x', verb: 'answer', type: 'question', text: 'phase 1 of 2', sentence: 'Asked: Keep or drop?', questions: QROW.questions }
+  const board = { ok: true, data: { groups: { needsYou: [row], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } }
+  const { hubRenderer } = require('../src/hub/server.js')
+  const render = hubRenderer({ run: async () => board })
+  return { render, restore: () => (data.reviewServerFor = real) }
+}
+
+test('a second tap on the same option does not turn the first tap\'s success into a refusal', async () => {
+  const p = await asking()
+  const h = await renderingHub(p.port)
+  try {
+    assert.strictEqual((await h.render.answer({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'keep' })).ok, true)
+    const again = await h.render.answer({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'keep' })
+    assert.strictEqual(again.ok, false, 'the project still refuses the repeat')
+    const html = await h.render({ row: 'alpha/feat-x' })
+    assert.doesNotMatch(html, /was refused/, 'the recorded answer is not reported as a failure')
+    assert.match(html, /Answered: “Keep them”/)
+  } finally {
+    h.restore()
+    p.close()
+  }
+})
+
+test('a later tap on a different option says the first answer stands', async () => {
+  const p = await asking()
+  const h = await renderingHub(p.port)
+  try {
+    assert.strictEqual((await h.render.answer({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'keep' })).ok, true)
+    await h.render.answer({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'drop' })
+    const html = await h.render({ row: 'alpha/feat-x' })
+    assert.match(html, /Answered: “Keep them”/)
+    assert.match(html, /“Drop them” was not taken: the first answer stands/)
+    assert.strictEqual(ask.readQuestions(p.out, 'feat-x').store.questions[0].answer.option, 'keep')
+  } finally {
+    h.restore()
+    p.close()
+  }
+})
+
+test('stays silent: a refusal with no success before it is still shown as a refusal', async () => {
+  const p = await asking()
+  // Answered elsewhere first: this hub never saw a success, so it cannot say which stood.
+  const read = ask.readQuestions(p.out, 'feat-x')
+  ask.writeQuestions(p.out, ask.answerQuestion(read.store, { id: 'q1', option: 'drop', at: new Date().toISOString(), via: 'tab' }).store)
+  const h = await renderingHub(p.port)
+  try {
+    await h.render.answer({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'keep' })
+    const html = await h.render({ row: 'alpha/feat-x' })
+    assert.match(html, /was refused/)
+    assert.doesNotMatch(html, /Answered:/)
+  } finally {
+    h.restore()
+    p.close()
+  }
+})

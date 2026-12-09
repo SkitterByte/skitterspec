@@ -436,6 +436,13 @@ function sentHtml(r) {
   if (s.ok) {
     if (s.state === 'spent') return `<section class="state"><h2>${esc(word)} was already taken</h2><p class="mu">That press reached ${to} earlier and has been picked up.</p></section>`
     const code = s.code ? ` Its code is <strong class="mono">${esc(s.code)}</strong>.` : ''
+    if (s.answer && s.repeated) {
+      // Tapped again after it was taken (bug-hub-answer-taps): the first
+      // answer is the one on record, so that is what the item says.
+      const later = s.repeated.label ? `“${s.repeated.label}”` : 'your later answer'
+      const same = s.repeated.label === s.answer.label && !s.repeated.typed
+      return `<section class="state"><h2>Answered: ${esc(word)}</h2><p class="mu">${same ? 'Your first tap was taken; the later ones were not needed.' : `${esc(later)} was not taken: the first answer stands.`}${code}</p></section>`
+    }
     if (s.answer) return `<section class="state"><h2>Sent ${esc(word)} to ${to}</h2><p class="mu">The agent waiting on this question picks it up.${code}</p></section>`
     return `<section class="state"><h2>Sent ${esc(word)} to ${to}</h2><p class="mu">${s.state === 'waiting' ? 'It was already waiting there.' : 'The agent waiting on this page picks it up.'}${code}</p></section>`
   }
@@ -485,7 +492,9 @@ function answerHtml(r, q) {
   if (!options.length && !q.free) return ''
   const hidden = `<input type="hidden" name="id" value="${esc(q.id)}">`
   const buttons = options
-    .map((o) => `<button class="opt" type="submit" name="option" value="${esc(o.value)}" aria-pressed="false"><span class="r"></span><div><strong>${esc(o.label)}</strong>${o.hint ? `<span class="mu sm13">${esc(o.hint)}</span>` : ''}</div></button>`)
+    // A button that sends looks like one: no radio circle, which promised a
+    // pick-then-send the hub never had (bug-hub-answer-taps).
+    .map((o) => `<button class="opt" type="submit" name="option" value="${esc(o.value)}" aria-pressed="false"><div><strong>${esc(o.label)}</strong>${o.hint ? `<span class="mu sm13">${esc(o.hint)}</span>` : ''}</div></button>`)
     .join('')
   const field = `${q.id}-text`
   const typed =
@@ -494,7 +503,7 @@ function answerHtml(r, q) {
     (q.free ? `<div><button class="b p" type="submit" name="option" value="">Send${options.length ? ' your own words' : ''}</button></div>` : '') +
     '</div>'
   const narrow = q.free && r.url ? `<p class="only-narrow"><a class="b" href="${esc(r.url)}?tab=questions" target="_top">${options.length ? 'Answer in your own words on its page' : 'Answer on its page'}</a></p>` : ''
-  const form = `<form method="post" action="${esc(forwardAction(r))}" class="stack g8">${hidden}${options.length ? `<div class="stack g8">${buttons}</div>` : ''}${typed}</form>`
+  const form = `<form method="post" action="${esc(forwardAction(r))}" class="stack g8" data-one-tap>${hidden}${options.length ? `<div class="stack g8">${buttons}</div>` : ''}${typed}</form>`
   // A free-text question with no options is only a form on a wide screen.
   return options.length ? `${form}${narrow}` : `<div class="only-wide">${form}</div>${narrow}`
 }
@@ -819,6 +828,33 @@ const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', proj
  *   - `refreshing` a newer read is under way; the page says so
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  */
+/**
+ * A tap shows it was taken (bug-hub-answer-taps): the tapped option is marked
+ * "Sending…" and every button in its form is held until the page comes back,
+ * so a second tap cannot follow the first. Dependency-free; with script off
+ * the form still sends, unmarked, as before. The buttons are disabled a tick
+ * after submit, since a button disabled before it would not send its value.
+ */
+const ONE_TAP_JS = `(function () {
+  document.querySelectorAll('form[data-one-tap]').forEach(function (f) {
+    var sent = false
+    f.addEventListener('submit', function (e) {
+      if (sent) { e.preventDefault(); return }
+      sent = true
+      var b = e.submitter
+      if (b && b.classList.contains('opt')) {
+        b.classList.add('on')
+        b.setAttribute('aria-pressed', 'true')
+        var s = document.createElement('span')
+        s.className = 'mu sm13'
+        s.textContent = 'Sending…'
+        ;(b.querySelector('div') || b).appendChild(s)
+      } else if (b) b.textContent = 'Sending…'
+      setTimeout(function () { f.querySelectorAll('button').forEach(function (x) { x.disabled = true }) }, 0)
+    })
+  })
+})()`
+
 function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
@@ -855,10 +891,11 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 </head>
 <body class="hub c">
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
-${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}
+${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}
 </body>
 </html>
 `
 }
 
-module.exports = { verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
+module.exports = {
+  answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }

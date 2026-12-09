@@ -831,3 +831,21 @@ test('after a press is taken the item offers the next one; in the flow, Skip for
   const plain = renderHubPage(three(), { row: 'beta/feat-due', now: NOW })
   assert.doesNotMatch(plain, /data-flow|sessionStorage/, 'outside the flow there is no bar and no script')
 })
+
+// --- a tap that shows nothing (bug-hub-answer-taps) ---------------------------
+
+test('a hub option looks like the button it is, and a tap marks it and holds the rest', () => {
+  const { answerHtml } = require('../src/hub/page.js')
+  const row = { project: 'alpha', spec: 'feat-x', url: 'http://h/x' }
+  const html = answerHtml(row, { id: 'q1', text: 'Keep?', options: [{ value: 'keep', label: 'Keep them' }, { value: 'drop', label: 'Drop them' }], free: false })
+  assert.doesNotMatch(html, /<span class="r">/, 'no radio circle on a button that sends')
+  assert.match(html, /<form [^>]*data-one-tap/)
+  const m = buildModel({ board: turnlessBoard(), serverFor: up, now: NOW })
+  const page = renderHubPage(m, { row: 'alpha/feat-q', now: NOW })
+  assert.match(page, /Sending…/, 'the script that marks a tap rides with the form')
+  assert.doesNotMatch(renderHubPage(buildModel({ board: BOARD, serverFor: up, now: NOW }), { now: NOW }), /data-one-tap/, 'stays silent: no question, no script')
+})
+
+function turnlessBoard() {
+  return { ok: true, data: { groups: { needsYou: [r('alpha', '/a', 'feat-q', 'answer', 'phase 1 of 2', { type: 'question', sentence: 'Asked: Keep?', questions: [{ id: 'q1', text: 'Keep?', options: [{ value: 'keep', label: 'Keep them' }], free: false }] })], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } }
+}

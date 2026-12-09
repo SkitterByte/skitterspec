@@ -514,13 +514,24 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   }
   const sendAnswer = createAnswerSender({ repoOf, serverFor: reviewServerFor, forward: render.forward, rowOf })
   render.answer = async ({ project, spec, id, option, text }) => {
+    const key = `${project}/${spec}`
+    const before = sentFor(key)
     const out = await sendAnswer({ project, spec, id, option, text })
     if (out.status !== 404) {
       // The receipt names what was chosen, in the question's own words.
       const row = await rowOf(project, spec)
       const q = row && Array.isArray(row.questions) ? row.questions.find((x) => x && x.id === id) : null
       const chosen = q && option ? (q.options || []).find((o) => o.value === option) : null
-      sent.set(`${project}/${spec}`, { ...out, answer: { id, label: chosen ? chosen.label : option || null, typed: Boolean(text && String(text).trim()) }, at: new Date().toISOString(), atMs: Date.now() })
+      const answer = { id, label: chosen ? chosen.label : option || null, typed: Boolean(text && String(text).trim()) }
+      // A REPEAT NEVER UNDOES THE ANSWER IT REPEATS (bug-hub-answer-taps). A
+      // tap that showed nothing gets tapped again, and the project refuses
+      // the second; storing that refusal over the first tap's receipt told
+      // the reader their answer failed. The success stands, marked as
+      // repeated, with what the later tap chose. With no success held (a
+      // restarted hub), the refusal is shown as before: nothing here can
+      // tell which answer stood.
+      if (!out.ok && before && before.ok && before.answer && before.answer.id === id) sent.set(key, { ...before, repeated: answer })
+      else sent.set(key, { ...out, answer, at: new Date().toISOString(), atMs: Date.now() })
     }
     if (out.ok && board.invalidate) board.invalidate()
     return out
