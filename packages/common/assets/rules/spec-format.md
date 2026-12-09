@@ -177,6 +177,26 @@ sent waits in `.spec-env/` until `skitterspec spec-env steps <spec> --apply`
 ticks the step and writes the result under its `Result:` line as a
 ` ```result ` block. A result block is a record, never a script.
 
+Two more shapes. A ` ```text ` block under a step is a **message to send**,
+not a script: its blanks are written `{{Name}}`, and the page fills them as
+they are typed and posts the filled text when the reader presses
+**I have sent it**. A `Waiting on:` bullet names who or what the step waits
+for, and after a ` — ` what to press when it has happened:
+
+````
+- [ ] Ask the CTO for the DNS records
+  - Waiting on: the CTO — the records are added
+
+  ```text
+  Hi, could you add a CNAME for {{Host}}? Thanks!
+  ```
+````
+
+A script that turned out wrong is kept and marked `replaced` after its
+language (` ```sh replaced `), with the new script under it. Neither a
+message nor a replaced script is run by the run-all script, and a replaced
+script asks for no result.
+
 Manual steps written inline among a phase's tasks, as older specs do, stay
 valid, but nothing recognises them as manual steps.
 

@@ -512,3 +512,192 @@ test('served: the step route refuses a GET, a missing token and an unknown spec'
     s.cleanup()
   }
 })
+
+// ── phase 7: steps answered while the run waits ──────────────────────────────
+
+const { waitForPass } = require('../src/env/review.js')
+
+const LIVE_PHASE = `# Phase 4 — Live 🔄
+
+## Manual steps
+
+- [ ] Check it refuses a bad token
+
+  \`\`\`sh replaced
+  curl -s -H 'Authorization: Bearer wrong' https://x.example/session
+  \`\`\`
+
+  \`\`\`ps1
+  Invoke-WebRequest https://x.example/session -Headers @{ Authorization = 'Bearer wrong' }
+  \`\`\`
+
+  - Result: it prints 401
+
+- [ ] Ask the CTO for the DNS records
+  - Waiting on: the CTO — the records are added
+
+  \`\`\`text
+  Hi, could you add a CNAME for {{Host}} pointing at {{Target}}? Thanks!
+  \`\`\`
+
+- [ ] Wait for the soak
+  - Waiting on: a week in Prod
+`
+
+function liveGuide() {
+  return [{ n: 4, title: 'Live', steps: manual.guideSteps(LIVE_PHASE.split('\n')).map((x, i) => ({ n: i + 1, ...x })), proof: null }]
+}
+
+test('the grammar: a message with named blanks, Waiting on:, and a replaced script that asks for nothing', () => {
+  const [one, two, three] = liveGuide()[0].steps
+  assert.deepStrictEqual(one.scripts.map((s) => [s.lang, s.replaced, s.result]), [['sh', true, null], ['ps1', false, 'it prints 401']])
+  assert.strictEqual(one.desk, true)
+  assert.deepStrictEqual(two.message.blanks, ['Host', 'Target'])
+  assert.strictEqual(two.waitingOn, 'the CTO — the records are added')
+  assert.deepStrictEqual(two.scripts, [], 'a message is not a script')
+  assert.strictEqual(three.waitingOn, 'a week in Prod')
+  // Neither a message nor a replaced script is run by the run-all script.
+  const s = scratch({ 'specs/in-progress/feat-x/04-live.md': LIVE_PHASE })
+  try {
+    const found = manual.manualSteps(s.sd)
+    assert.deepStrictEqual(found.steps.map((x) => x.code.map((b) => b.lang)), [['ps1'], [], []])
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a problem is taken from every step that sends something back, with a known reason', () => {
+  const g = liveGuide()
+  const empty = { version: 1, spec: 'feat-x', entries: [] }
+  const p = steps.addStepEntry(empty, g, { phase: 4, step: 1, script: 2, kind: 'problem', reason: 'error', text: 'Invoke-WebRequest : not found' })
+  assert.strictEqual(p.ok, true, p.reason)
+  assert.deepStrictEqual([p.entry.kind, p.entry.reason, p.entry.script, p.entry.text], ['problem', 'error', 2, 'Invoke-WebRequest : not found'])
+  assert.strictEqual(steps.addStepEntry(empty, g, { phase: 4, step: 2, kind: 'problem', reason: 'no' }).ok, true, 'what happened is optional')
+  assert.match(steps.addStepEntry(empty, g, { phase: 4, step: 1, kind: 'problem', reason: 'boom' }).reason, /say what went wrong/)
+  assert.match(steps.addStepEntry(empty, g, { phase: 4, step: 1, script: 9, kind: 'problem', reason: 'error' }).reason, /no script 9/)
+  // A replaced script takes no result: the one that replaced it does.
+  assert.match(steps.addStepEntry(empty, g, { phase: 4, step: 1, script: 1, kind: 'result', text: '200' }).reason, /does not ask for a result from script 1/)
+})
+
+test('a message is sent filled: from the page script, or from its blanks with script off; never with one left', () => {
+  const g = liveGuide()
+  const empty = { version: 1, spec: 'feat-x', entries: [] }
+  const viaBlanks = steps.addStepEntry(empty, g, { phase: 4, step: 2, kind: 'sent', 'blank:Host': 'demo', 'blank:Target': 'x.azurefd.net' })
+  assert.strictEqual(viaBlanks.ok, true, viaBlanks.reason)
+  assert.strictEqual(viaBlanks.entry.text, 'Hi, could you add a CNAME for demo pointing at x.azurefd.net? Thanks!')
+  assert.match(steps.addStepEntry(empty, g, { phase: 4, step: 2, kind: 'sent', 'blank:Host': 'demo' }).reason, /fill every blank/)
+  assert.match(steps.addStepEntry(empty, g, { phase: 4, step: 3, kind: 'sent', text: 'hi' }).reason, /no message to send/)
+  const again = steps.addStepEntry(viaBlanks.store, g, { phase: 4, step: 2, kind: 'sent', text: 'something else' })
+  assert.strictEqual(again.repeat, true, 'a message is sent once')
+})
+
+test('the wait wakes on a press that arrives in its window, and never on one sent before it', async () => {
+  const g = guideOf()
+  const since = iso(-1000)
+  let store = steps.addStepEntry({ version: 1, spec: 'feat-x', entries: [] }, g, { phase: 2, step: 3, kind: 'result', text: 'old' }, { at: iso(-60000) }).store
+  let naps = 0
+  const result = await waitForPass(() => ({ pending: store, corrupt: false }), since, {
+    itemsOf: steps.heldEntries,
+    sleep: async () => {
+      naps++
+      // The store gains a press part-way through the wait.
+      if (naps === 2) store = steps.addStepEntry(store, g, { phase: 2, step: 2, script: 1, kind: 'result', text: '{"status":"healthy"}' }, { at: iso() }).store
+    },
+  })
+  assert.strictEqual(result.state, 'arrived')
+  assert.strictEqual(result.code, store.entries[1].id)
+  assert.strictEqual(naps, 2)
+})
+
+test('two presses in one window are both read, and a read one is not read again', () => {
+  const g = guideOf()
+  let store = { version: 1, spec: 'feat-x', entries: [] }
+  for (const input of [
+    { phase: 2, step: 2, script: 1, kind: 'result', text: 'healthy' },
+    { phase: 2, step: 3, kind: 'result', text: 'green' },
+  ]) store = steps.addStepEntry(store, g, input, { at: iso() }).store
+  const ids = store.entries.map((e) => e.id)
+  const first = steps.claimEntries(store, ids, { at: iso() })
+  assert.deepStrictEqual(first.claimed.map((e) => e.id), ids)
+  assert.deepStrictEqual(steps.heldEntries(first.store), [])
+  assert.deepStrictEqual(steps.claimEntries(first.store, ids, { at: iso() }).claimed, [])
+  const printed = steps.formatClaimed('feat-x', first.claimed.map((e) => ({ ...e, expected: steps.expectedFor(g, e) })))
+  assert.match(printed, /read 2 presses/)
+  assert.match(printed, /a good result: status is healthy/)
+  assert.match(printed, /a good result: the badge is green/)
+})
+
+test('a judgement is shown under its result on the page, and written back with it', () => {
+  const s = scratch(specFiles())
+  try {
+    const out = path.join(s.dir, 'feat-x.html')
+    const g = manual.guide(s.sd)
+    let store = steps.addStepEntry(steps.readSteps(out, 'feat-x').store, g, { phase: 2, step: 2, script: 1, kind: 'result', text: '200' }, { at: iso(-500) }).store
+    const id = store.entries[0].id
+    // Sent, then read, then judged (decision 25).
+    assert.match(page.stepsPane(g, store, { action: 'a', focus: { phase: 2, step: 2 } }), /Sent\. The agent reads it when its run next looks\./)
+    store = steps.claimEntries(store, [id], { at: iso(-400) }).store
+    assert.match(page.stepsPane(g, store, { action: 'a', focus: { phase: 2, step: 2 } }), /Read by the agent/)
+    assert.match(steps.judgeEntry(store, id, { verdict: 'maybe', why: 'x', at: iso() }).reason, /one of pass, fail, problem/)
+    assert.match(steps.judgeEntry(store, id, { verdict: 'fail', why: ' ', at: iso() }).reason, /say why/)
+    const j = steps.judgeEntry(store, id, { verdict: 'fail', why: 'A bad token got in (200, not 401). I will fix the auth setting.', at: iso() })
+    assert.strictEqual(j.ok, true)
+    store = j.store
+    const html = page.stepsPane(g, store, { action: 'a', focus: { phase: 2, step: 2 } })
+    assert.match(html, /<p class="vd fail"><strong>Fail\.<\/strong> A bad token got in \(200, not 401\)\. I will fix the auth setting\./)
+    // A sent result is read-only; another is behind "Send a new result".
+    assert.match(html, /<details class="again"><summary class="btn">Send a new result<\/summary>/)
+    steps.writeSteps(out, store)
+    steps.applySteps(s.sd, out, 'feat-x')
+    const text = fs.readFileSync(path.join(s.sd, '02-domain.md'), 'utf8')
+    assert.match(text, /```result\n  200\n  ```\n\n  - Judged fail: A bad token got in/)
+    assert.strictEqual(manual.guide(s.sd)[0].steps[0].scripts.length, 2, 'the judgement is a record, not a script')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('a problem is written under its script and ticks nothing; a draft never sent leaves the store empty', () => {
+  const s = scratch(specFiles())
+  try {
+    const out = path.join(s.dir, 'feat-x.html')
+    const g = manual.guide(s.sd)
+    const html = page.stepsPane(g, steps.readSteps(out, 'feat-x').store, { action: 'feat-x/step', focus: { phase: 2, step: 2 } })
+    // The draft is the browser's: the box carries its key, and nothing is stored until Send.
+    assert.match(html, /data-draft="feat-x\/step#2\.2\.1"/)
+    assert.match(html, /<details class="wrong"><summary class="btn quiet">Something went wrong<\/summary>/)
+    assert.match(html, /value="error" checked>.*It gave an error/)
+    assert.deepStrictEqual(steps.readSteps(out, 'feat-x').store.entries, [])
+    const r = steps.addStepEntry(steps.readSteps(out, 'feat-x').store, g, { phase: 2, step: 2, script: 1, kind: 'problem', reason: 'cannot', text: 'curl: not found' }, { at: iso() })
+    steps.writeSteps(out, r.store)
+    const shown = page.stepsPane(g, r.store, { action: 'a', focus: { phase: 2, step: 2 } })
+    assert.match(shown, /Problem, sent [^<]+: i could not run it/)
+    steps.applySteps(s.sd, out, 'feat-x')
+    const text = fs.readFileSync(path.join(s.sd, '02-domain.md'), 'utf8')
+    assert.match(text, /- Problem from the page, [^:]+:\d\d UTC: I could not run it\n\n  ```result\n  curl: not found\n  ```/)
+    assert.match(text, /- \[ \] Check the API is up/, 'a problem ticks nothing')
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('the page: a message fills its blanks, a waiting step offers what happened, a replaced script has no box', () => {
+  const g = liveGuide()
+  const empty = { version: 1, spec: 'feat-x', entries: [] }
+  const msg = page.stepsPane(g, empty, { action: 'a', focus: { phase: 4, step: 2 } })
+  assert.match(msg, /<mark data-b="Host">Host<\/mark>/)
+  assert.match(msg, /name="blank:Host" required data-blank="Host"/)
+  assert.match(msg, /data-needs-blanks>I have sent it<\/button>/)
+  assert.doesNotMatch(msg, /The records are added<\/button>/, 'the wait is offered once the message is sent')
+  const sent = steps.addStepEntry(empty, g, { phase: 4, step: 2, kind: 'sent', 'blank:Host': 'demo', 'blank:Target': 't' }, { at: iso() }).store
+  const waiting = page.stepsPane(g, sent, { action: 'a', focus: { phase: 4, step: 2 } })
+  assert.match(waiting, /Waiting on the CTO/)
+  assert.match(waiting, /What you sent/)
+  assert.match(waiting, /type="submit">The records are added<\/button>/)
+  assert.match(waiting, /value="no" checked>.*They said no/)
+  const soak = page.stepsPane(g, empty, { action: 'a', focus: { phase: 4, step: 3 } })
+  assert.match(soak, /type="submit">This has happened<\/button>/)
+  const old = page.stepsPane(g, empty, { action: 'a', focus: { phase: 4, step: 1 } })
+  assert.match(old, /<section class="ex old">.*<span class="chip push">Replaced<\/span>/)
+  assert.strictEqual((old.match(/name="kind" value="result"/g) || []).length, 1, 'only the new script takes a result')
+})

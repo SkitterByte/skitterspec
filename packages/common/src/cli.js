@@ -564,6 +564,7 @@ Usage:
                                                   (--results <file|->: tick the steps the pasted output marks ok)
                                                   (--script sh|ps prints a run-all script)
                                 steps [spec]      results and presses sent from the page's Steps tab
+                                                  (--apply · wait --since · --claim-since · --judge <id> --verdict --why)
                                                   (--apply writes them into the phase files · --json)
                                 ask [spec]        a question for the reader, answered on the page or here
                                                   (--file <q.json> asks · wait --since · answer <id> · --claim-since [--all])
@@ -6533,16 +6534,55 @@ function specEnvManual(dir, config, specArg, flags = {}) {
 // files (a tick, a result under its script, a proof's Actual and evidence) and
 // never commits, so the skill that ran it commits and says the tick was the
 // reader's. A store that will not parse is reported and nothing is applied.
-function specEnvSteps(dir, config, specArg, flags = {}) {
-  const spec = resolveSpecWithWorktree(dir, config, specArg)
+//   steps wait <spec> --since <iso> [--timeout <s>]   wait for a press in the window (phase 7)
+//   steps <spec> --claim-since <iso> [--json]          read every press in it
+//   steps <spec> --judge <id> --verdict pass|fail|problem --why "<line>"
+async function specEnvSteps(dir, config, positional, flags = {}) {
+  const sub = positional[0] === 'wait' ? 'wait' : null
+  const spec = resolveSpecWithWorktree(dir, config, sub ? positional[1] : positional[0])
   const steps = require('./env/steps.js')
   const out = reviewOutPath(dir, spec.folder)
+  const say = (line) => process.stdout.write(`spec-env steps: ${line}\n`)
+  const fail = (line) => {
+    say(line)
+    process.exitCode = 1
+  }
+  if (sub === 'wait') return specEnvStepsWait(spec, out, flags, say, fail)
   const read = steps.readSteps(out, spec.folder)
   if (read.corrupt) {
     if (flags.json) process.stdout.write(JSON.stringify({ spec: spec.folder, corrupt: true, entries: [] }, null, 2) + '\n')
     else process.stderr.write(steps.formatSteps(spec.folder, { corrupt: true }))
     process.exitCode = 1
     return
+  }
+  if (flags.claimSince) {
+    // EVERY PRESS IN THE WINDOW IS READ. Unlike two verdicts, two presses choose
+    // nothing between them: each is a step's, or a later attempt at one.
+    const window = passesSince(read.store, flags.claimSince, steps.heldEntries)
+    if (!window.usable) return say(`--claim-since ${flags.claimSince} is not a timestamp — nothing claimed`)
+    const now = steps.readSteps(out, spec.folder)
+    if (now.corrupt) return fail('the steps store is not readable JSON — nothing claimed')
+    const { store, claimed } = steps.claimEntries(now.store, window.codes, { at: new Date().toISOString() })
+    if (claimed.length) steps.writeSteps(out, store)
+    const g = spec.path ? require('./env/manual.js').guide(spec.path) || [] : []
+    const withAsk = claimed.map((e) => ({ ...e, expected: steps.expectedFor(g, e) }))
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, claimed: withAsk }, null, 2) + '\n')
+      return
+    }
+    if (!claimed.length) return say(`no press has arrived since ${flags.claimSince} — nothing claimed`)
+    process.stdout.write(steps.formatClaimed(spec.folder, withAsk))
+    return
+  }
+  if (flags.judge) {
+    const res = steps.judgeEntry(read.store, String(flags.judge), { verdict: flags.verdict, why: flags.why, at: new Date().toISOString() })
+    if (!res.ok) return fail(`${spec.folder} — ${res.reason}; nothing recorded`)
+    steps.writeSteps(out, res.store)
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ spec: spec.folder, entry: res.entry }, null, 2) + '\n')
+      return
+    }
+    return say(`${spec.folder} — ${res.entry.id} judged ${res.entry.verdict.kind}; the page shows it under the step`)
   }
   if (flags.applySteps) {
     if (!spec.path) {
@@ -6564,6 +6604,44 @@ function specEnvSteps(dir, config, specArg, flags = {}) {
     return
   }
   process.stdout.write(steps.formatSteps(spec.folder, { store: read.store }))
+}
+
+// The wait a run stopped at its steps ends on (decision 15): the review
+// wait's loop over the steps store, every press held until it is claimed.
+async function specEnvStepsWait(spec, out, flags, say, fail) {
+  const steps = require('./env/steps.js')
+  if (!flags.since) return fail('--since <iso> is required — it is the window that decides which presses are yours')
+  const timeoutMs = flags.timeout === undefined || flags.timeout === null ? null : Number(flags.timeout) * 1000
+  if (timeoutMs !== null && !Number.isFinite(timeoutMs)) return fail(`--timeout ${flags.timeout} is not a number of seconds`)
+  if (!flags.json) say(`${spec.folder} — waiting for a press sent since ${flags.since}`)
+  const heartbeatMs = resolveHeartbeatMs(flags)
+  const onHeartbeat =
+    flags.json || heartbeatMs === 0
+      ? null
+      : ({ elapsedMs }) => process.stderr.write(`spec-env steps wait: ${spec.folder} — still waiting (${Math.round(elapsedMs / 60000)}m), window since ${flags.since}\n`)
+  const result = await waitForPass(
+    () => {
+      const r = steps.readSteps(out, spec.folder)
+      return { pending: r.store, corrupt: r.corrupt }
+    },
+    flags.since,
+    { timeoutMs, onHeartbeat, heartbeatMs: heartbeatMs || WAIT_HEARTBEAT_MS, itemsOf: steps.heldEntries },
+  )
+  // Several presses in the window are not a refusal here: claiming reads them all.
+  const state = result.state === 'ambiguous' ? 'arrived' : result.state
+  const count = result.state === 'ambiguous' ? result.count : result.state === 'arrived' ? 1 : 0
+  if (flags.json) {
+    process.stdout.write(JSON.stringify({ spec: spec.folder, since: flags.since, state, count }, null, 2) + '\n')
+    return
+  }
+  if (state === 'arrived') {
+    say(`${spec.folder} — ${count === 1 ? 'a press arrived' : `${count} presses arrived`}`)
+    process.stdout.write(`  read them: skitterspec spec-env steps ${spec.folder} --claim-since ${flags.since}\n`)
+  } else if (state === 'timeout') {
+    say(`${spec.folder} — nothing sent within ${flags.timeout}s`)
+  } else {
+    fail(`--since ${flags.since} is not a timestamp — there is no window to wait in`)
+  }
 }
 
 // `spec-env manual <spec> --results <file|->`: the run-all output, pasted back.
@@ -10134,6 +10212,8 @@ async function specEnv(rest) {
     else if (args[i] === '--reshow-every') flags.reshowEvery = args[++i]
     else if (args[i] === '--since') flags.since = args[++i]
     else if (args[i] === '--timeout') flags.timeout = args[++i]
+    else if (args[i] === '--judge') flags.judge = args[++i]
+    else if (args[i] === '--why') flags.why = args[++i]
     else if (args[i] === '--drop') flags.drop = args[++i]
     else if (args[i] === '--json') flags.json = true
     else if (args[i] === '--check') flags.check = true
@@ -10382,7 +10462,7 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       specEnvManual(dir, config, positional[0], flags)
       break
     case 'steps':
-      specEnvSteps(dir, config, positional[0], flags)
+      await specEnvSteps(dir, config, positional, flags)
       break
     case 'ask':
       await specEnvAsk(dir, config, positional, flags)

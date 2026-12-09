@@ -93,7 +93,8 @@ function fenceAt(lines, i) {
   const m = FENCE_OPEN_RE.exec(lines[i])
   const indent = m[1].length
   const marker = m[2]
-  const lang = m[3].trim().split(/\s+/)[0] || ''
+  const words = m[3].trim().split(/\s+/)
+  const lang = words[0] || ''
   const body = []
   let j = i + 1
   for (; j < lines.length; j++) {
@@ -105,7 +106,8 @@ function fenceAt(lines, i) {
     const lead = lines[j].length - lines[j].trimStart().length
     body.push(lines[j].slice(Math.min(lead, indent)))
   }
-  return { block: { lang, body: body.join('\n') }, next: j }
+  // `replaced` after the language marks a script a later one replaced (phase 7).
+  return { block: { lang, body: body.join('\n'), ...(words.slice(1).some((w) => w.toLowerCase() === 'replaced') ? { replaced: true } : {}) }, next: j }
 }
 
 /**
@@ -192,8 +194,10 @@ function manualSteps(specDir, { phase = null } = {}) {
     }
     if (phase === null && (phaseIsDone(text) || phaseIsCancelled(text))) continue
     // A ```result block is a result written back from the page (phase 5's
-    // `spec-env steps --apply`), never a script to run or show as one.
-    const all = parseManualSteps(text.split('\n')).map((s) => ({ ...s, code: s.code.filter((b) => String(b.lang).toLowerCase() !== 'result') }))
+    // `spec-env steps --apply`), never a script to run or show as one; a
+    // ```text block is a message to send and a `replaced` script is history
+    // (phase 7), so neither is run either.
+    const all = parseManualSteps(text.split('\n')).map((s) => ({ ...s, code: s.code.filter(isRunnable) }))
     const open = all.map((s, i) => ({ n: i + 1, ...s })).filter((s) => !s.done)
     if (!open.length && phase === null) continue
     const parsed = parsePhase(text, name)
@@ -596,7 +600,21 @@ function stepsForRow(r) {
 // `spec-env steps --apply`: it is never a script, and is kept beside the
 // script it answers.
 
-const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result):(?:\*\*)?[ \t]*(.*)$/i
+const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result|Waiting on):(?:\*\*)?[ \t]*(.*)$/i
+
+// A message to send, its blanks written `{{Name}}` (decision 17, `PStepMessage`).
+const BLANK_RE = /\{\{\s*([^{}]+?)\s*\}\}/g
+function blanksOf(body) {
+  const seen = []
+  for (const m of String(body).matchAll(BLANK_RE)) if (!seen.includes(m[1])) seen.push(m[1])
+  return seen
+}
+
+// A fenced block a run-all script runs: not a result, not a message, not replaced.
+function isRunnable(b) {
+  const lang = String(b.lang).toLowerCase()
+  return lang !== 'result' && lang !== 'text' && !b.replaced
+}
 
 /**
  * Each step's `where`, `result` and scripts, enriched from the same lines
@@ -610,15 +628,20 @@ function guideSteps(lines) {
     const scripts = []
     let where = null
     let stepResult = null
+    let waitingOn = null
+    const messages = []
     const written = []
     for (let i = b.end; i < stop; ) {
       if (inFence[i] && FENCE_OPEN_RE.test(lines[i])) {
         const { block, next } = fenceAt(lines, i)
-        if (String(block.lang).toLowerCase() === 'result') {
+        const lang = String(block.lang).toLowerCase()
+        if (lang === 'result') {
           if (scripts.length) scripts[scripts.length - 1].written.push(block.body)
           else written.push(block.body)
+        } else if (lang === 'text') {
+          messages.push({ body: block.body, blanks: blanksOf(block.body) })
         } else {
-          scripts.push({ lang: block.lang, body: block.body, result: null, written: [] })
+          scripts.push({ lang: block.lang, body: block.body, result: null, written: [], replaced: Boolean(block.replaced) })
         }
         i = next
         continue
@@ -628,6 +651,7 @@ function guideSteps(lines) {
         const key = f[1].toLowerCase()
         const val = collapse(f[2]) || null
         if (key === 'where' && where === null) where = val
+        if (key === 'waiting on' && waitingOn === null) waitingOn = val
         if (key === 'result') {
           if (scripts.length) scripts[scripts.length - 1].result = val
           else stepResult = val
@@ -636,7 +660,9 @@ function guideSteps(lines) {
       i++
     }
     for (const s of scripts) if (s.result === null && stepResult !== null) s.result = stepResult
-    const desk = scripts.some((s) => runsIn(s, 'sh') || runsIn(s, 'ps'))
+    // A replaced script asks for nothing: the one that replaced it does.
+    for (const s of scripts) if (s.replaced) s.result = null
+    const desk = scripts.some((s) => !s.replaced && (runsIn(s, 'sh') || runsIn(s, 'ps')))
     return {
       text: b.text,
       done: b.mark === 'x',
@@ -644,6 +670,8 @@ function guideSteps(lines) {
       result: stepResult,
       // The step itself wants a result only where no script can carry one.
       wantsResult: scripts.length ? false : stepResult !== null,
+      waitingOn,
+      message: messages[0] || null,
       written,
       desk,
       scripts,

@@ -28,7 +28,21 @@ const STEPS_VERSION = 1
 const STEPS_SUFFIX = '.steps.json'
 const MAX_RESULT = 20000
 const MAX_ENTRIES = 500
-const KINDS = ['result', 'done', 'passed']
+const KINDS = ['result', 'done', 'passed', 'problem', 'sent']
+const MAX_WHY = 600
+
+// "Something went wrong" (decision 24): what the reader picks, by the step's
+// shape. A script step's three, and a person's for a message or a wait.
+const PROBLEM_REASONS = {
+  error: 'It gave an error',
+  cannot: 'I could not run it',
+  off: 'It ran, but something looks off',
+  no: 'They said no',
+  different: 'They did something different',
+  changed: 'The plan has changed',
+  other: 'Something else',
+}
+const VERDICTS = ['pass', 'fail', 'problem']
 
 function stepsPath(outPath) {
   return outPath.replace(/\.html$/, '') + STEPS_SUFFIX
@@ -76,7 +90,7 @@ function targetOf(guide, phase, step) {
  * @returns {{ ok: true, store: object, entry: object, repeat?: boolean } | { ok: false, reason: string }}
  */
 function addStepEntry(store, guide, input, { at = new Date().toISOString(), id = null } = {}) {
-  const b = input && typeof input === 'object' ? input : {}
+  let b = input && typeof input === 'object' ? input : {}
   const kind = typeof b.kind === 'string' ? b.kind : ''
   if (!KINDS.includes(kind)) return { ok: false, reason: 'a step post is a result, a Done or a Passed' }
   const phase = int(b.phase)
@@ -89,7 +103,23 @@ function addStepEntry(store, guide, input, { at = new Date().toISOString(), id =
   const stepText = t.kind === 'proof' ? oneLine(t.proof.hypothesis || 'Proof') : t.step.text
   const same = (e) => e.phase === phase && e.step === step && !e.appliedAt
 
-  if (kind === 'result') {
+  if (kind === 'problem') {
+    if (!Object.hasOwn(PROBLEM_REASONS, String(b.reason))) return { ok: false, reason: `say what went wrong: one of ${Object.keys(PROBLEM_REASONS).join(', ')}` }
+    if (b.text !== undefined && b.text !== null && typeof b.text !== 'string') return { ok: false, reason: 'what happened is text' }
+    if (typeof b.text === 'string' && b.text.length > MAX_RESULT) return { ok: false, reason: `what happened is at most ${MAX_RESULT} characters` }
+    if (t.kind === 'step' && script !== 0 && !t.step.scripts[script - 1]) return { ok: false, reason: `step ${step} has no script ${script}` }
+  } else if (kind === 'sent') {
+    if (t.kind !== 'step' || !t.step.message) return { ok: false, reason: `step ${step} has no message to send` }
+    // With script off the page posts each blank as `blank:<Name>`; fill them here.
+    if (typeof b.text !== 'string' || !b.text.trim()) {
+      b = { ...b, text: t.step.message.body.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, name) => (typeof b[`blank:${name}`] === 'string' && b[`blank:${name}`].trim() ? b[`blank:${name}`].trim() : all)) }
+    }
+    if (typeof b.text !== 'string' || !b.text.trim()) return { ok: false, reason: 'say what was sent' }
+    if (b.text.length > MAX_RESULT) return { ok: false, reason: `a message is at most ${MAX_RESULT} characters` }
+    if (/\{\{[^{}]+\}\}/.test(b.text)) return { ok: false, reason: 'fill every blank before sending' }
+    const prior = entries.find((e) => same(e) && e.kind === 'sent')
+    if (prior) return { ok: true, store, entry: prior, repeat: true }
+  } else if (kind === 'result') {
     if (typeof b.text !== 'string' || !b.text.trim()) return { ok: false, reason: 'a result needs its text' }
     if (b.text.length > MAX_RESULT) return { ok: false, reason: `a result is at most ${MAX_RESULT} characters` }
     if (t.kind === 'step') {
@@ -115,14 +145,86 @@ function addStepEntry(store, guide, input, { at = new Date().toISOString(), id =
     id: id || crypto.randomBytes(6).toString('hex'),
     phase,
     step,
-    script: kind === 'result' ? script : 0,
+    script: kind === 'result' || kind === 'problem' ? script : 0,
     kind,
-    ...(kind === 'result' ? { text: b.text.replace(/\r\n?/g, '\n') } : {}),
+    ...(kind === 'problem' ? { reason: String(b.reason) } : {}),
+    ...(typeof b.text === 'string' && b.text.trim() && kind !== 'done' && kind !== 'passed' ? { text: b.text.replace(/\r\n?/g, '\n') } : {}),
     stepText,
     at,
     appliedAt: null,
   }
   return { ok: true, store: { ...store, entries: [...entries, entry] }, entry }
+}
+
+// ── the wait (phase 7) ───────────────────────────────────────────────────────
+//
+// A run stopped at its steps waits on this store as it waits on a review
+// (decision 15). Every press is held until the agent claims it; claiming is
+// what the page shows as "read". The window decides which presses are this
+// wait's: one sent before it began is never claimed by it.
+
+/** Presses not yet claimed, as the window reads them (`code` is the id). Pure. */
+function heldEntries(store) {
+  return ((store && store.entries) || []).filter((e) => !e.claimedAt).map((e) => ({ code: e.id, at: e.at }))
+}
+
+/**
+ * Claim the presses with these ids. Pure. Unlike a verdict, several presses in
+ * one window choose nothing between them: each is a different step's, or a
+ * later attempt at the same one, and all of them are read.
+ */
+function claimEntries(store, ids, { at }) {
+  const want = new Set(ids)
+  const claimed = []
+  const entries = ((store && store.entries) || []).map((e) => {
+    if (!want.has(e.id) || e.claimedAt) return e
+    const c = { ...e, claimedAt: at }
+    claimed.push(c)
+    return c
+  })
+  return { store: { ...store, entries }, claimed }
+}
+
+/**
+ * Record the agent's judgement of one press (decision 24): pass, fail or
+ * problem, with one line of why, shown under it on the page. Pure.
+ */
+function judgeEntry(store, id, { verdict, why, at }) {
+  const entries = (store && store.entries) || []
+  const i = entries.findIndex((e) => e.id === id)
+  if (i === -1) return { ok: false, reason: `no press has id ${id}` }
+  if (!['result', 'problem', 'sent'].includes(entries[i].kind)) return { ok: false, reason: `a ${entries[i].kind} press is not judged` }
+  if (!VERDICTS.includes(verdict)) return { ok: false, reason: `a verdict is one of ${VERDICTS.join(', ')}` }
+  if (typeof why !== 'string' || !why.trim()) return { ok: false, reason: 'say why, in one line' }
+  const next = entries.slice()
+  next[i] = { ...entries[i], claimedAt: entries[i].claimedAt || at, verdict: { kind: verdict, why: oneLine(why).slice(0, MAX_WHY), at } }
+  return { ok: true, store: { ...store, entries: next }, entry: next[i] }
+}
+
+/**
+ * What a press is judged against: the good result its step or script names,
+ * and the script that produced it. Null fields where the guide has none (the
+ * step may have been done since). Pure.
+ */
+function expectedFor(guide, e) {
+  const t = targetOf(guide, e.phase, e.step)
+  if (!t) return { result: null, script: null }
+  if (t.kind === 'proof') return { result: t.proof.expected || null, script: t.proof.command || null }
+  const sc = e.script ? t.step.scripts[e.script - 1] : null
+  return { result: sc ? sc.result : t.step.result, script: sc ? sc.body : null, waitingOn: t.step.waitingOn || null }
+}
+
+/** What `--claim-since` prints: each press, its step, what it is judged against. Pure. */
+function formatClaimed(spec, claimed) {
+  const out = [`spec-env steps: ${spec} — read ${claimed.length} ${claimed.length === 1 ? 'press' : 'presses'} from the page`]
+  for (const e of claimed) {
+    const where = e.step === 0 ? `phase ${e.phase} proof` : `phase ${e.phase} step ${e.step}${e.script ? ` script ${e.script}` : ''}`
+    out.push('', `  ${e.id} · ${e.kind}${e.kind === 'problem' ? ` (${PROBLEM_REASONS[e.reason] || e.reason})` : ''} · ${where} · ${stamp(e.at)}`, `  step: ${e.stepText}`)
+    if (e.expected && e.expected.result) out.push(`  a good result: ${e.expected.result}`)
+    if (e.text) out.push('  sent:', ...e.text.split('\n').map((l) => `    ${l}`))
+    if (['result', 'problem', 'sent'].includes(e.kind)) out.push(`  judge it: skitterspec spec-env steps ${spec} --judge ${e.id} --verdict pass|fail|problem --why "<one line>"`)
+  }
+  return out.join('\n') + '\n'
 }
 
 /** Entries the agent has not applied yet, oldest first. Pure. */
@@ -161,7 +263,8 @@ function resultSpot(lines, stepN, script, stepText) {
   for (let i = b.end; i < stop; ) {
     if (inFence[i] && /^[ \t]*(`{3,}|~{3,})/.test(lines[i])) {
       const { block, next } = manual._fenceAt(lines, i)
-      scripts.push({ start: i, after: next, indent: /^[ \t]*/.exec(lines[i])[0], result: String(block.lang).toLowerCase() === 'result' })
+      // A ```text block is a message, not a script: the guide does not count it.
+      scripts.push({ start: i, after: next, indent: /^[ \t]*/.exec(lines[i])[0], result: ['result', 'text'].includes(String(block.lang).toLowerCase()) })
       i = next
     } else i++
   }
@@ -186,19 +289,24 @@ function resultSpot(lines, stepN, script, stepText) {
   return { at, indent }
 }
 
+// The record a press leaves under its step: a labelled bullet, the text as a
+// ```result block (never a script), and the agent's judgement where there is one.
 function writeResult(text, entry) {
   const lines = text.split('\n')
   const spot = resultSpot(lines, entry.step, entry.script, entry.stepText)
   if (!spot) return null
-  const f = fenceFor(entry.text)
-  const block = [
-    '',
-    `${spot.indent}- Sent from the page, ${stamp(entry.at)}:`,
-    '',
-    `${spot.indent}${f}result`,
-    ...entry.text.replace(/\n+$/, '').split('\n').map((l) => (l ? spot.indent + l : l)),
-    `${spot.indent}${f}`,
-  ]
+  const label =
+    entry.kind === 'problem'
+      ? `Problem from the page, ${stamp(entry.at)}: ${PROBLEM_REASONS[entry.reason] || entry.reason}`
+      : entry.kind === 'sent'
+        ? `Message sent, from the page, ${stamp(entry.at)}:`
+        : `Sent from the page, ${stamp(entry.at)}:`
+  const block = ['', `${spot.indent}- ${label}`]
+  if (entry.text) {
+    const f = fenceFor(entry.text)
+    block.push('', `${spot.indent}${f}result`, ...entry.text.replace(/\n+$/, '').split('\n').map((l) => (l ? spot.indent + l : l)), `${spot.indent}${f}`)
+  }
+  if (entry.verdict) block.push('', `${spot.indent}- Judged ${entry.verdict.kind}: ${entry.verdict.why}`)
   lines.splice(spot.at, 0, ...block)
   return lines.join('\n')
 }
@@ -268,7 +376,14 @@ function applySteps(specDir, outPath, specFolder, { now = new Date() } = {}) {
     if (text === null) why = `phase ${e.phase} has no file`
     else if (e.kind === 'done') next = tickStep(text, e) ?? ((why = 'the step\'s words changed since it was pressed'), null)
     else if (e.kind === 'passed') next = tickPassed(text) ?? ((why = 'the phase has no Passed box'), null)
-    else if (e.step === 0) {
+    else if (e.step === 0 && e.kind !== 'result') {
+      // A PROBLEM WITH A PROOF is kept with its evidence; it sets no field.
+      const rel = `evidence/phase-${e.phase}-${now.toISOString().slice(0, 10)}.txt`
+      fs.mkdirSync(path.join(specDir, 'evidence'), { recursive: true })
+      fs.appendFileSync(path.join(specDir, rel), `--- problem from the page ${e.at}: ${PROBLEM_REASONS[e.reason] || e.reason} ---\n${(e.text || '').replace(/\n*$/, '\n')}`)
+      files.add(path.join(specDir, rel))
+      next = text
+    } else if (e.step === 0) {
       // A PROOF'S RESULT is its evidence: the whole text in `evidence/`, and
       // its first line as `Actual`. Only a person ticks Passed.
       const day = now.toISOString().slice(0, 10)
@@ -314,6 +429,10 @@ function formatSteps(spec, { store, corrupt = false, applied = null } = {}) {
   const what = (e) =>
     e.kind === 'done'
       ? `Done: phase ${e.phase} step ${e.step}`
+      : e.kind === 'problem'
+        ? `Problem (${PROBLEM_REASONS[e.reason] || e.reason}): phase ${e.phase} ${e.step === 0 ? 'proof' : `step ${e.step}`}`
+      : e.kind === 'sent'
+        ? `Message sent: phase ${e.phase} step ${e.step}`
       : e.kind === 'passed'
         ? `Passed: phase ${e.phase} proof`
         : `Result: phase ${e.phase} ${e.step === 0 ? 'proof' : `step ${e.step}${e.script ? ` script ${e.script}` : ''}`}`
@@ -336,7 +455,14 @@ module.exports = {
   stepsPath,
   readSteps,
   writeSteps,
+  PROBLEM_REASONS,
+  VERDICTS,
   addStepEntry,
+  heldEntries,
+  claimEntries,
+  expectedFor,
+  formatClaimed,
+  judgeEntry,
   waitingEntries,
   entriesFor,
   applySteps,

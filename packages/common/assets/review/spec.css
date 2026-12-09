@@ -132,3 +132,20 @@ a.row .go { color:var(--muted);font-size:1.25em }
   .doc-wrap { grid-template-columns:200px minmax(0,1fr) 160px }
   .doc-files, .doc-toc { display:flex;position:sticky;top:16px;align-self:start }
 }
+/* Steps answered while the run waits (phase 7). */
+.vd { margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--surface-2, transparent) }
+.vd.pass { background:var(--done-tint);color:var(--done-ink) }
+.vd.fail { background:var(--fail-tint);color:var(--fail-ink) }
+.vd.problem { background:var(--wait-tint);color:var(--wait-ink) }
+.vd .muted { color:inherit;opacity:.8 }
+.ex-r.prob .t-label { color:var(--wait-ink) }
+.ex.old { opacity:.7 }
+.ex.old pre.sc { text-decoration:line-through;text-decoration-color:var(--muted) }
+.pad-in { padding:12px }
+details.wrong > summary, details.again > summary { list-style:none;cursor:pointer;display:inline-flex }
+details.wrong > summary::-webkit-details-marker, details.again > summary::-webkit-details-marker { display:none }
+details.wrong[open] > summary, details.again[open] > summary { margin-bottom:8px }
+.opt.sm { padding:8px 12px }
+.wait { border:1px solid var(--wait);background:var(--wait-tint);color:var(--wait-ink);border-radius:12px;padding:12px }
+.chip.wait { background:var(--wait-tint);color:var(--wait-ink) }
+pre.sc mark { background:var(--wait-tint);color:var(--wait-ink);border-radius:3px;padding:0 2px }

@@ -95,6 +95,37 @@ question, numbered `q1`, `q2`, with its options.
    `answer` the reader's note or own words. A batch with questions still open
    waits again on the **same** `--since`.
 
+## Steps sent from the page
+
+A run stopped at its manual steps waits on them as it waits on a review
+(`/spec-next`, *Manual steps*). The reader works them on the Steps tab, and
+each result, Done, problem or sent message wakes the run.
+
+1. Note the moment, and run
+   `skitterspec spec-env steps wait <spec> --since <since>` as above: watched,
+   no timeout, the turn ended. The review wait for the stop's page runs beside
+   it, on its own `--since`.
+2. On waking, read every press in the window:
+   `skitterspec spec-env steps <spec> --claim-since <since>`. Several presses
+   choose nothing between them, so all are read; the page shows each as read.
+3. **Judge each result, problem and sent message** against the
+   `a good result` line it prints, and record it in one line the reader can
+   act on:
+   `skitterspec spec-env steps <spec> --judge <id> --verdict pass|fail|problem --why "<line>"`.
+   `fail` is the change not doing what the spec promised: say what you will
+   do about it. `problem` is the step itself being wrong, for this reader or
+   at all (a pasted error is a problem, not a fail): write the fix into the
+   phase file, a replacement script under the old one with the old one marked
+   `replaced`, and say so. A step found mid-run goes into the phase file too,
+   never only into the chat. A Done press needs no verdict.
+4. Apply and commit: `spec-env steps <spec> --apply`, then commit what it
+   names as `docs(spec): steps from the page — <spec>`. With steps still open,
+   wait again on a **new** `--since`; with none, carry on with the phase.
+
+Its banner is the question banner's shape, headed
+`## ⏸ Steps waiting: <N> open` and pointing at the Steps tab
+(`?tab=steps`), with the steps numbered as `spec-env manual` lists them.
+
 ## A reply typed in the tab
 
 The reader may answer here instead. Record it before acting on it, so the page

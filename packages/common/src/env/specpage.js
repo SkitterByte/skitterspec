@@ -161,30 +161,110 @@ function hidden(fields) {
     .join('')
 }
 
+const PROBLEM_SCRIPT = ['error', 'cannot', 'off']
+const PROBLEM_PERSON = ['no', 'different', 'changed']
+
+// Where a sent press stands (decision 25): sent, then read by the agent, then
+// its verdict. A draft is the browser's alone, so the page script marks it.
+function stateHtml(e) {
+  if (e.verdict) {
+    const word = { pass: 'Pass.', fail: 'Fail.', problem: 'Not a fail.' }[e.verdict.kind] || ''
+    return `<p class="vd ${esc(e.verdict.kind)}"><strong>${word}</strong> ${esc(e.verdict.why)} <span class="small muted">The agent, ${esc(when(e.verdict.at))}</span></p>`
+  }
+  if (e.claimedAt) return `<p class="small muted">Read by the agent ${esc(when(e.claimedAt))}; it is checking it.</p>`
+  return '<p class="small muted">Sent. The agent reads it when its run next looks.</p>'
+}
+
 function sentHtml(entries) {
+  const { PROBLEM_REASONS } = require('./steps.js')
   return entries
-    .filter((e) => e.kind === 'result')
-    .map(
-      (e) =>
-        `<div class="ex-r"><span class="t-label">Result, sent ${esc(when(e.at))}${e.appliedAt ? (e.skipped ? ', not written back' : ', written to the spec') : ''}</span>` +
-        `<pre class="sent">${esc(e.text)}</pre></div>`,
-    )
+    .filter((e) => e.kind === 'result' || e.kind === 'problem')
+    .map((e) => {
+      const head =
+        e.kind === 'problem'
+          ? `Problem, sent ${esc(when(e.at))}: ${esc((PROBLEM_REASONS[e.reason] || e.reason).toLowerCase())}`
+          : `Result, sent ${esc(when(e.at))}${e.appliedAt ? (e.skipped ? ', not written back' : ', written to the spec') : ''}`
+      return `<div class="ex-r${e.kind === 'problem' ? ' prob' : ''}"><span class="t-label">${head}</span>${e.text ? `<pre class="sent">${esc(e.text)}</pre>` : ''}${stateHtml(e)}</div>`
+    })
     .join('')
 }
 
-function resultForm({ action, phase, step, script, sent }) {
+function draftKey(action, phase, step, script) {
+  return `${action}#${phase}.${step}.${script}`
+}
+
+function resultForm({ action, phase, step, script }) {
   const id = `r-${phase}-${step}-${script}`
   return (
-    `<form class="ex-r stack g8" method="post" action="${esc(action)}">${hidden({ phase, step, script, kind: 'result' })}` +
-    `<label class="t-label" for="${id}">${sent ? 'Send a new result' : 'Result'}</label>` +
-    `<textarea class="in mono" id="${id}" name="text" rows="3" maxlength="20000" required placeholder="Paste what it printed"></textarea>` +
-    `<div class="line"><button class="btn pri" type="submit">Send result</button></div>` +
+    `<form class="stack g8" method="post" action="${esc(action)}">${hidden({ phase, step, script, kind: 'result' })}` +
+    `<div class="line"><label class="t-label" for="${id}">Result</label><span class="small muted push" data-draft-note hidden>Draft, on this device</span></div>` +
+    `<textarea class="in mono" id="${id}" name="text" rows="3" maxlength="20000" required placeholder="Paste what it printed" data-draft="${esc(draftKey(action, phase, step, script))}"></textarea>` +
+    `<div class="line"><button class="btn" type="button" data-paste hidden>Paste</button><button class="btn pri" type="submit">Send result</button></div>` +
     `<p class="small muted">${STEP_RESULT_NOTE}</p></form>`
   )
 }
 
+// "Something went wrong" (decision 24), on every step that sends something
+// back. A plain form under a disclosure, so it works with script off.
+function problemForm({ action, phase, step, script, person = false }) {
+  const { PROBLEM_REASONS } = require('./steps.js')
+  const id = `w-${phase}-${step}-${script}`
+  const reasons = (person ? PROBLEM_PERSON : PROBLEM_SCRIPT)
+    .map((k, i) => `<label class="opt sm"><input type="radio" name="reason" value="${k}"${i === 0 ? ' checked' : ''}><span class="r" aria-hidden="true"></span><div>${esc(PROBLEM_REASONS[k])}</div></label>`)
+    .join('')
+  return (
+    `<details class="wrong"><summary class="btn quiet">Something went wrong</summary>` +
+    `<form class="stack g8" method="post" action="${esc(action)}">${hidden({ phase, step, script, kind: 'problem' })}` +
+    `<fieldset class="stack g8"><legend class="t-label">What went wrong?</legend>${reasons}</fieldset>` +
+    `<label class="t-label" for="${id}">${person ? 'Say what happened' : 'Paste the error, or say what happened'}</label>` +
+    `<textarea class="in mono" id="${id}" name="text" rows="3" maxlength="20000" data-draft="${esc(draftKey(action, phase, step, `w${script}`))}"></textarea>` +
+    `<button class="btn pri" type="submit">Send problem</button>` +
+    `<p class="small muted">The agent stops and looks at this first. The step stays open.</p></form></details>`
+  )
+}
+
+// A sent result is read-only (decision 25); another is one press away.
+function againHtml(args, sent) {
+  return sent
+    ? `<details class="again"><summary class="btn">Send a new result</summary>${resultForm(args)}</details>`
+    : resultForm(args)
+}
+
 function goodHtml(text) {
   return text ? `<div class="ex-g"><span class="t-label">A good result</span><div>${inline(text)}</div></div>` : ''
+}
+
+// A message to send (decision 17, 27, `PStepMessage`): each blank a field,
+// the preview filled as they are typed, and "I have sent it" posting the
+// filled text. With script off the fields still post and the server fills it.
+function messageHtml(p, s, entries, action) {
+  const m = s.message
+  const sent = entries.filter((e) => e.kind === 'sent').pop()
+  if (sent) {
+    return (
+      `<section class="ex"><div class="ex-h"><strong>What you sent</strong><span class="small muted">${esc(when(sent.at))}</span>` +
+      '<button class="btn push" type="button" data-copy hidden>Copy again</button></div>' +
+      `<pre class="sc">${esc(sent.text || '')}</pre></section>`
+    )
+  }
+  const preview = esc(m.body).replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, name) => `<mark data-b="${name}">${name}</mark>`)
+  const fields = m.blanks
+    .map((b, i) => `<div class="stack g4"><label class="t-label" for="b-${p.n}-${s.n}-${i}">${esc(b)}</label><input class="in mono" id="b-${p.n}-${s.n}-${i}" name="blank:${esc(b)}" required data-blank="${esc(b)}"></div>`)
+    .join('')
+  const count = m.blanks.length ? `<p class="small muted" data-blank-count>Fill in ${m.blanks.length === 1 ? 'the blank' : `the ${m.blanks.length} blanks`}, copy, send it.</p>` : ''
+  return (
+    `<form class="ex stack g8" method="post" action="${esc(action)}" data-message>${hidden({ phase: p.n, step: s.n, kind: 'sent' })}` +
+    `<div class="stack g8 pad-in">${count}${fields}</div>` +
+    '<div class="ex-h"><strong>Message</strong><span class="lang">text</span><button class="btn push" type="button" data-copy data-needs-blanks hidden>Copy message</button></div>' +
+    `<pre class="sc">${preview}</pre>` +
+    `<div class="pad-in"><button class="btn pri full" type="submit" data-needs-blanks>I have sent it</button></div></form>`
+  )
+}
+
+// `Waiting on: the CTO — the records are added`: who, and what to press for.
+function waitingParts(text) {
+  const [who, what] = String(text).split(/\s+[—–-]\s+/)
+  return { who: who.trim(), what: what ? what.trim() : null }
 }
 
 // One open step's screen. Pure.
@@ -195,25 +275,58 @@ function stepScreen(p, s, entries, action) {
   if (s.where) facts.push(`<dt>Where</dt><dd>${inline(s.where)}</dd>`)
   if (facts.length) parts.push(`<dl class="wd">${facts.join('')}</dl>`)
   if (s.desk) parts.push('<p class="line"><span class="chip">At the desk</span><span class="small muted">It runs a shell script, so a terminal is easier than a phone.</span></p>')
+  const sentMsg = entries.some((e) => e.kind === 'sent')
+  if (s.message) parts.push(messageHtml(p, s, entries, action))
   s.scripts.forEach((sc, k) => {
     const script = k + 1
-    const mine = entries.filter((e) => e.kind === 'result' && e.script === script)
+    const mine = entries.filter((e) => (e.kind === 'result' || e.kind === 'problem') && e.script === script)
+    if (sc.replaced) {
+      parts.push(
+        `<section class="ex old"><div class="ex-h"><span class="lang">${esc(labelOf(sc.lang))}</span><span class="chip push">Replaced</span></div>` +
+          `<pre class="sc">${esc(sc.body)}</pre>${sentHtml(mine)}</section>`,
+      )
+      return
+    }
+    const args = { action, phase: p.n, step: s.n, script }
     parts.push(
-      `<section class="ex">${copyBlock(sc.body, labelOf(sc.lang), s.scripts.length > 1 ? `Script ${script}` : '')}` +
-        (sc.result !== null ? goodHtml(sc.result) + sentHtml(mine) + resultForm({ action, phase: p.n, step: s.n, script, sent: mine.length > 0 }) : '') +
+      `<section class="ex">${copyBlock(sc.body, labelOf(sc.lang), s.scripts.filter((x) => !x.replaced).length > 1 ? `Script ${script}` : '')}` +
+        (sc.result !== null
+          ? goodHtml(sc.result) + sentHtml(mine) + `<div class="ex-r stack g8">${againHtml(args, mine.some((e) => e.kind === 'result'))}${problemForm(args)}</div>`
+          : '') +
         '</section>',
     )
   })
   if (s.wantsResult) {
-    const mine = entries.filter((e) => e.kind === 'result' && e.script === 0)
-    parts.push(`<section class="ex">${goodHtml(s.result)}${sentHtml(mine)}${resultForm({ action, phase: p.n, step: s.n, script: 0, sent: mine.length > 0 })}</section>`)
+    const mine = entries.filter((e) => (e.kind === 'result' || e.kind === 'problem') && e.script === 0)
+    const args = { action, phase: p.n, step: s.n, script: 0 }
+    parts.push(`<section class="ex">${goodHtml(s.result)}${sentHtml(mine)}<div class="ex-r stack g8">${againHtml(args, mine.some((e) => e.kind === 'result'))}${problemForm(args)}</div></section>`)
+  }
+  const stepProblems = entries.filter((e) => e.kind === 'problem' && e.script === 0)
+  const person = Boolean(s.message || s.waitingOn)
+  if (person && !s.wantsResult) {
+    if (stepProblems.length) parts.push(`<section class="ex">${sentHtml(stepProblems)}</section>`)
   }
   const done = entries.find((e) => e.kind === 'done')
-  parts.push(
-    done
-      ? `<p class="state">Marked done ${esc(when(done.at))}. ${done.appliedAt ? (done.skipped ? `Not ticked: ${esc(done.skipped)}.` : 'Ticked in the spec.') : 'The agent ticks it in the spec on its next run.'}</p>`
-      : `<form method="post" action="${esc(action)}">${hidden({ phase: p.n, step: s.n, kind: 'done' })}<button class="btn pri full" type="submit">Done</button></form>`,
-  )
+  let doneLabel = 'Done'
+  if (s.waitingOn) {
+    const w = waitingParts(s.waitingOn)
+    const since = entries.find((e) => e.kind === 'sent')
+    if (!done && (!s.message || sentMsg)) {
+      parts.push(
+        `<div class="wait stack g4"><div class="line"><span class="chip wait">Waiting</span><strong>Waiting on ${inline(w.who)}</strong></div>` +
+          (since ? `<p class="small muted">You sent the message ${esc(when(since.at))}.</p>` : '') +
+          `<p class="small muted">${w.what ? `When ${esc(w.what.replace(/^./, (c) => c.toLowerCase()))}, press this.` : 'When it has happened, press this.'}</p></div>`,
+      )
+    }
+    doneLabel = w.what ? w.what.replace(/^./, (c) => c.toUpperCase()) : 'This has happened'
+  }
+  if (done) {
+    parts.push(`<p class="state">Marked done ${esc(when(done.at))}. ${done.appliedAt ? (done.skipped ? `Not ticked: ${esc(done.skipped)}.` : 'Ticked in the spec.') : 'The agent ticks it in the spec on its next run.'}</p>`)
+  } else if (!(s.message && s.waitingOn && !sentMsg)) {
+    // A message step that waits on someone offers its wait only once it is sent.
+    parts.push(`<form method="post" action="${esc(action)}">${hidden({ phase: p.n, step: s.n, kind: 'done' })}<button class="btn ${s.message && !sentMsg ? '' : 'pri '}full" type="submit">${esc(doneLabel)}</button></form>`)
+  }
+  if (person && !done) parts.push(problemForm({ action, phase: p.n, step: s.n, script: 0, person: true }))
   return parts.join('')
 }
 
@@ -230,11 +343,12 @@ function proofScreen(p, proof, entries, action) {
     )
   }
   const results = entries.filter((e) => e.kind === 'result')
+  const args = { action, phase: p.n, step: 0, script: 0 }
   parts.push(
     `<section class="ex">${proof.command ? copyBlock(proof.command, 'command', 'Run it') : ''}${goodHtml(proof.expected)}` +
       (proof.actual ? `<div class="ex-r"><span class="t-label">Actual, in the spec</span><div>${inline(proof.actual)}</div>${proof.evidence ? `<div class="small muted">${inline(proof.evidence)}</div>` : ''}</div>` : '') +
-      sentHtml(results) +
-      resultForm({ action, phase: p.n, step: 0, script: 0, sent: results.length > 0 }) +
+      sentHtml(entries) +
+      `<div class="ex-r stack g8">${againHtml(args, results.length > 0)}${problemForm(args)}</div>` +
       '</section>',
   )
   const passed = entries.find((e) => e.kind === 'passed')
@@ -344,17 +458,71 @@ function stepsPane(guide, store, { action, focus = null, error = null, corrupt =
   return parts.join('')
 }
 
-// Copy, and nothing else (decision 26): shown only where the clipboard can be
-// written, which plain HTTP on the LAN cannot. It copies the script as written.
+// The spec page's only script (decision 26): Copy, Paste and drafts, and a
+// message's blanks filling its preview (decision 27). Dependency-free, and
+// none of it is needed: every box and button is a plain form control. Copy
+// and Paste show only where the clipboard can be reached, which plain HTTP on
+// the LAN cannot. A draft lives in this browser's localStorage, keyed by spec,
+// step and script, until it is sent; it does not cross devices.
 const COPY_SCRIPT = `<script>
 (function () {
-  if (!navigator.clipboard || !window.isSecureContext) return
-  document.querySelectorAll('[data-copy]').forEach(function (b) {
-    b.hidden = false
-    b.addEventListener('click', function () {
-      var pre = b.closest('.ex-h').nextElementSibling
-      navigator.clipboard.writeText(pre ? pre.textContent : '').then(function () { b.textContent = 'Copied' }, function () { b.textContent = 'Copy failed' })
+  var clip = navigator.clipboard && window.isSecureContext
+  if (clip) {
+    document.querySelectorAll('[data-copy]').forEach(function (b) {
+      b.hidden = false
+      b.addEventListener('click', function () {
+        var pre = b.closest('.ex-h').nextElementSibling
+        navigator.clipboard.writeText(pre ? pre.textContent : '').then(function () { b.textContent = 'Copied' }, function () { b.textContent = 'Copy failed' })
+      })
     })
+  }
+  if (clip && navigator.clipboard.readText) {
+    document.querySelectorAll('[data-paste]').forEach(function (b) {
+      b.hidden = false
+      b.addEventListener('click', function () {
+        var box = b.closest('form').querySelector('textarea')
+        navigator.clipboard.readText().then(function (t) { box.value = t; box.dispatchEvent(new Event('input')) }, function () { b.textContent = 'Paste failed' })
+      })
+    })
+  }
+  var store = null
+  try { store = window.localStorage } catch (e) {}
+  document.querySelectorAll('textarea[data-draft]').forEach(function (box) {
+    if (!store) return
+    var key = 'skitterspec:draft:' + box.getAttribute('data-draft')
+    var note = box.closest('form').querySelector('[data-draft-note]')
+    var saved = store.getItem(key)
+    if (saved && !box.value) {
+      box.value = saved
+      if (note) note.hidden = false
+      var d = box.closest('details')
+      if (d) d.open = true
+    }
+    box.addEventListener('input', function () {
+      if (box.value) store.setItem(key, box.value)
+      else store.removeItem(key)
+      if (note) note.hidden = !box.value
+    })
+    box.closest('form').addEventListener('submit', function () { store.removeItem(key) })
+  })
+  document.querySelectorAll('form[data-message]').forEach(function (f) {
+    var inputs = f.querySelectorAll('[data-blank]')
+    var gated = f.querySelectorAll('[data-needs-blanks]')
+    var count = f.querySelector('[data-blank-count]')
+    function fill() {
+      var left = 0
+      inputs.forEach(function (i) {
+        var v = i.value.trim()
+        if (!v) left++
+        f.querySelectorAll('mark').forEach(function (m) {
+          if (m.getAttribute('data-b') === i.getAttribute('data-blank')) m.textContent = v || i.getAttribute('data-blank')
+        })
+      })
+      gated.forEach(function (b) { b.disabled = left > 0 })
+      if (count && inputs.length) count.textContent = left ? 'Fill in ' + left + ' of ' + inputs.length + (inputs.length === 1 ? ' blank' : ' blanks') + '. Copy and Sent turn on when every blank is filled.' : 'Every blank is filled.'
+    }
+    inputs.forEach(function (i) { i.addEventListener('input', fill) })
+    fill()
   })
 })()
 </script>`

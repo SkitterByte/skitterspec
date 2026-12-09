@@ -407,6 +407,14 @@ named in `Notes` with its reason, and is asked about like any open step.
 Then list only what is still open. `nothing waiting from the page` says
 nothing in the report.
 
+**Where the page is served, the stop waits on the steps as well.** After
+the render, start the steps wait beside the review wait and end the turn
+under the steps banner: each result sent from the page wakes the run, which
+judges it, says on the page whether it passed, and waits again until the
+steps are done. The loop and the banner are in
+`.claude/skills/spec-diff/ask-wait.md`, *Steps sent from the page*. A
+`file://` page starts no wait.
+
 **The operator's next message is the answer** — "all done", "step 5 failed:
 …", or the run-all output pasted back.
 
