@@ -772,16 +772,20 @@ const ABOUT_LABELS = { summary: 'Summary', spec: 'Spec', history: 'History', rev
 
 /**
  * The turn the page opens on, or null for today's page. Pure. Only a turn
- * that was read and still has a current item counts: no turn, a turn that
- * will not parse, and a turn with nothing left are all today's page
- * (decision 3), so a reader is never stranded on a turn the engine cannot
- * vouch for.
+ * that was read and lists at least one item counts: no turn, and a turn that
+ * will not parse, are today's page (decision 3), so a reader is never
+ * stranded on a turn the engine cannot vouch for. A turn with nothing left
+ * opens on "That's everything for now" (phase 2).
  */
 function openTurn(read) {
   if (!read || read.corrupt || !read.store || !Array.isArray(read.store.items)) return null
   const t = read.store
-  return t.items.some((i) => i && i.state === 'current') ? t : null
+  return t.items.some((i) => i && typeof i === 'object') ? t : null
 }
+
+// The reader's answer is with the agent: the engine's `turnStatus` says so.
+const IN_FLIGHT = ['sent', 'picked-up', 'replying', 'not-picked-up']
+const inFlight = (status) => Boolean(status && IN_FLIGHT.includes(status.state))
 
 /** Where the turn is: `{ n, of, item }` for its current item, or null. Pure. */
 function turnPlace(turn) {
@@ -828,12 +832,19 @@ function agentMessageHtml(turn) {
   )
 }
 
-function turnBarHtml(turn) {
+// While an answer is in flight the item it answers reads Sent, the agent gets
+// its own blue segment after it, and every later item "May change" (`TWait`).
+function turnBarHtml(turn, status = null) {
+  const waiting = inFlight(status)
   const items = turn.items
     .map((i, k) => {
-      const cls = i.state === 'done' ? 'dn' : i.state === 'current' ? 'on' : ''
-      const sub = i.state === 'done' ? 'Done' : esc(i.title)
-      return `<li class="${cls}"${i.state === 'current' ? ' aria-current="step"' : ''}>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}${i.new ? '<span class="new">New</span>' : ''}<span>${sub}</span></li>`
+      const sent = waiting && i.state === 'current'
+      const cls = i.state === 'done' || sent ? 'dn' : i.state === 'current' ? 'on' : ''
+      const sub = sent ? 'Sent' : i.state === 'done' ? 'Done' : waiting ? 'May change' : esc(i.title)
+      const li = `<li class="${cls}"${i.state === 'current' && !sent ? ' aria-current="step"' : ''}>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}${i.new && !waiting ? '<span class="new">New</span>' : ''}<span>${sub}</span></li>`
+      if (!sent) return li
+      const said = status.state === 'not-picked-up' ? 'Not picked up' : 'Reading your answer'
+      return li + `<li class="wt2" aria-current="step">${esc(turn.by || 'The agent')}<span>${said}</span></li>`
     })
     .join('')
   return `<ol class="stp" aria-label="This turn">${items}</ol>`
@@ -851,8 +862,85 @@ function doneItemHtml(i, k) {
   )
 }
 
-function laterItemHtml(i, k) {
-  return `<div class="lat"><b>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}</b>${esc(i.title)}<span>after step ${k}</span></div>`
+function laterItemHtml(i, k, mayChange = false) {
+  return `<div class="lat"><b>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}</b>${esc(i.title)}<span>${mayChange ? 'may change' : `after step ${k}`}</span></div>`
+}
+
+/** How long, as the Waiting box says it: `40s`, `3m`, `2h`. Pure. */
+function forWords(ms) {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m`
+  return `${Math.floor(s / 3600)}h`
+}
+
+const WARN = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 1.5 13.5h13z"/><line x1="8" y1="6.5" x2="8" y2="9.5"/><line x1="8" y1="11.7" x2="8" y2="11.8"/></svg>'
+
+/**
+ * WaitingForAgent (`TWait`), or NotPickedUp (`TNotPicked`) in amber. Every
+ * word of state is the engine's (decision 6): the stage from `turnStatus`,
+ * the reason and the resume command from `unreadWords`. Pure.
+ */
+function waitingHtml(turn, status, { spec, unread = null, now = Date.now() } = {}) {
+  const by = turn.by || 'the agent'
+  const amber = status.state === 'not-picked-up'
+  const picked = status.state === 'picked-up' || status.state === 'replying'
+  const stage = (cls, name, sub, attrs = '') => `<li class="${cls}">${name}<span${attrs}>${sub}</span></li>`
+  const track =
+    '<ol class="trk">' +
+    stage('dn', 'Sent', esc(when(status.sentAt))) +
+    stage(picked ? 'dn' : '', 'Picked up', picked ? esc(when(status.since)) : amber ? 'not yet' : '') +
+    (status.state === 'replying'
+      ? stage('on', 'Replying', `for ${forWords(now - Date.parse(status.since))}`, ` data-since="${esc(status.since)}"`)
+      : stage('', 'Replying', '')) +
+    '</ol>'
+  const parts = [track]
+  if (amber) {
+    const u = unread || { text: 'Your answer is saved. Skitterspec cannot tell whether an agent is open on it.', resume: `/spec-resume ${spec}` }
+    parts.push(`<p>${esc(u.text)}</p>`)
+    // No agent at all: the same command starts one, from a new session.
+    const cmd = u.resume || (u.because === 'no-agent' ? `/spec-resume ${spec}` : null)
+    if (cmd) parts.push(`<section class="ex">${copyBlock(cmd, u.resume ? 'in its tab' : 'in a new session in this project')}</section>`)
+  } else {
+    parts.push(`<p class="muted">You answered “${esc(status.item.title)}”. The next item opens when ${esc(by)} replies, and it may change because of your answer.</p>`)
+  }
+  parts.push('<p><a class="btn" href="?tab=turn" data-refresh>Refresh</a></p>')
+  const head = amber ? `${WARN}Sent, but not picked up` : `<span class="live"></span>Waiting for ${esc(by)}`
+  const sig = `${turn.turn || ''}|${status.state}`
+  return `<section class="wt${amber ? ' amb' : ''}" role="status" data-poll="${esc(encodeURIComponent(spec))}/turn" data-sig="${esc(sig)}"><h2>${head}</h2>${parts.join('')}</section>`
+}
+
+// The agent's reply to the last item: one line when nothing changed
+// (`TTurn2`), the reply on top when the plan did (`TChanged`).
+function replyHtml(turn) {
+  const r = turn.reply
+  if (!r || !r.text) return ''
+  const by = esc(turn.by || 'The agent')
+  if (r.changed) return `<div class="chg"><b>${by} replied, and changed the plan.</b> ${inline(r.text)}<p class="small muted">${esc(when(r.at))}</p></div>`
+  return `<div class="vd read">${TICK}<div><b>${by} has your answer.</b> ${inline(r.text)} <span class="small muted">${esc(when(r.at))}</span></div></div>`
+}
+
+// The turn is over (`TDone`): what was done, what the agent is doing, and
+// the next spec on this server that needs the reader.
+function turnDoneHtml(turn, { nextUp = null } = {}) {
+  const by = esc(turn.by || 'The agent')
+  const parts = ['<h2 class="t-head">That’s everything for now</h2>']
+  parts.push(`<p class="muted">${turn.reply && turn.reply.text ? `${inline(turn.reply.text)} ` : ''}${by} is carrying on with the work.</p>`)
+  turn.items.forEach((i, k) => {
+    if (i.state === 'done') parts.push(doneItemHtml(i, k))
+  })
+  if (nextUp) {
+    const more = nextUp.more ? `, then ${nextUp.more} more` : ''
+    parts.push(
+      '<section class="stack g8"><h2 class="t-head">Next for you</h2>' +
+        `<div class="list"><a class="row" href="${esc(encodeURIComponent(nextUp.spec))}"><div class="b"><strong class="mono">${esc(nextUp.spec)}</strong>` +
+        `<span><b>${esc(TYPE_WORDS[nextUp.type] || nextUp.type)}</b>${esc(more)}: ${esc(nextUp.title)}</span></div><span class="go" aria-hidden="true">›</span></a></div>` +
+        `<p><a class="btn pri" href="${esc(encodeURIComponent(nextUp.spec))}">Open it</a></p></section>`,
+    )
+  } else {
+    parts.push('<p class="small muted">Nothing else on this project is waiting on you.</p>')
+  }
+  return parts.join('')
 }
 
 // Every form in the current item comes back to the turn, not to the tab it
@@ -901,29 +989,76 @@ function currentItemHtml(item, data) {
 }
 
 /**
- * The turn view (`TTurn`, `TTurn2`, `TTurn3`). `turn` is one `openTurn`
- * accepted. Pure.
+ * The turn view. `turn` is one `openTurn` accepted; `data.status` is the
+ * engine's `turnStatus`, `data.unread` its `unreadWords`, `data.nextUp` the
+ * next spec that needs the reader. Pure. Four states:
+ *
+ * - **open** (`TTurn`, `TTurn2`, `TChanged`): the agent's message, or its
+ *   reply once it has answered one, the bar, done lines, the current item
+ *   open, later lines;
+ * - **waiting** (`TWait`, `TNotPicked`): the answer is with the agent, so
+ *   nothing is a form, later items "may change", and the page polls;
+ * - **done** (`TDone`): nothing is current.
  */
 function turnPane(turn, data = {}) {
   const at = turnPlace(turn)
+  const status = data.status || null
+  const waiting = Boolean(at) && inFlight(status)
   const parts = []
   if (data.error) parts.push(`<p class="state fail" role="alert">${esc(data.error)}</p>`)
+  if (!at) return parts.join('') + turnDoneHtml(turn, data)
   if (data.stepsCorrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
-  parts.push(agentMessageHtml(turn), turnBarHtml(turn))
+  const reply = waiting ? '' : replyHtml(turn)
+  // The message leads until the agent has replied; after that the reply is
+  // its latest word, and the message stays one press away.
+  if (!reply) parts.push(agentMessageHtml(turn))
+  else if (turn.reply.changed) parts.push(reply)
+  parts.push(turnBarHtml(turn, waiting ? status : null))
   turn.items.forEach((i, k) => {
     if (i.state === 'done') parts.push(doneItemHtml(i, k))
   })
-  if (at) {
+  if (reply && !turn.reply.changed) parts.push(reply)
+  if (waiting) {
+    parts.push(waitingHtml(turn, status, data))
+  } else {
     parts.push(
       `<section class="stack g16" aria-label="Now"><div class="line"><span class="chip needs">${at.n} of ${at.of}, ${esc(TYPE_WORDS[at.item.type] || at.item.type)}</span>` +
         (at.item.new ? '<span class="chip">New</span>' : '') +
         `</div>${backToTurn(currentItemHtml(at.item, data))}</section>`,
     )
   }
-  const later = turn.items.map((i, k) => (i.state === 'later' ? laterItemHtml(i, k) : '')).join('')
+  const later = turn.items.map((i, k) => (i.state === 'later' ? laterItemHtml(i, k, waiting) : '')).join('')
   if (later) parts.push(`<div>${later}</div>`)
+  if (waiting) parts.push(`<p class="small muted">You can leave this page. The spec goes back to Needs you when ${esc(turn.by || 'the agent')} replies.</p>`)
+  if (reply) parts.push(`<details><summary>${esc(turn.by || 'The agent')}’s message</summary>${agentMessageHtml(turn)}</details>`)
   return parts.join('')
 }
+
+// THE ONLY SCRIPT THE TURN ADDS (decision 5), and only while an answer is in
+// flight: poll the served turn every few seconds and reload when its number
+// or the stage changes, and count the Replying time up. Dependency-free; with
+// script off, or a poll that fails, the Refresh link does the same by hand.
+const TURN_SCRIPT = `<script>
+(function () {
+  var box = document.querySelector('[data-poll]')
+  if (!box || !window.fetch) return
+  var refresh = box.querySelector('[data-refresh]')
+  if (refresh) refresh.hidden = true
+  var since = box.querySelector('[data-since]')
+  if (since) setInterval(function () {
+    var s = Math.max(0, Math.round((Date.now() - Date.parse(since.getAttribute('data-since'))) / 1000))
+    since.textContent = 'for ' + (s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h')
+  }, 1000)
+  var sig = box.getAttribute('data-sig')
+  setInterval(function () {
+    fetch(box.getAttribute('data-poll'), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null }).then(function (j) {
+      if (!j) { if (refresh) refresh.hidden = false; return }
+      var now = (j.turn ? j.turn.turn : '') + '|' + (j.status ? j.status.state : '')
+      if (now !== sig) location.reload()
+    }, function () { if (refresh) refresh.hidden = false })
+  }, 3000)
+})()
+</script>`
 
 // ── what the page reads ──────────────────────────────────────────────────────
 
@@ -1036,7 +1171,7 @@ ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 ${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}>
 ${lead}${body}
-</main>${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}
+</main>${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${tab === 'turn' && /data-poll=/.test(body) ? '\n' + TURN_SCRIPT : ''}
 ${liveScript({ spec })}
 </body>
 </html>
@@ -1085,6 +1220,7 @@ module.exports = {
   backToTurnHtml,
   turnPane,
   turnCss,
+  forWords,
   phaseList,
   TABS,
   AWAY_MS,

@@ -722,12 +722,71 @@ function specAgentLinkFor(dir, config, spec, { host = null } = {}) {
 }
 
 /**
+ * Who is on a spec, from the hub's heartbeats (feat-agent-names): an agent,
+ * null for "none is on it", undefined for cannot tell. Never throws.
+ */
+function agentOnSpec(dir, spec) {
+  try {
+    const { readBeats, joinAgents } = require('../hub/agents.js')
+    const { hubStateDir } = require('../hub/server.js')
+    const row = { repo: dir, worktree: spec.worktreePath || null, spec: spec.folder }
+    joinAgents({ groups: { one: [row] } }, readBeats(hubStateDir()), new Date())
+    return row.agent
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * A spec's turn as the page and its poll read it: the turn, where the
+ * reader's answer has got to (`turnStatus`), and, only when nobody picked it
+ * up, why in words (`unreadWords`). A turn that will not parse is `corrupt`
+ * and carries nothing else. Never throws.
+ */
+function turnStateFor(dir, spec, { now = Date.now() } = {}) {
+  const t = require('./turn.js')
+  const out = reviewOutPath(dir, spec.folder, null)
+  const read = t.readTurn(out, spec.folder)
+  if (read.corrupt || !read.store) return { read, status: null, unread: null }
+  let status = null
+  try {
+    status = t.turnStatus(read.store, t.turnContext(out, spec.folder, spec.path || null), t.readWaits(out), { now })
+  } catch {
+    status = null
+  }
+  const unread = status && status.state === 'not-picked-up' ? t.unreadWords(agentOnSpec(dir, spec), spec.folder) : null
+  return { read, status, unread }
+}
+
+/**
+ * The next spec on this server that needs the reader, for a turn that is
+ * over (`TDone`): the one whose current item has waited longest. null when
+ * none does, or none can be read. `folders` lists the server's specs.
+ */
+function nextUpFor(dir, folders, except) {
+  const t = require('./turn.js')
+  let best = null
+  for (const folder of folders || []) {
+    if (folder === except) continue
+    try {
+      const read = t.readTurn(reviewOutPath(dir, folder, null), folder)
+      if (read.corrupt || !read.store) continue
+      const sum = t.turnSummary(read.store, null)
+      if (!sum || !sum.current) continue
+      const at = String(read.store.posted || '')
+      if (!best || at < best.at) best = { spec: folder, type: sum.current.type, title: sum.current.title, more: sum.more, at }
+    } catch {}
+  }
+  return best
+}
+
+/**
  * The spec page for one request: the tab asked for, or the first that needs
  * the reader (feat-spec-page-questions). Review is the diff page with the tab
  * strip on top; the other tabs are their own small pages. Every response sets
  * the cookie "Since you were here" counts from, after reading the old one.
  */
-function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, doc = null, cookie = '', error = null, host = null } = {}) {
+function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, doc = null, cookie = '', error = null, host = null, others = null } = {}) {
   if (!spec) return null
   const ask = require('./ask.js')
   const page = require('./specpage.js')
@@ -743,7 +802,8 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   // the bare address, and Steps or Questions asked for by name, are the turn;
   // the record tabs are its About views. No turn, or one that cannot be read
   // or has nothing left, is today's page, unchanged (decision 3).
-  const turn = page.openTurn(require('./turn.js').readTurn(out, spec.folder))
+  const ts = turnStateFor(dir, spec, { now: Date.now() })
+  const turn = page.openTurn(ts.read)
   const chosen = turn ? page.pickTurnTab(tab) : page.pickTab(tab, { openQuestions, openSteps, stepsNeed: manual.guideNeedsReader(g) })
   const now = new Date()
   const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
@@ -767,6 +827,10 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
       answerAction: `${encodeURIComponent(spec.folder)}/answer`,
       stepAction: `${encodeURIComponent(spec.folder)}/step`,
       error,
+      spec: spec.folder,
+      status: ts.status,
+      unread: ts.unread,
+      nextUp: page.turnPlace(turn) ? null : nextUpFor(dir, typeof others === 'function' ? others() : [], spec.folder),
     })
     return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: 'turn', body, strip }), cookie: seen }
   }
@@ -1358,7 +1422,8 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
       const out = turn(route.spec)
       if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
       if (out.error) return send(422, out.error, 'text/plain; charset=utf-8')
-      return send(200, JSON.stringify({ turn: out.turn }), 'application/json; charset=utf-8')
+      const body = out.turn ? { turn: out.turn, status: out.status || null, unread: out.unread || null } : { turn: null }
+      return send(200, JSON.stringify(body), 'application/json; charset=utf-8')
     }
 
     // THE ONE WRITE PATH, and it writes to a holding area rather than to the
@@ -1719,7 +1784,16 @@ function serverHooks(dir, config) {
         const view = one ? viewFor(dir, config, one, trimmedGit) : null
         if (!view || view.kind !== 'docs') return epicPage(folder)
       }
-      return specPageFor(dir, config, one, opts)
+      // The other specs this server serves: a finished turn names the next
+      // one that needs the reader (feat-turn-page `TDone`).
+      const others = () => {
+        try {
+          return servableSpecs(dir, config, trimmedGit, specless()).map((s) => s.folder)
+        } catch {
+          return []
+        }
+      }
+      return specPageFor(dir, config, one, { ...opts, others })
     },
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
@@ -1727,8 +1801,11 @@ function serverHooks(dir, config) {
     turn: (folder) => {
       const one = resolveOne(folder)
       if (!one) return null
-      const read = require('./turn.js').readTurn(reviewOutPath(dir, one.folder, null), one.folder)
-      return read.corrupt ? { error: 'the turn is not readable JSON' } : { turn: read.store }
+      // The page polls this while an answer is in flight (feat-turn-page
+      // decision 5), so it carries where the answer has got to as well.
+      const ts = turnStateFor(dir, one)
+      if (ts.read.corrupt) return { error: 'the turn is not readable JSON' }
+      return ts.read.store ? { turn: ts.read.store, status: ts.status, unread: ts.unread } : { turn: null }
     },
     // The run index, built per request from the run record and the report
     // sidecar; a spec this daemon cannot resolve is a 404, not an empty run.
@@ -1795,6 +1872,7 @@ function serverHooks(dir, config) {
 }
 
 module.exports = {
+  nextUpFor,
   mintToken,
   readBody,
   MAX_PASS_BYTES,

@@ -324,12 +324,14 @@ const fakeTurn = (states, extra = {}) => ({
   ...extra,
 })
 
-test('openTurn: a turn opens only when it was read and still has a current item', () => {
+test('openTurn: a turn opens when it was read and lists items, finished or not', () => {
   const t = fakeTurn(['current', 'later'])
   assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: t }), t)
   assert.strictEqual(page.openTurn({ present: false, corrupt: false, store: null }), null, 'no turn posted')
   assert.strictEqual(page.openTurn({ present: true, corrupt: true, store: null }), null, 'a turn nobody can read')
-  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: fakeTurn(['done', 'done']) }), null, 'a turn with nothing left')
+  const over = fakeTurn(['done', 'done'])
+  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: over }), over, 'a turn with nothing left opens on TDone')
+  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: fakeTurn([]) }), null, 'a turn with no items')
   assert.strictEqual(page.pickTurnTab(null), 'turn')
   assert.strictEqual(page.pickTurnTab('questions'), 'turn', 'Questions is an item now')
   assert.strictEqual(page.pickTurnTab('steps'), 'turn')
@@ -413,7 +415,7 @@ test('served: a posted turn opens the spec on it, and a form answer comes back t
     assert.strictEqual(sent.status, 303)
     assert.strictEqual(sent.headers.get('location'), '/tok123/feat-alpha?tab=turn')
     const after = await (await fetch(new URL(sent.headers.get('location'), s.base))).text()
-    assert.match(after, /Answered on this page/)
+    assert.match(after, /<section class="wt/, 'the answer is with the agent')
     assert.doesNotMatch(after, /<form/, 'answered, so nothing opens until the agent posts again')
 
     const refused = await fetch(s.base + 'feat-alpha/step', form({ phase: '2', step: '1', kind: 'done', back: 'turn' }))
@@ -473,7 +475,7 @@ test('served: About holds Summary, Spec, History and Reviews, each with a way ba
   }
 })
 
-test('stays silent: no turn, a corrupt turn and a finished turn open the page as today', async () => {
+test('stays silent: no turn and a corrupt turn open the page as today; a finished turn says so', async () => {
   const { dir, wt, out } = scaffold()
   const s = await serve(dir)
   try {
@@ -490,8 +492,126 @@ test('stays silent: no turn, a corrupt turn and a finished turn open the page as
     ask.writeQuestions(out, answered)
     postTurn(dir, wt, out, [TURN_ITEMS[0]])
     const over = await (await fetch(s.base + 'feat-alpha')).text()
-    assert.doesNotMatch(over, /<div class="agm"/, 'a turn with nothing left')
-    assert.match(over, /class="tab on" href="\?tab=review" aria-current="page">Review</)
+    assert.match(over, /That’s everything for now/, 'a turn with nothing left')
+    assert.doesNotMatch(over, /<form|data-poll=|<script>\n\(function \(\) \{\n  var box/, 'nothing to answer, nothing to poll')
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+// ── the turn's states (feat-turn-page phase 2) ───────────────────────────────
+
+const status = (state, extra = {}) => ({ state, item: { id: 'i0', type: 'question', title: 'Item <0>' }, sentAt: iso(-50000), ...extra })
+
+test('waiting: Sent, Picked up and Replying, the agent\'s segment, later items may change, and a poll', () => {
+  const t = fakeTurn(['current', 'later', 'later'])
+  const sent = page.turnPane(t, { status: status('sent'), spec: 'feat-x', questions: [], guide: [] })
+  assert.match(sent, /<section class="wt" role="status" data-poll="feat-x\/turn" data-sig="3\|sent">/)
+  assert.match(sent, /<span class="live"><\/span>Waiting for SKS 1/)
+  assert.match(sent, /<li class="dn">1 Question<span>Sent<\/span><\/li><li class="wt2" aria-current="step">SKS 1<span>Reading your answer<\/span><\/li>/)
+  assert.match(sent, /<li class="">2 Steps<span>May change<\/span>/)
+  assert.match(sent, /<span>may change<\/span><\/div>/)
+  assert.match(sent, /You can leave this page/)
+  assert.match(sent, /href="\?tab=turn" data-refresh>Refresh/)
+  assert.doesNotMatch(sent, /<form/, 'nothing answerable while the agent has it')
+  assert.doesNotMatch(sent, /<li class="dn">Picked up/)
+
+  const now = Date.now()
+  const replying = page.turnPane(t, { status: status('replying', { since: new Date(now - 40000).toISOString() }), spec: 'feat-x', now })
+  assert.match(replying, /<li class="dn">Picked up<span>/)
+  assert.match(replying, /<li class="on">Replying<span data-since="[^"]+">for 40s<\/span>/)
+  assert.strictEqual(page.forWords(40000), '40s')
+  assert.strictEqual(page.forWords(5 * 60000), '5m')
+})
+
+test('not picked up: amber, the engine\'s reason, and the command for the agent\'s tab', () => {
+  const t = fakeTurn(['current', 'later'])
+  const stuck = page.turnPane(t, { status: status('not-picked-up', { because: 'no-wait' }), unread: turn.unreadWords({ name: 'SKS 1', state: 'waiting' }, 'feat-x'), spec: 'feat-x' })
+  assert.match(stuck, /<section class="wt amb"/)
+  assert.match(stuck, /Sent, but not picked up/)
+  assert.match(stuck, /SKS 1 may be stopped at a prompt in its tab/)
+  assert.match(stuck, /<pre class="sc">\/spec-resume feat-x<\/pre>/)
+  assert.match(stuck, /SKS 1<span>Not picked up<\/span>/)
+  const busy = page.turnPane(t, { status: status('not-picked-up'), unread: turn.unreadWords({ name: 'SKS 1', state: 'working' }, 'feat-x'), spec: 'feat-x' })
+  assert.match(busy, /is busy and will read it when it stops/)
+  assert.doesNotMatch(busy, /\/spec-resume/, 'a busy agent needs no command')
+  const none = page.turnPane(t, { status: status('not-picked-up'), unread: turn.unreadWords(null, 'feat-x'), spec: 'feat-x' })
+  assert.match(none, /No agent is open on it/)
+  assert.match(none, /in a new session in this project/)
+  assert.match(none, /\/spec-resume feat-x/)
+  const unsure = page.turnPane(t, { status: status('not-picked-up', { because: 'cannot-tell' }), spec: 'feat-x' })
+  assert.match(unsure, /cannot tell whether an agent is open/)
+})
+
+test('a reply: one line when nothing changed, on top with New items when the plan did', () => {
+  const same = fakeTurn(['done', 'current', 'later'], { reply: { text: 'rg-a it is. Nothing changes.', changed: false, at: iso(-1000) } })
+  const html = page.turnPane(same, { questions: [], guide: [], spec: 'feat-x' })
+  assert.match(html, /<div class="vd read">.*<b>SKS 1 has your answer\.<\/b> rg-a it is\. Nothing changes\./)
+  assert.doesNotMatch(html, /<div class="agm">.*<ol class="stp"/, 'the reply leads, not the message')
+  assert.match(html, /<details><summary>SKS 1’s message<\/summary><div class="agm">/)
+
+  const changed = fakeTurn(['done', 'current', 'later'], { reply: { text: 'The CTO needs to add a profile first.', changed: true, at: iso(-1000) } })
+  changed.items[1].new = true
+  const ch = page.turnPane(changed, { questions: [], guide: [], spec: 'feat-x' })
+  assert.ok(ch.indexOf('class="chg"') < ch.indexOf('class="stp"'), 'the reply goes on top')
+  assert.match(ch, /SKS 1 replied, and changed the plan\./)
+  assert.match(ch, /2 Steps<span class="new">New<\/span>/)
+  assert.match(ch, /<b>3 Review<\/b>Item &lt;2&gt;<span>after step 2<\/span>/)
+})
+
+test('done: that\'s everything, the done items, and the next spec that needs you', () => {
+  const t = fakeTurn(['done', 'done'], { reply: { text: 'Committed phase 5.', changed: false, at: iso() } })
+  const html = page.turnPane(t, { nextUp: { spec: 'feat-batch', type: 'question', title: 'Keep rows?', more: 2 } })
+  assert.match(html, /That’s everything for now/)
+  assert.match(html, /Committed phase 5\. SKS 1 is carrying on with the work\./)
+  assert.strictEqual((html.match(/class="dnr"/g) || []).length, 2)
+  assert.match(html, /<b>Question<\/b>, then 2 more: Keep rows\?/)
+  assert.match(html, /<a class="btn pri" href="feat-batch">Open it<\/a>/)
+  assert.match(page.turnPane(t, {}), /Nothing else on this project is waiting on you/)
+})
+
+test('served: the turn reads with its status, the waiting page polls, and an open item does not', async () => {
+  const { dir, wt, out } = scaffold()
+  withManual(dir, wt)
+  const s = await serve(dir)
+  try {
+    askOne(out, { text: 'Which group?', options: ['rg-a'] })
+    postTurn(dir, wt, out, TURN_ITEMS)
+    const open = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.doesNotMatch(open, /data-poll=|Date\.parse\(since/, 'nothing in flight: no poll')
+    const before = await (await fetch(s.base + 'feat-alpha/turn')).json()
+    assert.strictEqual(before.status, null)
+
+    await fetch(s.base + 'feat-alpha/answer', form({ id: 'q1', option: 'rg-a', back: 'turn' }))
+    const read = await (await fetch(s.base + 'feat-alpha/turn')).json()
+    assert.ok(['sent', 'not-picked-up'].includes(read.status.state), read.status.state)
+    const html = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.match(html, /data-poll="feat-alpha\/turn"/)
+    assert.match(html, /Date\.parse\(since/, 'the poll script rides only with a waiting page')
+    assert.match(html, /data-refresh>Refresh/)
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test('served: a finished turn names the next spec on the server whose turn is open', async () => {
+  const { dir, wt, out } = scaffold()
+  const s = await serve(dir)
+  try {
+    const other = reviewOutPath(dir, 'feat-beta', null)
+    turn.writeTurn(other, { version: 1, spec: 'feat-beta', turn: 1, by: null, posted: iso(-HOUR), message: 'm', items: [{ id: 'q1', type: 'question', title: 'Keep rows?', ref: { question: 'q1' }, state: 'current' }, { id: 'r', type: 'review', title: 'P1', ref: { phases: [1] }, state: 'later' }], reply: null })
+    turn.writeTurn(out, { version: 1, spec: 'feat-alpha', turn: 2, by: 'SKS 1', posted: iso(), message: 'm', items: [{ id: 'r', type: 'review', title: 'P2', ref: { phases: [2] }, state: 'done', answer: { text: 'commit', at: iso() } }], reply: null })
+    const html = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.match(html, /That’s everything for now/)
+    assert.match(html, /1 P2.*commit/)
+    const { nextUpFor } = require('../src/env/serve.js')
+    assert.deepStrictEqual(
+      (({ spec, type, title, more }) => ({ spec, type, title, more }))(nextUpFor(dir, ['feat-alpha', 'feat-beta', 'feat-nobody'], 'feat-alpha')),
+      { spec: 'feat-beta', type: 'question', title: 'Keep rows?', more: 1 },
+    )
+    assert.strictEqual(nextUpFor(dir, ['feat-alpha'], 'feat-alpha'), null, 'stays silent: nothing else is open')
   } finally {
     await s.close()
     cleanup(dir)

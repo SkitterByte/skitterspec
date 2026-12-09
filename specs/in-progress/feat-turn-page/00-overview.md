@@ -102,7 +102,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The turn view and About, on a desktop | ✅ | [01-turn-view.md](01-turn-view.md) |
-| 2 | Waiting, not picked up, plan changed, done | ⬜ | [02-states.md](02-states.md) |
+| 2 | Waiting, not picked up, plan changed, done | 🔄 | [02-states.md](02-states.md) |
 | 3 | The phone, and the hub card | ⬜ | [03-phone-and-hub.md](03-phone-and-hub.md) |
 
 ## Open questions
@@ -124,3 +124,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   - The turn's rules sit between markers in `hub.css`, and the spec page
     loads that section alone, since the rest of `hub.css` is the hub's shell.
   - A turn with nothing left opens today's page until phase 2 draws `TDone`.
+- 2026-12-09 — Phase 2: `<spec>/turn` now carries `status` and `unread`
+  beside the turn, since that is what the page polls. The poll reloads the
+  page when the turn number or the stage changes, rather than patching it in
+  place. "Next for you" on `TDone` names the next spec on this project's
+  review server whose turn is open; the hub's cross-project pick is phase 3.
+  Once the agent has replied, its first message folds under the reply.
