@@ -175,8 +175,10 @@ test('served: an open question opens the page on Questions, and a form answer is
     assert.deepStrictEqual([stored.option, stored.text, stored.via, stored.claimedAt], ['rg-a', 'then redirect it', 'page', null])
 
     const again = await fetch(s.base + 'feat-alpha/answer', form({ id: 'q1', option: 'rg-b' }))
-    assert.strictEqual(again.status, 422)
-    assert.match(await again.text(), /q1 is already answered/)
+    assert.strictEqual(again.status, 303)
+    const back = again.headers.get('location')
+    assert.match(back, /\?tab=questions&err=[0-9a-f]{8}$/)
+    assert.match(await (await fetch(new URL(back, s.base))).text(), /q1 is already answered/)
     assert.strictEqual(ask.readQuestions(out, 'feat-alpha').store.questions[0].answer.option, 'rg-a')
 
     const after = await (await fetch(s.base + 'feat-alpha?tab=questions')).text()

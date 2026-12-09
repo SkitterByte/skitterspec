@@ -486,8 +486,15 @@ test('served: the page opens on Steps, a form result is stored and sent back to 
     assert.match(after, /Send a new result/)
 
     const bad = await fetch(srv.base + 'feat-alpha/step', form({ phase: '2', step: '0', kind: 'passed' }))
-    assert.strictEqual(bad.status, 422)
-    assert.match(await bad.text(), /send the proof&#39;s result first/)
+    // Refused, it goes back to the step's own address, so the page's relative
+    // links and forms resolve as they do everywhere else, and says why there.
+    assert.strictEqual(bad.status, 303)
+    const back = bad.headers.get('location')
+    assert.match(back, /\/tok123\/feat-alpha\?tab=steps&step=2\.P&err=[0-9a-f]{8}$/)
+    const shown = await (await fetch(`http://127.0.0.1:${srv.port}${back}`)).text()
+    assert.match(shown, /role="alert">send the proof&#39;s result first/)
+    assert.match(shown, /action="feat-alpha\/step"/)
+    assert.doesNotMatch(await (await fetch(`http://127.0.0.1:${srv.port}/tok123/feat-alpha?tab=steps&err=00000000`)).text(), /role="alert"/, 'an unknown id shows nothing')
     assert.strictEqual(steps.readSteps(s.out, 'feat-alpha').store.entries.length, 1)
 
     const json = await fetch(srv.base + 'feat-alpha/step', { method: 'POST', body: JSON.stringify({ phase: 2, step: 3, kind: 'done' }) })
@@ -700,4 +707,24 @@ test('the page: a message fills its blanks, a waiting step offers what happened,
   const old = page.stepsPane(g, empty, { action: 'a', focus: { phase: 4, step: 1 } })
   assert.match(old, /<section class="ex old">.*<span class="chip push">Replaced<\/span>/)
   assert.strictEqual((old.match(/name="kind" value="result"/g) || []).length, 1, 'only the new script takes a result')
+})
+
+test('served: a problem posted from the form keeps its reason, and lands back on its step', async () => {
+  const s = served()
+  const srv = await serve(s.dir)
+  try {
+    const res = await fetch(srv.base + 'feat-alpha/step', form({ phase: '2', step: '2', script: '1', kind: 'problem', reason: 'off', text: 'it printed nothing' }))
+    assert.strictEqual(res.status, 303, await res.text())
+    assert.match(res.headers.get('location'), /\/tok123\/feat-alpha\?tab=steps&step=2\.2$/)
+    const stored = steps.readSteps(s.out, 'feat-alpha').store.entries
+    assert.deepStrictEqual(stored.map((e) => [e.kind, e.reason, e.script, e.text]), [['problem', 'off', 1, 'it printed nothing']])
+    const page = await (await fetch(srv.base + 'feat-alpha?tab=steps&step=2.2')).text()
+    assert.match(page, /Problem, sent [^<]+: it ran, but something looks off/)
+    // A form field named like a prototype key is only a field.
+    const odd = await fetch(srv.base + 'feat-alpha/step', form({ phase: '2', step: '2', kind: 'done', __proto__x: '1', constructor: 'x' }))
+    assert.strictEqual(odd.status, 303)
+  } finally {
+    await srv.close()
+    s.cleanup()
+  }
 })

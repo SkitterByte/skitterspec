@@ -147,7 +147,9 @@ function routeFor(url, { token = null } = {}) {
   // `&step=5.2` names one step on the Steps tab (phase 5); it rides only with a tab.
   const step = query.get('step')
   if (tab === null) return { kind: 'spec', spec: segments[0], branch }
-  return step === null ? { kind: 'spec', spec: segments[0], branch, tab } : { kind: 'spec', spec: segments[0], branch, tab, step }
+  // `&err=<id>` is a refused form post's message, kept by the server (above).
+  const err = /^[0-9a-f]{8}$/.test(query.get('err') || '') ? { err: query.get('err') } : {}
+  return step === null ? { kind: 'spec', spec: segments[0], branch, tab, ...err } : { kind: 'spec', spec: segments[0], branch, tab, step, ...err }
 }
 
 function escapeHtml(s) {
@@ -1000,6 +1002,23 @@ function readBody(req, limit = MAX_PASS_BYTES) {
 }
 
 function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
+  // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
+  // POST address instead (`<spec>/step`), every relative link and form on it
+  // resolves a folder too deep, so the next press 404s. The refusal waits here
+  // under a short random id for the redirect to show; it names nothing a
+  // stranger could not already read, and it lapses after ten minutes.
+  const refusals = new Map()
+  const remember = (msg) => {
+    const now = Date.now()
+    for (const [k, v] of refusals) if (now - v.at > 600000 || refusals.size > 50) refusals.delete(k)
+    const id = require('node:crypto').randomBytes(4).toString('hex')
+    refusals.set(id, { msg, at: now })
+    return id
+  }
+  const recall = (id) => {
+    const r = id ? refusals.get(id) : null
+    return r && Date.now() - r.at <= 600000 ? r.msg : null
+  }
   return http.createServer((req, res) => {
     const send = (code, body, type = 'text/html; charset=utf-8', headers = {}) => {
       res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...headers })
@@ -1033,8 +1052,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
         if (out.error) {
           if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
-          const page = render(route.spec, { tab: 'questions', error: out.error })
-          return page && page.html ? send(422, page.html) : send(422, out.error, 'text/plain; charset=utf-8')
+          return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(out.error)}` })
         }
         if (form) return send(303, '', 'text/plain; charset=utf-8', { location: questionsUrl(token, route.spec) })
         return send(200, JSON.stringify({ code: out.code, id: out.id }), 'application/json; charset=utf-8')
@@ -1053,7 +1071,10 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         let body
         if (form) {
           const q = new URLSearchParams(read.body)
-          body = { phase: q.get('phase'), step: q.get('step'), script: q.get('script'), kind: q.get('kind'), text: q.get('text') }
+          // Every field the form sent: a problem's `reason` and a message's
+          // `blank:<Name>` fields ride beside the five every press has.
+          body = Object.create(null)
+          for (const [k, v] of q) if (!Object.hasOwn(body, k)) body[k] = v
         } else {
           try {
             body = JSON.parse(read.body)
@@ -1066,9 +1087,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         const num = (v) => (/^\d{1,4}$/.test(String(v ?? '')) ? Number(v) : null)
         if (out.error) {
           if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
-          const ref = num(body.phase) !== null && num(body.step) !== null ? `${num(body.phase)}.${num(body.step) === 0 ? 'P' : num(body.step)}` : null
-          const page = render(route.spec, { tab: 'steps', step: ref, error: out.error })
-          return page && page.html ? send(422, page.html) : send(422, out.error, 'text/plain; charset=utf-8')
+          return send(303, '', 'text/plain; charset=utf-8', { location: `${stepUrl(token, route.spec, num(body.phase), num(body.step))}&err=${remember(out.error)}` })
         }
         if (form) return send(303, '', 'text/plain; charset=utf-8', { location: stepUrl(token, route.spec, out.phase, out.step) })
         return send(200, JSON.stringify(out), 'application/json; charset=utf-8')
@@ -1172,7 +1191,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     try {
       if (route.kind === 'index') return send(200, renderIndex(resolveEntries(), { token, epics: resolveEpics(), project }))
-      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, doc: route.doc || null, cookie: req.headers.cookie || '' })
+      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, doc: route.doc || null, error: recall(route.err), cookie: req.headers.cookie || '' })
       if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
       if (out.error) return send(409, out.error, 'text/plain; charset=utf-8')
       return send(200, out.html, undefined, out.cookie ? { 'set-cookie': out.cookie } : {})
