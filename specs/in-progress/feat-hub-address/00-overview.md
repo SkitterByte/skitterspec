@@ -68,7 +68,7 @@ on every network address (`hub/server.js` routes anything without it to a
    network IP as an `also:` line marked "Apple devices", because Chrome on
    Android can't resolve it. The tailnet name still leads its tier.
 2. **Pairing is a cookie that holds the token.** A tokened page request sets
-   `hub=<token>` as `HttpOnly; SameSite=Strict; Path=/; Max-Age=400 days`, plus
+   `hub=<token>` as `HttpOnly; SameSite=Lax; Path=/; Max-Age=400 days`, plus
    `Secure` when the request came in over HTTPS. A bare `GET /` whose cookie
    matches the token redirects to `/<token>/`. Anything else bare stays the
    plain 404, so a port scan learns nothing new. Rotating the token ends every
@@ -133,7 +133,7 @@ on every network address (`hub/server.js` routes anything without it to a
 | Route/UI | add | `GET /` with a pairing cookie → 302 `/<token>/` |
 | Route/UI | add | `/<token>/manifest.webmanifest`, `/<token>/_icon-<size>.png` |
 | Route/UI | update | hub page: "Open on your phone" panel when opened on loopback |
-| Config | add | `hub` cookie (`HttpOnly; SameSite=Strict`) |
+| Config | add | `hub` cookie (`HttpOnly; SameSite=Lax`) |
 | Skill/rule | update | `/spec-hub` command runs `hub url --qr` |
 
 ## Phases
@@ -161,3 +161,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   IP link opened. Decision 1 is amended so the network tier leads with the
   IP and keeps `.local` as an "Apple devices" alternate. The phase 2 manual
   steps are rewritten for Android Chrome (the spec had assumed an iPhone).
+- 2026-12-09 — The pairing cookie is now `SameSite=Lax`. With `Strict`,
+  Chrome on Android left it off for links opened from another app (a Custom
+  Tab counts as cross-site), so the bare address answered 404. The cookie
+  still never admits a write.

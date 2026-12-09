@@ -64,9 +64,9 @@ test('sameSecret and pairingOf', () => {
   assert.strictEqual(pairingOf({ headers: {} }), null)
 })
 
-test('the pairing header is HttpOnly and SameSite=Strict, Secure only over HTTPS', () => {
+test('the pairing header is HttpOnly and SameSite=Lax, Secure only over HTTPS', () => {
   const plain = pairingHeader(TOKEN)
-  assert.match(plain, new RegExp(`^hub=${TOKEN}; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Strict$`))
+  assert.match(plain, new RegExp(`^hub=${TOKEN}; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`))
   assert.match(pairingHeader(TOKEN, { secure: true }), /; Secure$/)
   const loop = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-proto': 'https' } }
   const lan = { socket: { remoteAddress: '192.168.0.9' }, headers: { 'x-forwarded-proto': 'https' } }

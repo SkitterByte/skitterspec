@@ -13,7 +13,7 @@ that was never paired still gets the plain 404.
 ## Tasks
 
 - [x] Every tokened `GET` that renders a page sets the `hub` cookie
-      (`HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000`, plus `Secure`
+      (`HttpOnly; SameSite=Lax; Path=/; Max-Age=34560000`, plus `Secure`
       behind HTTPS, read from `X-Forwarded-Proto` only on a loopback socket).
 - [x] `routeFor`: a bare `GET /` with a cookie equal to the token returns
       `{ kind: 'pair' }`, which answers a 302 to `/<token>/`. Every other bare

@@ -303,9 +303,18 @@ function viaHttps(req) {
   return loop && String((req.headers && req.headers['x-forwarded-proto']) || '').toLowerCase() === 'https'
 }
 
-/** The Set-Cookie header that pairs this browser with the hub. */
+/**
+ * The Set-Cookie header that pairs this browser with the hub.
+ *
+ * `SameSite=Lax`, not `Strict`. Strict was tried first and failed on a
+ * phone (2026-12-09): a link opened from another app (a chat app's Chrome
+ * Custom Tab) counts as cross-site, so Chrome left the cookie off and the bare
+ * address answered 404. Lax sends it on any top-level GET, which is the only
+ * thing the cookie is for. The cookie never admits a write (`routeFor`), so
+ * a cross-site POST gains nothing from Lax either.
+ */
 function pairingHeader(token, { secure = false } = {}) {
-  return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`
+  return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
 }
 
 function escapeHtml(s) {
