@@ -11,7 +11,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/509"
 > **Raised:** 2026-12-09
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/509
 > **Area:** packages/common/src/env/nextaction.js, packages/common/src/env/inflight.js, packages/common/test/env-nextaction.test.js
-> **Docs:** none: the board and hub already document Needs you and the Steps type; this makes a stop reach them
+> **Docs:** reference
 
 ## Symptom
 
@@ -66,3 +66,4 @@ proof is Needs you too". Run with
 
 - 2026-12-09 — Bug reproduced; failing test added (red).
 - 2026-12-09 — Fixed: a turn waiting on steps or a proof ranks as Needs you (verb `steps`) above the gate and a dirty tree; tests green.
+- 2026-12-09 — Completed; fix done, tests green. `Docs:` changed from none to reference: its list of row types left out question and steps.
