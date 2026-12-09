@@ -1005,6 +1005,12 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${c.needs ? `(${c.needs}) ` : ''}${esc(place === 'project' && project ? project : TITLE[place])}</title>
 <link rel="stylesheet" href="${esc(cssHref)}">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./_icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub">
+<meta name="theme-color" content="#0b5fd0">
 </head>
 <body class="hub c">
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>

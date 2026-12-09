@@ -50,6 +50,13 @@ const EVENTS_ROUTE = '_events'
 const FRAGMENT_ROUTE = '_fragment'
 // One agent's page (feat-agent-feed): `agent/<project>/<name>`.
 const AGENT_ROUTE = 'agent'
+const MANIFEST_ROUTE = 'manifest.webmanifest'
+const ICON_ROUTE = /^_icon-(\d+)\.png$/
+// The pairing cookie (feat-hub-address): its value is the token itself, so
+// rotating the token ends every pairing and the hub keeps no state for it.
+const COOKIE_NAME = 'hub'
+// 400 days, the most a browser keeps a cookie for.
+const COOKIE_MAX_AGE = 400 * 24 * 60 * 60
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -147,7 +154,7 @@ function rotateHubToken(stateDir, { mint = mintHubToken } = {}) {
  * like any other probe: answering 405 there would confirm a server is here to
  * whoever is scanning ports, which is the one thing the token withholds.
  */
-function routeFor(url, { token, method = 'GET' } = {}) {
+function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   const [rawPath, rawQuery] = String(url || '/').split('?')
   let segments
   try {
@@ -155,8 +162,13 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   } catch {
     return { kind: 'notfound' }
   }
-  if (!token || segments[0] !== token) return { kind: 'notfound' }
   const verb = String(method || 'GET').toUpperCase()
+  // THE BARE ADDRESS, for a browser paired once (feat-hub-address). A read of
+  // `/` carrying the pairing cookie is sent on to the tokened address; every
+  // other bare request stays the plain 404, so a port scan still learns
+  // nothing. Only a read: the cookie never admits a write.
+  if (segments.length === 0 && (verb === 'GET' || verb === 'HEAD') && sameSecret(cookie, token)) return { kind: 'pair' }
+  if (!token || segments[0] !== token) return { kind: 'notfound' }
   // A project's pages, through the hub (phase 5): any read below the
   // project, and a POST only to a spec's own page, which is its verdict, or
   // to its answer route (feat-spec-page-questions), which is a question's, or
@@ -212,6 +224,9 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   // keeps this address free when spec pages arrive beside it.
   if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'index', view: 'today' }
   if (segments.length === 2 && segments[1] === CSS_ROUTE) return { kind: 'css' }
+  if (segments.length === 2 && segments[1] === MANIFEST_ROUTE) return { kind: 'manifest' }
+  const icon = segments.length === 2 ? ICON_ROUTE.exec(segments[1]) : null
+  if (icon) return { kind: 'icon', size: Number(icon[1]) }
   return { kind: 'notfound' }
 }
 
@@ -253,6 +268,44 @@ function fragmentOf(html, key) {
     }
   }
   return null
+}
+
+/** Two secrets equal, compared in constant time. Either missing is false. */
+function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && crypto.timingSafeEqual(x, y)
+}
+
+/** The pairing cookie's value from a request, or null. */
+function pairingOf(req) {
+  const raw = String((req.headers && req.headers.cookie) || '')
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=')
+    if (i < 0) continue
+    if (part.slice(0, i).trim() === COOKIE_NAME) return part.slice(i + 1).trim()
+  }
+  return null
+}
+
+/**
+ * Whether the reader reached the hub over HTTPS. Only `tailscale serve`
+ * puts the hub behind HTTPS, and it proxies from loopback, so the forwarded
+ * header is believed only from loopback.
+ * WHAT WOULD FOOL THIS: another local process sending the header. The cost is
+ * a `Secure` flag on a cookie sent over plain HTTP, which the browser then
+ * drops: one more tokened visit, never a leaked token.
+ */
+function viaHttps(req) {
+  const from = String((req.socket && req.socket.remoteAddress) || '')
+  const loop = from === '127.0.0.1' || from === '::1' || from === '::ffff:127.0.0.1'
+  return loop && String((req.headers && req.headers['x-forwarded-proto']) || '').toLowerCase() === 'https'
+}
+
+/** The Set-Cookie header that pairs this browser with the hub. */
+function pairingHeader(token, { secure = false } = {}) {
+  return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`
 }
 
 function escapeHtml(s) {
@@ -320,10 +373,19 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
       res.end(req.method === 'HEAD' ? undefined : body)
     }
-    const route = routeFor(req.url, { token, method: req.method })
+    const route = routeFor(req.url, { token, method: req.method, cookie: pairingOf(req) })
     const pairing = require('../host/pairing.js')
     const device = () => (pairsDir ? pairing.verify(pairsDir, pairing.tokenFromCookie(req.headers.cookie)) : null)
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
+    if (route.kind === 'pair') return send(302, '', 'text/plain; charset=utf-8', { Location: `/${token}/` })
+    if (route.kind === 'manifest') {
+      return send(200, JSON.stringify(require('./icon.js').manifest(), null, 2), 'application/manifest+json; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
+    }
+    if (route.kind === 'icon') {
+      const png = require('./icon.js').iconPng(route.size)
+      if (!png) return send(404, 'not found\n', 'text/plain; charset=utf-8')
+      return send(200, png, 'image/png', { 'Cache-Control': 'private, max-age=86400' })
+    }
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
@@ -518,8 +580,11 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // A device paired before the cookie went host-wide holds one scoped to
       // this hub's path, which a review page never sees: re-issue it host-wide
       // on its next visit, so nobody has to pair again (phase 3).
-      const refresh = known ? { 'Set-Cookie': pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)) } : {}
-      return send(200, await draw(), 'text/html; charset=utf-8', refresh)
+      // Every page answer also sets the link cookie (feat-hub-address), so the
+      // bare address opens the hub in this browser from now on.
+      const cookies = [pairingHeader(token, { secure: viaHttps(req) })]
+      if (known) cookies.push(pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)))
+      return send(200, await draw(), 'text/html; charset=utf-8', { 'Set-Cookie': cookies })
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -923,6 +988,11 @@ module.exports = {
   FRAGMENT_ROUTE,
   AGENT_ROUTE,
   agentPages,
+  sameSecret,
+  pairingOf,
+  pairingHeader,
+  viaHttps,
+  COOKIE_NAME,
   renderPlaceholder,
   createHubServer,
   hubRenderer,

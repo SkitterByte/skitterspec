@@ -2,9 +2,9 @@
 github_issue_id: "#502"
 ---
 
-# Phase 2 — Pair once, bare address, home-screen icon ⬜
+# Phase 2 — Pair once, bare address, home-screen icon 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
 
 **Goal:** After one tokened visit, `http://<name>:7790/` opens the hub in that
 browser, and "Add to Home Screen" gives an icon that opens the hub. A browser
@@ -12,27 +12,27 @@ that was never paired still gets the plain 404.
 
 ## Tasks
 
-- [ ] Every tokened `GET` that renders a page sets the `hub` cookie
+- [x] Every tokened `GET` that renders a page sets the `hub` cookie
       (`HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000`, plus `Secure`
       behind HTTPS, read from `X-Forwarded-Proto` only on a loopback socket).
-- [ ] `routeFor`: a bare `GET /` with a cookie equal to the token returns
+- [x] `routeFor`: a bare `GET /` with a cookie equal to the token returns
       `{ kind: 'pair' }`, which answers a 302 to `/<token>/`. Every other bare
       or wrong-token request stays `notfound`. Compare the cookie with
       `crypto.timingSafeEqual`.
-- [ ] Add `/<token>/manifest.webmanifest` (`name`, `short_name`, `start_url:
+- [x] Add `/<token>/manifest.webmanifest` (`name`, `short_name`, `start_url:
       "./"`, `display: "standalone"`, theme colours from `tokens.css`, icons)
       and `/<token>/_icon-<192|512>.png`. Add the icon PNGs under
       `assets/hub/`.
-- [ ] Add `<link rel="manifest">`, `<link rel="apple-touch-icon">` and
+- [x] Add `<link rel="manifest">`, `<link rel="apple-touch-icon">` and
       `apple-mobile-web-app-capable` to the hub page head.
-- [ ] Tests (`hub-pair.test.js`): a paired bare `/` redirects; an unpaired
+- [x] Tests (`hub-pair.test.js`): a paired bare `/` redirects; an unpaired
       bare `/` gets 404 with the same body as a probe; a wrong cookie gets
       404; after `rotate` the old cookie gets 404; a POST with only the
       cookie gets 404, so the cookie never admits a write; the manifest's
       `start_url` resolves under the token.
-- [ ] Update `docs/hub.html` (pairing, the home-screen icon, and that iOS keeps
+- [x] Update `docs/hub.html` (pairing, the home-screen icon, and that iOS keeps
       the icon's cookies apart from Safari's), then verify the page.
-- [ ] Run `pnpm test`: green before the phase is done.
+- [x] Run `pnpm test`: green before the phase is done.
 
 ## Manual steps
 
