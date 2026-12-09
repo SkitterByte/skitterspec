@@ -2,9 +2,9 @@
 github_issue_id: "#502"
 ---
 
-# Phase 2 — Pair once, bare address, home-screen icon 🔄
+# Phase 2 — Pair once, bare address, home-screen icon ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** After one tokened visit, `http://<name>:7790/` opens the hub in that
 browser, and "Add to Home Screen" gives an icon that opens the hub. A browser
