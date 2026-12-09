@@ -88,3 +88,4 @@ Run: `node --test packages/common/test/hub-forward.test.js packages/common/test/
   refusal with no success before it is still shown, since the hub cannot
   tell which answer stood. `feat-turn-page` also edits `hub/page.js` and
   `docs/hub.html`, so whichever lands second rebases over the other.
+- 2026-12-09 — Completed; fix green, suite green.
