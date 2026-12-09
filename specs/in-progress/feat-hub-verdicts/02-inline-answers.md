@@ -2,9 +2,9 @@
 github_issue_id: "#469"
 ---
 
-# Phase 2 — Answers on the hub 🔄
+# Phase 2 — Answers on the hub ✅
 
-> **Status:** In progress
+> **Status:** Done
 > Spec: [00-overview.md](00-overview.md)
 
 **Goal:** a question with listed options can be answered on the hub, proven
@@ -40,9 +40,16 @@ arms a phase 2 verdict, so both are waiting on the hub.
   2026-12-09 11:22Z — q1 answered "Reads right, keep it" (fine), via page,
   code 867203; claimed by the waiting run in the terminal tab.
   ```
-- [ ] Open feat-hub-verdicts again; it is now a Review with Commit and
+- [x] Open feat-hub-verdicts again; it is now a Review with Commit and
       Commit & Continue. Press Commit.
   - Where: the hub on your phone
   - Result: the item says Sent Commit, then Next for you offers the next item
     (or says nothing else needs you), and the agent in the terminal tab
     picks up both the answer and the verdict
+
+  ```result
+  2026-12-09 11:23Z — Commit received (code 557636) and claimed by the
+  waiting run. It was pressed on the spec page's Review tab inside the
+  hub, not on the item's own button, so the item's button was not
+  exercised on a phone. Accepted as is: the screens go to a redesign.
+  ```

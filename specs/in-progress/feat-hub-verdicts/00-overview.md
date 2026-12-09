@@ -92,7 +92,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Verdicts on the hub | ✅ | [01-inline-verdicts.md](01-inline-verdicts.md) |
-| 2 | Answers on the hub | 🔄 | [02-inline-answers.md](02-inline-answers.md) |
+| 2 | Answers on the hub | ✅ | [02-inline-answers.md](02-inline-answers.md) |
 
 ## Open questions
 
@@ -123,3 +123,14 @@ None.
   first wording named no question or verdict to use, and nothing existed
   to press. The run now posts a real question (q1, on the receipt wording)
   and arms a phase 2 verdict before the check.
+- 2026-12-09 — Phase 2 closed as built. Tested from a phone: the answer
+  went through from the hub item; the Commit was pressed on the embedded
+  spec page, so the item's own button was not exercised there. Reuben
+  found the experience unpleasant: the hub and spec page read as a SaaS
+  product for finding information, when they should drive the spec on by
+  showing the one thing to do next, in one place. That redesign has gone
+  to Claude design and will be its own spec; these screens are expected
+  to change.
+- 2026-12-09 — Follow-up surfaced: a phase stopped at its manual steps,
+  with its code committed, shows on the board as "Continue: phase N is
+  ready to build"; not in scope here.
