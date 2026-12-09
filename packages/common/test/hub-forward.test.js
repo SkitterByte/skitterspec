@@ -330,7 +330,7 @@ test('a verdict pressed on the hub is claimed by the waiting agent exactly as on
   try {
     const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
     assert.strictEqual(res.status, 303)
-    assert.strictEqual(res.location, `/${HUB}/?row=${encodeURIComponent('alpha/feat-x')}`, 'back to its row')
+    assert.strictEqual(res.location, `/${HUB}/?row=${encodeURIComponent('alpha/feat-x')}&flow=1`, 'back to its row, on to Next for you')
     const held = readPending(out, 'feat-x').pending.passes
     assert.strictEqual(held.length, 1)
     const claimed = claimPending(readPending(out, 'feat-x').pending, held[0].code)
@@ -417,5 +417,118 @@ test('a verdict from another site is refused, and nothing is asked', async () =>
   } finally {
     h.server.close()
     p.server.close()
+  }
+})
+
+/* --------------------------------------------------------------------------
+ * Answers given on a hub row (feat-hub-verdicts, phase 2)
+ * ------------------------------------------------------------------------ */
+
+const ask = require('../src/env/ask.js')
+const { createAnswerSender } = require('../src/hub/forward.js')
+
+const QROW = { project: 'alpha', spec: 'feat-x', repo: '/a', questions: [{ id: 'q1', text: 'Keep or drop?', options: [{ value: 'keep', label: 'Keep them' }, { value: 'drop', label: 'Drop them' }], free: true }] }
+
+/** The REAL answer route, over a real question store in a temp dir. */
+async function asking() {
+  const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'hub-answer-'))
+  const out = pathx.join(dir, 'feat-x.html')
+  const q = ask.validateQuestion({ text: 'Keep or drop?', options: [{ value: 'keep', label: 'Keep them' }, { value: 'drop', label: 'Drop them' }], free: true }).question
+  ask.writeQuestions(out, ask.addQuestion(ask.emptyQuestions('feat-x'), q, { at: new Date().toISOString() }).store)
+  // What `receiveAnswer` in env/serve.js does, against this store.
+  const answer = (spec, body) => {
+    const read = ask.readQuestions(out, 'feat-x')
+    const str = (v) => (typeof v === 'string' ? v : null)
+    const res = ask.answerQuestion(read.store, { id: str(body.id) || '', option: str(body.option), text: str(body.text), at: new Date().toISOString(), via: 'page' })
+    if (!res.ok) return { error: res.reason }
+    ask.writeQuestions(out, res.store)
+    return { code: res.code, id: res.question.id }
+  }
+  const proj = createReviewServer({ resolveEntries: () => [], render: () => ({ html: '<p>page</p>' }), answer, token: PROJ })
+  const { port } = await startHubServer(proj, { port: 0 })
+  return { dir, out, port, close: () => (proj.close(), fsx.rmSync(dir, { recursive: true, force: true })) }
+}
+
+async function answerHub({ port, row = QROW }) {
+  const repoOf = async (name) => (name === 'alpha' ? '/a' : null)
+  const serverFor = (repo) => (repo === '/a' && port ? { port, token: PROJ, loopbackOnly: true } : null)
+  const forward = createForwarder({ repoOf, serverFor })
+  const answerTo = createAnswerSender({ repoOf, serverFor, forward, rowOf: async (p, s) => (row && p === row.project && s === row.spec ? row : null) })
+  const server = createHubServer({ token: HUB, forward, answerTo })
+  const addr = await startHubServer(server, { port: 0 })
+  return { server, port: addr.port, answerTo }
+}
+
+test('an option answered on the hub is recorded by the project exactly as one from its page', async () => {
+  const p = await asking()
+  const h = await answerHub({ port: p.port })
+  try {
+    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'id=q1&option=keep&text=')
+    assert.strictEqual(res.status, 303)
+    assert.strictEqual(res.location, `/${HUB}/?row=${encodeURIComponent('alpha/feat-x')}&flow=1`)
+    const q = ask.readQuestions(p.out, 'feat-x').store.questions[0]
+    assert.deepStrictEqual([q.answer.option, q.answer.text, q.answer.via, q.answer.claimedAt], ['keep', null, 'page', null], 'waiting for the agent to claim it')
+    assert.match(q.answer.code, /^\d{6}$/)
+  } finally {
+    h.server.close()
+    p.close()
+  }
+})
+
+test('a question already answered elsewhere is refused by the project, in its words', async () => {
+  const p = await asking()
+  const h = await answerHub({ port: p.port })
+  try {
+    assert.strictEqual((await h.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'drop' })).ok, true)
+    const second = await h.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'keep' })
+    assert.deepStrictEqual([second.ok, second.kind, second.why], [false, 'refused', 'q1 is already answered'])
+    assert.strictEqual(ask.readQuestions(p.out, 'feat-x').store.questions[0].answer.option, 'drop', 'the first answer wins')
+  } finally {
+    h.server.close()
+    p.close()
+  }
+})
+
+test('typed text is forwarded as typed, and an oversized answer is refused by the project', async () => {
+  const p = await asking()
+  const h = await answerHub({ port: p.port })
+  try {
+    const tooLong = 'x'.repeat(ask.MAX_ANSWER + 1)
+    const refused = await h.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q1', text: tooLong })
+    assert.deepStrictEqual([refused.ok, refused.kind, refused.why], [false, 'refused', `the answer is longer than ${ask.MAX_ANSWER} characters`])
+    // Through the hub's own route: the form is let through, and the refusal is
+    // the project's, not the hub's.
+    const viaRoute = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, new URLSearchParams({ id: 'q1', option: '', text: tooLong }).toString())
+    assert.strictEqual(viaRoute.status, 303)
+    assert.strictEqual(ask.readQuestions(p.out, 'feat-x').store.questions[0].answer, null, 'nothing recorded')
+    // Past the hub's own bound, nothing is read further or sent.
+    assert.strictEqual((await press(h.port, `/${HUB}/_forward/alpha/feat-x`, `id=q1&text=${'y'.repeat(70_000)}`)).status, 413)
+    const typed = 'Keep them, but <flag> each one'
+    const ok = await h.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q1', text: typed })
+    assert.strictEqual(ok.ok, true)
+    assert.strictEqual(ask.readQuestions(p.out, 'feat-x').store.questions[0].answer.text, typed)
+  } finally {
+    h.server.close()
+    p.close()
+  }
+})
+
+test('a question the board does not list as open, or a server that is down, asks nothing', async () => {
+  const p = await project((req, res) => res.end('{}'))
+  const h = await answerHub({ port: p.port })
+  try {
+    const stale = await h.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q9', option: 'keep' })
+    assert.deepStrictEqual([stale.ok, stale.status], [false, 409])
+    assert.strictEqual(p.seen.length, 0)
+  } finally {
+    h.server.close()
+    p.server.close()
+  }
+  const down = await answerHub({ port: null })
+  try {
+    const out = await down.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q1', option: 'keep' })
+    assert.deepStrictEqual([out.ok, out.kind], [false, 'down'])
+  } finally {
+    down.server.close()
   }
 })

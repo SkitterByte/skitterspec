@@ -17,9 +17,9 @@
  * (`forward.js`) — the verdict a page inside the hub sends; and a POST to
  * `/check/<project>/<spec>`, the answer to a Check, kept in the hub's own
  * state (`state.js`) and never in a project; and a POST to
- * `/_forward/<project>/<spec>`, a verdict pressed on a hub row, sent as a
- * pass to that project's review server and written by it, never by the hub
- * (feat-hub-verdicts).
+ * `/_forward/<project>/<spec>`, a verdict pressed or a question answered on
+ * a hub row, sent to that project's review server and written by it, never
+ * by the hub (feat-hub-verdicts).
  *
  * Dependency-free, in the shape of `env/serve.js`: pure functions for the
  * route, the settings and the addresses, an injectable render callback, and a
@@ -244,7 +244,11 @@ function hostOf(req) {
  * and may be async; `view` is `now`, `today`, `parked`, `projects` or
  * `project`. A render that throws answers 500 and the server stays up.
  */
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null } = {}) {
+// A typed answer's form, URL-encoded: room enough that an answer the project
+// would refuse as too long reaches it and is refused there, in its words.
+const MAX_ANSWER_FORM_BYTES = 64 * 1024
+
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -282,17 +286,26 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // the project's own words, and never says sent unless the project did.
     async function press(route) {
       const sendIt = verdict || (render && render.verdict)
+      const answerIt = answerTo || (render && render.answer)
       // A hub built without a sender is read-only here, as it always was.
-      if (!sendIt) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
-      if (!sameOrigin(req)) return send(403, 'the verdict must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
-      const body = await readLimited(req, 4096)
+      if (!sendIt && !answerIt) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the answer must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, MAX_ANSWER_FORM_BYTES)
       if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       const form = new URLSearchParams(body)
+      // A question's form names the question; a verdict's names the verdict.
+      const isAnswer = form.has('id')
+      const handler = isAnswer ? answerIt : sendIt
+      if (!handler) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
       try {
-        const out = await sendIt({ project: route.project, spec: route.spec, verdict: form.get('verdict'), passId: form.get('passId') || null })
+        const out = isAnswer
+          ? await handler({ project: route.project, spec: route.spec, id: form.get('id'), option: form.get('option') || null, text: form.get('text') })
+          : await handler({ project: route.project, spec: route.spec, verdict: form.get('verdict'), passId: form.get('passId') || null })
         if (!out.ok && out.status === 404) return send(404, `${out.why}\n`, 'text/plain; charset=utf-8')
+        // Taken: on to Next for you (decision 6). Anything else: back to the
+        // row, which says what happened.
         const row = encodeURIComponent(`${route.project}/${route.spec}`)
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}` })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}${out.ok ? '&flow=1' : ''}` })
       } catch (error) {
         return send(500, `verdict failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -329,8 +342,12 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     try {
       // Which item Now opens. Read here, not in the route: it changes what
       // is drawn, never which page is asked for.
-      const row = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('row')
-      return send(200, await render({ view: route.view, host: hostOf(req), row, project: route.project || null, product: route.product || null }))
+      const q = new URLSearchParams(String(req.url || '').split('?')[1] || '')
+      const row = q.get('row')
+      // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
+      // step through Needs you, with a way to skip and a way to stop.
+      const flow = q.get('flow') === '1'
+      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null }))
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -424,13 +441,13 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false }) {
  */
 function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css', stateDir = null } = {}) {
   const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
-  const { createForwarder, createVerdictSender } = require('./forward.js')
+  const { createForwarder, createVerdictSender, createAnswerSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
   const { renderHubPage } = require('./page.js')
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, project = null, product = null } = {}) => {
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
@@ -451,7 +468,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
       // first delivery), while a later render is a new press.
       if (r.verdicts && r.verdicts.length) r.pressId = `hub-${require('node:crypto').randomBytes(8).toString('hex')}`
     }
-    return renderHubPage(model, { view, row, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
+    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
   }
   render.warm = () => {
     board.warm()
@@ -492,6 +509,19 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     if (out.status !== 404) sent.set(`${project}/${spec}`, { ...out, verdict, at: new Date().toISOString(), atMs: Date.now() })
     // The row moves once the board is read again: read it on the next
     // request, so the page this redirects to is not the one it left.
+    if (out.ok && board.invalidate) board.invalidate()
+    return out
+  }
+  const sendAnswer = createAnswerSender({ repoOf, serverFor: reviewServerFor, forward: render.forward, rowOf })
+  render.answer = async ({ project, spec, id, option, text }) => {
+    const out = await sendAnswer({ project, spec, id, option, text })
+    if (out.status !== 404) {
+      // The receipt names what was chosen, in the question's own words.
+      const row = await rowOf(project, spec)
+      const q = row && Array.isArray(row.questions) ? row.questions.find((x) => x && x.id === id) : null
+      const chosen = q && option ? (q.options || []).find((o) => o.value === option) : null
+      sent.set(`${project}/${spec}`, { ...out, answer: { id, label: chosen ? chosen.label : option || null, typed: Boolean(text && String(text).trim()) }, at: new Date().toISOString(), atMs: Date.now() })
+    }
     if (out.ok && board.invalidate) board.invalidate()
     return out
   }

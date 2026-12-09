@@ -23,10 +23,17 @@
  * kept in the hub's state and never in a project, so they work with script
  * off. Everything else the item does is show the spec's own page (phase 5).
  *
- * AND ONE KIND IS FORWARDED: a committing verdict on a Review row whose page
- * has nothing open on it (feat-hub-verdicts). Its buttons are plain forms to
- * `./_forward/<project>/<spec>`; the hub sends the pass to the project's own
- * review server and the item then shows what that server said.
+ * AND TWO KINDS ARE FORWARDED (feat-hub-verdicts): a committing verdict on a
+ * Review row whose page has nothing open on it, and an answer to an open
+ * question. Both are plain forms to `./_forward/<project>/<spec>`; the hub
+ * sends them to the project's own review server and the item then shows what
+ * that server said. On a wide screen a question takes a note or typed text
+ * beside its options; on a phone anything typed is done on the spec's page.
+ *
+ * A SECOND SCRIPT, FOR NEXT FOR YOU ONLY (decisions 6 and 7): it remembers in
+ * this browser which items were skipped this visit and steers the Next and
+ * Skip links past them. With script off those links still go to the next
+ * item in list order.
  */
 
 const { stepsPanelHtml } = require('../env/manual.js')
@@ -359,9 +366,10 @@ function arrowsHtml(r, needs) {
  * the command that starts it. Shown beside the list on a wide screen and in
  * its place on a phone.
  */
-function itemHtml(r, needs = [], now = new Date()) {
+function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   if (!r) return ''
-  const answered = checkHtml(r, now) + sentHtml(r) + verdictsHtml(r)
+  const flowing = flow || Boolean(r.sent && r.sent.ok)
+  const answered = checkHtml(r, now) + sentHtml(r) + (flowing ? nextHtml(r, needs) : '') + verdictsHtml(r)
   const down = r.serverDown
     ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p>${commandHtml(SERVE)}</section>`
     : ''
@@ -423,11 +431,12 @@ function verdictsHtml(r) {
 function sentHtml(r) {
   const s = r.sent
   if (!s) return ''
-  const word = VERDICT_WORD[s.verdict] || s.verdict
+  const word = s.answer ? (s.answer.label ? `“${s.answer.label}”` : s.answer.typed ? 'your answer' : 'the answer') : VERDICT_WORD[s.verdict] || s.verdict
   const to = r.agent && r.agent.name ? `${esc(r.agent.name)}` : `${esc(r.project)}'s review server`
   if (s.ok) {
     if (s.state === 'spent') return `<section class="state"><h2>${esc(word)} was already taken</h2><p class="mu">That press reached ${to} earlier and has been picked up.</p></section>`
     const code = s.code ? ` Its code is <strong class="mono">${esc(s.code)}</strong>.` : ''
+    if (s.answer) return `<section class="state"><h2>Sent ${esc(word)} to ${to}</h2><p class="mu">The agent waiting on this question picks it up.${code}</p></section>`
     return `<section class="state"><h2>Sent ${esc(word)} to ${to}</h2><p class="mu">${s.state === 'waiting' ? 'It was already waiting there.' : 'The agent waiting on this page picks it up.'}${code}</p></section>`
   }
   if (s.kind === 'down') return `<section class="state"><h2>${esc(word)} was not sent</h2><p class="mu">${esc(cap(s.why || ''))}. In that project, run:</p>${commandHtml(s.command || SERVE)}</section>`
@@ -446,10 +455,102 @@ function questionsHtml(r) {
     ? '<section class="state"><h2>Its questions could not be read</h2><p class="mu">The question store will not parse, so any question in it is not shown or counted here.</p></section>'
     : ''
   if (!qs.length) return unreadable
-  const answer = r.url ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>` : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
-  const items = qs.map((q) => `<li><strong>${esc(q.text)}</strong></li>`).join('')
-  return `<section class="sec"><h3 style="font-weight:500">${qs.length === 1 ? 'A question waits for you' : `${qs.length} questions wait for you`}</h3><ul class="stack g8">${items}</ul>${answer}</section>${unreadable}`
+  const onPage = r.url ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>` : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
+  // Answered here only while its project's server is up, and not once an
+  // answer was taken: the row then waits on its agent, not on the reader.
+  const here = r.served && !(r.sent && r.sent.ok && r.sent.answer)
+  const items = qs.map((q) => `<li class="stack g8"><strong>${esc(q.text)}</strong>${q.detail ? `<span class="mu">${esc(q.detail)}</span>` : ''}${here ? answerHtml(r, q) : ''}</li>`).join('')
+  // The page link stays for a question the hub cannot answer in place: no
+  // server, or an older engine that sent no options.
+  const needsPage = !here || qs.some((q) => !(Array.isArray(q.options) && q.options.length) && !q.free)
+  return `<section class="sec"><h3 style="font-weight:500">${qs.length === 1 ? 'A question waits for you' : `${qs.length} questions wait for you`}</h3><ul class="stack g8">${items}</ul>${needsPage ? onPage : ''}</section>${unreadable}`
 }
+
+/**
+ * One question's answer, as a plain form (feat-hub-verdicts, phase 2).
+ *
+ * THE OPTIONS ARE THE SKILL'S, VERBATIM: its labels and hints, in its order,
+ * none pre-selected and none added. An offered unblock is asked as a question
+ * with exactly two (the engine's label and Cancel), and a hub that reordered,
+ * reworded or pre-pressed one would be choosing for the reader
+ * (`.claude/rules/offered-unblocks.md`). Each option is its own submit
+ * button, so a press sends that option and nothing has to be selected first.
+ *
+ * Typed text is a wide screen's (decision 3): a note beside the options, or
+ * the answer itself where the question takes free text. On a phone the hub
+ * has no pane, so a question answered in words links to its page.
+ */
+function answerHtml(r, q) {
+  const options = Array.isArray(q.options) ? q.options : []
+  if (!options.length && !q.free) return ''
+  const hidden = `<input type="hidden" name="id" value="${esc(q.id)}">`
+  const buttons = options
+    .map((o) => `<button class="opt" type="submit" name="option" value="${esc(o.value)}" aria-pressed="false"><span class="r"></span><div><strong>${esc(o.label)}</strong>${o.hint ? `<span class="mu sm13">${esc(o.hint)}</span>` : ''}</div></button>`)
+    .join('')
+  const field = `${q.id}-text`
+  const typed =
+    `<div class="stack g8 only-wide"><label class="mu sm13" for="${esc(field)}">${q.free ? (options.length ? 'Add a note, or answer in your own words' : 'Your answer') : 'Add a note'}</label>` +
+    `<textarea class="ta" id="${esc(field)}" name="text" rows="2"></textarea>` +
+    (q.free ? `<div><button class="b p" type="submit" name="option" value="">Send${options.length ? ' your own words' : ''}</button></div>` : '') +
+    '</div>'
+  const narrow = q.free && r.url ? `<p class="only-narrow"><a class="b" href="${esc(r.url)}?tab=questions" target="_top">${options.length ? 'Answer in your own words on its page' : 'Answer on its page'}</a></p>` : ''
+  const form = `<form method="post" action="${esc(forwardAction(r))}" class="stack g8">${hidden}${options.length ? `<div class="stack g8">${buttons}</div>` : ''}${typed}</form>`
+  // A free-text question with no options is only a form on a wide screen.
+  return options.length ? `${form}${narrow}` : `<div class="only-wide">${form}</div>${narrow}`
+}
+
+/**
+ * Next for you (feat-hub-verdicts, decision 6): after an answer, the next
+ * Needs you item, in list order, from the one just answered. Pure.
+ *
+ * A row already answered here is passed over, and so is the current one.
+ * What was skipped this visit is the browser's to know, so `NEXT_JS` steers
+ * past those; with script off the link goes to the next in list order.
+ */
+function nextFor(r, needs) {
+  const at = needs.indexOf(r)
+  const order = at < 0 ? needs : [...needs.slice(at + 1), ...needs.slice(0, at)]
+  return order.find((x) => x !== r && !(x.sent && x.sent.ok)) || null
+}
+
+function nextHtml(r, needs) {
+  const key = keyOf(r)
+  const keys = needs.map(keyOf)
+  const stop = `<a class="b gh" href="${esc(openHref(r))}" data-stop>Stop</a>`
+  const next = nextFor(r, needs)
+  const answered = r.sent && r.sent.ok
+  if (!next) return `<div class="ac" data-flow="${esc(key)}" data-order="${esc(JSON.stringify(keys))}"><span class="mu sm13">${answered ? 'Nothing else needs you.' : 'Next for you: nothing else.'}</span></div>`
+  const where = `${needs.indexOf(next) + 1} of ${needs.length}`
+  const go = `${openHref(next)}&flow=1`
+  const link = answered
+    ? `<a class="b p" href="${esc(go)}" data-next>Go on</a>`
+    : `<a class="b" href="${esc(go)}" data-next data-skip>Skip for now</a>`
+  return `<div class="ac" data-flow="${esc(key)}" data-order="${esc(JSON.stringify(keys))}" style="flex-wrap:wrap"><span class="mu sm13" data-where>Next for you, ${esc(where)}${answered ? `: ${esc(next.spec)}` : ''}</span>${link}${stop}</div>`
+}
+
+/**
+ * The one script Next for you needs: a skip is remembered for this visit in
+ * `sessionStorage`, and the Next and Skip links are pointed past every item
+ * skipped. Dependency-free; without it the links still work, in list order.
+ */
+const NEXT_JS = `(function () {
+  var bar = document.querySelector('[data-flow]'); if (!bar) return
+  var KEY = 'hub-skipped', here = bar.getAttribute('data-flow'), order
+  try { order = JSON.parse(bar.getAttribute('data-order')) } catch (e) { return }
+  var skipped = []
+  try { skipped = JSON.parse(sessionStorage.getItem(KEY) || '[]') } catch (e) { skipped = [] }
+  var link = bar.querySelector('[data-next]'); if (!link) return
+  var at = order.indexOf(here), list = at < 0 ? order : order.slice(at + 1).concat(order.slice(0, at))
+  var to = null
+  for (var i = 0; i < list.length; i++) if (list[i] !== here && skipped.indexOf(list[i]) < 0) { to = list[i]; break }
+  if (to) link.href = './?row=' + encodeURIComponent(to) + '&flow=1'
+  if (link.hasAttribute('data-skip')) link.addEventListener('click', function () {
+    if (skipped.indexOf(here) < 0) skipped.push(here)
+    try { sessionStorage.setItem(KEY, JSON.stringify(skipped)) } catch (e) {}
+  })
+  var stop = bar.querySelector('[data-stop]')
+  if (stop) stop.addEventListener('click', function () { try { sessionStorage.removeItem(KEY) } catch (e) {} })
+})()`
 
 /**
  * A served spec's open steps as a link to its Steps tab, or '' when it has
@@ -462,7 +563,7 @@ function stepsLinkHtml(r) {
   return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(r.url)}?tab=steps" target="_top">Work them on its page</a></section>`
 }
 
-function nowPlace(model, { row = null, readLine = '', now = new Date() } = {}) {
+function nowPlace(model, { row = null, flow = false, readLine = '', now = new Date() } = {}) {
   const g = model.groups
   // Any card on any place opens here, so the item is looked up in every group.
   const chosen = row ? Object.values(g).flat().find((r) => keyOf(r) === row) || null : null
@@ -476,7 +577,7 @@ function nowPlace(model, { row = null, readLine = '', now = new Date() } = {}) {
     foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
-  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now)}</section>` }
+  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now, { flow })}</section>` }
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -718,7 +819,7 @@ const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', proj
  *   - `refreshing` a newer read is under way; the page says so
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  */
-function renderHubPage(model, { view = 'now', row = null, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
+function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -741,7 +842,7 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
   else if (place === 'projects') shape = projectsPlace(model)
   else if (place === 'agents') shape = agentsPlace(model, now)
   else if (place === 'project') shape = projectPlace(model, project, product)
-  else shape = nowPlace(model, { row, readLine, now })
+  else shape = nowPlace(model, { row, flow, readLine, now })
   // The bar marks Projects for a project's own board as well.
   const barPlace = place === 'project' ? 'projects' : place
   return `<!doctype html>
@@ -754,10 +855,10 @@ function renderHubPage(model, { view = 'now', row = null, project = null, produc
 </head>
 <body class="hub c">
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
-${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}
+${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}
 </body>
 </html>
 `
 }
 
-module.exports = { verdictsHtml, sentHtml, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
+module.exports = { verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }

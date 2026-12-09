@@ -166,4 +166,40 @@ function createVerdictSender({ repoOf, serverFor, forward, rowOf }) {
   }
 }
 
-module.exports = { createForwarder, createVerdictSender, cannotTellPage, rewrite, HUB_VERDICTS, SERVE_COMMAND, FORWARD_TIMEOUT_MS, MAX_FORWARD_BYTES }
+/**
+ * An answer given on a hub row, sent to its project's answer route as the
+ * same JSON its own page's script would send (feat-hub-verdicts, phase 2).
+ *
+ * THE PROJECT'S SERVER JUDGES IT. The hub checks only that the board lists
+ * the question as open on that spec, so a stale form asks nothing; the
+ * option, the typed text, its length and "already answered" are all the
+ * project's to refuse, in its own words (`ask.answerQuestion`). Text is
+ * forwarded as typed and never interpreted.
+ *
+ * Answers in the same four shapes as `createVerdictSender`.
+ */
+function createAnswerSender({ repoOf, serverFor, forward, rowOf }) {
+  return async ({ project, spec, id, option = null, text = null }) => {
+    const row = await rowOf(project, spec)
+    if (!row) return { ok: false, kind: 'refused', status: 404, why: `${project}/${spec} is not on the board` }
+    const q = (Array.isArray(row.questions) ? row.questions : []).find((x) => x && x.id === id)
+    if (!q) return { ok: false, kind: 'refused', status: 409, why: `${spec} has no open question ${id || '(none named)'}; it may have been answered elsewhere` }
+    const repo = await repoOf(project)
+    if (!repo || !serverFor(repo)) return { ok: false, kind: 'down', status: 502, command: SERVE_COMMAND, why: `${project}'s review server is not running, so nothing was sent` }
+    const body = JSON.stringify({ id, ...(option ? { option } : {}), ...(text !== null && text !== '' ? { text } : {}) })
+    const out = await forward({ project, path: [spec, 'answer'], method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body, prefix: '/', cssHref: '' })
+    const said = Buffer.isBuffer(out.body) ? out.body.toString('utf8') : String(out.body || '')
+    if (out.status === 200) {
+      try {
+        const got = JSON.parse(said)
+        return { ok: true, code: got.code || null, id: got.id || id }
+      } catch {
+        return { ok: false, kind: 'unreachable', status: 502, why: `${project}'s review server answered in a shape the hub does not know, so it cannot tell whether the answer was taken` }
+      }
+    }
+    if (out.status === 502 && /^text\/html/i.test(out.type || '')) return { ok: false, kind: 'unreachable', status: 502, why: `${project}'s review server could not be reached, so the hub cannot tell whether the answer was taken` }
+    return { ok: false, kind: 'refused', status: out.status, why: said.trim() || `${project}'s review server answered ${out.status}` }
+  }
+}
+
+module.exports = { createForwarder, createVerdictSender, createAnswerSender, cannotTellPage, rewrite, HUB_VERDICTS, SERVE_COMMAND, FORWARD_TIMEOUT_MS, MAX_FORWARD_BYTES }

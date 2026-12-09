@@ -2,8 +2,9 @@
 github_issue_id: "#469"
 ---
 
-# Phase 2 — Answers on the hub ⬜
+# Phase 2 — Answers on the hub 🔄
 
+> **Status:** In progress
 > Spec: [00-overview.md](00-overview.md)
 
 **Goal:** a question with listed options can be answered on the hub, proven
@@ -11,16 +12,16 @@ by `hub-forward.test.js`.
 
 ## Tasks
 
-- [ ] Forward an option answer to the project server's answer route
-- [ ] Show option buttons on a question row, and the note field in the
+- [x] Forward an option answer to the project server's answer route
+- [x] Show option buttons on a question row, and the note field in the
       desktop pane; on a phone a free-text question links to its page
-- [ ] Add Next for you after an answer
-- [ ] Show an offered bypass with the engine's label verbatim and Cancel only
-- [ ] Extend `hub-forward.test.js`: answered, already answered elsewhere,
+- [x] Add Next for you after an answer
+- [x] Show an offered bypass with the engine's label verbatim and Cancel only
+- [x] Extend `hub-forward.test.js`: answered, already answered elsewhere,
       typed text forwarded and bounded, not offered on a phone
-- [ ] Update `docs/hub.html` and run
+- [x] Update `docs/hub.html` and run
       `node scripts/docs-freshness.js verify hub`
-- [ ] Run `pnpm build` and `pnpm test`; green before the phase is done
+- [x] Run `pnpm build` and `pnpm test`; green before the phase is done
 
 ## Manual steps
 

@@ -92,6 +92,21 @@ const GROUP_ORDER = ['needsYou', 'running', 'parked', 'done', 'backlog']
 const TYPES = new Set(['question', 'review', 'steps', 'pickup', 'continue', 'complete', 'check', 'look'])
 
 /**
+ * One open question as the page draws it (feat-hub-verdicts, phase 2): its
+ * text, its options in the order the skill gave them, whether it takes free
+ * text, and its detail. An older engine sends text alone, which reads as a
+ * question with nothing to press: it is answered on its page, as before.
+ */
+function questionOf(q) {
+  const options = Array.isArray(q.options)
+    ? q.options
+        .filter((o) => o && typeof o.value === 'string' && typeof o.label === 'string')
+        .map((o) => ({ value: o.value, label: o.label, ...(typeof o.hint === 'string' && o.hint ? { hint: o.hint } : {}) }))
+    : []
+  return { id: q.id, text: q.text, options, free: q.free === true, ...(typeof q.detail === 'string' && q.detail ? { detail: q.detail } : {}) }
+}
+
+/**
  * The board as the page draws it. PURE — `board` is `readBoard`'s answer and
  * `serverFor(repo)` is `reviewServerFor`, injected.
  *
@@ -145,7 +160,7 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         // Its open questions (feat-spec-page-questions), text only; an
         // unreadable store is named, never counted.
         questions: Array.isArray(r.questions)
-          ? r.questions.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string').map((q) => ({ id: q.id, text: q.text }))
+          ? r.questions.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string').map(questionOf)
           : [],
         questionsUnreadable: r.questionsUnreadable === true,
         // The verdicts this row may send from the hub (feat-hub-verdicts):

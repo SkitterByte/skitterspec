@@ -331,7 +331,17 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
   // the store cannot be read. Null is named on the row and never counted.
   const ask = require('./ask.js')
   const qs = ask.readQuestions(outPath, folder)
-  const questions = qs.corrupt ? null : ask.openQuestions(qs.store).map((q) => ({ id: q.id, text: q.text }))
+  // Its options, whether free text is allowed and its detail ride along, so
+  // the hub can answer it in place (feat-hub-verdicts, phase 2).
+  const questions = qs.corrupt
+    ? null
+    : ask.openQuestions(qs.store).map((q) => ({
+        id: q.id,
+        text: q.text,
+        options: Array.isArray(q.options) ? q.options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) })) : [],
+        free: q.free === true,
+        ...(q.detail ? { detail: q.detail } : {}),
+      }))
   const dirty = dirtyPaths(git)
   const copy = bucket ? readCopy(worktree, bucket, folder, io) : null
   // What the page waiting on a verdict holds, for a verdict pressed on the hub

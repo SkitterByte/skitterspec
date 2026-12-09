@@ -664,7 +664,7 @@ test('an open question is a Question under Needs you, with its text and a link t
   const m = buildModel({ board: asking(), serverFor: up, now: NOW })
   const row = m.groups.needsYou[0]
   assert.strictEqual(row.type, 'question')
-  assert.deepStrictEqual(row.questions, [{ id: 'q1', text: 'Which <group>?' }])
+  assert.deepStrictEqual(row.questions, [{ id: 'q1', text: 'Which <group>?', options: [], free: false }], 'an older engine sends text alone')
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /A question waits for you/)
   assert.match(html, /<strong>Which &lt;group&gt;\?<\/strong>/)
@@ -742,4 +742,92 @@ test('what became of a press is on its row, in the project\'s words, and sent on
   assert.match(down, /skitterspec spec-env review serve --host 0\.0\.0\.0/)
   assert.doesNotMatch(down, /Sent Commit/)
   assert.match(shown({ ok: false, kind: 'unreachable', why: 'it could not be reached' }), /Cannot tell whether Commit was taken/)
+})
+
+// --- answers on the hub (feat-hub-verdicts, phase 2) ---------------------------------
+
+const { nextFor } = require('../src/hub/page.js')
+
+const OPTIONS = [{ value: 'keep', label: 'Keep them, marked as <unmatched>', hint: 'Recommended. 212 rows' }, { value: 'drop', label: 'Drop them' }]
+const questioned = (q) => asking({ questions: [{ id: 'q1', text: 'Keep or drop?', ...q }] })
+const itemOf = (html) => html.slice(html.indexOf('<section class="rd" id="item">'))
+
+test('a question with options is answered on the hub: each option its own button, verbatim and in order', () => {
+  const m = buildModel({ board: questioned({ options: OPTIONS, free: false }), serverFor: up, now: NOW })
+  const html = itemOf(renderHubPage(m, { now: NOW }))
+  assert.match(html, /<form method="post" action="\.\/_forward\/alpha\/feat-ask"/)
+  assert.match(html, /<input type="hidden" name="id" value="q1">/)
+  const buttons = html.match(/<button class="opt"[^]*?<\/button>/g) || []
+  assert.strictEqual(buttons.length, 2)
+  assert.match(buttons[0], /name="option" value="keep"[^]*Keep them, marked as &lt;unmatched&gt;[^]*Recommended\. 212 rows/)
+  assert.match(buttons[1], /value="drop"[^]*Drop them/)
+  assert.doesNotMatch(html, /aria-pressed="true"|checked/, 'nothing is chosen for the reader')
+  assert.match(html, /<div class="stack g8 only-wide"><label[^>]*>Add a note<\/label><textarea/, 'a note on a wide screen')
+  assert.doesNotMatch(html, /Answer on its page/, 'answered here, so no trip to the page')
+})
+
+test('an offered bypass is shown with the engine\'s label verbatim and Cancel, and nothing else', () => {
+  const m = buildModel({ board: questioned({ text: 'Its epic waits on feat-y.', options: ['Start anyway (recorded)', 'Cancel'], free: false }), serverFor: up, now: NOW })
+  // The board sends options as `{ value, label }`; a bare string is an older shape and dropped.
+  assert.deepStrictEqual(m.groups.needsYou[0].questions[0].options, [])
+  const m2 = buildModel({ board: questioned({ options: [{ value: 'bypass', label: 'Start anyway (recorded)' }, { value: 'cancel', label: 'Cancel' }], free: false }), serverFor: up, now: NOW })
+  const html = itemOf(renderHubPage(m2, { now: NOW }))
+  const labels = (html.match(/<button class="opt"[^]*?<strong>([^<]*)<\/strong>/g) || []).map((b) => b.replace(/^[^]*<strong>/, '').replace('</strong>', ''))
+  assert.deepStrictEqual(labels, ['Start anyway (recorded)', 'Cancel'])
+  assert.doesNotMatch(html, /class="opt on"|aria-pressed="true"|Recommended/)
+})
+
+test('a question answered in words takes typed text on a wide screen and links to its page on a phone', () => {
+  const free = buildModel({ board: questioned({ options: [], free: true }), serverFor: up, now: NOW })
+  const html = itemOf(renderHubPage(free, { now: NOW }))
+  assert.match(html, /<div class="only-wide"><form method="post" action="\.\/_forward\/alpha\/feat-ask"[^]*<textarea class="ta" id="q1-text" name="text"[^]*>Send<\/button>/)
+  assert.match(html, /<p class="only-narrow"><a class="b" href="http:\/\/127\.0\.0\.1:7760\/tok\/feat-ask\?tab=questions" target="_top">Answer on its page<\/a><\/p>/)
+  const both = itemOf(renderHubPage(buildModel({ board: questioned({ options: OPTIONS, free: true }), serverFor: up, now: NOW }), { now: NOW }))
+  assert.match(both, /Add a note, or answer in your own words/)
+  assert.match(both, /class="only-narrow"><a[^>]*>Answer in your own words on its page/)
+})
+
+test('stays silent: no form with the server down, from an older engine, or once an answer was taken', () => {
+  const down = itemOf(renderHubPage(buildModel({ board: questioned({ options: OPTIONS, free: true }), serverFor: () => null, now: NOW }), { now: NOW }))
+  assert.doesNotMatch(down, /_forward/)
+  const older = itemOf(renderHubPage(buildModel({ board: asking(), serverFor: up, now: NOW }), { now: NOW }))
+  assert.doesNotMatch(older, /_forward/)
+  assert.match(older, /Answer on its page/)
+  const m = buildModel({ board: questioned({ options: OPTIONS, free: false }), serverFor: up, now: NOW })
+  m.groups.needsYou[0].sent = { ok: true, code: '555111', answer: { id: 'q1', label: 'Drop them', typed: false } }
+  const html = itemOf(renderHubPage(m, { now: NOW }))
+  assert.match(html, /Sent “Drop them” to alpha's review server/)
+  assert.doesNotMatch(html, /_forward/)
+})
+
+// Next for you: three Needs you rows in list order.
+const three = () => {
+  const b = JSON.parse(JSON.stringify(BOARD))
+  b.data.groups.needsYou.push(r('alpha', '/a', 'feat-third', 'verdict', 'phase 1 of 2 · page waits', { type: 'review', sentence: 'Phase 1 of 2 is built and waits for your verdict.' }))
+  return buildModel({ board: b, serverFor: up, now: NOW })
+}
+
+test('Next for you goes through Needs you in list order, past the current row and any answered here', () => {
+  const m = three()
+  const [a, b, c] = m.groups.needsYou
+  assert.strictEqual(nextFor(a, m.groups.needsYou), b)
+  assert.strictEqual(nextFor(c, m.groups.needsYou), a, 'it wraps')
+  b.sent = { ok: true, verdict: 'commit' }
+  assert.strictEqual(nextFor(a, m.groups.needsYou), c, 'an item already answered here is passed over')
+  assert.strictEqual(nextFor(a, [a]), null)
+})
+
+test('after a press is taken the item offers the next one; in the flow, Skip for now and Stop', () => {
+  const m = three()
+  m.groups.needsYou[0].sent = { ok: true, verdict: 'commit', code: '1' }
+  const after = renderHubPage(m, { row: 'alpha/feat-review', flow: true, now: NOW })
+  assert.match(after, /Next for you, 2 of 3: feat-due/)
+  assert.match(after, /<a class="b p" href="\.\/\?row=beta%2Ffeat-due&amp;flow=1" data-next>Go on<\/a>/)
+  assert.match(after, /data-stop>Stop<\/a>/)
+  assert.match(after, /sessionStorage/, 'the skip memory is the browser\'s')
+  const flowing = renderHubPage(three(), { row: 'beta/feat-due', flow: true, now: NOW })
+  assert.match(flowing, /Next for you, 3 of 3/)
+  assert.match(flowing, /href="\.\/\?row=alpha%2Ffeat-third&amp;flow=1" data-next data-skip>Skip for now<\/a>/)
+  const plain = renderHubPage(three(), { row: 'beta/feat-due', now: NOW })
+  assert.doesNotMatch(plain, /data-flow|sessionStorage/, 'outside the flow there is no bar and no script')
 })

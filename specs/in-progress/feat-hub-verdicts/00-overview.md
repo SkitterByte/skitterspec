@@ -92,7 +92,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Verdicts on the hub | ✅ | [01-inline-verdicts.md](01-inline-verdicts.md) |
-| 2 | Answers on the hub | ⬜ | [02-inline-answers.md](02-inline-answers.md) |
+| 2 | Answers on the hub | 🔄 | [02-inline-answers.md](02-inline-answers.md) |
 
 ## Open questions
 
@@ -113,3 +113,9 @@ None.
   `manual` or `fix` page, nothing on any other button set or where notes
   are open or unreadable. The receipt on the row is kept in the hub's
   memory for 15 minutes; the project's pending store stays the record.
+- 2026-12-09 — Phase 2 code built. Answers share the `_forward` route
+  (a form naming `id` is an answer); its body bound is 64 KB, so an answer
+  the project would refuse as too long reaches it and is refused there.
+  The board's open questions now carry their options, `free` and detail.
+  Next for you is server-drawn (`?flow=1`), with a small script that keeps
+  skips in `sessionStorage`; with script off it walks the list in order.

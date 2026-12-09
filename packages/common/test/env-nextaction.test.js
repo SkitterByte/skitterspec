@@ -422,7 +422,7 @@ test('readNextInputs reads the open questions, and null for an unreadable store'
     store = ask.addQuestion(store, ask.validateQuestion({ text: 'Done?', options: ['y'] }).question, { at: new Date().toISOString() }).store
     store = ask.answerQuestion(store, { id: 'q2', option: 'y', at: new Date().toISOString() }).store
     ask.writeQuestions(out, store)
-    assert.deepStrictEqual(readNextInputs({ folder: 'feat-a', bucket: null, worktree: dir, outPath: out, git }).questions, [{ id: 'q1', text: 'Go?' }])
+    assert.deepStrictEqual(readNextInputs({ folder: 'feat-a', bucket: null, worktree: dir, outPath: out, git }).questions, [{ id: 'q1', text: 'Go?', options: [{ value: 'y', label: 'y' }], free: false }], 'what the hub needs to answer it in place')
     fs.writeFileSync(ask.questionsPath(out), 'nope')
     assert.strictEqual(readNextInputs({ folder: 'feat-a', bucket: null, worktree: dir, outPath: out, git }).questions, null)
   } finally {
