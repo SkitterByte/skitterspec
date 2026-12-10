@@ -603,6 +603,26 @@ function receiveStep(spec, dir, body) {
 }
 
 /**
+ * The context and limits a spec page shows (feat-hub-context-usage phase 3),
+ * read from the hub's state folder on every request: an age is what a stale
+ * read gets wrong. Never fatal: anything it cannot read draws nothing, and
+ * the page is the page it always was.
+ */
+function specUsageFor(config, spec, now = new Date()) {
+  try {
+    const { hubStateDir } = require('../hub/server.js')
+    const { readBeats } = require('../hub/agents.js')
+    const { readUsage, limitsFrom, specAgents, specUsageHtml } = require('../hub/usage.js')
+    const stateDir = hubStateDir()
+    const usage = readUsage(stateDir)
+    const warnAt = (config && config.hub && config.hub.usageWarnAt) || undefined
+    return specUsageHtml({ agents: specAgents(spec.worktreePath, readBeats(stateDir), usage, now), limits: limitsFrom(usage, now), warnAt, now })
+  } catch {
+    return ''
+  }
+}
+
+/**
  * The spec page for one request: the tab asked for, or the first that needs
  * the reader (feat-spec-page-questions). Review is the diff page with the tab
  * strip on top; the other tabs are their own small pages. Every response sets
@@ -624,8 +644,9 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   const now = new Date()
   const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
 
+  const usage = specUsageFor(config, spec, now)
   if (chosen === 'review') {
-    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions, openSteps }) })
+    const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions, openSteps }) + usage })
     return r && r.html ? { ...r, cookie: seen } : r
   }
 
@@ -659,7 +680,7 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   }
   // Served from `<spec>/doc/<file>`, two levels down, a tab is `../../<spec>?tab=`.
   const tabHref = doc ? (t) => `../../${encodeURIComponent(spec.folder)}?tab=${t}` : null
-  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps, tabHref }), cookie: seen }
+  return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: chosen, body, openQuestions, openSteps, tabHref, usage }), cookie: seen }
 }
 
 /**

@@ -127,7 +127,7 @@ test('colour steps: neutral, amber at 60, red at the warn level', () => {
   assert.strictEqual(levelOf(80), 'red')
   assert.strictEqual(levelOf(50, 50), 'red')
   assert.match(donutSvg(85), /class="donut red"/)
-  assert.match(donutSvg(85), /var\(--fail-ink\)/)
+  assert.match(donutSvg(85), /var\(--fail-ink, /)
 })
 
 test('readUsage: no folder is none, junk files are skipped', () => {

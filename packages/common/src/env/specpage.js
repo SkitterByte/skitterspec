@@ -777,7 +777,7 @@ function specCss() {
  * A whole tab page: Questions, Summary or History. Pure but for the stylesheet,
  * which is read once.
  */
-function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null }) {
+function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null, usage = '' }) {
   const title = `${LABELS[tab]} · ${spec}`
   return `<!doctype html>
 <html lang="en">
@@ -791,7 +791,7 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, ope
 <header class="spec-head stack">
 ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title mono">${esc(spec)}</h1>
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
-</header>
+</header>${usage}
 ${tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}">
 ${body}

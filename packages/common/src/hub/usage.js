@@ -124,7 +124,9 @@ function levelOf(pct, warnAt = DEFAULT_WARN_AT) {
   return 'neutral'
 }
 
-const COLOUR = Object.freeze({ neutral: 'var(--muted)', amber: 'var(--wait)', red: 'var(--fail-ink)' })
+// With fallbacks: the review page's own stylesheet may not define the hub's
+// tokens, and an unresolved var() would leave the arc unpainted.
+const COLOUR = Object.freeze({ neutral: 'var(--muted, #5c6070)', amber: 'var(--wait, #c08a12)', red: 'var(--fail-ink, #a32018)' })
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 /**
@@ -144,7 +146,7 @@ function donutSvg(pct, { warnAt = DEFAULT_WARN_AT, size = 16, label = null } = {
   return (
     `<svg class="donut ${level}" width="${size}" height="${size}" viewBox="0 0 16 16" role="img" aria-label="${esc(words)}" style="vertical-align:-3px;flex:none">` +
     `<title>${esc(words)}</title>` +
-    `<circle cx="8" cy="8" r="${r}" fill="none" stroke="var(--line)" stroke-width="3"/>` +
+    `<circle cx="8" cy="8" r="${r}" fill="none" stroke="var(--line, #e1e3e8)" stroke-width="3"/>` +
     (p > 0 ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${COLOUR[level]}" stroke-width="3" stroke-dasharray="${on} ${c.toFixed(2)}" transform="rotate(-90 8 8)"/>` : '') +
     `</svg>`
   )
@@ -159,10 +161,56 @@ function tokensWords(n) {
 }
 
 /** An agent's context ring, with its words for the tooltip; '' with no reading. */
-function contextDonut(context, { warnAt = DEFAULT_WARN_AT } = {}) {
+function contextDonut(context, { warnAt = DEFAULT_WARN_AT, muted = 'mu' } = {}) {
   if (!context || context.pct === null) return ''
   const of = context.size ? ` of ${tokensWords(context.size)}` : ''
-  return `<span class="ctx" style="display:inline-flex;align-items:center;gap:4px">${donutSvg(context.pct, { warnAt, label: `Context ${context.pct}%${of}` })}<span class="small mu">${context.pct}%</span></span>`
+  return `<span class="ctx" style="display:inline-flex;align-items:center;gap:4px">${donutSvg(context.pct, { warnAt, label: `Context ${context.pct}%${of}` })}<span class="small ${muted}">${context.pct}%</span></span>`
 }
 
-module.exports = { STALE_MS, AMBER_AT, DEFAULT_WARN_AT, readUsage, contextFrom, limitsFrom, joinUsage, levelOf, donutSvg, contextDonut, tokensWords }
+/**
+ * The agents on one spec, as the hub finds them (`agents.js`): a live
+ * session standing in, or under, the spec's worktree. Gone sessions are left
+ * out: their context is of a conversation nobody is having. Pure but for
+ * nothing: `beatsRead` and `usageRead` are the folders, already read.
+ *
+ * WHAT WOULD FOOL THIS: the same as on the hub. A session building the spec
+ * from the primary checkout reads as no agent, so its ring is missing, never
+ * drawn on the wrong spec.
+ */
+function specAgents(worktree, beatsRead, usageRead, now = new Date()) {
+  if (!worktree || !beatsRead || !beatsRead.ok) return []
+  const { agentOf, within } = require('./agents.js')
+  const agents = beatsRead.beats
+    .map((b) => agentOf(b, now))
+    .filter((a) => a && a.state !== 'gone' && within(a.cwd, worktree))
+    .sort((x, y) => x.ageMs - y.ageMs)
+  joinUsage({ agents }, usageRead, now)
+  return agents
+}
+
+/**
+ * What a spec page's header shows (decision 6): each agent's context ring,
+ * always; a limit only once its window is at or over `warnAt`, with its
+ * reset. Nothing at all when there is nothing to say: no agent with a
+ * reading and no window near its limit. A cannot-tell limit draws nothing
+ * here; the hub is where that is said. Pure.
+ */
+function specUsageHtml({ agents = [], limits = null, warnAt = DEFAULT_WARN_AT, now = new Date() } = {}) {
+  const { sinceWords } = require('./page.js')
+  const parts = []
+  for (const a of agents) {
+    if (!a.context) continue
+    parts.push(`<span style="display:inline-flex;align-items:center;gap:4px"><span class="small muted">${esc(a.name || 'Agent')}</span>${contextDonut(a.context, { warnAt, muted: 'muted' })}</span>`)
+  }
+  if (limits && limits.state === 'ok') {
+    for (const [label, w] of [['5h', limits.fiveHour], ['7d', limits.sevenDay]]) {
+      if (!w || w.state !== 'ok' || w.pct < warnAt) continue
+      const reset = w.resetsAt ? ` <span class="small muted">resets ${esc(sinceWords(w.resetsAt, now))}</span>` : ''
+      parts.push(`<span style="display:inline-flex;align-items:center;gap:4px">${donutSvg(w.pct, { warnAt, label: `${label} limit ${w.pct}% used` })}<span class="small">${label} limit <strong>${w.pct}%</strong>${reset}</span></span>`)
+    }
+  }
+  if (!parts.length) return ''
+  return `<div class="spec-usage" role="group" aria-label="Context and limits" style="display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:6px 16px">${parts.join('')}</div>`
+}
+
+module.exports = { STALE_MS, AMBER_AT, DEFAULT_WARN_AT, readUsage, contextFrom, limitsFrom, joinUsage, levelOf, donutSvg, contextDonut, tokensWords, specAgents, specUsageHtml }

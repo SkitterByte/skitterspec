@@ -121,7 +121,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The statusline tee writes a usage snapshot | ✅ | [01-usage-tee.md](01-usage-tee.md) |
 | 2 | The hub shows limits and agents' context | ✅ | [02-hub-usage.md](02-hub-usage.md) |
-| 3 | Spec pages show context, and limits when close | ⬜ | [03-spec-page-usage.md](03-spec-page-usage.md) |
+| 3 | Spec pages show context, and limits when close | ✅ | [03-spec-page-usage.md](03-spec-page-usage.md) |
 
 ## Open questions
 
@@ -137,3 +137,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `hub.usageWarnAt`. The hub belongs to no project, so the setting governs
   spec pages (phase 3) only. Context is joined to agents in `hub/usage.js`
   (`joinUsage`), called beside `joinAgents`, rather than inside `agents.js`.
+- 2026-12-10 — Phase 3: the strip sits under the tab strip on every tab, not
+  only the review header. A cannot-tell limit draws nothing on a spec page;
+  the hub is where it is said, so a stale reading never nags from every page.
