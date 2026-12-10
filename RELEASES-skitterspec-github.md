@@ -5,6 +5,71 @@ What's new for users of skitterspec-github. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.5.0 — 10 Dec 2026
+
+**Highlights:**
+- When a phase stops on steps only you can do, the report now shows every command right there, and one command writes a script that runs them all and marks each result to paste back.
+- In agent mode the hub shows which session is on each spec, whether it is working or waiting on you and for how long, and which sessions have gone quiet, with the line that brings one back.
+- skitterspec hub start gives you one page for every project on your machine, at a link you can bookmark: what needs you, what is running, what is waiting and what was done, by status or by project, with yesterday and today on a third tab.
+
+### Board
+- **New** — /spec-board now files specs not started yet under Backlog and parked specs under Parked, so Needs you lists only what is waiting on you.
+- **Fixed** — A spec stopped on steps only you can do now shows under Needs you on the board and the hub, instead of as still building.
+
+### Env
+- **New** — A spec's manual steps can now be worked from its page on a phone: copy each script, send back what it printed, and press Done or Passed; the next run writes it into the spec.
+
+### Host
+- **New** — A hosted session now waits on your answer or verdict however long it takes, even across a host restart, and carries on in the same conversation.
+- **New** — skitterspec host runs your own Claude Code for a spec with no terminal open, asking its questions on the spec page.
+
+### Hub
+- **New** — Pair your phone once with skitterspec host pair, then start, continue or stop a spec's agent from the hub with no terminal.
+- **New** — The hub now always shows how much of your 5-hour and 7-day plan limits is used, with reset times, and how full each agent's context is.
+- **New** — In agent mode, each Claude Code session now records its context fill and plan limits for the hub, without changing the statusline you already use.
+- **New** — Questions an agent asks can now be answered straight from the hub, and after answering, the hub takes you to the next thing that needs you.
+- **New** — A phase whose review page has nothing open on it can now be committed, or committed and continued, straight from the hub, and the hub shows whether the project took the verdict.
+- **New** — The hub now lists every question a run is waiting on, with a link to answer it, and you can answer it without leaving the hub.
+- **New** — In agent mode the hub shows which session is on each spec, whether it is working or waiting on you and for how long, and which sessions have gone quiet, with the line that brings one back.
+- **New** — The hub's Parked page lists waits by the day they turn, each day saying how far off it is, and red once it has passed.
+- **New** — A parked spec that comes due can be answered from the hub, on a phone too: carry on, ask again later, or stop asking.
+- **New** — Opening a spec on the hub now shows its review page right there, and a verdict pressed on it is sent to that project.
+- **New** — The hub splits a project with several products into them, and every command it shows has a Copy button.
+- **New** — The hub is redrawn around four places, Now, Today, Parked and Projects, with the same card everywhere and a line to paste that starts an agent on any spec.
+- **New** — The hub now has a desktop layout as well as a phone one: what needs you sits beside a detail pane and the quieter groups, and projects are a grid. Each row leads with the kind of thing it is.
+- **New** — skitterspec hub start gives you one page for every project on your machine, at a link you can bookmark: what needs you, what is running, what is waiting and what was done, by status or by project, with yesterday and today on a third tab.
+- **Fixed** — Opening a review in the hub on a phone now shows one Commit button and scrolls as one page, and a spec with no phases no longer reads phase 0 of 0.
+- **Fixed** — Answering a question from the hub now shows your tap was taken, and tapping again no longer makes it look as if your answer was refused.
+- **Fixed** — The hub's agent cards no longer show a weekday on a time from earlier the same day when the page was read yesterday.
+
+### Review
+- **New** — On a spec page's Questions tab, one Send now answers every question you filled in, your choices on other questions are no longer cleared, and new questions appear without a reload.
+- **New** — A spec's page now shows how full each of its agents' context is, and warns when your 5-hour or 7-day plan limit is close to running out.
+- **New** — Pressing Commit on a page that stopped for your manual steps now shows those steps straight after the commit.
+- **New** — A result you send from a spec's Steps tab while a run is waiting is now read at once and judged on the page, pass or fail with a reason, and you can report a step that went wrong.
+- **New** — A spec's page now has a Spec tab that shows its overview and phase files as formatted pages, with tables, task lists and copyable scripts, linked to each other.
+- **New** — When a skill needs a decision part-way through a run, the question now appears on the spec's page, so you can answer it from your phone and the run carries on.
+- **New** — Each spec's page now has tabs for open questions, the review, a summary and its history, and you can answer a question from the page, including on your phone.
+- **New** — Skills can now put a question to you and wait for the answer, which is recorded once and never chosen between when two arrive together.
+- **New** — A review verdict sent twice, or sent from a page for work that has since moved on, no longer acts twice or on the wrong
+- **New** — Paste the output of a run-all manual-steps script back into /spec-next and the steps that passed are ticked for you, with the output kept as evidence and only the open steps asked about.
+- **New** — A phase stopped on manual steps now shows every step and its commands on the review page and the hub, each with a Copy button, plus one command that runs them all.
+- **Fixed** — Reporting that a step went wrong from a spec's page now works, and a refused answer or step no longer leads to a "not found" page when you try again.
+- **Fixed** — Claiming an answer in the terminal now shows the answer straight away instead of repeating the question.
+- **Fixed** — Cancelling a spec whose phase is still waiting on its review page now finishes instead of stopping part-way, and /spec-skip takes its reason with or without quotes.
+
+### Skills
+- **New** — When a phase stops for steps only you can do, the report now lists them only when you can do them right away; when something has to happen first, it ends on that one action.
+
+### Spec Env
+- **New** — When a phase stops on steps only you can do, the report now shows every command right there, and one command writes a script that runs them all and marks each result to paste back.
+
+### Sync
+- **Fixed** — Epic members linked from their own worktree are now put under their epic even when the epic's link exists only on its own branch, and a later push adds a parent that was missed.
+
+### Title
+- **New** — Set session.title to "agent" and each session gets a fixed name such as SKS 1 that no /clear or spec switch can leave stale.
+
 ## 5.4.3 — 4 Dec 2026
 
 **Highlights:** Specs can now prove a change worked in production. Write a hypothesis, a saved query and the expected result into a phase, and /spec-next runs the query, records what came back with the evidence, and waits for you to mark it passed.
