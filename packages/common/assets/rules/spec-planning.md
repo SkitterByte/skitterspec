@@ -66,10 +66,9 @@ any suggestions it printed. A **team** install is the team's change: ask, and on
 a yes run it through `/no-spec`, never on the base branch. An **older** install
 is mentioned and never updated, since that would downgrade the project's files.
 
-`/spec-ide` and `/spec-commands` are the commands Claude may run too. One
-opens a spec's worktree in the reader's IDE and the other lists every command
-and how to run it; neither changes anything, so run them when asked and never
-offer them unasked.
+Claude may also run `/spec-ide` (opens a spec's worktree in the IDE) and
+`/spec-commands` (lists every command). Both change nothing: run them when
+asked, never unasked.
 
 `/spec-reviewed`, `/spec-land`, `/spec-status` and `/spec-sync` are skills,
 but user-only. When a skill wants one of these, it tells the user to type it and
@@ -122,9 +121,8 @@ in, or else the only provisioned spec. `/spec` writes a new spec in its own
 Under `land.specDocs: "branch"` it rides the feature branch instead. Without
 `env.config.json`, none of this applies.
 
-Workspace modes, the live overlay, spec-docs
-landing and staging are detailed in `.claude/skills/spec-start/isolation.md`.
-Read it when a skill sends you there.
+Workspace modes, the live overlay, spec-docs landing and staging are in
+`.claude/skills/spec-start/isolation.md`; read it when a skill sends you there.
 
 **Commit with a pathspec on both halves**: `git add -- <paths>` and
 `git commit -m "…" -- <paths>`. Every session shares one `.git/index`, so a bare
@@ -173,5 +171,5 @@ project's guidance. It never reads flag code, and `gating check` always exits 0.
 
 ---
 
-Why the workflow is shaped this way, and the amendments behind it:
+Why it is shaped this way:
 [docs/rationale/spec-planning.md](https://github.com/SkitterByte/skitterspec/blob/main/docs/rationale/spec-planning.md).
