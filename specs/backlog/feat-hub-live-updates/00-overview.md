@@ -12,7 +12,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/531"
 > **Raised:** 2026-12-10
 > **Area:** packages/common/src/hub/server.js, packages/common/src/hub/page.js, packages/common/src/hub/data.js, packages/common/src/env/specpage.js, packages/common/src/env/serve.js, packages/common/src/host/server.js
 > **Epic:** epic-hub-agents
-> **Waits on:** feat-agent-liveness
+> **Waits on:** feat-agent-liveness, feat-hub-followups
 > **Docs:** hub, review
 
 ## Summary
@@ -92,3 +92,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created.
+- 2026-12-10 — `feat-hub-followups` phase 2 (a 5s poll) was cancelled in favour of this spec. This one waits on follow-ups because both edit `hub/page.js` and `hub/server.js`.
