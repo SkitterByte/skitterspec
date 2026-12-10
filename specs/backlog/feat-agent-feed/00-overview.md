@@ -43,6 +43,12 @@ this agent doing, and does it need me?".
   (with a copy button) and result box visible. Nothing is collapsed behind
   "tap to open" (proven by `agent-page.test.js` asserting every open step's
   script is in the page without a click).
+- Every script has a Copy button that puts exactly the script's text on the
+  clipboard, on every tier: localhost, and plain-http LAN and tailnet, where
+  `navigator.clipboard` is withheld, so it falls back to a selection and
+  `execCommand('copy')`. A copy that fails leaves the script selected and
+  says so, and never shows "Copied" (proven by `agent-page.test.js` asserting
+  the button is drawn on an http page and that both routes are wired).
 - Every open step offers Done and "Didn't work", the second with a box for
   the error. The report reaches the session as a step result (proven by
   `agent-page.test.js`).
@@ -118,3 +124,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   (decision 5), raised while working `feat-agent-liveness` phase 2.
 - 2026-12-10 — Every step can be reported as failed, with a box, not only
   steps with a `Result:` line (decision 5).
+- 2026-12-10 — Copy must reach the clipboard on every tier. The spec page
+  hid it on plain http and trusted `navigator.clipboard` alone; the review
+  page's `copyText` fallback is the one to reuse.
