@@ -105,7 +105,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | One hosted session: login, hooks, skills, session id | ⬜ | [01-one-hosted-session.md](01-one-hosted-session.md) |
+| 1 | One hosted session: login, hooks, skills, session id | ✅ | [01-one-hosted-session.md](01-one-hosted-session.md) |
 | 2 | Questions and permissions reach the hub | ⬜ | [02-questions-to-hub.md](02-questions-to-hub.md) |
 | 3 | Start from a page, review gate, two at once | ⬜ | [03-launch-and-gate.md](03-launch-and-gate.md) |
 | 4 | Windows, findings, follow-up spec | ⬜ | [04-windows-and-findings.md](04-windows-and-findings.md) |
@@ -114,13 +114,13 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | Question | Answer | Evidence |
 |----------|--------|----------|
-| Login: subscription or API key? | — | — |
-| Cost of one phase run | — | — |
-| Project skills, rules and hooks load? | — | — |
-| Distinct session id per hosted session? | — | — |
-| Guards fire inside a hosted session? | — | — |
+| Login: subscription or API key? | Subscription. No `ANTHROPIC_API_KEY` was set and every session reported `apiKeySource: "none"`, the claude.ai login. Whether the subscription terms cover SDK-hosted sessions is still open | init message of sessions `5611e526…`, `6d9b5282…`, `21ffd12f…`; SDK `@anthropic-ai/claude-agent-sdk@0.3.337` |
+| Cost of one phase run | About $1.06 for `/spec-start` plus phase 1 of a one-task toy (24 turns, 75 s, mostly cache reads). A wake-up turn when the review wait timed out added $0.71. On a subscription this is the reported equivalent, not a bill | `run.js chore-spike-toy start`: `total_cost_usd` 1.059 at the first result, 1.767 at the second; 1.31M cache-read and 83k cache-write tokens |
+| Project skills, rules and hooks load? | Yes, once the worktree is bootstrapped. Before bootstrap, the lifecycle skills link into `packages/` that isn't built yet, so they were missing and the session followed `/spec-start` by hand from its file. After bootstrap, `spec-start`, `spec-next`, `spec-resume` and `spec-complete` all load. Hooks ran on start (three `hook_started`) | toy run log `.spec-env/hub-host/chore-spike-toy.jsonl`; probe session `21ffd12f…` `slash_commands` |
+| Distinct session id per hosted session? | Yes. Each `query()` gets its own id, separate from the session that started it, and it survives a background-task wake-up | `5611e526…`, `6d9b5282…`, `21ffd12f…`; not listed in the hub, because agent mode is off in this repo |
+| Guards fire inside a hosted session? | Yes. The main guard refused a Write in the primary checkout on `main`, and no file was written | `probe-guard.js`, session `5611e526…`: `PreToolUse:Write hook error: spec-env main: the primary checkout is on the base branch…` |
 | Questions and permissions reach the page? | — | — |
-| Review gate and wait work hosted? | — | — |
+| Review gate and wait work hosted? | Partly (from phase 1). The hosted session armed the gate and started `review wait` as a background task. The SDK process stayed alive for it, but the task's 2-hour cap ended the wait, and the woken session then exited. Phase 3 needs a wait that outlives a session, or `resume` by session id on the verdict | toy log: `task_notification` "stopped after reaching its background time limit", duration 7200019 ms |
 | Two sessions at once? | — | — |
 | Windows | — | — |
 | Verdict: option 4, option 1, or neither | — | — |
@@ -132,3 +132,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-09 — Spec created.
+- 2026-12-09 — Phase 1 deviations: the hosted run used `start` (which builds
+  phase 1) rather than `next`. The phase is uncommitted until its toy page
+  gets a verdict, which is phase 3's question. Logs go to the gitignored
+  `.spec-env/hub-host/<spec>.jsonl`, not `scripts/spikes/hub-host/logs/`.
+  The "appears in the hub" check can't be run because agent mode is off in
+  this repo, so distinct init session ids stand in for it.
