@@ -75,12 +75,13 @@ only when one needs a steer.
 
 | # | Spec | Waits on |
 |---|------|----------|
+| 0 | `feat-hub-followups`: phone fit (stopgap), paired writes, project registry, ideas | none |
 | 1 | `feat-agent-liveness`: roster, process-proven liveness, spec binding | none |
-| 2 | `feat-hub-live-updates`: SSE stream, no reloads | `feat-agent-liveness` |
+| 2 | `feat-hub-live-updates`: SSE stream, no reloads | `feat-agent-liveness`, `feat-hub-followups` |
 | 3 | `feat-agent-feed`: agent page with needs inline | `feat-hub-live-updates` |
-| 4 | `feat-agent-inbox`: messages into a running or idle session | `feat-agent-liveness` |
-| 5 | `feat-hub-assign`: give an idle agent a spec, run auto | `feat-agent-feed`, `feat-agent-inbox` |
-| 6 | `feat-hub-agents-home`: Needs you, projects → agents and specs | `feat-agent-feed` |
+| 4 | `feat-agent-inbox`: messages into a running or idle session | `feat-agent-liveness`, `feat-hub-followups` |
+| 5 | `feat-hub-assign`: give an idle agent a spec, run auto | `feat-agent-feed`, `feat-agent-inbox`, `feat-hub-followups` |
+| 6 | `feat-hub-agents-home`: Needs you, projects → agents and specs | `feat-agent-feed`, `feat-hub-followups` |
 
 Its progress is its members'. This epic has no phases of its own.
 
@@ -91,3 +92,4 @@ Its progress is its members'. This epic has no phases of its own.
 ## Changelog
 
 - 2026-12-10 — Epic created.
+- 2026-12-10 — `feat-hub-followups` joined as member 0 and runs first, alongside liveness. Its pairing helper, project registry and Ideas list are what inbox, assign and home build on. Its polling phase was cancelled in favour of `feat-hub-live-updates`.
