@@ -12,7 +12,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/541"
 > **Raised:** 2026-12-10
 > **Area:** packages/common/src/hub/ (page.js, server.js, forward.js), packages/common/src/host/ (drive.js, verbs.js, command.js), packages/common/src/env/agents.js
 > **Epic:** epic-hub-agents
-> **Waits on:** feat-agent-feed, feat-agent-inbox
+> **Waits on:** feat-agent-feed, feat-agent-inbox, feat-hub-followups
 > **Docs:** hub, reference
 
 ## Summary
@@ -44,7 +44,8 @@ session every time, and never reuse an agent that is already there.
   worth of guesswork (proven by `hub-assign.test.js`).
 - An agent can release its spec from its page ("Unassign"), which unbinds
   it and leaves the spec where it is (proven by `hub-assign.test.js`).
-- Assigning needs a paired device (proven by `hub-assign.test.js`).
+- Assigning needs a paired device, checked by the shared helper from
+  `feat-hub-followups` (proven by `hub-assign.test.js`).
 
 ## Decisions
 
@@ -96,3 +97,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created.
+- 2026-12-10 — Waits on `feat-hub-followups` for the shared pairing helper.
