@@ -2,11 +2,9 @@
 github_issue_id: "#525"
 ---
 
-# Phase 5 — Windows and docs 🔄
+# Phase 5 — Windows and docs ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
-> **Blocked on:** release: the next @skitterbyte/skitterspec release with `skitterspec host`, for the Windows VM run
-> **Proven by:** the manual step below, run against that release in an npm-installed VM project
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** the host runs on Windows, and the docs describe hosting, pairing
 and the Questions tab.
@@ -25,8 +23,15 @@ and the Questions tab.
 
 ## Manual steps
 
-- [ ] Start and finish a toy spec from the hub with the host in the Windows VM
+- [x] Start and finish a toy spec from the hub with the host in the Windows VM
   - Where: `vm skitterspec host start` in an npm-installed project in the VM;
     the hub on your phone
   - Result: the session runs, its question and verdict round-trip, and the
     main guard refuses a write on the base branch
+  - Done 2026-12-10 in `C:\Code\host-vmtest` with this build installed by
+    `pnpm install:local --vm` and as a local devDependency: Start from the
+    phone ran `claude.exe` as session `d21edae2`; its question was answered
+    from the phone (`hooray`), the phase built with no prompts, and Commit
+    woke the same session, which committed `a5dea29`. The main guard refused
+    a Write on `main`. Found and fixed on the way: PowerShell sessions,
+    Start on a backlog spec, pairing's landing place, a two-row phone bar

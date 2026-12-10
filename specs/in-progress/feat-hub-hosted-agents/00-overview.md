@@ -158,7 +158,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Host daemon: sessions, policy, login | ✅ | [02-host-daemon.md](02-host-daemon.md) |
 | 3 | Host-owned waits, restart re-attach, queue | ✅ | [03-waits-and-restart.md](03-waits-and-restart.md) |
 | 4 | Drive from the hub: pairing, verbs, finishing | ✅ | [04-hub-drive.md](04-hub-drive.md) |
-| 5 | Windows and docs | 🔄 | [05-windows-and-docs.md](05-windows-and-docs.md) |
+| 5 | Windows and docs | ✅ | [05-windows-and-docs.md](05-windows-and-docs.md) |
 
 ## Open questions
 
@@ -198,3 +198,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Fixed in the Windows check: Windows sessions run commands
   through PowerShell, which the policy now treats as Bash; and the hub's
   phone bar drew its five places in four columns, wrapping to two rows.
+- 2026-12-10 — Phase 5's Windows run done on a local install rather than
+  the npm release, which was cut but not yet approved; the wait on it is
+  removed.
