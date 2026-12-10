@@ -140,3 +140,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Phase 3: the strip sits under the tab strip on every tab, not
   only the review header. A cannot-tell limit draws nothing on a spec page;
   the hub is where it is said, so a stale reading never nags from every page.
+- 2026-12-10 — Completed; all phases done, tests green.
