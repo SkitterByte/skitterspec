@@ -2,9 +2,9 @@
 github_issue_id: "#549"
 ---
 
-# Phase 2 — Hub items update themselves ⬜
+# Phase 2 — Hub items update themselves ➖
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** Cancelled — `feat-hub-live-updates` owns live updates (SSE, with a poll fallback)
 
 **Goal:** an open hub item shows a started session, a new question or an armed gate within about 5 s, with no reload.
 

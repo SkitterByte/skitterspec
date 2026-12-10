@@ -6,6 +6,8 @@ github_issue_id: "#552"
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 
+> **Note:** `feat-hub-agents-home` carries this Ideas list into each project's section on the new home.
+
 **Goal:** a project's hub page lists its ideas, and Spec it on a paired device starts a hosted `/spec` whose grill comes to the new spec's page.
 
 ## Tasks

@@ -6,6 +6,8 @@ github_issue_id: "#548"
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 
+> **Note:** a stopgap. `feat-agent-feed` and `feat-hub-agents-home` remove the framed item.
+
 **Goal:** a hub item's framed spec page shows its full height on a phone, Send and verdict buttons included, and keeps fitting as it grows.
 
 ## Tasks
