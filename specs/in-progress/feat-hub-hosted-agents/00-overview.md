@@ -158,7 +158,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Host daemon: sessions, policy, login | ✅ | [02-host-daemon.md](02-host-daemon.md) |
 | 3 | Host-owned waits, restart re-attach, queue | ✅ | [03-waits-and-restart.md](03-waits-and-restart.md) |
 | 4 | Drive from the hub: pairing, verbs, finishing | ✅ | [04-hub-drive.md](04-hub-drive.md) |
-| 5 | Windows and docs | ⬜ | [05-windows-and-docs.md](05-windows-and-docs.md) |
+| 5 | Windows and docs | 🔄 | [05-windows-and-docs.md](05-windows-and-docs.md) |
 
 ## Open questions
 
@@ -185,3 +185,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   its own link, and gating one copy would protect nothing; gating both is a
   follow-up. "Spec it" on idea rows waits for the hub to list ideas. The
   manual step takes a spec that exists rather than one from an idea.
+- 2026-12-10 — Phase 5: the Windows hosted run waits for the next release
+  (answered on the page, q5). Its code, docs and tests are done, and the 68
+  new tests pass in the Windows VM.

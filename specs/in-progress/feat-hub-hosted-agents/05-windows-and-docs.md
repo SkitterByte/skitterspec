@@ -2,22 +2,26 @@
 github_issue_id: "#525"
 ---
 
-# Phase 5 — Windows and docs ⬜
+# Phase 5 — Windows and docs 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> **Blocked on:** release: the next @skitterbyte/skitterspec release with `skitterspec host`, for the Windows VM run
+> **Proven by:** the manual step below, run against that release in an npm-installed VM project
 
 **Goal:** the host runs on Windows, and the docs describe hosting, pairing
 and the Questions tab.
 
 ## Tasks
 
-- [ ] Run the host's tests in the Windows CI suite; fix what differs
-- [ ] Update `docs/hub.html`, `docs/review.html`, `docs/reference.html` and
+- [x] Run the host's tests in the Windows CI suite; fix what differs.
+      68 of 68 pass in the Windows VM (2026-12-10); the state-directory test
+      now compares paths portably
+- [x] Update `docs/hub.html`, `docs/review.html`, `docs/reference.html` and
       `docs/runbook.html`; stamp each with `node scripts/docs-freshness.js
       verify <page>`
-- [ ] Remove the `host` entry from `TOP_LEVEL_UNDOCUMENTED` in
+- [x] Remove the `host` entry from `TOP_LEVEL_UNDOCUMENTED` in
       `scripts/docs-claims.test.js` once a page names `skitterspec host`
-- [ ] `pnpm test` green
+- [x] `pnpm test` green
 
 ## Manual steps
 

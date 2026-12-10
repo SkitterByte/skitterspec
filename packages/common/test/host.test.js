@@ -296,6 +296,7 @@ test('daemon: a session read back after a restart is interrupted, not working', 
 test('state: one directory per project, named for it', () => {
   const a = hostStateDir('/code/alpha', { env: {}, home: '/h' })
   const b = hostStateDir('/other/alpha', { env: {}, home: '/h' })
-  assert.match(a, /\/h\/\.skitterspec\/host\/alpha-[0-9a-f]{10}$/)
+  assert.strictEqual(path.dirname(a), path.join('/h', '.skitterspec', 'host'))
+  assert.match(path.basename(a), /^alpha-[0-9a-f]{10}$/)
   assert.notStrictEqual(a, b)
 })
