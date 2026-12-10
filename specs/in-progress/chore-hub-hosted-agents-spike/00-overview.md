@@ -108,7 +108,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | One hosted session: login, hooks, skills, session id | ✅ | [01-one-hosted-session.md](01-one-hosted-session.md) |
 | 2 | Questions and permissions reach the hub | ✅ | [02-questions-to-hub.md](02-questions-to-hub.md) |
 | 3 | Start from a page, review gate, two at once | ✅ | [03-launch-and-gate.md](03-launch-and-gate.md) |
-| 4 | Windows, findings, follow-up spec | ⬜ | [04-windows-and-findings.md](04-windows-and-findings.md) |
+| 4 | Windows, findings, follow-up spec | ✅ | [04-windows-and-findings.md](04-windows-and-findings.md) |
 
 ## Findings
 
@@ -122,8 +122,36 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | Questions and permissions reach the page? | Yes, both ways, from a phone. The session asked 16 times in 4½ minutes: 15 permission prompts (13 Bash, 2 Write) and one AskUserQuestion. Each answer came back and the build carried on with the picked greeting. Two problems: the volume (a terminal's allow rules evidently don't cover these, so a hosted session needs its own allowlist or an "allow for this run" default), and the page shows a newly posted question only after a reload | session `86d22c19…`, `chore-spike-ask.jsonl`: `q8 claimed … "hey (Recommended)" via page`; `wave.js` `GREETING = 'hey'`; run cost $1.08 |
 | Review gate and wait work hosted? | Yes, once the host owns the wait. `run.js` keeps the session open, waits on the engine's gate in its own process with no 2-hour cap, and sends a fixed "claim it" prompt to the same session when the verdict lands. A **Commit** pressed on the phone woke `chore-spike-toy`, which ran `/commit` (`9ffb1a1f`). A **Request changes** woke `chore-spike-ask` twice (once with no comment, when it changed nothing and said so; once with "howdy", when it made the change). Gap: after the change the session didn't re-render the page, so the host was waiting on the old one | toy logs: `host.woke arrived: 012317` → `committed 9ffb1a1f`; `woke arrived: 341100`, `woke arrived: 211690` → `GREETING = 'howdy'` |
 | Two sessions at once? | Yes. Both were started from the spike page in the same second, each in its own worktree with its own session id, and each claimed only its own verdict. Permission prompts dropped to none once Bash and in-worktree edits were allowed by policy | sessions `d630e943…` (toy), `a89503e5…` (ask); `server.js` log `resume chore-spike-toy → pid 31508`, `resume chore-spike-ask → pid 31625` |
-| Windows | — | — |
-| Verdict: option 4, option 1, or neither | — | — |
+| Windows | Works, with one gap in the spike to fix. Under the SDK `0.3.337` on the Windows VM, a hosted session used the subscription login, loaded `spec-start`, `spec-next` and `spec-resume`, and had its own session id. `run.js` spawns `node_modules/.bin/skitterspec` with no shell, and on Windows that fails with `ENOENT` (`.cmd` without a shell gives `EINVAL`). The feature must run the package's JS entry through `node`, as the hooks already do. The main guard let the probe write through on `main`. It also allows the same write when run outside any hosted session, because the VM's monorepo clone has no `node_modules/@skitterbyte/skitterspec/bin/skitterspec.js` for the Windows hook to find. That is the clone, not the hosting, and an npm-installed project has the file | `win-probe.js` in `C:\Code\hub-host-spike`, session `6ddeb36a…`, `apiKeySource: "none"`; spawn results `bare: ENOENT`, `.cmd: EINVAL`, `.cmd + shell: exit 0` |
+| Verdict: option 4, option 1, or neither | **Option 4.** A host process can run one SDK session per spec with the same skills, hooks, login and gate as a terminal tab. It brings questions and verdicts back from a phone and runs two specs at once without crossing. It needs four things a terminal gave for free: (1) a host that owns every wait and stays up, since a session's own background wait dies at 2 hours; (2) a permission policy, or a phone gets about 15 prompts a phase; (3) a page that shows new questions without a reload, and a re-render after "request changes"; (4) the engine spawned through `node` on Windows. Terms, checked 2026-12-10: the Agent SDK overview rules out claude.ai login in products built on it, so the feature drives the user's own `claude` CLI headless instead, which the Claude Code legal page allows for "the unmodified Claude Code binary" Option 1 stays the fallback | phases 1–3 above; about $1 a phase on the subscription |
+
+### Security outline for the feature
+
+The spike page is loopback-only. The feature puts "start an agent" on the
+hub, which is reachable over LAN and tailnet, so a hub link becomes a remote
+trigger for code-writing sessions on this machine. The outline:
+
+- **The hub token is the whole gate today, and it is in every link.** A
+  stolen link would let someone start, continue or resume any spec of any
+  project the hub lists, and answer its questions and verdicts. It would not
+  let them type a prompt (see below), but a verdict alone commits code.
+  So starting an agent needs more than the read token: a separate per-device
+  token, or a confirm on a device already trusted. It also needs a way to
+  rotate a token.
+- **A fixed set of commands, never free text.** Only `start`, `next` and
+  `resume`, for a spec name the engine resolves to a worktree in a project
+  the hub already knows. The prompt is built by the host from the verb, and
+  the only other text a session gets is the host's fixed "verdict arrived"
+  prompt. Answers to questions do reach the model as text, and that's
+  accepted because the reader is the person who answers.
+- **The host decides permissions, not the page.** Publishing, landing,
+  completing and teardown are refused in the host. Bash and edits inside the
+  spec's own worktree are allowed. An edit anywhere else goes to the page.
+  The project's guards still run inside every session (phase 1).
+- **One session per spec, no more than N per machine**, each listed with its
+  session id and pid, and stoppable from the hub.
+- **Logs stay local** (`.spec-env/hub-host/`, gitignored). They hold
+  transcripts, so they are never served raw.
 
 ## Open questions
 
@@ -153,3 +181,18 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the hub's own token, read from `skitterspec hub url`. Both toys were
   started with `resume` over loopback (curl), because the reader was on a
   phone and the page is loopback-only.
+- 2026-12-10 — Phase 4: both toys were torn down with `--force` and their
+  branches deleted, as answered on the page (q1). `chore-spike-toy` was
+  cancelled first (`35e75b8c`, now gone with its branch). The follow-up is
+  being specced (q2).
+- 2026-12-10 — Follow-up surfaced (spec page, Questions tab): several open
+  questions need a Send each, and sending one resets the unsent choice on
+  the others. Both go into the follow-up feature spec, with the reload gap
+  from phase 2.
+- 2026-12-10 — Follow-up specced: `feat-hub-hosted-agents` (#520), seeded
+  from these Findings, including the Questions tab gaps.
+- 2026-12-10 — Login terms checked after the verdict was written. The SDK
+  path's subscription login is ruled out for a product like skitterspec, so
+  `feat-hub-hosted-agents` drives the user's own `claude` CLI instead. The
+  spike's technical findings still hold, because the SDK spawns that same
+  CLI.
