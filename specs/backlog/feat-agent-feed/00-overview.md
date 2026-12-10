@@ -43,6 +43,9 @@ this agent doing, and does it need me?".
   (with a copy button) and result box visible. Nothing is collapsed behind
   "tap to open" (proven by `agent-page.test.js` asserting every open step's
   script is in the page without a click).
+- Every open step offers Done and "Didn't work", the second with a box for
+  the error. The report reaches the session as a step result (proven by
+  `agent-page.test.js`).
 - When several needs are open, they are listed oldest first. Answering one
   leaves the others as they were (proven by `agent-page.test.js`).
 - The spec page shows "Agent: SKS 2 →", or "No agent", linking to the agent
@@ -71,6 +74,10 @@ this agent doing, and does it need me?".
    one behind "tap to open", so three steps meant three clicks before you
    could read any of them (raised 2026-12-10 on `feat-agent-liveness` phase
    2). A step that is done collapses to its title.
+   **Every step can be reported as failed**, with a box for what happened,
+   not only the steps whose spec wrote a `Result:` line. The Steps tab
+   offered only Done for those, so a script that errored had nowhere to go
+   but the terminal (raised the same day).
 6. **The message box is a slot** filled by `feat-agent-inbox`. Until then it
    is absent, not disabled.
 
@@ -109,3 +116,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Spec created.
 - 2026-12-10 — Manual steps render expanded, never behind "tap to open"
   (decision 5), raised while working `feat-agent-liveness` phase 2.
+- 2026-12-10 — Every step can be reported as failed, with a box, not only
+  steps with a `Result:` line (decision 5).
