@@ -162,3 +162,24 @@ test('the page names no colour of its own: the palette is the design\'s', () => 
     assert.doesNotMatch(inline, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i, `${view}: an inline style names a colour only through a token`)
   }
 })
+
+// feat-hub-followups phase 1: the fit script sets the frame's `height`, and a
+// `flex: 1` (basis 0) frame ignores it, so on a phone the frame stopped at its
+// 70vh floor and the page's Send and verdict buttons sat below it, unreachable
+// with `scrolling="no"`. The frame must take its basis from its height.
+test('style: the framed page takes its height from the fit script, not a zero flex basis', () => {
+  const rule = blocks(RULES).find((b) => b.selector === '.rd .pv')
+  assert.ok(rule, 'a .rd .pv rule exists')
+  const flex = (rule.body.match(/(?:^|;)\s*flex\s*:\s*([^;]+)/) || [])[1]
+  assert.ok(flex, 'the frame declares its flex')
+  const parts = flex.trim().split(/\s+/)
+  assert.notStrictEqual(parts.length, 1, `flex: ${flex} gives a zero basis, which ignores the fitted height`)
+  assert.strictEqual(parts[1], '0', `flex: ${flex} lets the frame shrink below its fitted height`)
+  assert.strictEqual(parts[2], 'auto', `flex: ${flex} must take its basis from the height`)
+})
+
+test('style: the fit script re-fits as the framed page grows (question cards arriving)', () => {
+  const { FIT_JS } = require('../src/hub/page.js')
+  assert.match(FIT_JS, /new ResizeObserver\(fit\)\.observe\(d\.body\)/)
+  assert.match(FIT_JS, /f\.style\.height=h\+'px'/)
+})
