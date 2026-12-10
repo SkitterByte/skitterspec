@@ -108,4 +108,35 @@ function tokenFromCookie(header) {
 
 const COOKIE = 'ss_drive'
 
-module.exports = { mintPairing, redeem, verify, revoke, list, tokenFromCookie, COOKIE, CODE_TTL_MS }
+// WRITES FROM OFF THE MACHINE (feat-hub-followups phase 3). An answer, a
+// verdict or a step result sent from another device needs that device to be
+// paired; one sent from this machine does not, since this machine is already
+// trusted with everything the page could do. WHAT WOULD FOOL THIS: a reverse
+// proxy on this machine (`tailscale serve`, nginx) makes every request look
+// like loopback. The servers bind the tailnet and LAN addresses themselves,
+// so nothing here sits behind one.
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+const isLoopback = (address) => LOOPBACK.has(String(address || ''))
+const NOT_PAIRED = 'This device is not paired, so it cannot send answers or verdicts. At the machine, run `skitterspec host pair`, open the link it prints on this device, then send again.'
+
+/**
+ * Whether a write may go ahead: `{ ok: true, via }` from loopback or a paired
+ * device, else `{ ok: false, why }`. A pairings store that cannot be read
+ * pairs nobody, so off the machine it refuses (a refused write is retried;
+ * a stranger's is not undone).
+ */
+function writeAllowed({ address, cookie }, stateDir) {
+  if (isLoopback(address)) return { ok: true, via: 'loopback' }
+  let device = null
+  try {
+    device = stateDir ? verify(stateDir, tokenFromCookie(cookie)) : null
+  } catch {
+    device = null
+  }
+  return device ? { ok: true, via: 'paired', device: device.name } : { ok: false, why: NOT_PAIRED }
+}
+
+/** The device cookie, scoped to the whole host so a review page on another port sends it too. */
+const deviceCookie = (value) => COOKIE + '=' + value + '; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict'
+
+module.exports = { mintPairing, redeem, verify, revoke, list, tokenFromCookie, COOKIE, CODE_TTL_MS, isLoopback, writeAllowed, deviceCookie, NOT_PAIRED }

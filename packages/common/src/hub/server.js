@@ -261,7 +261,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, addressOf = (req) => req.socket && req.socket.remoteAddress } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -274,16 +274,25 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
+    // Every write from another device needs it paired (feat-hub-followups
+    // phase 3): an answer, a verdict, a step, a Check. Driving asks for a
+    // paired device even from here, as it always has.
+    if (req.method === 'POST' && route.kind !== 'drive') {
+      const w = pairing.writeAllowed({ address: addressOf(req), cookie: req.headers.cookie }, pairsDir)
+      if (!w.ok) return send(403, `${w.why}\n`, 'text/plain; charset=utf-8')
+    }
     if (route.kind === 'proxy') return proxy(route)
     if (route.kind === 'pair') return pair(route)
     if (route.kind === 'drive') return driveIt(route)
     // A phone opening the link `skitterspec host pair` printed: the one-time
-    // code becomes a device cookie, scoped to this hub's own path, never shown.
+    // code becomes a device cookie, never shown.
     function pair(route) {
       if (!pairsDir) return send(404, 'not found\n', 'text/plain; charset=utf-8')
       const r = pairing.redeem(pairsDir, route.code)
       if (!r.ok) return send(403, `${r.why}\n`, 'text/plain; charset=utf-8')
-      const cookie = `${pairing.COOKIE}=${r.token}; Path=/${token}/; Max-Age=31536000; HttpOnly; SameSite=Strict`
+      // Scoped to the host, not the hub's path, so the project's own review
+      // page (another port, same host) sends it with an answer or a verdict.
+      const cookie = pairing.deviceCookie(r.token)
       return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?view=projects&paired=1`, 'Set-Cookie': cookie })
     }
     // Start, continue or stop a hosted session: same origin, a paired device,
@@ -393,7 +402,12 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
       // step through Needs you, with a way to skip and a way to stop.
       const flow = q.get('flow') === '1'
-      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(device()), token, justPaired: q.get('paired') === '1' && Boolean(device()) }))
+      // A device paired before the cookie went host-wide holds one scoped to
+      // this hub's path, which a review page never sees: re-issue it host-wide
+      // on its next visit, so nobody has to pair again (phase 3).
+      const known = device()
+      const refresh = known ? { 'Set-Cookie': pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)) } : {}
+      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(known), token, justPaired: q.get('paired') === '1' && Boolean(known) }), 'text/html; charset=utf-8', refresh)
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }

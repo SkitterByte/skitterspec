@@ -1082,7 +1082,7 @@ function readBody(req, limit = MAX_PASS_BYTES) {
   })
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null, pairsDir = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1108,6 +1108,21 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     const route = routeFor(req.url, { token })
     if (route.kind === 'notfound') return send(404, 'not found', 'text/plain; charset=utf-8')
+
+    // WRITES FROM ANOTHER DEVICE NEED IT PAIRED (feat-hub-followups phase 3).
+    // The token still admits every read; an answer, a verdict, a step or the
+    // run-mode toggle sent from off this machine also needs the hub's device
+    // cookie. A question's form post goes back to its tab with the reason
+    // shown there; anything else gets the reason as text, which the page's
+    // script shows in place.
+    if (req.method === 'POST') {
+      const w = require('../host/pairing.js').writeAllowed({ address: addressOf(req), cookie: req.headers.cookie }, pairsDir)
+      if (!w.ok) {
+        const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
+        if (form && route.kind === 'answer' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(w.why)}` })
+        return send(403, w.why, 'text/plain; charset=utf-8')
+      }
+    }
 
     // AN ANSWER TO A QUESTION (feat-spec-page-questions). The token admits it,
     // and it writes the question store only: the first answer wins and the
@@ -1640,7 +1655,8 @@ if (require.main === module) {
   // `dir` is the project folder the CLI anchored on; re-derive where it sits in
   // its repo so worktree paths resolve beside the repo, as the CLI's do.
   attachProject(config, primaryAnchor(dir, trimmedGitReader(dir)))
-  const server = createReviewServer({ ...serverHooks(dir, config), token })
+  // The hub's pairings decide which other devices may write (phase 3).
+  const server = createReviewServer({ ...serverHooks(dir, config), token, pairsDir: require('../hub/server.js').hubStateDir() })
   startReviewServer(server, { port, host }).then(
     () => {},
     (err) => {

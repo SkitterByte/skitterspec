@@ -117,7 +117,8 @@ async function pairedCookie(h) {
   const set = r.headers.get('set-cookie')
   assert.match(set, /HttpOnly/)
   assert.match(set, /SameSite=Strict/)
-  assert.match(set, new RegExp(`Path=/${HUB}/`))
+  // Host-wide since feat-hub-followups phase 3, so the review page sends it.
+  assert.match(set, /Path=\/;/)
   return set.split(';')[0]
 }
 

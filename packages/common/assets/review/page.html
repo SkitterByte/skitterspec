@@ -2839,6 +2839,10 @@ __REVIEW_TABS__
               'Not sent — the engine refused this pass.',
               text || 'It answered ' + res.status + ' without saying why.',
             )
+          } else if (res.status === 403) {
+            // AN UNPAIRED DEVICE (feat-hub-followups phase 3). The server's
+            // text says how to pair; the pass is kept, so it sends once paired.
+            sendFailed(json, verdict, 'Not sent — this device is not paired.', text || 'Pair it from the machine, then send again.')
           } else {
             sendFailed(
               json,
