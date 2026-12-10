@@ -71,11 +71,17 @@ function tabsHtml(active, { openQuestions = 0, openSteps = 0, hrefFor = (t) => `
 
 // ── Questions ────────────────────────────────────────────────────────────────
 
+// ONE FORM FOR EVERY OPEN QUESTION (feat-hub-hosted-agents phase 1). Each
+// card's fields are named by its question (`option.<id>`, `text.<id>`), so
+// one Send carries every choice made and a card left blank stays open. A form
+// per card reloaded the page on each Send and cleared what the reader had
+// picked on the others. No card is required: the server answers the cards
+// that carry something and refuses a Send that carries nothing.
 function optionsHtml(q) {
   return q.options
     .map(
-      (o, k) =>
-        `<label class="opt"><input type="radio" name="option" value="${esc(o.value)}"${k === 0 && !q.free ? ' required' : ''}>` +
+      (o) =>
+        `<label class="opt"><input type="radio" name="option.${esc(q.id)}" value="${esc(o.value)}">` +
         `<span class="r" aria-hidden="true"></span><div><strong>${esc(o.label)}</strong>` +
         (o.hint ? `<span class="small muted">${esc(o.hint)}</span>` : '') +
         `</div></label>`,
@@ -83,21 +89,61 @@ function optionsHtml(q) {
     .join('')
 }
 
-function openQuestionHtml(q, action) {
+function openQuestionHtml(q) {
   const textLabel = q.options.length ? (q.free ? 'Add a note, or answer in your own words' : 'Add a note') : 'Your answer'
   return [
-    `<form class="q stack g16" method="post" action="${esc(action)}">`,
-    `<input type="hidden" name="id" value="${esc(q.id)}">`,
+    `<section class="q stack g16" data-q="${esc(q.id)}">`,
     `<div class="line"><span class="chip needs">Question</span><span class="small muted">asked ${esc(when(q.askedAt))}</span></div>`,
     `<h2 class="t-head">${esc(q.text)}</h2>`,
     q.detail ? `<p class="muted">${esc(q.detail)}</p>` : '',
     q.options.length ? `<fieldset class="stack g8"><legend class="sr">Options</legend>${optionsHtml(q)}</fieldset>` : '',
     `<div class="stack g4"><label class="t-label" for="t-${esc(q.id)}">${textLabel}</label>`,
-    `<textarea class="in" id="t-${esc(q.id)}" name="text" rows="2" maxlength="4000"${q.options.length ? '' : ' required'}></textarea></div>`,
-    `<button class="btn pri full" type="submit">Send</button>`,
-    '</form>',
+    `<textarea class="in" id="t-${esc(q.id)}" name="text.${esc(q.id)}" rows="2" maxlength="4000"></textarea></div>`,
+    '</section>',
   ].join('')
 }
+
+function sendHtml(n) {
+  return `<div class="qs-send stack g4"><button class="btn pri full" type="submit">${n === 1 ? 'Send' : 'Send answers'}</button>` +
+    (n > 1 ? '<p class="small muted">Sends every question you have answered. Any left blank stay open.</p>' : '') +
+    '</div>'
+}
+
+// NEW QUESTIONS ARRIVE WITHOUT A RELOAD, and nothing the reader has typed or
+// picked is touched: the page is fetched every few seconds and only cards it
+// does not already hold are added, above the Send. With nothing open there is
+// no form to keep, so the page simply reloads when a question appears. The
+// script is optional: without it the page still works, one reload at a time.
+const QUESTIONS_SCRIPT = `<script>
+(function () {
+  if (!window.fetch || !window.DOMParser) return
+  function tick() {
+    fetch(location.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null }).then(function (html) {
+      if (!html) return
+      var doc = new DOMParser().parseFromString(html, 'text/html')
+      var form = document.querySelector('form.qs')
+      var fresh = doc.querySelectorAll('form.qs [data-q]')
+      if (!form) { if (fresh.length) location.reload(); return }
+      var send = form.querySelector('.qs-send')
+      var added = 0
+      for (var i = 0; i < fresh.length; i++) {
+        var id = fresh[i].getAttribute('data-q')
+        if (form.querySelector('[data-q="' + id.replace(/"/g, '') + '"]')) continue
+        form.insertBefore(document.importNode(fresh[i], true), send)
+        added++
+      }
+      if (added) {
+        var n = form.querySelectorAll('[data-q]').length
+        var btn = send.querySelector('button')
+        if (btn) btn.textContent = n === 1 ? 'Send' : 'Send answers'
+        var tab = document.querySelector('.spec-tabs a.on')
+        if (tab) { var b = tab.querySelector('b'); if (!b) { b = document.createElement('b'); tab.appendChild(b) } b.textContent = String(n) }
+      }
+    }).catch(function () {})
+  }
+  setInterval(tick, 5000)
+})()
+</script>`
 
 function answeredHtml(q) {
   const a = q.answer
@@ -122,7 +168,7 @@ function questionsPane(store, { action, error = null } = {}) {
   const parts = []
   if (error) parts.push(`<p class="state fail" role="alert">${esc(error)}</p>`)
   if (!open.length) parts.push('<p class="state">Nothing is open. A question a skill asks while it runs shows here.</p>')
-  for (const q of open) parts.push(openQuestionHtml(q, action))
+  else parts.push(`<form class="qs stack g16" method="post" action="${esc(action)}">${open.map(openQuestionHtml).join('')}${sendHtml(open.length)}</form>`)
   if (answered.length) parts.push(`<section class="stack g8"><h2 class="t-head">Answered</h2><div class="list">${answered.map(answeredHtml).join('')}</div></section>`)
   return parts.join('')
 }
@@ -795,7 +841,7 @@ ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 ${tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}">
 ${body}
-</main>${tab === 'steps' || tab === 'spec' ? '\n' + COPY_SCRIPT : ''}
+</main>${tab === 'steps' || tab === 'spec' ? '\n' + COPY_SCRIPT : ''}${tab === 'questions' ? '\n' + QUESTIONS_SCRIPT : ''}
 </body>
 </html>
 `

@@ -141,7 +141,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Questions tab: live, one Send, no reset | ⬜ | [01-questions-tab.md](01-questions-tab.md) |
+| 1 | Questions tab: live, one Send, no reset | ✅ | [01-questions-tab.md](01-questions-tab.md) |
 | 2 | Host daemon: sessions, policy, login | ⬜ | [02-host-daemon.md](02-host-daemon.md) |
 | 3 | Host-owned waits, restart re-attach, queue | ⬜ | [03-waits-and-restart.md](03-waits-and-restart.md) |
 | 4 | Drive from the hub: pairing, verbs, finishing | ⬜ | [04-hub-drive.md](04-hub-drive.md) |
@@ -155,3 +155,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-10 — Spec created from the findings of
   `chore-hub-hosted-agents-spike` (#511).
+- 2026-12-10 — Phase 1: the hub's question list is unchanged. Its options
+  are one-tap send buttons, so the reset never happened there.

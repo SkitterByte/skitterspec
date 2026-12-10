@@ -559,18 +559,51 @@ function receiveAnswer(spec, dir, body) {
   if (read.corrupt) return { error: 'the question store is not readable JSON, so nothing was recorded' }
   const str = (v) => (typeof v === 'string' ? v : null)
   const b = body && typeof body === 'object' ? body : {}
-  const early = turnRefusal(dir, spec, { kind: 'question', id: str(b.id) || '' })
-  if (early) return { error: early }
-  const res = ask.answerQuestion(read.store, {
-    id: str(b.id) || '',
-    option: str(b.option),
-    text: str(b.text),
-    at: new Date().toISOString(),
-    via: 'page',
-  })
-  if (!res.ok) return { error: res.reason }
-  ask.writeQuestions(out, res.store)
-  return { code: res.code, id: res.question.id }
+  // A BATCH (feat-hub-hosted-agents phase 1): one Send from the Questions tab
+  // carries every card the reader answered. Each is answered as a single
+  // answer would be, first answer wins per question, and the store is written
+  // once. One refused card does not undo the others: they are separate
+  // questions, and the reader is told which was refused and why.
+  const items = Array.isArray(b.answers) ? b.answers : [b]
+  if (!items.length) return { error: 'nothing was answered: pick an option or write an answer first' }
+  let store = read.store
+  const taken = []
+  const refused = []
+  for (const raw of items) {
+    const a = raw && typeof raw === 'object' ? raw : {}
+    const id = str(a.id) || ''
+    const early = turnRefusal(dir, spec, { kind: 'question', id })
+    if (early) { refused.push(`${id}: ${early}`); continue }
+    const res = ask.answerQuestion(store, { id, option: str(a.option), text: str(a.text), at: new Date().toISOString(), via: 'page' })
+    if (!res.ok) { refused.push(items.length > 1 ? `${id}: ${res.reason}` : res.reason); continue }
+    store = res.store
+    taken.push({ code: res.code, id: res.question.id })
+  }
+  if (taken.length) ask.writeQuestions(out, store)
+  if (!taken.length) return { error: refused.join('; ') }
+  const result = Array.isArray(b.answers) ? { answers: taken } : { code: taken[0].code, id: taken[0].id }
+  return refused.length ? { ...result, partial: refused.join('; ') } : result
+}
+
+/**
+ * The answers a Questions-tab form carries, by question: `option.<id>` and
+ * `text.<id>`, keeping only the cards with a choice or words in them. A form
+ * in the old shape (`id`, `option`, `text`) is one answer, as before. Pure.
+ */
+function answersFromForm(params) {
+  const byId = new Map()
+  let batch = false
+  for (const [k, v] of params) {
+    const m = /^(option|text)\.(.+)$/.exec(k)
+    if (!m) continue
+    batch = true
+    const a = byId.get(m[2]) || { id: m[2], option: null, text: null }
+    a[m[1]] = v
+    byId.set(m[2], a)
+  }
+  if (!batch) return { id: params.get('id'), option: params.get('option'), text: params.get('text') }
+  const answers = [...byId.values()].filter((a) => (a.option !== null && a.option !== '') || (a.text !== null && a.text.trim() !== ''))
+  return { answers: answers.map((a) => ({ id: a.id, option: a.option || null, text: a.text && a.text.trim() ? a.text : null })) }
 }
 
 /**
@@ -1087,8 +1120,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
         let body
         if (form) {
-          const q = new URLSearchParams(read.body)
-          body = { id: q.get('id'), option: q.get('option'), text: q.get('text') }
+          body = answersFromForm(new URLSearchParams(read.body))
         } else {
           try {
             body = JSON.parse(read.body)
@@ -1102,8 +1134,12 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
           if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
           return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(out.error)}` })
         }
-        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: questionsUrl(token, route.spec) })
-        return send(200, JSON.stringify({ code: out.code, id: out.id }), 'application/json; charset=utf-8')
+        if (form) {
+          const back = out.partial ? `${questionsUrl(token, route.spec)}&err=${remember(out.partial)}` : questionsUrl(token, route.spec)
+          return send(303, '', 'text/plain; charset=utf-8', { location: back })
+        }
+        const json = out.answers ? { answers: out.answers, ...(out.partial ? { refused: out.partial } : {}) } : { code: out.code, id: out.id }
+        return send(200, JSON.stringify(json), 'application/json; charset=utf-8')
       })
       return
     }
@@ -1581,6 +1617,7 @@ module.exports = {
   buttonsForView,
   receivePass,
   receiveAnswer,
+  answersFromForm,
   specPageFor,
   receiveStep,
   turnRefusal,
