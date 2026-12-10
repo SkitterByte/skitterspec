@@ -121,3 +121,36 @@ test('a failed build installs nothing', () => {
   assert.ok(!calls.some((c) => c.args && c.args[0] === 'pack'))
   assert.match(out.lines.join('\n'), /build failed/)
 })
+
+// bug-install-local-version: under `pnpm install:local`, PATH puts the
+// workspace's node_modules/.bin first, and its `skitterspec` is the unbuilt
+// workspace link that answers 0.0.0. The report must ask the global bin npm
+// just installed into, never whatever the bare name resolves to.
+test('reports the version of the global bin it installed, not a PATH-shadowing one', () => {
+  const prefix = '/opt/global'
+  const { run: base, calls } = fakeRun({ mac: ['skitterspec'] })
+  const run = (cmd, args, opts) => {
+    if (cmd === 'npm' && args[0] === 'prefix' && args[1] === '-g') return (calls.push({ cmd, args }), `${prefix}\n`)
+    if (args[0] === '--version') {
+      calls.push({ cmd, args })
+      return cmd !== 'skitterspec' && cmd.startsWith(path.join(prefix)) ? '25.6.0 (a6b316b034ca)\n' : '0.0.0\n'
+    }
+    return base(cmd, args, opts)
+  }
+  const out = quiet()
+  assert.strictEqual(main([], { run, log: out.log, home: path.dirname(OUT) }), 0)
+  assert.ok(out.lines.includes('  skitterspec: 25.6.0 (a6b316b034ca)'), out.lines.join('\n'))
+  assert.ok(!out.lines.some((l) => /0\.0\.0/.test(l)))
+})
+
+test('a global prefix npm cannot name reports cannot tell, not a guess', () => {
+  const { run: base } = fakeRun({ mac: ['skitterspec'] })
+  const run = (cmd, args, opts) => {
+    if (cmd === 'npm' && args[0] === 'prefix') return null
+    if (args[0] === '--version') return '0.0.0\n'
+    return base(cmd, args, opts)
+  }
+  const out = quiet()
+  assert.strictEqual(main([], { run, log: out.log, home: path.dirname(OUT) }), 0)
+  assert.ok(out.lines.includes('  skitterspec: cannot tell'), out.lines.join('\n'))
+})

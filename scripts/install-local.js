@@ -75,6 +75,19 @@ function vmSharePath(macPath, home) {
   return `\\\\Mac\\Home\\${rel.split('/').join('\\')}`
 }
 
+/**
+ * The path of a bin in npm's global install, or null when npm cannot name it.
+ * NOT THE BARE NAME, deliberately: under `pnpm install:local` PATH puts the
+ * workspace's node_modules/.bin first, and its `skitterspec` is the unbuilt
+ * workspace link, which answers 0.0.0. Asking npm where it installed is the
+ * only answer that names the copy this run just put there.
+ */
+function globalBin(run) {
+  const prefix = (run('npm', ['prefix', '-g']) || '').trim()
+  if (!prefix) return null
+  return (d) => (process.platform === 'win32' ? path.join(prefix, `${d}.cmd`) : path.join(prefix, 'bin', d))
+}
+
 function onPath(run, cmd) {
   return run('sh', ['-c', `command -v ${cmd}`]) !== null
 }
@@ -166,7 +179,8 @@ function main(argv, deps = {}) {
     return 1
   }
   log(`installed here: ${mac.join(', ')}`)
-  for (const d of mac) log(`  ${d}: ${(run(d, ['--version']) || 'cannot tell').trim()}`)
+  const bin = globalBin(run)
+  for (const d of mac) log(`  ${d}: ${((bin && run(bin(d), ['--version'])) || 'cannot tell').trim()}`)
 
   if (vm) {
     const shared = inVm.map((d) => vmSharePath(tarballs[d], home))
