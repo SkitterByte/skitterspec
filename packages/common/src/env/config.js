@@ -376,6 +376,10 @@ const DEFAULT_CONFIG = Object.freeze({
   // place of the project's name (`env/code.js`); false puts the name back at
   // the end. `session.colour` is retired: its `false` is read as `code: false`.
   session: Object.freeze({ title: true, code: null }),
+  // `usageWarnAt` (feat-hub-context-usage): the % of the plan's 5-hour or
+  // 7-day limit at which a spec page starts showing that window. The hub's
+  // own page shows both always. An integer 1–100; anything else keeps 80.
+  hub: Object.freeze({ usageWarnAt: 80 }),
   // Live overlay (`spec-env live`). `migrations` is a list of globs marking
   // migration files; a branch that changes any of them is treated as stateful and
   // `live take` refuses it (code-only v1). Default: none (nothing is stateful).
@@ -540,6 +544,7 @@ function defaults() {
     auto: { ...DEFAULT_CONFIG.auto },
     update: { ...DEFAULT_CONFIG.update },
     session: { ...DEFAULT_CONFIG.session },
+    hub: { ...DEFAULT_CONFIG.hub },
     live: { migrations: [], afterSwitch: [], refusedReach: null, snapshot: null, restore: null, host: '127.0.0.1' },
     hotfix: { ...DEFAULT_CONFIG.hotfix, targets: [] },
   }
@@ -968,6 +973,11 @@ function mergeConfig(base, parsed) {
     // Squares are retired (feat-product-colours): a project that turned them
     // off read names, so it keeps reading names.
     if (parsed.session.colour === false && code === undefined) base.session.code = false
+  }
+
+  if (isObject(parsed.hub)) {
+    const n = parsed.hub.usageWarnAt
+    if (Number.isInteger(n) && n >= 1 && n <= 100) base.hub.usageWarnAt = n
   }
 
   if (isObject(parsed.update) && typeof parsed.update.detect === 'boolean') base.update.detect = parsed.update.detect

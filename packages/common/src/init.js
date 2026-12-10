@@ -6,7 +6,7 @@ const crypto = require('crypto')
 const { execFileSync } = require('child_process')
 
 const { ensureWorktreeDirTrusted } = require('./env/trust.js')
-const { ensureHooks, removeHooks, HOOKS: GATE_HOOKS } = require('./env/hooks.js')
+const { ensureHooks, ensureStatusLine, removeHooks, HOOKS: GATE_HOOKS } = require('./env/hooks.js')
 const { repoInfo, expandTokens, describeBaseBranch, baseRemote } = require('./env/resolve.js')
 const { primaryAnchor } = require('./env/project.js')
 const { setProjectKeys } = require('./env/projectedit.js')
@@ -880,11 +880,11 @@ function registerReviewGateHook(dir) {
   const file = scope === 'local' ? '.claude/settings.local.json' : '.claude/settings.json'
   const label = `${file} (skitterspec hooks)`
   let res
+  // The project's config decides the conditional hooks (the agent heartbeat,
+  // only in agent mode). One that will not load registers the unconditional
+  // ones, as before.
+  let config = null
   try {
-    // The project's config decides the conditional hooks (the agent
-    // heartbeat, only in agent mode). One that will not load registers the
-    // unconditional ones, as before.
-    let config = null
     try {
       config = require('./env/config.js').loadEnvConfig(dir).config
     } catch {
@@ -909,6 +909,27 @@ function registerReviewGateHook(dir) {
     report.updated.push(`${file} (skitterspec hooks repointed at the renamed script)`)
   } else {
     report.skipped.push(`${file} (skitterspec hooks already registered)`)
+  }
+  registerUsageStatusLine(dir, file, config)
+}
+
+// The usage tee as the project's statusLine (feat-hub-context-usage), in
+// agent mode only. Best-effort like the hooks: never fatal, and a statusLine
+// the project already set is reported and kept, never replaced.
+function registerUsageStatusLine(dir, file, config) {
+  let res
+  try {
+    res = ensureStatusLine(dir, { local: scope === 'local', config })
+  } catch {
+    report.warnings.push(`could not write ${file} — the usage statusline is not registered`)
+    return
+  }
+  const label = `${file} (statusLine: usage for the hub, then your own statusline)`
+  if (res.reason === 'created') report.created.push(label)
+  else if (res.reason === 'added') report.updated.push(label)
+  else if (res.reason === 'present') report.skipped.push(`${file} (usage statusline already registered)`)
+  else if (res.reason === 'foreign') {
+    report.warnings.push(`${file} already sets a statusLine — kept; the hub shows no context or plan usage until it is removed`)
   }
 }
 

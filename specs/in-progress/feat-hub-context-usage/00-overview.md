@@ -65,12 +65,13 @@ and "am I about to hit my limit?" without visiting each tab.
 2. **Only in agent mode**, like the heartbeat: the snapshot is joined to an
    agent by session id, and only agent mode has agents. It is registered by
    `skitterspec update` with the same `when` as `agent-beat`.
-3. **The chained statusline is recorded when the tee is installed.** The
-   command in effect before (project settings, else user settings) is kept in
-   the config as `session.statusLine.chain`. The tee never chains to itself.
-   With no chain it prints nothing. A user who changes statusline later edits
-   that key, and `update` says so. It never overwrites a statusLine that is
-   not its own without saying so in its output.
+3. **The chained statusline is the user's own, read at run time.** The tee
+   runs the statusline in the user's settings
+   (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`),
+   never one naming itself, and prints nothing when there is none. A
+   statusLine the project already set is kept, never replaced: `update` warns
+   that the hub gets no usage from it. Rejected: recording the chain in the
+   committed config, since the command is per machine.
 4. **The tee is fast and silent.** It is a copied asset that requires nothing
    from the engine, like `agent-beat.cjs`. It writes the snapshot atomically
    (temp + rename), runs the chain, and always exits 0. A snapshot it cannot
@@ -106,7 +107,7 @@ and "am I about to hit my limit?" without visiting each tab.
 |---------|--------|--------|
 | Hook asset | add | `.claude/hooks/usage-tee.cjs` (statusLine command) |
 | Settings | update | project `statusLine` set to the tee in agent mode |
-| Config key | add | `session.statusLine.chain`, `hub.usageWarnAt` |
+| Config key | add | `hub.usageWarnAt` |
 | State file | add | `~/.skitterspec/hub/usage/<session>.json` |
 | Route/UI | update | hub main page: 5h/7d strip; agent and spec rows: context donut |
 | Route/UI | update | spec page header: agents' context; limits past threshold |
@@ -118,7 +119,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The statusline tee writes a usage snapshot | ⬜ | [01-usage-tee.md](01-usage-tee.md) |
+| 1 | The statusline tee writes a usage snapshot | ✅ | [01-usage-tee.md](01-usage-tee.md) |
 | 2 | The hub shows limits and agents' context | ⬜ | [02-hub-usage.md](02-hub-usage.md) |
 | 3 | Spec pages show context, and limits when close | ⬜ | [03-spec-page-usage.md](03-spec-page-usage.md) |
 
@@ -129,3 +130,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-09 — Spec created.
+- 2026-12-09 — Phase 1: dropped `session.statusLine.chain`. The chained
+  statusline is a per-machine path (claude-hud's here), so it cannot live in
+  the committed config; the tee reads the user's settings at run time instead.

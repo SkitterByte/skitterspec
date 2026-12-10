@@ -47,6 +47,13 @@ const code = (raw) => {
   return /^[a-z]{3}$/i.test(s) ? { ok: true, value: s.toUpperCase() } : { ok: false, reason: 'expects three letters, or off' }
 }
 
+// `hub.usageWarnAt`: a whole percentage, 1 to 100.
+const percent = (raw) => {
+  const s = String(raw).trim().replace(/%$/, '')
+  const n = Number(s)
+  return /^\d+$/.test(s) && n >= 1 && n <= 100 ? { ok: true, value: n } : { ok: false, reason: 'expects a whole number from 1 to 100' }
+}
+
 const branchName = (raw) => {
   const s = String(raw).trim()
   return s && !/[\s~^:?*[\\]|\.\.|^-|\/$|\.lock$/.test(s)
@@ -109,6 +116,20 @@ const ENTRIES = [
       'spec (or true) names each session `SKS 🔄 1/4 <spec>`. agent names it `SKS 1` for its whole life, ' +
       'so /clear and a spec switch cannot leave it stale, and `skitterspec update` then registers the heartbeat the hub reads. ' +
       'false leaves titles alone.',
+  },
+  {
+    name: 'hub.usageWarnAt',
+    group: 'Project',
+    scope: 'team',
+    class: 'plain',
+    store: 'env',
+    path: ['hub', 'usageWarnAt'],
+    parse: percent,
+    values: '1 to 100 (default 80)',
+    help: "When a spec page starts showing the plan's 5-hour or 7-day usage",
+    detail:
+      'The hub always shows both windows. A spec page shows one only once it reaches this %. ' +
+      'Needs session.title agent, which registers the usage statusline.',
   },
   {
     name: 'my.run',

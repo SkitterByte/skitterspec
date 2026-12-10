@@ -325,6 +325,63 @@ function ensureHooks(dir, { local = false, config = null } = {}) {
   return { changed, reason: 'present' }
 }
 
+// The usage tee (feat-hub-context-usage): not a hook but the project's
+// `statusLine`, because only the statusline is handed the context fill and the
+// plan's limits. ONLY IN AGENT MODE, like the heartbeat it is joined to.
+const STATUS_LINE_STEM = '.claude/hooks/usage-tee'
+const STATUS_LINE_SCRIPT = `${STATUS_LINE_STEM}.cjs`
+const STATUS_LINE_RE = hookStemRe(STATUS_LINE_STEM)
+const statusLineWanted = (config) => Boolean(config && config.session && config.session.title === 'agent')
+
+function statusLineEntry() {
+  return { type: 'command', command: commandFor(STATUS_LINE_SCRIPT) }
+}
+
+const isOurStatusLine = (line) => isObject(line) && typeof line.command === 'string' && STATUS_LINE_RE.test(line.command)
+
+/**
+ * Ensure the usage tee is this settings file's `statusLine`. Returns
+ * `{ changed, reason }`:
+ *   - `off`       — not agent mode; nothing read or written
+ *   - `created`   — no settings file; one was written
+ *   - `added`     — set in an existing file
+ *   - `present`   — already ours (no write)
+ *   - `foreign`   — the file sets a statusLine of its own; LEFT ALONE, so the
+ *                   project keeps it and the hub gets no usage from it
+ *   - `malformed` — the file is not parseable JSON (left untouched)
+ *
+ * A STATUSLINE THAT IS NOT OURS IS NEVER REPLACED. It is the project's
+ * choice, and the tee could not chain to it: the tee chains to the USER's
+ * statusline, read at run time, because that is per machine.
+ */
+function ensureStatusLine(dir, { local = false, config = null } = {}) {
+  if (!statusLineWanted(config)) return { changed: false, reason: 'off' }
+  const file = settingsPath(dir, { local })
+  let raw
+  try {
+    raw = fs.readFileSync(file, 'utf-8')
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      writeSettings(file, { statusLine: statusLineEntry() })
+      return { changed: true, reason: 'created' }
+    }
+    throw error
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { changed: false, reason: 'malformed' }
+  }
+  if (!isObject(parsed)) return { changed: false, reason: 'malformed' }
+  if (parsed.statusLine !== undefined) {
+    return isOurStatusLine(parsed.statusLine) ? { changed: false, reason: 'present' } : { changed: false, reason: 'foreign' }
+  }
+  parsed.statusLine = statusLineEntry()
+  writeSettings(file, parsed)
+  return { changed: true, reason: 'added' }
+}
+
 /**
  * Take OUR hooks out of the committed settings, for `init --local` converting a
  * team install. Per hook OBJECT, never per matcher group: a group can hold ours
@@ -348,9 +405,21 @@ function removeHooks(dir, { local = false, dryRun = false } = {}) {
     return { removed: 0, emptied: false, reason: error.code === 'ENOENT' ? 'absent' : 'malformed' }
   }
   if (!isObject(parsed)) return { removed: 0, emptied: false, reason: 'malformed' }
-  if (!isObject(parsed.hooks)) return { removed: 0, emptied: false, reason: 'none' }
 
   let removed = 0
+  // The usage tee is ours too, though it is a statusLine and not a hook. A
+  // statusLine that is not ours is left exactly where it is.
+  if (isOurStatusLine(parsed.statusLine)) {
+    delete parsed.statusLine
+    removed += 1
+  }
+  if (!isObject(parsed.hooks)) {
+    if (!removed) return { removed: 0, emptied: false, reason: 'none' }
+    const emptied = !Object.keys(parsed).length
+    if (!emptied && !dryRun) writeSettings(file, parsed)
+    return { removed, emptied, reason: 'removed' }
+  }
+
   const ours = (h) => isObject(h) && typeof h.command === 'string' && HOOKS.some((k) => k.re.test(h.command))
   // Every event this package registers under — and only those, so another
   // event's hooks are never even looked at.
@@ -386,6 +455,9 @@ const ensureReviewGateHook = ensureHooks
 
 module.exports = {
   ensureHooks,
+  ensureStatusLine,
+  STATUS_LINE_SCRIPT,
+  STATUS_LINE_RE,
   removeHooks,
   ensureReviewGateHook,
   alreadyRegistered,
