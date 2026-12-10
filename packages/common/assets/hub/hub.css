@@ -121,7 +121,7 @@
 .hub.c .segs i { height:3px }
 .pg { padding:26px 32px 40px;min-width:0 }
 .pg>h1 { font-size:20px;line-height:26px }
-.hub.c .kb { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 12px;margin-top:18px }
+.hub.c .kb { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 12px;margin-top:18px }
 .kb .kh { font-size:13px;padding:0 2px 10px;display:flex;gap:6px;align-items:center }
 .kb .col { display:flex;flex-direction:column;gap:8px;padding-bottom:18px }
 .pill2 { display:flex;gap:4px }

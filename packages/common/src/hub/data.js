@@ -84,8 +84,10 @@ function reviewServerFor(repo, { fsImpl = fs, alive = isAlive, pidOf = readPid }
 }
 
 // The board's five groups, in the order its JSON is read (feat-hub-restyle,
-// phase 3). The page draws them by these names.
-const GROUP_ORDER = ['needsYou', 'running', 'parked', 'done', 'backlog']
+// phase 3). The page draws them by these names. `inProgress` is the hub's own
+// (feat-agent-liveness phase 3): the board never sends it, and `splitRunning`
+// fills it with the running rows no live agent holds.
+const GROUP_ORDER = ['needsYou', 'running', 'inProgress', 'parked', 'done', 'backlog']
 
 // The action types this page knows how to draw (inflight.js ACTION_TYPES).
 // Anything else on a Needs you row is drawn as `look`: listed, never dropped.

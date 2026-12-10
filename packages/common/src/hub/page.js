@@ -257,8 +257,8 @@ function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
 // carries the project's token, which the browser is never given.
 const cardHref = (r) => openHref(r)
 
-const DOT = Object.freeze({ needsYou: 'needs', running: 'run', parked: 'wait', done: 'done', backlog: '' })
-const HEADING = Object.freeze({ needsYou: 'Needs you', running: 'Running', parked: 'Parked', done: 'Done today', backlog: 'Backlog' })
+const DOT = Object.freeze({ needsYou: 'needs', running: 'run', inProgress: '', parked: 'wait', done: 'done', backlog: '' })
+const HEADING = Object.freeze({ needsYou: 'Needs you', running: 'Running', inProgress: 'In progress', parked: 'Parked', done: 'Done today', backlog: 'Backlog' })
 
 /** A group that folds: `details`, open unless told otherwise. */
 function foldHtml(key, rows, { open = true, card = (r) => cardHtml(r, { href: cardHref(r) }) } = {}) {
@@ -660,6 +660,7 @@ function nowPlace(model, { row = null, flow = false, readLine = '', now = new Da
     `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Now</h1>${limitsHtml(model.limits, now)}${nothing}<div class="secs">` +
     foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
+    foldHtml('inProgress', g.inProgress || [], { open: false, card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
   // JUST STARTED FROM THE HUB (feat-hub-followups phase 5): a spec Spec it
   // created is not on the board until its next read, so its item says so,
@@ -801,7 +802,7 @@ function projectsPlace(model) {
 
 // A project's board: its five groups as columns on a wide screen, folding on
 // a phone (the stylesheet stacks `.kb` below 760px; `details` fold there).
-const BOARD_ORDER = ['backlog', 'parked', 'running', 'needsYou', 'done']
+const BOARD_ORDER = ['backlog', 'parked', 'inProgress', 'running', 'needsYou', 'done']
 
 /**
  * A project's ideas (feat-hub-followups phase 5), with Spec it on a paired
@@ -853,7 +854,7 @@ function projectPlace(model, name, product = null) {
       `<div><div class="kh"><span class="dot ${DOT[k]}" style="width:8px;height:8px"></span>${esc(HEADING[k])}<span class="mu">${of(k).length}</span></div>` +
       `<div class="col">${of(k).map((r) => cardHtml(r, { href: cardHref(r), badge: badge(r) })).join('')}</div></div>`,
   ).join('')
-  const narrow = ['needsYou', 'running', 'parked', 'done', 'backlog']
+  const narrow = ['needsYou', 'running', 'inProgress', 'parked', 'done', 'backlog']
     .map((k) => foldHtml(k, of(k), { open: k === 'needsYou' || k === 'running', card: (r) => cardHtml(r, { href: cardHref(r), badge: badge(r) }) }))
     .join('')
   return {

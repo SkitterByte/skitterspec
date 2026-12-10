@@ -349,11 +349,11 @@ test('stays silent: a due Check whose day the engine did not say is still listed
   assert.ok(cal.indexOf('feat-due') < cal.indexOf('feat-parked'))
 })
 
-test('a project\'s board: five columns on a wide screen, groups that fold on a phone', () => {
+test('a project\'s board: six columns on a wide screen, groups that fold on a phone', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'project', project: 'alpha', now: NOW })
   const wide = /<div class="kb only-wide">(.*?)<\/div><div class="secs only-narrow"/s.exec(html)[1]
   const heads = [...wide.matchAll(/<div class="kh">.*?<\/span>(.*?)<span class="mu">(\d+)<\/span>/g)].map((m) => [m[1], Number(m[2])])
-  assert.deepStrictEqual(heads, [['Backlog', 1], ['Parked', 1], ['Running', 0], ['Needs you', 1], ['Done today', 1]])
+  assert.deepStrictEqual(heads, [['Backlog', 1], ['Parked', 1], ['In progress', 0], ['Running', 0], ['Needs you', 1], ['Done today', 1]])
   assert.doesNotMatch(wide, /feat-due|feat-build/, 'only this project\'s rows')
   const narrow = /<div class="secs only-narrow"[^>]*>(.*)<\/div><\/section>/s.exec(html)[1]
   assert.match(narrow, /<details open><summary>.*Needs you/s)

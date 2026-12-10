@@ -523,8 +523,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     // The heartbeats are read on every request, never cached: they are a
     // folder of small files, and an age is the one thing a stale read gets
     // wrong (feat-agent-names).
-    const { readBeats, joinAgents } = require('./agents.js')
-    joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date())
+    const { readBeats, joinAgents, proofFor, splitRunning } = require('./agents.js')
+    joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date(), { proof: proofFor(stateDir) })
     // Context and the plan's limits (feat-hub-context-usage), read each
     // request for the same reason: an age is what a stale read gets wrong.
     const { readUsage, joinUsage } = require('./usage.js')
@@ -544,6 +544,9 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
       r.hosted = hosted.get(r.repo).sessions[r.spec] || null
       r.drive = paired && token ? { action: `/${token}/_drive/${encodeURIComponent(r.project)}` } : null
     }
+    // Running means proven running (feat-agent-liveness phase 3): the rest of
+    // the board's running rows are in progress with no live agent on them.
+    splitRunning(model)
     // What a verdict pressed here became (feat-hub-verdicts, decision 5).
     for (const r of Object.values(model.groups || {}).flat()) {
       r.sent = sentFor(`${r.project}/${r.spec}`)

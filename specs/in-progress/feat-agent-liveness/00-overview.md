@@ -99,7 +99,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Beat carries pid, activity, binding | ✅ | [01-beat-pid-activity.md](01-beat-pid-activity.md) |
 | 2 | Host roster and spec index | ✅ | [02-host-roster.md](02-host-roster.md) |
-| 3 | Hub reads the roster | ⬜ | [03-hub-reads-roster.md](03-hub-reads-roster.md) |
+| 3 | Hub reads the roster | ✅ | [03-hub-reads-roster.md](03-hub-reads-roster.md) |
 
 ## Open questions
 
@@ -128,3 +128,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   records `notice` and only `permission` is needs-you. Sessions are named at
   their first prompt, so an untouched tab shows its id; phase 3 names it at
   start.
+- 2026-12-10 — Phase 3: the hub proves agents from the heartbeat files
+  itself instead of asking each project's host, since most projects run no
+  host. The board's Running rows with no proven agent move to a new In
+  progress group. Naming a session at start moved out to a follow-up: it
+  needs the installed session-title hook's matcher migrated.
