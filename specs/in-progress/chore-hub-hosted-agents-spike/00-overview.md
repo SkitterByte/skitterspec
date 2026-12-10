@@ -107,7 +107,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | One hosted session: login, hooks, skills, session id | ✅ | [01-one-hosted-session.md](01-one-hosted-session.md) |
 | 2 | Questions and permissions reach the hub | ✅ | [02-questions-to-hub.md](02-questions-to-hub.md) |
-| 3 | Start from a page, review gate, two at once | ⬜ | [03-launch-and-gate.md](03-launch-and-gate.md) |
+| 3 | Start from a page, review gate, two at once | ✅ | [03-launch-and-gate.md](03-launch-and-gate.md) |
 | 4 | Windows, findings, follow-up spec | ⬜ | [04-windows-and-findings.md](04-windows-and-findings.md) |
 
 ## Findings
@@ -120,8 +120,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | Distinct session id per hosted session? | Yes. Each `query()` gets its own id, separate from the session that started it, and it survives a background-task wake-up | `5611e526…`, `6d9b5282…`, `21ffd12f…`; not listed in the hub, because agent mode is off in this repo |
 | Guards fire inside a hosted session? | Yes. The main guard refused a Write in the primary checkout on `main`, and no file was written | `probe-guard.js`, session `5611e526…`: `PreToolUse:Write hook error: spec-env main: the primary checkout is on the base branch…` |
 | Questions and permissions reach the page? | Yes, both ways, from a phone. The session asked 16 times in 4½ minutes: 15 permission prompts (13 Bash, 2 Write) and one AskUserQuestion. Each answer came back and the build carried on with the picked greeting. Two problems: the volume (a terminal's allow rules evidently don't cover these, so a hosted session needs its own allowlist or an "allow for this run" default), and the page shows a newly posted question only after a reload | session `86d22c19…`, `chore-spike-ask.jsonl`: `q8 claimed … "hey (Recommended)" via page`; `wave.js` `GREETING = 'hey'`; run cost $1.08 |
-| Review gate and wait work hosted? | Partly (from phase 1). The hosted session armed the gate and started `review wait` as a background task. The SDK process stayed alive for it, but the task's 2-hour cap ended the wait, and the woken session then exited. Phase 3 needs a wait that outlives a session, or `resume` by session id on the verdict | toy log: `task_notification` "stopped after reaching its background time limit", duration 7200019 ms |
-| Two sessions at once? | — | — |
+| Review gate and wait work hosted? | Yes, once the host owns the wait. `run.js` keeps the session open, waits on the engine's gate in its own process with no 2-hour cap, and sends a fixed "claim it" prompt to the same session when the verdict lands. A **Commit** pressed on the phone woke `chore-spike-toy`, which ran `/commit` (`9ffb1a1f`). A **Request changes** woke `chore-spike-ask` twice (once with no comment, when it changed nothing and said so; once with "howdy", when it made the change). Gap: after the change the session didn't re-render the page, so the host was waiting on the old one | toy logs: `host.woke arrived: 012317` → `committed 9ffb1a1f`; `woke arrived: 341100`, `woke arrived: 211690` → `GREETING = 'howdy'` |
+| Two sessions at once? | Yes. Both were started from the spike page in the same second, each in its own worktree with its own session id, and each claimed only its own verdict. Permission prompts dropped to none once Bash and in-worktree edits were allowed by policy | sessions `d630e943…` (toy), `a89503e5…` (ask); `server.js` log `resume chore-spike-toy → pid 31508`, `resume chore-spike-ask → pid 31625` |
 | Windows | — | — |
 | Verdict: option 4, option 1, or neither | — | — |
 
@@ -145,3 +145,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Follow-up surfaced: the spec page doesn't show a newly posted
   question until it is reloaded. That matters for any session asking
   several in a row; it goes into the follow-up feature spec.
+- 2026-12-10 — Phase 3: the host owns the review wait. A session's own
+  `review wait` is refused, and `run.js` waits instead and wakes the same
+  session. Bash and edits inside the spec's worktree are allowed without
+  asking, which took the 15 prompts of phase 2 down to none. Edits outside
+  the worktree and questions still go to the page. The spike page gates on
+  the hub's own token, read from `skitterspec hub url`. Both toys were
+  started with `resume` over loopback (curl), because the reader was on a
+  phone and the page is loopback-only.

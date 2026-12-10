@@ -65,22 +65,42 @@ function defaultExec(args) {
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' }
 }
 
-// Publishing is refused outright, never asked: the toy never leaves this
-// machine. Everything else that would prompt in a terminal goes to the page.
-const REFUSE = /\bgit\s+push\b|\bgh\s+(pr|issue|release|api)\b/
+// Refused outright, never asked. The toys never leave this machine and never
+// land: no push, no PR, no landing or teardown, no lifecycle skill that does
+// either. And the host owns the review wait (phase 3), so a session's own
+// `review wait` is refused with a note to end its turn instead.
+const REFUSE = [
+  [/\bgit\s+push\b|\bgh\s+(pr|issue|release|api)\b/, 'The hub-host spike does not publish anything.'],
+  [/\bspec-env\s+(integrate|down|land|hotfix)\b|\bgit\s+merge\b/, 'Spike toys are never landed or torn down from a hosted session.'],
+  [/\bspec-env\s+review\s+wait\b/, 'The host waits for the verdict and wakes you when it lands. End your turn with the review banner now; do not start a wait.'],
+]
+const REFUSED_SKILLS = new Set(['spec-complete', 'spec-cancel', 'spec-pr', 'spec-land', 'spec-hotfix'])
 
 function refusal(toolName, input) {
-  if (toolName === 'Bash' && REFUSE.test(String(input.command || ''))) {
-    return { behavior: 'deny', message: 'The hub-host spike does not publish anything.' }
+  if (toolName === 'Bash') {
+    const cmd = String(input.command || '')
+    for (const [re, message] of REFUSE) if (re.test(cmd)) return { behavior: 'deny', message }
+  }
+  if (toolName === 'Skill' && REFUSED_SKILLS.has(String(input.skill || '').replace(/^\//, ''))) {
+    return { behavior: 'deny', message: 'Spike toys are never completed, cancelled or landed from a hosted session.' }
   }
   return null
 }
 
+function inside(dir, file) {
+  if (!dir || !file) return false
+  const rel = path.relative(path.resolve(dir), path.resolve(dir, String(file)))
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
 /**
- * The session's `canUseTool`: questions and permission prompts go to the
- * spec's page and block on the answer (phase 2). `askOnPage` is injectable.
+ * The session's `canUseTool`. Refusals first. Then (phase 3, after phase 2
+ * showed 15 prompts in one phase) Bash and any edit inside the spec's own
+ * worktree are allowed without asking; the project's hooks still run on each.
+ * An edit outside the worktree, and every AskUserQuestion, go to the page.
+ * `askOnPage` is injectable.
  */
-function pageCallback(spec, { askOnPage = ask.askOnPage, log = () => {} } = {}) {
+function pageCallback(spec, { cwd = null, askOnPage = ask.askOnPage, log = () => {} } = {}) {
   const one = ask.queue()
   const allowedTools = new Set()
   return async (toolName, input) => {
@@ -93,11 +113,62 @@ function pageCallback(spec, { askOnPage = ask.askOnPage, log = () => {} } = {}) 
       }
       return { behavior: 'allow', updatedInput: ask.answersToInput(input, byQuestion) }
     }
+    if (cwd && toolName === 'Bash') return { behavior: 'allow', updatedInput: input }
+    if (cwd && input && input.file_path && inside(cwd, input.file_path)) return { behavior: 'allow', updatedInput: input }
     if (allowedTools.has(toolName)) return { behavior: 'allow', updatedInput: input }
     const claimed = await one(() => askOnPage(spec, ask.permissionToAsk(toolName, input), { log }))
     const { result, remember } = ask.permissionResult(claimed, input)
     if (remember) allowedTools.add(toolName)
     return result
+  }
+}
+
+/**
+ * What the host says when a verdict lands. Fixed text: the only variables are
+ * the spec name and the window, both from the engine, never from a person.
+ */
+function verdictPrompt(spec, since) {
+  return `The review verdict for ${spec} has arrived from the page. This run started the wait, so claim it now with \`skitterspec spec-env review ${spec} --claim-since ${since} --json\` and act on it exactly as /spec-next says for that verdict. Do not start another wait; the host will wake you for the next one.`
+}
+
+/** `{ armed, since }` from the engine's gate. Cannot-tell reads as not armed. */
+function gateState(spec, { exec = defaultExec } = {}) {
+  const out = exec(['spec-env', 'review', 'gate', spec, '--json'])
+  let g = null
+  try { g = JSON.parse(out.stdout) } catch { /* cannot tell */ }
+  return g && g.state === 'armed' ? { armed: true, since: g.armedAt } : { armed: false, since: null }
+}
+
+/** Blocks, in this process and with no limit, until a verdict lands. */
+function waitForVerdict(spec, since) {
+  return new Promise((resolve) => {
+    const { spawn } = require('node:child_process')
+    const bin = path.join(REPO, 'node_modules', '.bin', 'skitterspec')
+    const child = spawn(bin, ['spec-env', 'review', 'wait', spec, '--since', since], { cwd: REPO })
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.on('close', (status) => resolve({ status, out }))
+  })
+}
+
+/** An async queue of user messages: the session stays open between turns. */
+function inbox() {
+  const items = []
+  let wake = null
+  let closed = false
+  return {
+    push(text) { items.push(text); if (wake) { wake(); wake = null } },
+    close() { closed = true; if (wake) { wake(); wake = null } },
+    async *[Symbol.asyncIterator]() {
+      for (;;) {
+        if (items.length) {
+          yield { type: 'user', message: { role: 'user', content: items.shift() }, parent_tool_use_id: null, session_id: '' }
+          continue
+        }
+        if (closed) return
+        await new Promise((r) => { wake = r })
+      }
+    },
   }
 }
 
@@ -110,20 +181,26 @@ async function main(argv) {
   const logDir = path.join(REPO, '.spec-env', 'hub-host')
   fs.mkdirSync(logDir, { recursive: true })
   const log = fs.createWriteStream(path.join(logDir, `${args.spec}.jsonl`), { flags: 'a' })
+  const note = (host) => log.write(JSON.stringify({ at: new Date().toISOString(), host }) + '\n')
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
 
   const asked = []
-  const onTool = pageCallback(args.spec, { log: (e) => log.write(JSON.stringify({ at: new Date().toISOString(), page: e }) + '\n') })
-  const summary = { spec: args.spec, verb: args.verb, cwd: where.cwd, prompt: promptFor(args.verb, args.spec) }
+  const onTool = pageCallback(args.spec, {
+    cwd: where.worktree,
+    log: (e) => log.write(JSON.stringify({ at: new Date().toISOString(), page: e }) + '\n'),
+  })
+  const summary = { spec: args.spec, verb: args.verb, cwd: where.cwd, prompt: promptFor(args.verb, args.spec), pid: process.pid, turns: [] }
+  const input = inbox()
+  input.push(summary.prompt)
   const run = query({
-    prompt: summary.prompt,
+    prompt: input,
     options: {
       cwd: where.cwd,
       settingSources: ['user', 'project', 'local'],
       permissionMode: 'default',
-      canUseTool: async (toolName, input) => {
-        const decision = await onTool(toolName, input)
-        asked.push({ toolName, behavior: decision.behavior, input: toolName === 'Bash' ? input.command : undefined })
+      canUseTool: async (toolName, toolInput) => {
+        const decision = await onTool(toolName, toolInput)
+        asked.push({ toolName, behavior: decision.behavior, input: toolName === 'Bash' ? toolInput.command : undefined })
         return decision
       },
     },
@@ -131,22 +208,26 @@ async function main(argv) {
 
   for await (const message of run) {
     log.write(JSON.stringify({ at: new Date().toISOString(), message }) + '\n')
-    if (message.type === 'system' && message.subtype === 'init') {
+    if (message.type === 'system' && message.subtype === 'init' && !summary.sessionId) {
       Object.assign(summary, {
         sessionId: message.session_id,
         apiKeySource: message.apiKeySource,
         model: message.model,
         skills: (message.slash_commands || []).filter((c) => c.startsWith('spec')),
       })
+      note({ session: message.session_id })
     }
     if (message.type === 'result') {
-      Object.assign(summary, {
-        result: message.subtype,
-        turns: message.num_turns,
-        costUsd: message.total_cost_usd,
-        usage: message.usage,
-        durationMs: message.duration_ms,
-      })
+      summary.turns.push({ result: message.subtype, turns: message.num_turns, durationMs: message.duration_ms })
+      Object.assign(summary, { result: message.subtype, costUsd: message.total_cost_usd })
+      // The turn ended. If it ended on a review page, the host waits for the
+      // verdict (no time limit, this process) and wakes the same session.
+      const gate = gateState(args.spec)
+      if (!gate.armed) { note({ ended: 'nothing owed' }); input.close(); continue }
+      note({ waiting: gate.since })
+      const woke = await waitForVerdict(args.spec, gate.since)
+      note({ woke: woke.out.trim().split('\n').slice(-2) })
+      input.push(verdictPrompt(args.spec, gate.since))
     }
   }
   summary.permissionPrompts = asked
@@ -155,7 +236,7 @@ async function main(argv) {
   return summary.result === 'success' ? 0 : 1
 }
 
-module.exports = { parseArgs, promptFor, resolveCwd, refusal, pageCallback }
+module.exports = { parseArgs, promptFor, resolveCwd, refusal, pageCallback, verdictPrompt, gateState, inbox, inside }
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code }, (error) => {

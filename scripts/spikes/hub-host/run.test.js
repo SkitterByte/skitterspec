@@ -3,7 +3,61 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 
-const { parseArgs, promptFor, resolveCwd, refusal, pageCallback } = require('./run.js')
+const { parseArgs, promptFor, resolveCwd, refusal, pageCallback, verdictPrompt, gateState, inbox, inside } = require('./run.js')
+
+test('toys are never landed, completed or left to wait on their own', () => {
+  assert.equal(refusal('Bash', { command: 'skitterspec spec-env integrate chore-spike-toy' }).behavior, 'deny')
+  assert.equal(refusal('Bash', { command: 'git merge chore/spike-toy' }).behavior, 'deny')
+  assert.match(refusal('Bash', { command: 'skitterspec spec-env review wait chore-spike-toy --since x' }).message, /host waits/)
+  assert.equal(refusal('Skill', { skill: 'spec-complete' }).behavior, 'deny')
+  assert.equal(refusal('Skill', { skill: 'spec-next' }), null)
+  assert.equal(refusal('Bash', { command: 'skitterspec spec-env review gate chore-spike-toy --json' }), null)
+})
+
+test('inside the worktree is allowed without asking; outside goes to the page', async () => {
+  let asked = 0
+  const cb = pageCallback('chore-spike-toy', { cwd: '/wt/toy', askOnPage: async () => { asked++; return { option: 'deny' } } })
+  assert.equal((await cb('Write', { file_path: '/wt/toy/a.js' })).behavior, 'allow')
+  assert.equal((await cb('Edit', { file_path: 'rel/b.js' })).behavior, 'allow')
+  assert.equal((await cb('Bash', { command: 'node --test' })).behavior, 'allow')
+  assert.equal(asked, 0)
+  assert.equal((await cb('Write', { file_path: '/wt/toyother/c.js' })).behavior, 'deny')
+  assert.equal((await cb('Write', { file_path: '/wt/toy/../x.js' })).behavior, 'deny')
+  assert.equal(asked, 2)
+})
+
+test('inside() does not read a sibling with a shared prefix as inside', () => {
+  assert.equal(inside('/wt/toy', '/wt/toy-2/a'), false)
+  assert.equal(inside('/wt/toy', '/wt/toy/a'), true)
+  assert.equal(inside(null, '/a'), false)
+})
+
+test('the verdict prompt is fixed: only the spec and the window vary', () => {
+  const p = verdictPrompt('chore-spike-toy', '2026-12-10T00:00:00Z')
+  assert.match(p, /--claim-since 2026-12-10T00:00:00Z/)
+  assert.equal(p.replace(/chore-spike-toy/g, 'S').replace('2026-12-10T00:00:00Z', 'T'), verdictPrompt('S', 'T'))
+})
+
+test('gate: armed carries its time; cannot-tell is not armed', () => {
+  const ex = (o) => () => ({ stdout: typeof o === 'string' ? o : JSON.stringify(o) })
+  assert.deepEqual(gateState('s', { exec: ex({ state: 'armed', armedAt: 'T' }) }), { armed: true, since: 'T' })
+  assert.equal(gateState('s', { exec: ex({ state: 'clear' }) }).armed, false)
+  assert.equal(gateState('s', { exec: ex({ state: 'unknown' }) }).armed, false)
+  assert.equal(gateState('s', { exec: ex('garbage') }).armed, false)
+})
+
+test('the inbox holds the session open until closed', async () => {
+  const box = inbox()
+  box.push('one')
+  const got = []
+  const reading = (async () => { for await (const m of box) got.push(m.message.content) })()
+  await new Promise((r) => setTimeout(r, 5))
+  box.push('two')
+  await new Promise((r) => setTimeout(r, 5))
+  box.close()
+  await reading
+  assert.deepEqual(got, ['one', 'two'])
+})
 
 test('accepts a spec name and a known verb', () => {
   assert.deepEqual(parseArgs(['chore-spike-toy', 'next']), { ok: true, spec: 'chore-spike-toy', verb: 'next' })
