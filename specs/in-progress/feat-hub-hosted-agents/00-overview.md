@@ -188,3 +188,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Phase 5: the Windows hosted run waits for the next release
   (answered on the page, q5). Its code, docs and tests are done, and the 68
   new tests pass in the Windows VM.
+- 2026-12-10 — Landed phases 1–4 and phase 5's docs onto main, so a release
+  can carry `skitterspec host` for the Windows run; spec stays In Progress.
