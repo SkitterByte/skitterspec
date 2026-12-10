@@ -99,14 +99,15 @@ function runSession({ claude = 'claude', cwd, prompt, resume = null, stateDir, s
     }
   })
   child.stderr.on('data', (d) => log.write(JSON.stringify({ at: new Date().toISOString(), stderr: String(d).slice(0, 2000) }) + '\n'))
+  // The session counts as ended once its transcript is on disk, not merely
+  // once the CLI exits: the host reads it straight after (phase 3), and a
+  // resolve before the flush raced it.
   const done = new Promise((resolve) => {
     child.on('error', (e) => {
-      log.end()
-      resolve({ sessionId, code: null, error: e.code === 'ENOENT' ? `cannot run ${claude}: not found — set host.claude in env.config.json` : String(e.message) })
+      log.end(() => resolve({ sessionId, code: null, error: e.code === 'ENOENT' ? `cannot run ${claude}: not found — set host.claude in env.config.json` : String(e.message) }))
     })
     child.on('close', (code) => {
-      log.end()
-      resolve({ sessionId, code })
+      log.end(() => resolve({ sessionId, code }))
     })
   })
   // Stop from the hub: end the CLI; the promise still resolves when it exits.

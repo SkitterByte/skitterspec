@@ -190,3 +190,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   new tests pass in the Windows VM.
 - 2026-12-10 — Landed phases 1–4 and phase 5's docs onto main, so a release
   can carry `skitterspec host` for the Windows run; spec stays In Progress.
+- 2026-12-10 — Fixed before release: a session ended before its transcript
+  was flushed, which the release suite caught as a flaky test.
