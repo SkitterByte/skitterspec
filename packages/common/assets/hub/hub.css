@@ -131,7 +131,7 @@
 .ln2 p { font-size:13px;color:var(--muted);grid-column:1 }
 .st3 { background:var(--sunken);border-radius:10px;padding:14px 18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:28px;font-size:13px;align-items:start }
 .st3 div span { display:block;color:var(--muted);font-size:12px }
-.nb { position:relative;margin-top:auto;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--ground) }
+.nb { position:relative;margin-top:auto;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--ground) }
 .c .nb a { min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:16px;color:var(--muted);text-decoration:none;position:relative }
 .nb svg { width:21px;height:21px }
 .c .nb a.on { color:var(--ink) }

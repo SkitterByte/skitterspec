@@ -300,3 +300,10 @@ test('state: one directory per project, named for it', () => {
   assert.match(path.basename(a), /^alpha-[0-9a-f]{10}$/)
   assert.notStrictEqual(a, b)
 })
+
+test('policy: PowerShell is held to the same rules as Bash', () => {
+  assert.strictEqual(policy.decide('PowerShell', { command: 'npx --no-install skitterspec spec-env resolve' }, { worktree: W }).action, 'allow')
+  assert.strictEqual(policy.decide('PowerShell', { command: 'git push origin main' }, { worktree: W, verb: 'next' }).action, 'deny')
+  assert.strictEqual(policy.decide('PowerShell', { command: 'git push origin main' }, { worktree: W, verb: 'pr' }).action, 'ask')
+  assert.match(policy.decide('PowerShell', { command: 'npx skitterspec spec-env review wait x --since T' }, { worktree: W }).message, /host waits/)
+})

@@ -27,6 +27,7 @@ const OWN_WAIT = /\bspec-env\s+(review|ask|steps)\s+wait\b/
 const FINISHING_SKILLS = new Set(['spec-complete', 'spec-pr', 'spec-land'])
 const NEVER_SKILLS = new Set(['spec-cancel', 'spec-hotfix', 'allow-base', 'allow-project', 'spec-skip', 'spec-auto'])
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 
 const WAIT_NOTE = 'The host waits for the answer and wakes you when it lands. End your turn on the banner now; do not start a wait.'
 
@@ -64,7 +65,9 @@ function decide(toolName, input, { worktree = null, verb = null, permissions = {
     if (FINISHING_SKILLS.has(name) && !finishing) return { action: 'deny', message: `${name} runs only when the person presses it on the page.` }
     return { action: 'allow' }
   }
-  if (toolName === 'Bash') {
+  // Windows sessions run commands through PowerShell, not Bash: the same
+  // command rules apply to both (found in the phase 5 VM run).
+  if (SHELL_TOOLS.has(toolName)) {
     const cmd = String(i.command || '')
     if (OWN_WAIT.test(cmd)) return { action: 'deny', message: WAIT_NOTE }
     for (const re of compile(permissions.deny)) if (re.test(cmd)) return { action: 'deny', message: 'This project\'s host.permissions refuses that command.' }

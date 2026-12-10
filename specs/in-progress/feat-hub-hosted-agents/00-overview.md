@@ -195,3 +195,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Fixed in the Windows check: a backlog spec with its authoring
   worktree offered Next and Resume instead of Start, and pairing landed on an
   empty Now. It now lands on Projects, saying the device is paired.
+- 2026-12-10 — Fixed in the Windows check: Windows sessions run commands
+  through PowerShell, which the policy now treats as Bash; and the hub's
+  phone bar drew its five places in four columns, wrapping to two rows.
