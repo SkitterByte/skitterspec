@@ -12,7 +12,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/544"
 > **Raised:** 2026-12-10
 > **Area:** packages/common/src/hub/page.js, packages/common/src/hub/server.js, packages/common/src/hub/data.js, packages/common/assets/hub/ (css), docs/hub.html
 > **Epic:** epic-hub-agents
-> **Waits on:** feat-agent-feed
+> **Waits on:** feat-agent-feed, feat-hub-followups
 > **Docs:** hub
 
 ## Summary
@@ -33,9 +33,10 @@ actually have: what is running, and does anything need me?
 
 - The home page has a Needs-you strip (every agent with an open need, across
   projects, oldest first), then one section per project: agents, then specs
-  grouped Running / In progress, no agent / Backlog / Parked / Done today
-  (proven by `node --test packages/common/test/hub-home.test.js`).
-- Every spec in every bucket is listed, from the host's spec index. A
+  grouped Running / In progress, no agent / Backlog / Parked / Done today,
+  then its Ideas with "Spec it" (proven by `node --test packages/common/test/hub-home.test.js`).
+- Every project in the registry from `feat-hub-followups` is listed, and every
+  spec in every bucket, from the host's spec index. A
   project whose host doesn't answer says so and lists no guesses (proven by
   `hub-home.test.js`).
 - The tab title and favicon carry the Needs-you count, and update live
@@ -93,3 +94,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created.
+- 2026-12-10 — Waits on `feat-hub-followups`. Projects come from its registry, and its Ideas list and "Spec it" move into each project's section here.
