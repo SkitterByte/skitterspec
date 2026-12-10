@@ -120,7 +120,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The statusline tee writes a usage snapshot | ✅ | [01-usage-tee.md](01-usage-tee.md) |
-| 2 | The hub shows limits and agents' context | ⬜ | [02-hub-usage.md](02-hub-usage.md) |
+| 2 | The hub shows limits and agents' context | ✅ | [02-hub-usage.md](02-hub-usage.md) |
 | 3 | Spec pages show context, and limits when close | ⬜ | [03-spec-page-usage.md](03-spec-page-usage.md) |
 
 ## Open questions
@@ -133,3 +133,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-09 — Phase 1: dropped `session.statusLine.chain`. The chained
   statusline is a per-machine path (claude-hud's here), so it cannot live in
   the committed config; the tee reads the user's settings at run time instead.
+- 2026-12-10 — Phase 2: the hub reds at the default 80, not a project's
+  `hub.usageWarnAt`. The hub belongs to no project, so the setting governs
+  spec pages (phase 3) only. Context is joined to agents in `hub/usage.js`
+  (`joinUsage`), called beside `joinAgents`, rather than inside `agents.js`.

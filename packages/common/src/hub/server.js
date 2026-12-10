@@ -456,6 +456,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     // wrong (feat-agent-names).
     const { readBeats, joinAgents } = require('./agents.js')
     joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date())
+    // Context and the plan's limits (feat-hub-context-usage), read each
+    // request for the same reason: an age is what a stale read gets wrong.
+    const { readUsage, joinUsage } = require('./usage.js')
+    joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
     // A Steps row's open manual steps, read from its worktree each request,
     // so a step ticked a moment ago is gone (feat-manual-steps-inline).
     const { stepsForRow } = require('../env/manual.js')

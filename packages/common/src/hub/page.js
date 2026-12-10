@@ -172,6 +172,7 @@ function iconFor(r) {
 /* ----------------------------------------------------------------- agents */
 
 const { ageWords } = require('./agents.js')
+const { donutSvg, contextDonut } = require('./usage.js')
 
 // What each agent state is called on a chip (feat-agent-names). A gone
 // agent is never called working (decision 7).
@@ -203,7 +204,29 @@ function agentState(a, now = new Date()) {
 /** The chip a card's agent slot holds, and the remote chip beside it. */
 function agentSlotHtml(a, now = a && a.asOf ? new Date(a.asOf) : new Date()) {
   if (!a) return ''
-  return `<span class="chip ${AGENT_CHIP[a.state]}">${esc(agentState(a, now))}</span>${remoteHtml(a)}`
+  return `${contextDonut(a.context)}<span class="chip ${AGENT_CHIP[a.state]}">${esc(agentState(a, now))}</span>${remoteHtml(a)}`
+}
+
+/**
+ * The plan's limits (feat-hub-context-usage decision 6): always shown on the
+ * hub, a ring and its reset for each window. A window with no fresh reading
+ * says so in words, never as an empty ring (`usage.js`).
+ */
+function limitsHtml(limits, now = new Date()) {
+  if (!limits) return ''
+  if (limits.state !== 'ok') {
+    const read = limits.at ? ` Last read ${sinceWords(limits.at, now)}.` : ''
+    return `<p class="mu sm13 usage" style="padding:2px 0 12px">Plan limits: cannot tell — ${esc(limits.why)}.${read}</p>`
+  }
+  const win = (label, w) => {
+    if (w.state === 'ok') {
+      const reset = w.resetsAt ? ` <span class="small mu">resets ${esc(sinceWords(w.resetsAt, now))}</span>` : ''
+      return `<span style="display:inline-flex;align-items:center;gap:6px">${donutSvg(w.pct, { size: 22, label: `${label} limit ${w.pct}% used` })}<span>${label} <strong>${w.pct}%</strong>${reset}</span></span>`
+    }
+    const why = w.state === 'reset' ? `reset at ${esc(sinceWords(w.resetsAt, now))}, no reading since` : 'not reported'
+    return `<span class="small mu">${label}: cannot tell — ${why}</span>`
+  }
+  return `<div class="usage" role="group" aria-label="Plan limits" style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:2px 0 12px">${win('5h', limits.fiveHour)}${win('7d', limits.sevenDay)}</div>`
 }
 
 /** The command that brings a gone session back, in the directory it was in. */
@@ -599,7 +622,7 @@ function nowPlace(model, { row = null, flow = false, readLine = '', now = new Da
     ? ''
     : `<p class="mu" style="padding:6px 0 16px">Nothing needs you. ${projects ? `All ${plural(projects, 'project')} were read at ${esc(timeOf(model.readAt))}.` : 'No spec is in flight.'}</p>`
   const list =
-    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Now</h1>${nothing}<div class="secs">` +
+    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Now</h1>${limitsHtml(model.limits, now)}${nothing}<div class="secs">` +
     foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
@@ -708,7 +731,7 @@ function agentsPlace(model, now = new Date()) {
   const none = !unread && !agents.length
     ? `<p class="mu">No agent has been seen. Sessions show here in a project with <span class="mono">session.title: "agent"</span>, once <span class="mono">skitterspec update</span> has registered the heartbeat.</p>`
     : ''
-  return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Agents</h1>${unread}${none}<div class="secs">${sections}</div></section>` }
+  return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Agents</h1>${limitsHtml(model.limits, now)}${unread}${none}<div class="secs">${sections}</div></section>` }
 }
 
 /** Projects on a phone: one line each, saying what it holds. */
@@ -916,4 +939,5 @@ ${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COP
 
 module.exports = {
   FIT_JS,
+  limitsHtml,
   answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
