@@ -15,6 +15,8 @@ github_issue_id: "#535"
       context % from the usage tee
 - [ ] Body: working + activity line, or the needs oldest first, using the spec
       page's question, verdict and step renderers
+- [ ] Steps need: every open step expanded (title, where, script with copy,
+      result box); a done step collapses to its title
 - [ ] Review need: counts, verdict buttons, and an "Open the diff" link
 - [ ] Gone agent: say so, with the resume command
 - [ ] Tests (`agent-page.test.js`): each need kind renders and posts to its

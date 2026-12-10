@@ -39,6 +39,10 @@ this agent doing, and does it need me?".
 - An open question, a review waiting on a verdict and open manual steps
   each render inline, and can be answered there. The answer reaches the same
   store the spec page uses (proven by `agent-page.test.js`).
+- Open manual steps render expanded, each with its title, where, script
+  (with a copy button) and result box visible. Nothing is collapsed behind
+  "tap to open" (proven by `agent-page.test.js` asserting every open step's
+  script is in the page without a click).
 - When several needs are open, they are listed oldest first. Answering one
   leaves the others as they were (proven by `agent-page.test.js`).
 - The spec page shows "Agent: SKS 2 →", or "No agent", linking to the agent
@@ -62,7 +66,12 @@ this agent doing, and does it need me?".
    Rejected: tailing the transcript, which is noisy, big and leaks content.
 4. **The spec page keeps history and files.** It gains the agent link and
    loses nothing.
-5. **The message box is a slot** filled by `feat-agent-inbox`. Until then it
+5. **Needs are shown, never folded.** Each open step is drawn whole:
+   title, where, script and result box. The spec page's Steps tab hid each
+   one behind "tap to open", so three steps meant three clicks before you
+   could read any of them (raised 2026-12-10 on `feat-agent-liveness` phase
+   2). A step that is done collapses to its title.
+6. **The message box is a slot** filled by `feat-agent-inbox`. Until then it
    is absent, not disabled.
 
 ## Solution overview
@@ -98,3 +107,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created.
+- 2026-12-10 — Manual steps render expanded, never behind "tap to open"
+  (decision 5), raised while working `feat-agent-liveness` phase 2.
