@@ -28,7 +28,7 @@ that finds new work specs it in the same agent and holds itself up. And with
 no agent running, nothing can be started from the hub: in your words, *"I
 can't kick anything off from the hub, and that might be the real gap."* The
 spike (`chore-hub-hosted-agents-spike`, #511) showed that a host process can
-run SDK sessions with the same skills, hooks, login and review gate as a tab,
+run sessions with the same skills, hooks, login and review gate as a tab,
 and named what's missing: a host that owns every wait, a permission policy,
 a Questions tab that handles a stream of questions, Windows spawning, and a
 start credential separate from the hub's read link.
@@ -66,14 +66,19 @@ start credential separate from the hub's read link.
    sessions and waits, and the hub talks to it. One crash costs one project,
    and the read-mostly hub never runs code-writing sessions itself.
    Rejected: sessions inside the hub process.
-3. **Hosted sessions, never sub-agents.** One Agent SDK `query()` per spec,
-   with its cwd in the spec's worktree and the project's settings loaded
-   (spike Decision 3).
+3. **Hosted sessions drive your own `claude` CLI, never the Agent SDK, and
+   never sub-agents.** The host spawns the installed, unmodified `claude`
+   binary per spec: `claude -p --input-format stream-json --output-format
+   stream-json --verbose`, `--resume <session id>` to go on, cwd in the spec's
+   worktree. The CLI holds the login, and skitterspec never reads, stores or
+   passes credentials. Never `--bare`, which skips the subscription login.
+   Rejected: the Agent SDK, whose docs rule out claude.ai login in products
+   built on it (see 12).
 4. **The host owns every wait.** Review, ask and steps waits run in the host
    with no time limit. A session's own `review wait` is refused with a note
    to end its turn, and the host wakes the same session with a fixed "claim
    it" prompt (spike phase 3).
-5. **Re-attach after a restart.** The host records each session's SDK id and
+5. **Re-attach after a restart.** The host records each session's id and
    what it waits on. On restart it re-arms the waits and resumes the session
    by id. A session interrupted mid-turn is shown as such, with a Resume
    button.
@@ -100,22 +105,30 @@ start credential separate from the hub's read link.
 11. **Finishing from the hub, pushes asked.** The page's Complete, Push branch
     and Open PR buttons drive `/spec-complete` or `/spec-pr` in a hosted
     session. Every push or remote write is a page question first.
-12. **Login: check the terms first, API key fallback.** The spike ran on the
-    subscription login (`apiKeySource: none`). Before phase 2 ships, confirm
-    the subscription terms cover SDK-hosted sessions. The host also takes an
-    API key that the person sets in their own terminal; it is never shown to
-    or asked of Claude.
+12. **Login is whatever your own Claude Code uses.** Checked 2026-12-10.
+    The Agent SDK overview says: "Unless previously approved, Anthropic does
+    not allow third party developers to offer claude.ai login … for their
+    products, including agents built on the Claude Agent SDK." The Claude
+    Code legal page does not prevent "an end user from signing in to the
+    unmodified Claude Code binary with their own Claude subscription", and
+    the headless docs script `claude -p` with `--resume`. So the host only
+    spawns your CLI. An `ANTHROPIC_API_KEY` you set in your own terminal
+    takes over, as the docs say. Assumption on the record: the legal page's
+    "Developers building products … including those using the Agent SDK,
+    should use API key authentication" names the SDK, not a wrapper of the
+    CLI, and plan limits assume "ordinary, individual usage". This is not a
+    legal opinion, and three sessions at once may hit plan limits sooner.
 13. **On Windows, the engine runs through `node`.** The host spawns the
     package's JS entry, never `.bin/` shims (`ENOENT`/`EINVAL` in the spike),
-    as the hooks already do.
+    as the hooks already do, and runs `claude` by its resolved `claude.exe`.
 
 ## Solution overview
 
 `skitterspec host [--project <dir>]` is a daemon per project, started on first
 use by the hub, with a registry under `~/.skitterspec/host/<project>/`. For
-each spec it runs one SDK session through a streaming input queue, so the
-session stays open across turns. A `canUseTool` callback applies the policy
-and sends questions through `spec-env ask`. When a turn ends, the host reads
+each spec it runs your `claude` CLI in stream-json mode, so the session stays
+open across turns. The host answers its permission prompts by the policy and
+sends questions through `spec-env ask`. When a turn ends, the host reads
 the engine's gate, waits, and pushes the fixed wake prompt. The hub lists each
 project's sessions (spec, verb, session id, state: working, asking, waiting
 on a verdict, queued, interrupted) with Stop, and offers the verbs on spec
@@ -127,12 +140,12 @@ a paired device token. The Questions tab polls the store it already serves.
 | Surface | Change | Detail |
 |---------|--------|--------|
 | CLI command | add | `skitterspec host [start\|stop\|status]`, `host pair\|revoke\|rotate` |
-| Config key | add | `host.maxSessions`, `host.permissions`, `host.auth` (`subscription`\|`apiKey`) in env.config.json |
+| Config key | add | `host.maxSessions`, `host.permissions`, `host.claude` (path to the CLI) in env.config.json |
 | Route/UI | update | spec page Questions tab: live list, one Send for a batch |
 | Route/UI | add | hub: sessions list with Stop; start/next/resume/spec/complete/pr on rows |
 | Endpoint | add | hub drive routes (POST, paired token), forwarded to the project's host |
-| Service | add | host daemon: SDK sessions, policy, waits, restart re-attach |
-| Dependency | add | `@anthropic-ai/claude-agent-sdk` (optional; host only) |
+| Service | add | host daemon: CLI sessions, policy, waits, restart re-attach |
+| Dependency | none | uses the installed `claude` CLI; no Agent SDK |
 
 ## Phases
 
@@ -142,7 +155,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Questions tab: live, one Send, no reset | ✅ | [01-questions-tab.md](01-questions-tab.md) |
-| 2 | Host daemon: sessions, policy, login | ⬜ | [02-host-daemon.md](02-host-daemon.md) |
+| 2 | Host daemon: sessions, policy, login | ✅ | [02-host-daemon.md](02-host-daemon.md) |
 | 3 | Host-owned waits, restart re-attach, queue | ⬜ | [03-waits-and-restart.md](03-waits-and-restart.md) |
 | 4 | Drive from the hub: pairing, verbs, finishing | ⬜ | [04-hub-drive.md](04-hub-drive.md) |
 | 5 | Windows and docs | ⬜ | [05-windows-and-docs.md](05-windows-and-docs.md) |
@@ -157,3 +170,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `chore-hub-hosted-agents-spike` (#511).
 - 2026-12-10 — Phase 1: the hub's question list is unchanged. Its options
   are one-tap send buttons, so the reset never happened there.
+- 2026-12-10 — Course change before phase 2: the Agent SDK's docs rule out
+  claude.ai login in products built on it, so the host drives your own
+  `claude` CLI headless instead (decisions 3 and 12 rewritten; answered on
+  the page, q4 "Drive your own Claude Code CLI instead").
+- 2026-12-10 — Phase 2: `skitterspec host` is allowlisted in the docs-claims
+  test until phase 5 documents it.

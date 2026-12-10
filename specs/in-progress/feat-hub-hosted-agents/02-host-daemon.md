@@ -2,37 +2,43 @@
 github_issue_id: "#522"
 ---
 
-# Phase 2 — Host daemon: sessions, policy, login ⬜
+# Phase 2 — Host daemon: sessions, policy, login ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
-**Goal:** `skitterspec host` runs one SDK session per spec in its worktree,
-under the permission policy, on a login whose terms are confirmed.
+**Goal:** `skitterspec host` runs your own `claude` CLI headless, one
+session per spec in its worktree, under the permission policy.
 
 ## Tasks
 
-- [ ] Add `@anthropic-ai/claude-agent-sdk` as an optional dependency, loaded
-      only by the host
-- [ ] `skitterspec host start|stop|status`: one daemon per project, registry
+- [x] Probe the CLI's stream-json protocol: the init message, results,
+      `--resume`, and how a permission prompt and AskUserQuestion reach the
+      host (`--permission-prompts host` / `--permission-prompt-tool`)
+- [x] `skitterspec host start|stop|status`: one daemon per project, registry
       under `~/.skitterspec/host/<project>/`, loopback control socket
-- [ ] Session runner from the spike's `run.js`: cwd from `spec-env resolve`,
-      project settings loaded, streaming input queue, transcript to
+- [x] Session runner: spawn the installed `claude` (`host.claude`, else on
+      PATH) with `-p --input-format stream-json --output-format stream-json
+      --verbose`, never `--bare`; cwd from `spec-env resolve`; transcript to
       `.spec-env/host/<spec>.jsonl`, session id recorded, one session per spec
-- [ ] Fixed prompts per verb (`start`, `next`, `resume`, `spec idea:<id>`,
+- [x] Fixed prompts per verb (`start`, `next`, `resume`, `spec idea:<id>`,
       `complete`, `pr`); refuse anything else
-- [ ] Permission policy from `host.permissions` with the spike's defaults;
+- [x] Permission policy from `host.permissions` with the spike's defaults;
       questions and asks through `spec-env ask`, claiming only their own
       answer (spike `ask.js`)
-- [ ] Spawn the engine through `node` and the package's JS entry
-- [ ] `host.auth`: subscription by default, `apiKey` read from the person's
-      own environment; the host reports which is in use, never the value
-- [ ] Tests: `packages/common/test/host.test.js` (verbs, policy, one
-      session per spec, spawn command per platform), SDK stubbed; `pnpm test`
+- [x] Spawn the engine through `node` and the package's JS entry
+- [x] Report the login in use from the init message (`apiKeySource`),
+      never a credential; the host reads no credential itself
+- [x] Tests: `packages/common/test/host.test.js` (verbs, policy, one
+      session per spec, spawn command per platform), CLI stubbed; `pnpm test`
       green
 
-## Manual steps
+## Notes
 
-- [ ] Confirm the subscription terms allow SDK-hosted sessions
-  - Where: Anthropic's current consumer and Agent SDK terms
-  - Result: allowed, or not; if not, `host.auth` defaults to `apiKey` and
-    the Changelog says why
+Terms checked 2026-12-10 (decision 12): the Agent SDK is ruled out for
+claude.ai login, and the host drives the user's own CLI instead.
+
+Probed 2026-12-10 with `claude` 2.1.332: `-p` in stream-json mode on the
+subscription login (`apiKeySource: none`). `--permission-prompt-tool` receives
+both a Write and an AskUserQuestion, and the answers it returns are used.
+`--resume <id>` keeps the session id and its context. The host's own tests stub
+the CLI; a real hosted run is phase 3's manual step.

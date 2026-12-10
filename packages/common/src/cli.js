@@ -671,6 +671,12 @@ Usage:
                               link that survives a restart (--port, --host,
                               --state-dir, --json). url prints local, network
                               and remote; rotate mints a new link.
+  skitterspec host <start|stop|status|run>
+                              This project's hosted sessions: your own claude
+                              CLI, headless, one session per spec. run <spec>
+                              <start|next|resume|complete|pr>, or run
+                              idea:<id> spec. Fixed verbs only (--state-dir,
+                              --json).
   skitterspec idea <cmd>      Ideas not specced yet, where the team can see them:
                               in the tracker when the provider holds ideas, else
                               specs/ideas.md landed on the base branch (never
@@ -10707,6 +10713,15 @@ async function run(argv) {
       addresses: offerableLanAddresses(),
       isTailnet: isTailnetAddress,
     })
+    return
+  }
+
+  if (cmd === 'host') {
+    // Hosted sessions for THIS project (feat-hub-hosted-agents): the person's
+    // own claude CLI, one session per spec, driven by a per-project daemon.
+    const hostDir = primaryAnchor(process.cwd(), gitReader(process.cwd())).dir
+    const { config } = loadEnvConfig(hostDir)
+    process.exitCode = await require('./host/command.js').hostCommand(rest, { project: hostDir, config })
     return
   }
 

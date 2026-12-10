@@ -363,6 +363,12 @@ const DEFAULT_CONFIG = Object.freeze({
   // tries at a red phase before the run stops. An unrecognised value falls back
   // to its default — never to "auto": a typo must not make a run unattended.
   auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3 }),
+  // HOSTED SESSIONS (feat-hub-hosted-agents). `skitterspec host` runs the
+  // person's own `claude` CLI, one session per spec. `maxSessions` caps the
+  // sessions working at once (phase 3); `permissions` widens or narrows the
+  // policy in `host/policy.js` (`allow` and `deny` take Bash patterns as
+  // regular-expression strings); `claude` names the CLI when it is not on PATH.
+  host: Object.freeze({ maxSessions: 3, permissions: Object.freeze({ allow: Object.freeze([]), deny: Object.freeze([]) }), claude: null }),
   // `detect: false` silences the update-check hook (feat-update-detect), which
   // otherwise tells a session when a newer skitterspec is installed than the
   // one that last set this project up. The hook reads this file directly.

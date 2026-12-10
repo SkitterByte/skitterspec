@@ -17,13 +17,13 @@ woken when the answer lands, even across a host restart, and starts beyond
 - [ ] Refuse a session's own `review wait` / `ask wait` / `steps wait` with
       the end-your-turn note
 - [ ] Persist each session's id, verb and wait window; on start, re-arm
-      waits and resume by SDK session id; mark mid-turn sessions interrupted
+      waits and resume with `claude --resume <id>`; mark mid-turn sessions interrupted
 - [ ] Re-render the page after a "changes" verdict is worked (the spike's
       gap), by the fixed wake prompt naming it
 - [ ] `host.maxSessions` (default 3): waiting sessions don't count, extra
       starts queue and can be cancelled
 - [ ] Tests: `host-waits.test.js`, `host-restart.test.js`, `host-queue.test.js`
-      with the SDK and engine stubbed; `pnpm test` green
+      with the CLI and engine stubbed; `pnpm test` green
 
 ## Manual steps
 

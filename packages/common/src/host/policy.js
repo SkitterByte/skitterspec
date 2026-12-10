@@ -1,0 +1,85 @@
+'use strict'
+
+/**
+ * What a hosted session may do without asking (feat-hub-hosted-agents
+ * decision 9). Three answers: allow, deny (with the message the session
+ * reads), or ask, which puts the prompt on the spec's page.
+ *
+ * The defaults are the spike's: Bash and edits inside the spec's own worktree
+ * run without asking, because a phase is fifteen of those and a phone cannot
+ * answer fifteen prompts a phase. Publishing is never automatic: a push is
+ * asked on the page under the finishing verbs and refused under the others.
+ * Landing and teardown belong to the finishing verbs only. A session's own
+ * wait is refused, because the host owns every wait (decision 4).
+ *
+ * WHAT WOULD FOOL THIS: the Bash patterns read the command's text. A command
+ * that pushes through a script, an alias or `sh -c "$(…)"` is not seen. That
+ * is why the project's own hooks and guards still run inside every session:
+ * this policy is the first word, never the only one.
+ */
+
+const path = require('node:path')
+
+const FINISHING = new Set(['complete', 'pr'])
+const PUBLISH = /\bgit\s+push\b|\bgh\s+(pr|issue|release|api|repo)\b|\baz\s+repos\b/
+const LAND = /\bspec-env\s+(integrate|down|land)\b|\bgit\s+merge\b/
+const OWN_WAIT = /\bspec-env\s+(review|ask|steps)\s+wait\b/
+const FINISHING_SKILLS = new Set(['spec-complete', 'spec-pr', 'spec-land'])
+const NEVER_SKILLS = new Set(['spec-cancel', 'spec-hotfix', 'allow-base', 'allow-project', 'spec-skip', 'spec-auto'])
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+
+const WAIT_NOTE = 'The host waits for the answer and wakes you when it lands. End your turn on the banner now; do not start a wait.'
+
+/** Compiles `host.permissions` patterns; a pattern that will not compile is dropped, not trusted. */
+function compile(list) {
+  const out = []
+  for (const s of Array.isArray(list) ? list : []) {
+    try {
+      out.push(new RegExp(String(s)))
+    } catch {
+      /* a bad pattern grants nothing */
+    }
+  }
+  return out
+}
+
+function inside(dir, file) {
+  if (!dir || typeof file !== 'string' || !file) return false
+  const rel = path.relative(path.resolve(dir), path.resolve(dir, file))
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+/**
+ * `{ action: 'allow' | 'deny' | 'ask', message? }`. Pure.
+ * `worktree` is the spec's tree (null when the session stands in the primary
+ * checkout); `permissions` is `host.permissions` from env.config.json.
+ */
+function decide(toolName, input, { worktree = null, verb = null, permissions = {} } = {}) {
+  const i = input && typeof input === 'object' ? input : {}
+  const finishing = FINISHING.has(verb)
+  if (toolName === 'AskUserQuestion') return { action: 'ask' }
+  if (toolName === 'Skill' || toolName === 'SlashCommand') {
+    const name = String(i.skill || i.command || '').replace(/^\//, '').split(/\s/)[0]
+    if (NEVER_SKILLS.has(name)) return { action: 'deny', message: `${name} is never run by a hosted session; it is the person's to run.` }
+    if (FINISHING_SKILLS.has(name) && !finishing) return { action: 'deny', message: `${name} runs only when the person presses it on the page.` }
+    return { action: 'allow' }
+  }
+  if (toolName === 'Bash') {
+    const cmd = String(i.command || '')
+    if (OWN_WAIT.test(cmd)) return { action: 'deny', message: WAIT_NOTE }
+    for (const re of compile(permissions.deny)) if (re.test(cmd)) return { action: 'deny', message: 'This project\'s host.permissions refuses that command.' }
+    if (PUBLISH.test(cmd)) return finishing ? { action: 'ask' } : { action: 'deny', message: 'A hosted session publishes nothing unless the person presses Push or Open PR.' }
+    if (LAND.test(cmd) && !finishing) return { action: 'deny', message: 'Landing and teardown run only when the person presses Complete.' }
+    for (const re of compile(permissions.allow)) if (re.test(cmd)) return { action: 'allow' }
+    return { action: 'allow' }
+  }
+  if (EDIT_TOOLS.has(toolName)) {
+    const file = i.file_path || i.notebook_path
+    return worktree && inside(worktree, file) ? { action: 'allow' } : { action: 'ask' }
+  }
+  // Reads and searches, web fetches, MCP tools: the CLI only asks when its own
+  // settings say so, and then the person decides.
+  return { action: 'ask' }
+}
+
+module.exports = { decide, inside, WAIT_NOTE }

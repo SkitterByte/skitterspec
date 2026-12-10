@@ -15,6 +15,8 @@ and the Questions tab.
 - [ ] Update `docs/hub.html`, `docs/review.html`, `docs/reference.html` and
       `docs/runbook.html`; stamp each with `node scripts/docs-freshness.js
       verify <page>`
+- [ ] Remove the `host` entry from `TOP_LEVEL_UNDOCUMENTED` in
+      `scripts/docs-claims.test.js` once a page names `skitterspec host`
 - [ ] `pnpm test` green
 
 ## Manual steps
