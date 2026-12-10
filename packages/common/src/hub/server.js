@@ -46,6 +46,8 @@ const CHECK_ROUTE = 'check'
 const FORWARD_ROUTE = '_forward'
 const PAIR_ROUTE = '_pair'
 const DRIVE_ROUTE = '_drive'
+const EVENTS_ROUTE = '_events'
+const FRAGMENT_ROUTE = '_fragment'
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -185,21 +187,63 @@ function routeFor(url, { token, method = 'GET' } = {}) {
     return verb === 'POST' ? { kind: 'verdict', project: segments[2], spec: segments[3] } : { kind: 'method' }
   }
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
+  // LIVE UPDATES (feat-hub-live-updates phase 1): the event stream, and one
+  // section of a place as HTML. The fragment takes the same query its page
+  // does, so it is drawn exactly as the page around it would draw it.
+  if (segments.length === 2 && segments[1] === EVENTS_ROUTE) return { kind: 'events' }
+  if (segments.length === 3 && segments[1] === FRAGMENT_ROUTE) return { kind: 'fragment', key: segments[2], ...indexOf(rawQuery) }
   // The places share the index address, told apart by the query. An
   // unknown `view` is Now, not an error. `?view=project`, the first design's
   // matrix, now lives at Projects: it is sent there, so a bookmark still opens.
   if (segments.length === 1) {
-    const q = new URLSearchParams(rawQuery || '')
-    const view = q.get('view')
-    if (view === 'project') return { kind: 'redirect', to: './?view=projects' }
-    if (q.get('project')) return { kind: 'index', view: 'project', project: q.get('project'), ...(q.get('product') ? { product: q.get('product') } : {}) }
-    return { kind: 'index', view: view === 'parked' || view === 'projects' || view === 'agents' ? view : 'now' }
+    if (new URLSearchParams(rawQuery || '').get('view') === 'project') return { kind: 'redirect', to: './?view=projects' }
+    return { kind: 'index', ...indexOf(rawQuery) }
   }
   // `_day`, not `day`: a leading underscore can never be a spec's name, which
   // keeps this address free when spec pages arrive beside it.
   if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'index', view: 'today' }
   if (segments.length === 2 && segments[1] === CSS_ROUTE) return { kind: 'css' }
   return { kind: 'notfound' }
+}
+
+/** Which place an index query names: `{ view, project?, product? }`. Pure. */
+function indexOf(rawQuery) {
+  const q = new URLSearchParams(rawQuery || '')
+  const view = q.get('view')
+  if (q.get('project')) return { view: 'project', project: q.get('project'), ...(q.get('product') ? { product: q.get('product') } : {}) }
+  return { view: view === 'parked' || view === 'projects' || view === 'agents' ? view : 'now' }
+}
+
+/**
+ * The element carrying `data-live="<key>"` in `html`, whole, or null. Pure.
+ *
+ * WHAT WOULD FOOL THIS: it balances tags of the element's own name by
+ * counting them, so a `<section>` written inside an attribute value or a
+ * comment would miscount. Every section is the hub's own markup with its text
+ * escaped, so neither can carry one; a miscount yields an unbalanced
+ * fragment, which is answered as no fragment rather than as part of one.
+ */
+function fragmentOf(html, key) {
+  const text = String(html || '')
+  const attr = `data-live="${String(key).replace(/[&<>"']/g, '')}"`
+  const at = text.indexOf(attr)
+  if (at < 0) return null
+  const start = text.lastIndexOf('<', at)
+  const name = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(text.slice(start))
+  if (start < 0 || !name) return null
+  const tag = name[1].toLowerCase()
+  const re = new RegExp(`<(/?)${tag}(?=[\\s>/])`, 'gi')
+  re.lastIndex = start
+  let depth = 0
+  let m
+  while ((m = re.exec(text))) {
+    depth += m[1] ? -1 : 1
+    if (depth === 0) {
+      const close = text.indexOf('>', m.index)
+      return close < 0 ? null : text.slice(start, close + 1)
+    }
+  }
+  return null
 }
 
 function escapeHtml(s) {
@@ -261,7 +305,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, addressOf = (req) => req.socket && req.socket.remoteAddress } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, addressOf = (req) => req.socket && req.socket.remoteAddress } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -396,20 +440,45 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // A HEAD asks whether the page is there, not what is on it: answering
     // without a render keeps a liveness check from costing a board read.
     if (req.method === 'HEAD') return send(200, '')
+    // The stream stays open: no render, no board read, only what the hosts send.
+    if (route.kind === 'events') {
+      const hub = events || (render && render.events)
+      if (!hub) return send(404, 'not found\n', 'text/plain; charset=utf-8')
+      return hub.attach(req, res)
+    }
+    // Which item Now opens. Read here, not in the route: it changes what
+    // is drawn, never which page is asked for.
+    const q = new URLSearchParams(String(req.url || '').split('?')[1] || '')
+    const known = device()
+    const draw = () =>
+      render({
+        view: route.view,
+        host: hostOf(req),
+        row: q.get('row'),
+        // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
+        // step through Needs you, with a way to skip and a way to stop.
+        flow: q.get('flow') === '1',
+        project: route.project || null,
+        product: route.product || null,
+        paired: Boolean(known),
+        token,
+        justPaired: q.get('paired') === '1' && Boolean(known),
+        started: q.get('started') === '1',
+      })
+    if (route.kind === 'fragment') {
+      try {
+        const part = fragmentOf(await draw(), route.key)
+        return part === null ? send(404, `no section ${route.key} on that page\n`, 'text/plain; charset=utf-8') : send(200, part)
+      } catch (error) {
+        return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
     try {
-      // Which item Now opens. Read here, not in the route: it changes what
-      // is drawn, never which page is asked for.
-      const q = new URLSearchParams(String(req.url || '').split('?')[1] || '')
-      const row = q.get('row')
-      // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
-      // step through Needs you, with a way to skip and a way to stop.
-      const flow = q.get('flow') === '1'
       // A device paired before the cookie went host-wide holds one scoped to
       // this hub's path, which a review page never sees: re-issue it host-wide
       // on its next visit, so nobody has to pair again (phase 3).
-      const known = device()
       const refresh = known ? { 'Set-Cookie': pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)) } : {}
-      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(known), token, justPaired: q.get('paired') === '1' && Boolean(known), started: q.get('started') === '1' }), 'text/html; charset=utf-8', refresh)
+      return send(200, await draw(), 'text/html; charset=utf-8', refresh)
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -679,7 +748,10 @@ if (require.main === module) {
   const quiet = Boolean(process.env.SKITTERSPEC_HUB_NO_READS)
   const sheet = hubCss()
   const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href, stateDir })
-  const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir })
+  // The event fan-out holds no stream until a browser connects, so a quiet
+  // (test) hub gets one too: with no host running, it sends nothing.
+  const events = require('./events.js').createEventHub()
+  const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()
   startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(
@@ -689,7 +761,10 @@ if (require.main === module) {
       process.exit(1)
     },
   )
-  const shutdown = () => server.close(() => process.exit(0))
+  const shutdown = () => {
+    events.close()
+    server.close(() => process.exit(0))
+  }
   process.on('SIGTERM', shutdown)
   process.on('SIGINT', shutdown)
 }
@@ -704,6 +779,9 @@ module.exports = {
   ensureHubSettings,
   rotateHubToken,
   routeFor,
+  fragmentOf,
+  EVENTS_ROUTE,
+  FRAGMENT_ROUTE,
   renderPlaceholder,
   createHubServer,
   hubRenderer,

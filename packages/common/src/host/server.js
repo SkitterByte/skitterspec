@@ -116,6 +116,8 @@ function wakePrompt(kind, t, since) {
 const ROSTER_EVERY_MS = 5000
 const NEEDS_TTL_MS = 10_000
 const BRANCHES_TTL_MS = 60_000
+// An idle event stream sends a comment this often (feat-hub-live-updates).
+const KEEP_ALIVE_MS = 15_000
 
 /** The spec branches of a project (`land.specDocs: "branch"`); [] on any cannot-tell. */
 function scanBranches(project) {
@@ -147,7 +149,7 @@ function scanFolders(project) {
   }
 }
 
-function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date(), hubDir = null, watch = false, readRosterImpl = roster.readRoster, scanFoldersImpl = scanFolders, scanBranchesImpl = scanBranches } = {}) {
+function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date(), hubDir = null, watch = false, readRosterImpl = roster.readRoster, scanFoldersImpl = scanFolders, scanBranchesImpl = scanBranches, keepAliveMs = KEEP_ALIVE_MS } = {}) {
   const cfg = readJson(path.join(stateDir, 'host.json'), null)
   if (!cfg || !cfg.project || !cfg.control) throw new Error(`${stateDir}/host.json is missing or unreadable — start the host with skitterspec host start`)
   const run = exec || ((args) => bridge.runEngine(args, { cwd: cfg.project, entry: cfg.engine }))
@@ -387,6 +389,34 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     return need
   }
 
+  // ── the event stream (feat-hub-live-updates phase 1) ─────────────────────
+  // Every refresh compares what it read with what it last sent, and sends
+  // only what changed, as `roster`, `specs` or `needs`. The hub holds one
+  // `GET /events` per host and fans the events out to its browsers.
+  const listeners = new Set()
+  const sentSig = new Map() // type -> signature of the last payload sent
+  let needsNow = {}
+  const payloadOf = {
+    roster: () => ({ ok: agentsCache.ok, why: agentsCache.why || null, at: agentsCache.at, agents: agentsCache.agents }),
+    specs: () => ({ at: specsCache.at, specs: specsCache.specs }),
+    needs: () => ({ needs: needsNow }),
+  }
+  function publish() {
+    if (!agentsCache.at && agentsCache.ok) return // nothing read yet
+    for (const type of Object.keys(payloadOf)) {
+      const payload = payloadOf[type]()
+      const sig = signatureOf(type, payload)
+      if (sentSig.get(type) === sig) continue
+      sentSig.set(type, sig)
+      for (const l of listeners) l(type, payload)
+    }
+  }
+  /** Calls `listener(type, payload)` on each change; returns the unsubscribe. */
+  function subscribe(listener) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
   async function refresh() {
     if (refreshing) return refreshing
     refreshing = (async () => {
@@ -403,6 +433,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
           }
           const second = needs.size ? readRosterImpl({ hubDir: hubState, project: cfg.project, now: now(), needs }) : first
           agentsCache = { ok: second.ok, at: now().toISOString(), agents: second.agents }
+          needsNow = Object.fromEntries(needs)
         }
         if (now().getTime() - branchesCache.at > BRANCHES_TTL_MS) branchesCache = { at: now().getTime(), branches: scanBranchesImpl(cfg.project) }
         specsCache = { at: now().toISOString(), specs: roster.specIndexOf({ folders: scanFoldersImpl(cfg.project), branches: branchesCache.branches, roster: agentsCache.agents }) }
@@ -411,6 +442,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       } finally {
         refreshing = null
       }
+      publish()
     })()
     return refreshing
   }
@@ -430,9 +462,24 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       }, 300)
       soon.unref()
     }
-    for (const dir of [path.join(hubState, 'agents'), path.join(hubState, 'bindings'), path.join(cfg.project, 'specs')]) {
+    // A question asked, a review rendered or pressed: the needs are re-read
+    // at once rather than when their cache runs out, so they reach the hub
+    // within the two seconds the spec asks for. Only this folder clears it:
+    // a beat lands on every tool call, and re-asking the engine three
+    // questions per spec on each would cost far more than it shows.
+    const needsChanged = () => {
+      needsCache.clear()
+      nudge()
+    }
+    const watched = [
+      [path.join(hubState, 'agents'), nudge],
+      [path.join(hubState, 'bindings'), nudge],
+      [path.join(cfg.project, 'specs'), nudge],
+      [path.join(cfg.project, '.spec-env', 'reviews'), needsChanged],
+    ]
+    for (const [dir, onChange] of watched) {
       try {
-        const w = fs.watch(dir, { recursive: process.platform !== 'linux' }, nudge)
+        const w = fs.watch(dir, { recursive: process.platform !== 'linux' }, onChange)
         w.on('error', () => {})
         w.unref()
         timers.push(w)
@@ -441,8 +488,35 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       }
     }
   }
+  const streams = new Set() // open `GET /events` responses
   const close = () => {
     for (const t of timers) (typeof t.close === 'function' ? t.close() : clearInterval(t))
+    for (const end of streams) end()
+  }
+
+  /**
+   * `GET /events`: server-sent events. What is already known is sent at once,
+   * so a subscriber never waits a beat to learn the current state; after
+   * that, only changes. A comment every `keepAliveMs` keeps an idle stream
+   * from looking dead to a proxy or to the hub.
+   */
+  function stream(req, res) {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' })
+    res.write(': skitterspec host\n\n')
+    const send = (type, payload) => res.write(sseFrame(type, payload))
+    if (agentsCache.at) for (const type of Object.keys(payloadOf)) send(type, payloadOf[type]())
+    const off = subscribe(send)
+    const beat = setInterval(() => res.write(': keep-alive\n\n'), keepAliveMs)
+    beat.unref()
+    const end = () => {
+      clearInterval(beat)
+      off()
+      streams.delete(end)
+      res.end()
+    }
+    streams.add(end)
+    req.on('close', end)
+    if (!agentsCache.at) refresh()
   }
 
   function handler(req, res) {
@@ -451,6 +525,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       res.end(JSON.stringify(body) + '\n')
     }
     if (!sameSecret(req.headers['x-skitterspec-host'], cfg.control)) return reply(403, { error: 'forbidden' })
+    if (req.method === 'GET' && req.url === '/events') return stream(req, res)
     let body = ''
     req.on('data', (d) => {
       body += d
@@ -482,10 +557,26 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     })
   }
 
-  return { handler, start, stop, list, live, waits, queued, afterTurn, refresh, close, agents: () => agentsCache, specs: () => specsCache }
+  return { handler, start, stop, list, live, waits, queued, afterTurn, refresh, close, subscribe, agents: () => agentsCache, specs: () => specsCache }
 }
 
-module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb, scanFolders, scanBranches }
+/** One server-sent event. The payload is JSON on a single `data:` line. Pure. */
+function sseFrame(type, payload) {
+  return `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`
+}
+
+/**
+ * What decides whether a payload changed. Pure. `at` is when it was read and
+ * an agent's `ageMs` grows on every read, so both are left out: with them in,
+ * every refresh would be a change and the stream would never go quiet.
+ */
+function signatureOf(type, payload) {
+  if (type === 'roster') return JSON.stringify({ ...payload, at: null, agents: (payload.agents || []).map(({ ageMs, ...a }) => a) })
+  if (type === 'specs') return JSON.stringify(payload.specs)
+  return JSON.stringify(payload)
+}
+
+module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb, scanFolders, scanBranches, sseFrame, signatureOf }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])

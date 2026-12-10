@@ -82,7 +82,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Event streams: host and hub | ⬜ | [01-event-streams.md](01-event-streams.md) |
+| 1 | Event streams: host and hub | ✅ | [01-event-streams.md](01-event-streams.md) |
 | 2 | Live pages: hub and spec page | ⬜ | [02-live-pages.md](02-live-pages.md) |
 
 ## Open questions
@@ -93,3 +93,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-10 — Spec created.
 - 2026-12-10 — `feat-hub-followups` phase 2 (a 5s poll) was cancelled in favour of this spec. This one waits on follow-ups because both edit `hub/page.js` and `hub/server.js`.
+- 2026-12-10 — Started. The branch was forked before both waits landed, so it
+  was rebased onto main (unpushed, three spec commits) before phase 1.
+- 2026-12-10 — Phase 1: the hub's routes are `/_events` and `/_fragment/<key>`,
+  not `/events` and `/fragment/<key>`. A leading underscore can never be a
+  spec or project name, as with `_day` and `_forward`. The host keeps `/events`.
+  A fragment is cut from the full page by its `data-live` attribute, so it
+  draws exactly as the page does. Phase 2 adds those attributes. The hub opens
+  host streams only while a browser is listening. The host re-reads needs as
+  soon as `.spec-env/reviews` changes, not when the 10s cache runs out.
