@@ -24,6 +24,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
+const ask = require('./ask.js')
 
 const REPO = path.resolve(__dirname, '..', '..', '..')
 const SPEC_NAME = /^(feat|chore|issue|bug|hotfix|incident)-[a-z0-9]+(-[a-z0-9]+)*$/
@@ -64,19 +65,40 @@ function defaultExec(args) {
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' }
 }
 
-// Phase 1 has no operator to ask: questions get "take the recommended
-// option", and only `git push` / `gh` writes are refused, so the toy never
-// leaves this machine. Phase 2 replaces this with the ask channel.
+// Publishing is refused outright, never asked: the toy never leaves this
+// machine. Everything else that would prompt in a terminal goes to the page.
 const REFUSE = /\bgit\s+push\b|\bgh\s+(pr|issue|release|api)\b/
 
-function phase1Permission(toolName, input) {
-  if (toolName === 'AskUserQuestion') {
-    return { behavior: 'deny', message: 'No operator is attached to this spike session. Take the recommended option and carry on.' }
-  }
+function refusal(toolName, input) {
   if (toolName === 'Bash' && REFUSE.test(String(input.command || ''))) {
     return { behavior: 'deny', message: 'The hub-host spike does not publish anything.' }
   }
-  return { behavior: 'allow', updatedInput: input }
+  return null
+}
+
+/**
+ * The session's `canUseTool`: questions and permission prompts go to the
+ * spec's page and block on the answer (phase 2). `askOnPage` is injectable.
+ */
+function pageCallback(spec, { askOnPage = ask.askOnPage, log = () => {} } = {}) {
+  const one = ask.queue()
+  const allowedTools = new Set()
+  return async (toolName, input) => {
+    const refused = refusal(toolName, input)
+    if (refused) return refused
+    if (toolName === 'AskUserQuestion') {
+      const byQuestion = {}
+      for (const q of input.questions || []) {
+        byQuestion[q.question] = await one(() => askOnPage(spec, ask.questionToAsk(q), { log }))
+      }
+      return { behavior: 'allow', updatedInput: ask.answersToInput(input, byQuestion) }
+    }
+    if (allowedTools.has(toolName)) return { behavior: 'allow', updatedInput: input }
+    const claimed = await one(() => askOnPage(spec, ask.permissionToAsk(toolName, input), { log }))
+    const { result, remember } = ask.permissionResult(claimed, input)
+    if (remember) allowedTools.add(toolName)
+    return result
+  }
 }
 
 async function main(argv) {
@@ -91,6 +113,7 @@ async function main(argv) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
 
   const asked = []
+  const onTool = pageCallback(args.spec, { log: (e) => log.write(JSON.stringify({ at: new Date().toISOString(), page: e }) + '\n') })
   const summary = { spec: args.spec, verb: args.verb, cwd: where.cwd, prompt: promptFor(args.verb, args.spec) }
   const run = query({
     prompt: summary.prompt,
@@ -99,7 +122,7 @@ async function main(argv) {
       settingSources: ['user', 'project', 'local'],
       permissionMode: 'default',
       canUseTool: async (toolName, input) => {
-        const decision = phase1Permission(toolName, input)
+        const decision = await onTool(toolName, input)
         asked.push({ toolName, behavior: decision.behavior, input: toolName === 'Bash' ? input.command : undefined })
         return decision
       },
@@ -132,7 +155,7 @@ async function main(argv) {
   return summary.result === 'success' ? 0 : 1
 }
 
-module.exports = { parseArgs, promptFor, resolveCwd, phase1Permission }
+module.exports = { parseArgs, promptFor, resolveCwd, refusal, pageCallback }
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code }, (error) => {

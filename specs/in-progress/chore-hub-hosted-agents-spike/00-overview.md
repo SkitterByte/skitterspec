@@ -106,7 +106,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | One hosted session: login, hooks, skills, session id | ✅ | [01-one-hosted-session.md](01-one-hosted-session.md) |
-| 2 | Questions and permissions reach the hub | ⬜ | [02-questions-to-hub.md](02-questions-to-hub.md) |
+| 2 | Questions and permissions reach the hub | ✅ | [02-questions-to-hub.md](02-questions-to-hub.md) |
 | 3 | Start from a page, review gate, two at once | ⬜ | [03-launch-and-gate.md](03-launch-and-gate.md) |
 | 4 | Windows, findings, follow-up spec | ⬜ | [04-windows-and-findings.md](04-windows-and-findings.md) |
 
@@ -119,7 +119,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | Project skills, rules and hooks load? | Yes, once the worktree is bootstrapped. Before bootstrap, the lifecycle skills link into `packages/` that isn't built yet, so they were missing and the session followed `/spec-start` by hand from its file. After bootstrap, `spec-start`, `spec-next`, `spec-resume` and `spec-complete` all load. Hooks ran on start (three `hook_started`) | toy run log `.spec-env/hub-host/chore-spike-toy.jsonl`; probe session `21ffd12f…` `slash_commands` |
 | Distinct session id per hosted session? | Yes. Each `query()` gets its own id, separate from the session that started it, and it survives a background-task wake-up | `5611e526…`, `6d9b5282…`, `21ffd12f…`; not listed in the hub, because agent mode is off in this repo |
 | Guards fire inside a hosted session? | Yes. The main guard refused a Write in the primary checkout on `main`, and no file was written | `probe-guard.js`, session `5611e526…`: `PreToolUse:Write hook error: spec-env main: the primary checkout is on the base branch…` |
-| Questions and permissions reach the page? | — | — |
+| Questions and permissions reach the page? | Yes, both ways, from a phone. The session asked 16 times in 4½ minutes: 15 permission prompts (13 Bash, 2 Write) and one AskUserQuestion. Each answer came back and the build carried on with the picked greeting. Two problems: the volume (a terminal's allow rules evidently don't cover these, so a hosted session needs its own allowlist or an "allow for this run" default), and the page shows a newly posted question only after a reload | session `86d22c19…`, `chore-spike-ask.jsonl`: `q8 claimed … "hey (Recommended)" via page`; `wave.js` `GREETING = 'hey'`; run cost $1.08 |
 | Review gate and wait work hosted? | Partly (from phase 1). The hosted session armed the gate and started `review wait` as a background task. The SDK process stayed alive for it, but the task's 2-hour cap ended the wait, and the woken session then exited. Phase 3 needs a wait that outlives a session, or `resume` by session id on the verdict | toy log: `task_notification` "stopped after reaching its background time limit", duration 7200019 ms |
 | Two sessions at once? | — | — |
 | Windows | — | — |
@@ -138,3 +138,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `.spec-env/hub-host/<spec>.jsonl`, not `scripts/spikes/hub-host/logs/`.
   The "appears in the hub" check can't be run because agent mode is off in
   this repo, so distinct init session ids stand in for it.
+- 2026-12-10 — Phase 2: questions are asked on a second toy,
+  `chore-spike-ask`. `chore-spike-toy`'s phase 1 gate holds a verdict only a
+  person can give, so a hosted `next` there would be refused. A session's
+  unanswered question waits with no limit.
+- 2026-12-10 — Follow-up surfaced: the spec page doesn't show a newly posted
+  question until it is reloaded. That matters for any session asking
+  several in a row; it goes into the follow-up feature spec.
