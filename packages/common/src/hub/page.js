@@ -459,7 +459,9 @@ const BUSY = new Set(['working', 'queued', 'waiting'])
 
 function verbsFor(r) {
   if (r.group === 'done') return []
-  if (!r.worktree) return ['start']
+  // A backlog spec may already have a worktree (the one `/spec` wrote it
+  // in), so the group, not the worktree, says it has not started.
+  if (r.group === 'backlog' || !r.worktree) return ['start']
   return r.type === 'complete' ? ['complete', 'pr', 'resume'] : ['next', 'resume']
 }
 
@@ -928,7 +930,7 @@ const ONE_TAP_JS = `(function () {
   })
 })()`
 
-function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date() } = {}) {
+function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -952,6 +954,12 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
   else if (place === 'agents') shape = agentsPlace(model, now)
   else if (place === 'project') shape = projectPlace(model, project, product)
   else shape = nowPlace(model, { row, flow, readLine, now })
+  // Just paired (feat-hub-hosted-agents): say so where the device lands,
+  // and where the verbs are, since a spec not started is not on Now.
+  if (paired && shape.body.includes('<section class="pg">')) {
+    const note = '<section class="state" style="max-width:560px;margin-bottom:12px"><h2>This device is paired</h2><p class="mu">Open any spec from its project to start, continue or stop a hosted agent on it.</p></section>'
+    shape = { ...shape, body: shape.body.replace('<section class="pg">', `<section class="pg">${note}`) }
+  }
   // The bar marks Projects for a project's own board as well.
   const barPlace = place === 'project' ? 'projects' : place
   return `<!doctype html>

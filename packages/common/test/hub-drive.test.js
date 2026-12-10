@@ -236,3 +236,14 @@ test('page: a session already working or waiting offers Stop, not a second start
   assert.match(html, /name="stop" value="1"/)
   assert.doesNotMatch(html, /name="verb"/)
 })
+
+test('page: a backlog spec offers Start even when it already has a worktree', () => {
+  const html = renderHubPage(modelWith({ group: 'backlog', worktree: '/wt/x', drive: { action: `/${HUB}/_drive/alpha` } }), { view: 'now', row: 'alpha/feat-x' })
+  assert.match(html, /name="verb" value="start"/)
+  assert.doesNotMatch(html, /name="verb" value="next"/)
+})
+
+test('page: a just-paired device is told so on Projects', () => {
+  assert.match(renderHubPage(modelWith({}), { view: 'projects', paired: true }), /This device is paired/)
+  assert.doesNotMatch(renderHubPage(modelWith({}), { view: 'projects' }), /This device is paired/)
+})

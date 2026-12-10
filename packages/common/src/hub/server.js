@@ -284,7 +284,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       const r = pairing.redeem(pairsDir, route.code)
       if (!r.ok) return send(403, `${r.why}\n`, 'text/plain; charset=utf-8')
       const cookie = `${pairing.COOKIE}=${r.token}; Path=/${token}/; Max-Age=31536000; HttpOnly; SameSite=Strict`
-      return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/`, 'Set-Cookie': cookie })
+      return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?view=projects&paired=1`, 'Set-Cookie': cookie })
     }
     // Start, continue or stop a hosted session: same origin, a paired device,
     // a spec and a fixed verb, nothing else. Back to the project's view.
@@ -393,7 +393,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
       // step through Needs you, with a way to skip and a way to stop.
       const flow = q.get('flow') === '1'
-      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(device()), token }))
+      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(device()), token, justPaired: q.get('paired') === '1' && Boolean(device()) }))
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -493,7 +493,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null } = {}) => {
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
@@ -529,7 +529,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
       // first delivery), while a later render is a new press.
       if (r.verdicts && r.verdicts.length) r.pressId = `hub-${require('node:crypto').randomBytes(8).toString('hex')}`
     }
-    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref })
+    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired })
   }
   render.warm = () => {
     board.warm()

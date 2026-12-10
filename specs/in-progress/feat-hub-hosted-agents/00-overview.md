@@ -192,3 +192,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   can carry `skitterspec host` for the Windows run; spec stays In Progress.
 - 2026-12-10 — Fixed before release: a session ended before its transcript
   was flushed, which the release suite caught as a flaky test.
+- 2026-12-10 — Fixed in the Windows check: a backlog spec with its authoring
+  worktree offered Next and Resume instead of Start, and pairing landed on an
+  empty Now. It now lands on Projects, saying the device is paired.
