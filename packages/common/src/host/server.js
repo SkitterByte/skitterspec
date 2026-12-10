@@ -66,65 +66,194 @@ function placeFor(verb, project, resolved) {
   return { ok: false, why: `it has no worktree, and ${verb} would build in the primary checkout` }
 }
 
-function createHost(stateDir, { runSessionImpl = runSession, exec, now = () => new Date() } = {}) {
+/**
+ * What a session that just ended its turn is owed, from the engine — never
+ * from the session's own words. `{ kind: 'review'|'ask'|'steps', since }` or
+ * null. Pure over the three engine answers.
+ *
+ * WHAT WOULD FOOL THIS: an engine answer that will not parse reads as nothing
+ * owed, so the session ends rather than waiting forever on a guess. Its page
+ * still holds whatever was asked, and `resume` from the hub picks it up.
+ */
+function owedFrom({ gate, turn, questions }) {
+  if (gate && gate.state === 'armed' && gate.armedAt) return { kind: 'review', since: gate.armedAt }
+  const cur = turn && turn.turn && Array.isArray(turn.turn.items) ? turn.turn.items.find((i) => i.state === 'current') : null
+  if (cur && cur.since) {
+    if (cur.type === 'question') return { kind: 'ask', since: cur.since }
+    if (cur.type === 'steps') return { kind: 'steps', since: cur.since }
+    if (cur.type === 'review') return { kind: 'review', since: cur.since }
+  }
+  const open = ((questions && questions.questions) || []).filter((q) => !q.answer).map((q) => q.askedAt).filter(Boolean).sort()
+  return open.length ? { kind: 'ask', since: open[0] } : null
+}
+
+const WAIT_ARGS = {
+  review: (t, since) => ['spec-env', 'review', 'wait', t, '--since', since],
+  ask: (t, since) => ['spec-env', 'ask', 'wait', t, '--since', since],
+  steps: (t, since) => ['spec-env', 'steps', 'wait', t, '--since', since],
+}
+
+/** The fixed prompt that wakes a session when what it waited on lands. Pure. */
+function wakePrompt(kind, t, since) {
+  const tail = ' Do not start a wait yourself; the host wakes you for the next one.'
+  if (kind === 'review') {
+    return `The review verdict for ${t} has arrived from the page, and this run started the wait, so claim it with \`skitterspec spec-env review ${t} --claim-since ${since} --json\` and act on it as /spec-next says for that verdict. If it asks for changes, work them, render the page again with \`skitterspec spec-env review ${t}\`, and end your turn on the banner.${tail}`
+  }
+  if (kind === 'ask') return `An answer for ${t} has arrived from the page, and this run started the wait, so claim it with \`skitterspec spec-env ask ${t} --claim-since ${since} --all --json\` and act on it.${tail}`
+  return `Results from the Steps tab for ${t} have arrived, and this run started the wait, so read them with \`skitterspec spec-env steps ${t} --claim-since ${since}\` and act on them as /spec-next says.${tail}`
+}
+
+function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, now = () => new Date() } = {}) {
   const cfg = readJson(path.join(stateDir, 'host.json'), null)
   if (!cfg || !cfg.project || !cfg.control) throw new Error(`${stateDir}/host.json is missing or unreadable — start the host with skitterspec host start`)
   const run = exec || ((args) => bridge.runEngine(args, { cwd: cfg.project, entry: cfg.engine }))
+  const max = Number.isInteger(cfg.maxSessions) && cfg.maxSessions > 0 ? cfg.maxSessions : 3
   const sessionsFile = path.join(stateDir, 'sessions.json')
   const sessions = new Map(Object.entries(readJson(sessionsFile, {})))
-  // A record read back is not a running session: this process starts with none.
-  for (const [k, s] of sessions) if (s.state === 'working') sessions.set(k, { ...s, state: 'interrupted' })
-  const live = new Map()
+  const live = new Map() // target -> running claude process promise
+  const waits = new Map() // target -> { cancel }
+  const queued = [] // { target, verb, prompt?, resume? }
   const save = () => writeJson(sessionsFile, Object.fromEntries(sessions))
+  const set = (t, patch) => {
+    sessions.set(t, { ...(sessions.get(t) || { target: t }), ...patch })
+    save()
+  }
+  const json = async (args) => {
+    try {
+      return JSON.parse((await run(args)).stdout)
+    } catch {
+      return null
+    }
+  }
+  const transcript = (t) => path.join(cfg.project, '.spec-env', 'host', `${t}.jsonl`)
+
+  // The engine's wait, in this process, with no time limit. Returns a promise
+  // and a way to stop it. Injectable for tests.
+  const waitFor =
+    waitImpl ||
+    ((args) => {
+      const cmd = bridge.engineCommand(cfg.engine)
+      const { spawn } = require('node:child_process')
+      const child = spawn(cmd.file, [...cmd.args, ...args], { cwd: cfg.project, windowsHide: true, stdio: 'ignore' })
+      return { done: new Promise((r) => child.on('close', (code) => r(code === 0))), cancel: () => child.kill() }
+    })
+
+  function launch(t, verb, { prompt, resume = null }) {
+    const rec = sessions.get(t)
+    set(t, { state: 'working', wait: null, lastWokeAt: now().toISOString() })
+    const promise = runSessionImpl({
+      claude: cfg.claude || 'claude',
+      cwd: rec.cwd,
+      prompt,
+      resume,
+      stateDir,
+      spec: t,
+      transcript: transcript(t),
+      approveConfig: { spec: t, verb, worktree: rec.worktree || null, project: cfg.project, engine: cfg.engine, permissions: cfg.permissions || {}, log: transcript(t) },
+      onEvent: (m) => {
+        if (m.type === 'system' && m.subtype === 'init' && m.session_id && sessions.get(t).sessionId !== m.session_id) set(t, { sessionId: m.session_id })
+        if (m.type === 'result') set(t, { lastResult: m.subtype, costUsd: m.total_cost_usd })
+      },
+      // One turn per process: the host decides what comes next once it ends.
+      onResult: async () => null,
+    })
+    live.set(t, promise)
+    promise.then(async (r) => {
+      live.delete(t)
+      if (r.error) set(t, { state: 'failed', error: r.error, endedAt: now().toISOString() })
+      else if (sessions.get(t).state === 'stopped') {
+        /* stopped from outside: leave it */
+      } else await afterTurn(t)
+      drain()
+    })
+  }
+
+  async function afterTurn(t) {
+    const [gate, turn, questions] = await Promise.all([
+      json(['spec-env', 'review', 'gate', t, '--json']),
+      json(['spec-env', 'turn', 'show', t, '--json']),
+      json(['spec-env', 'ask', t, '--json']),
+    ])
+    const owed = owedFrom({ gate, turn, questions })
+    if (!owed) return set(t, { state: 'ended', wait: null, endedAt: now().toISOString() })
+    set(t, { state: 'waiting', wait: owed })
+    arm(t)
+  }
+
+  // Waits on what the session is owed, then resumes the same session.
+  function arm(t) {
+    const rec = sessions.get(t)
+    if (!rec || !rec.wait || waits.has(t)) return
+    const { kind, since } = rec.wait
+    const w = waitFor(WAIT_ARGS[kind](t, since))
+    waits.set(t, w)
+    w.done.then((arrived) => {
+      waits.delete(t)
+      const now2 = sessions.get(t)
+      if (!arrived || !now2 || now2.state !== 'waiting') return
+      enqueue({ target: t, verb: now2.verb, prompt: wakePrompt(kind, t, since), resume: now2.sessionId || null })
+    })
+  }
+
+  function enqueue(job) {
+    queued.push(job)
+    if (live.size >= max) set(job.target, { state: 'queued' })
+    drain()
+  }
+
+  function drain() {
+    while (live.size < max && queued.length) {
+      const job = queued.shift()
+      if (live.has(job.target)) continue
+      launch(job.target, job.verb, { prompt: job.prompt, resume: job.resume })
+    }
+  }
 
   async function start(target, verb) {
     const p = parseRun(target, verb)
     if (!p.ok) return { status: 400, body: { error: p.why } }
-    if (live.has(p.target)) return { status: 409, body: { error: `${p.target} already has a hosted session` } }
-    let resolved = null
-    if (VERBS[p.verb].target === 'spec') {
-      const out = await run(['spec-env', 'resolve', p.target, '--json'])
-      try {
-        resolved = JSON.parse(out.stdout)
-      } catch {
-        resolved = null
-      }
+    const cur = sessions.get(p.target)
+    if (live.has(p.target) || queued.some((j) => j.target === p.target) || (cur && cur.state === 'waiting')) {
+      return { status: 409, body: { error: `${p.target} already has a hosted session (${cur ? cur.state : 'working'})` } }
     }
+    let resolved = null
+    if (VERBS[p.verb].target === 'spec') resolved = await json(['spec-env', 'resolve', p.target, '--json'])
     const place = placeFor(p.verb, cfg.project, resolved)
     if (!place.ok) return { status: 404, body: { error: place.why } }
-    const prev = sessions.get(p.target)
-    const record = { target: p.target, verb: p.verb, cwd: place.cwd, sessionId: prev ? prev.sessionId || null : null, state: 'working', startedAt: now().toISOString() }
-    sessions.set(p.target, record)
+    // A fresh verb is a fresh session: `resume` of a spec carries the old id
+    // only when its last session was interrupted mid-turn.
+    const carry = cur && cur.state === 'interrupted' && p.verb === 'resume' ? cur.sessionId || null : null
+    sessions.set(p.target, { target: p.target, verb: p.verb, cwd: place.cwd, worktree: place.worktree, sessionId: carry, state: 'queued', startedAt: now().toISOString() })
     save()
-    const promise = runSessionImpl({
-      claude: cfg.claude || 'claude',
-      cwd: place.cwd,
-      prompt: promptFor(p.verb, p.target),
-      stateDir,
-      spec: p.target,
-      transcript: path.join(cfg.project, '.spec-env', 'host', `${p.target}.jsonl`),
-      approveConfig: { spec: p.target, verb: p.verb, worktree: place.worktree, project: cfg.project, engine: cfg.engine, permissions: cfg.permissions || {}, log: path.join(cfg.project, '.spec-env', 'host', `${p.target}.jsonl`) },
-      onEvent: (m) => {
-        if (m.type === 'system' && m.subtype === 'init' && m.session_id && sessions.get(p.target).sessionId !== m.session_id) {
-          sessions.set(p.target, { ...sessions.get(p.target), sessionId: m.session_id })
-          save()
-        }
-        if (m.type === 'result') {
-          sessions.set(p.target, { ...sessions.get(p.target), lastResult: m.subtype, costUsd: m.total_cost_usd })
-          save()
-        }
-      },
-      // Phase 2 ends the session when its turn ends; phase 3 waits here.
-      onResult: async () => null,
-    })
-    live.set(p.target, promise)
-    promise.then((r) => {
-      live.delete(p.target)
-      sessions.set(p.target, { ...sessions.get(p.target), state: r.error ? 'failed' : 'ended', endedAt: now().toISOString(), ...(r.error ? { error: r.error } : {}) })
-      save()
-    })
-    return { status: 202, body: { target: p.target, verb: p.verb, cwd: place.cwd } }
+    enqueue({ target: p.target, verb: p.verb, prompt: promptFor(p.verb, p.target), resume: carry })
+    const state = sessions.get(p.target).state
+    return { status: 202, body: { target: p.target, verb: p.verb, cwd: place.cwd, state } }
   }
+
+  function stop(target) {
+    const rec = sessions.get(target)
+    if (!rec) return { status: 404, body: { error: `no session for ${target}` } }
+    const q = queued.findIndex((j) => j.target === target)
+    if (q >= 0) queued.splice(q, 1)
+    const running = live.get(target)
+    if (running && typeof running.stop === 'function') running.stop()
+    const w = waits.get(target)
+    if (w) {
+      w.cancel()
+      waits.delete(target)
+    }
+    set(target, { state: 'stopped', endedAt: now().toISOString() })
+    return { status: 200, body: { target, state: 'stopped' } }
+  }
+
+  // A record read back is not a running process. A session mid-turn when the
+  // host went down is interrupted; one that was waiting waits again, on the
+  // same window, so an answer given during the restart still wakes it.
+  for (const [k, s] of sessions) {
+    if (s.state === 'working' || s.state === 'queued') sessions.set(k, { ...s, state: 'interrupted' })
+  }
+  save()
+  for (const [k, s] of sessions) if (s.state === 'waiting') arm(k)
 
   const list = () => [...sessions.values()].sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))
 
@@ -140,27 +269,27 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, now = () => n
       if (body.length > MAX_BODY) req.destroy()
     })
     req.on('end', async () => {
-      if (req.method === 'GET' && req.url === '/sessions') return reply(200, { project: cfg.project, sessions: list() })
-      if (req.method === 'POST' && req.url === '/run') {
+      if (req.method === 'GET' && req.url === '/sessions') return reply(200, { project: cfg.project, maxSessions: max, sessions: list() })
+      if (req.method === 'POST' && (req.url === '/run' || req.url === '/stop')) {
         let b
         try {
           b = JSON.parse(body || '{}')
         } catch {
           return reply(400, { error: 'not JSON' })
         }
-        const keys = Object.keys(b)
-        if (keys.some((k) => k !== 'target' && k !== 'verb')) return reply(400, { error: 'target and verb only — no free text reaches a session' })
-        const r = await start(b.target, b.verb)
+        const allowed = req.url === '/run' ? ['target', 'verb'] : ['target']
+        if (Object.keys(b).some((k) => !allowed.includes(k))) return reply(400, { error: `${allowed.join(' and ')} only — no free text reaches a session` })
+        const r = req.url === '/run' ? await start(b.target, b.verb) : stop(String(b.target || ''))
         return reply(r.status, r.body)
       }
       return reply(404, { error: 'not found' })
     })
   }
 
-  return { handler, start, list, live }
+  return { handler, start, stop, list, live, waits, queued, afterTurn }
 }
 
-module.exports = { createHost, placeFor, sameSecret }
+module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])

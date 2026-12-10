@@ -4,7 +4,8 @@
  * `skitterspec host <start|stop|status|run>` (feat-hub-hosted-agents phase 2).
  *
  *   host start                 start this project's host (one per project)
- *   host stop                  stop it; its sessions end with it
+ *   host stop [<spec>]         stop the host (its sessions end with it), or
+ *                              one session
  *   host status [--json]       the host and its sessions
  *   host run <target> <verb>   start a session: a spec and start|next|resume|
  *                              complete|pr, or idea:<id> and spec
@@ -110,6 +111,18 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
   const stateDir = hostStateDir(project, { override: flags.stateDir, env })
   const proc = procFor(stateDir)
 
+  if (sub === 'stop' && rest[1]) {
+    // One session, not the host: `host stop <spec>`.
+    const cfg = readHost(stateDir)
+    if (!runningPid(stateDir) || !cfg) {
+      say('skitterspec host: not running\n')
+      return 1
+    }
+    const r = await call(cfg, 'POST', '/stop', { target: rest[1] })
+    say(r.status === 200 ? `skitterspec host: stopped ${rest[1]}\n` : `skitterspec host: refused — ${(r.json && r.json.error) || `status ${r.status}`}\n`)
+    return r.status === 200 ? 0 : 1
+  }
+
   if (sub === 'stop') {
     const res = await stopProcess(proc, { rootDir: stateDir })
     say(`skitterspec host: ${res.stopped ? `stopped (pid ${res.pid}); its sessions ended with it` : 'not running'}\n`)
@@ -167,7 +180,7 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
     }
     say(`skitterspec host: running for ${cfg.project} (pid ${pid})\n`)
     if (!sessions.length) say('  no sessions yet\n')
-    for (const s of sessions) say(`  ${s.target}  ${s.verb}  ${s.state}${s.sessionId ? `  ${s.sessionId.slice(0, 8)}` : ''}\n`)
+    for (const s of sessions) say(`  ${s.target}  ${s.verb}  ${s.state}${s.wait ? ` (${s.wait.kind} since ${s.wait.since})` : ''}${s.sessionId ? `  ${s.sessionId.slice(0, 8)}` : ''}\n`)
     return 0
   }
 

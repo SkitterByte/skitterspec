@@ -156,7 +156,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Questions tab: live, one Send, no reset | ✅ | [01-questions-tab.md](01-questions-tab.md) |
 | 2 | Host daemon: sessions, policy, login | ✅ | [02-host-daemon.md](02-host-daemon.md) |
-| 3 | Host-owned waits, restart re-attach, queue | ⬜ | [03-waits-and-restart.md](03-waits-and-restart.md) |
+| 3 | Host-owned waits, restart re-attach, queue | ✅ | [03-waits-and-restart.md](03-waits-and-restart.md) |
 | 4 | Drive from the hub: pairing, verbs, finishing | ⬜ | [04-hub-drive.md](04-hub-drive.md) |
 | 5 | Windows and docs | ⬜ | [05-windows-and-docs.md](05-windows-and-docs.md) |
 
@@ -176,3 +176,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the page, q4 "Drive your own Claude Code CLI instead").
 - 2026-12-10 — Phase 2: `skitterspec host` is allowlisted in the docs-claims
   test until phase 5 documents it.
+- 2026-12-10 — Phase 3: a session ends its process after every turn, and the
+  host resumes it by id once what it waits on lands. That makes a host
+  restart the same path as an ordinary wake.
