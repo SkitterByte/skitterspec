@@ -201,3 +201,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Phase 5's Windows run done on a local install rather than
   the npm release, which was cut but not yet approved; the wait on it is
   removed.
+- 2026-12-10 — Completed; all phases done, tests green. Deferred as
+  follow-ups: pairing for answers and verdicts (hub and review pages), an
+  ideas list on the hub with Spec it, the framed spec page not growing to
+  fit on a phone, the hub not seeing a project Claude Code never ran in,
+  and the hub item updating only on reload.
