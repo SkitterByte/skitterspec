@@ -6,7 +6,7 @@ covers:
   - packages/common/src/env/board.js
   - packages/common/assets/hooks/agent-beat.cjs
   - packages/common/assets/hooks/usage-tee.cjs
-verified: 639a79cbffd4
+verified: d84dac0c0d15
 -->
 <html lang="en">
 <head>
@@ -578,7 +578,7 @@ verified: 639a79cbffd4
     <div class="section-head reveal">
       <div class="eyebrow">The page</div>
       <h2>Five places, one list, the same on a phone or a desk.</h2>
-      <p class="lede">The rows are the terminal board's: <span class="m">skitterspec status --board --all-projects</span>. The page and the terminal cannot disagree, because the page asks the same command, and the board says what each row needs, so the page maps nothing itself.</p>
+      <p class="lede">The rows are the terminal board's: <span class="m">skitterspec status --board --all-projects</span>. The page and the terminal cannot disagree, because the page asks the same command, and the board says what each row needs, so the page maps nothing itself. Its projects are the ones Claude Code has worked in lately, plus every project the skitterspec CLI has been run in (<span class="m">init</span>, <span class="m">update</span>, <span class="m">spec-env</span>, <span class="m">host</span>), which are recorded in <span class="m">~/.skitterspec/projects.json</span>. So a project Claude Code never opened still shows. A recorded folder that is missing, or no longer a skitterspec project, is skipped and kept.</p>
     </div>
     <ol class="plain reveal">
       <li><b>Now.</b> <b>Needs you</b>, then <b>Running</b>. Every Needs you row is one of eight action types: <b>Review</b> (a phase waits for a verdict), <b>Pick up</b> (a verdict nobody was listening for), <b>Continue</b>, <b>Complete</b>, <b>Check</b> (a parked spec has come due), <b>Look</b> (skitterspec could not tell), <b>Question</b> (a skill asked something part-way through a run: the item lists each open question with its options, answered on the item while the project's review server is running: each option is a button that sends on one tap, marked <b>Sending…</b> with the rest held until the page comes back, and a later tap on an answered question leaves the item saying <b>Answered</b> with the answer that stood, never the later tap's refusal; a question store that cannot be read is said on the item and never counted), and <b>Steps</b> (a phase stopped at its manual steps: where the spec's page is served, the item links to its <b>Steps</b> tab, where each step is worked and its result sent; where it is not, the item lists the steps and their scripts itself). Orange means an agent has stopped until you act, amber is a Check, grey can wait. Where the agent posted its turn, a spec whose answer you have sent moves to Running, <b>Reading your answer</b>, while it is sent, picked up or being replied to. Sent stays sent for as long as a wait is running on it. With no wait running it comes back to Needs you at once as a Look, <b>Answer not picked up</b>, and the agent on it says why: busy, and it will read it when it stops; stopped at a prompt, with <span class="m">/spec-resume &lt;spec&gt;</span> to type in its tab; or no agent open. Each running wait leaves a stamp beside the review page (<span class="m">&lt;spec&gt;.wait-&lt;kind&gt;.json</span>) with its process id, and that is how the hub tells. Where a stamp cannot be read, it waits two minutes before saying the answer was not picked up.</li>

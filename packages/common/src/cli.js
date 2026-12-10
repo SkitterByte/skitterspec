@@ -1010,9 +1010,21 @@ async function boardStatus(argv, from) {
   const now = new Date()
   const today = windowFor({}, now)
 
+  // Keyed by real path: a recorded project (phase 4) and the same project
+  // found through a transcript can spell its folder two ways (/var, /private/var).
   const repos = new Map()
+  const seen = new Set()
+  const realOf = (p) => {
+    try {
+      return fs.realpathSync.native(p)
+    } catch {
+      return path.resolve(p)
+    }
+  }
   const add = (repo, name) => {
-    if (repo && !repos.has(repo)) repos.set(repo, name || path.basename(repo))
+    if (!repo || seen.has(realOf(repo))) return
+    seen.add(realOf(repo))
+    repos.set(repo, name || path.basename(repo))
   }
   add(home, null)
   if (!flags.here) {
@@ -1022,6 +1034,10 @@ async function boardStatus(argv, from) {
     // In scope or not cannot be told for these; reading their rows fails the
     // same way, and that failure is their cannot-tell line.
     for (const u of scan.unscoped || []) add(u.repo, u.name)
+    // And every project the CLI recorded (feat-hub-followups phase 4): one
+    // Claude Code never ran in, or not within the lookback. All projects
+    // only: a recorded project's category is not known without reading it.
+    if (flags.all) for (const dir of require('./projects.js').list()) add(dir, null)
   }
 
   // Done today: a spec moved to complete/ or cancelled/ in today's commits.
@@ -10672,6 +10688,16 @@ async function run(argv) {
   }
 
   const [cmd, ...rest] = argv
+
+  // Remember this project for the hub (feat-hub-followups phase 4), so a
+  // project Claude Code never ran in still shows. Silent, and never fatal.
+  if (cmd === 'init' || cmd === 'update' || cmd === 'spec-env' || cmd === 'host') {
+    try {
+      require('./projects.js').record(primaryAnchor(process.cwd(), gitReader(process.cwd())).dir)
+    } catch {
+      // a project the registry cannot record is still a project
+    }
+  }
 
   if (cmd === 'gating') {
     const [sub, ...gArgs] = rest
