@@ -157,7 +157,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Questions tab: live, one Send, no reset | ✅ | [01-questions-tab.md](01-questions-tab.md) |
 | 2 | Host daemon: sessions, policy, login | ✅ | [02-host-daemon.md](02-host-daemon.md) |
 | 3 | Host-owned waits, restart re-attach, queue | ✅ | [03-waits-and-restart.md](03-waits-and-restart.md) |
-| 4 | Drive from the hub: pairing, verbs, finishing | ⬜ | [04-hub-drive.md](04-hub-drive.md) |
+| 4 | Drive from the hub: pairing, verbs, finishing | ✅ | [04-hub-drive.md](04-hub-drive.md) |
 | 5 | Windows and docs | ⬜ | [05-windows-and-docs.md](05-windows-and-docs.md) |
 
 ## Open questions
@@ -179,3 +179,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Phase 3: a session ends its process after every turn, and the
   host resumes it by id once what it waits on lands. That makes a host
   restart the same path as an ordinary wake.
+- 2026-12-10 — Phase 4 deviations. Pairing gates the new drive routes
+  (start, continue, stop). Answers and verdicts sent through the hub are not
+  gated, because the same answers reach each project's review page through
+  its own link, and gating one copy would protect nothing; gating both is a
+  follow-up. "Spec it" on idea rows waits for the hub to list ideas. The
+  manual step takes a spec that exists rather than one from an idea.

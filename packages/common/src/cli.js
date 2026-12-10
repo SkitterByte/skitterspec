@@ -10721,7 +10721,7 @@ async function run(argv) {
     // own claude CLI, one session per spec, driven by a per-project daemon.
     const hostDir = primaryAnchor(process.cwd(), gitReader(process.cwd())).dir
     const { config } = loadEnvConfig(hostDir)
-    process.exitCode = await require('./host/command.js').hostCommand(rest, { project: hostDir, config })
+    process.exitCode = await require('./host/command.js').hostCommand(rest, { project: hostDir, config, addresses: offerableLanAddresses(), isTailnet: isTailnetAddress })
     return
   }
 

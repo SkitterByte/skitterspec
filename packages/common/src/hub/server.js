@@ -44,6 +44,8 @@ const PROXY_ROUTE = 'p'
 const CHECK_ROUTE = 'check'
 // A leading underscore can never be a spec's or a project's place name.
 const FORWARD_ROUTE = '_forward'
+const PAIR_ROUTE = '_pair'
+const DRIVE_ROUTE = '_drive'
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -166,6 +168,17 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   if (segments[1] === CHECK_ROUTE && segments.length === 4) {
     return verb === 'POST' ? { kind: 'check', project: segments[2], spec: segments[3] } : { kind: 'method' }
   }
+  // PAIRING AND DRIVING (feat-hub-hosted-agents phase 4). `_pair?code=` is a
+  // GET because it is a link opened on the phone; it spends a one-time code
+  // and sets a device cookie. `_drive/<project>` starts, continues or stops a
+  // hosted session, and is a POST only, like every write here.
+  if (segments.length === 2 && segments[1] === PAIR_ROUTE) {
+    if (verb !== 'GET') return { kind: 'method' }
+    return { kind: 'pair', code: new URLSearchParams(rawQuery || '').get('code') || '' }
+  }
+  if (segments[1] === DRIVE_ROUTE && segments.length === 3) {
+    return verb === 'POST' ? { kind: 'drive', project: segments[2] } : { kind: 'method' }
+  }
   // A verdict pressed on a hub row (feat-hub-verdicts): a POST, and only a
   // POST, for the same reason as a Check's.
   if (segments[1] === FORWARD_ROUTE && segments.length === 4) {
@@ -248,18 +261,51 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
       res.end(req.method === 'HEAD' ? undefined : body)
     }
     const route = routeFor(req.url, { token, method: req.method })
+    const pairing = require('../host/pairing.js')
+    const device = () => (pairsDir ? pairing.verify(pairsDir, pairing.tokenFromCookie(req.headers.cookie)) : null)
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
     if (route.kind === 'proxy') return proxy(route)
+    if (route.kind === 'pair') return pair(route)
+    if (route.kind === 'drive') return driveIt(route)
+    // A phone opening the link `skitterspec host pair` printed: the one-time
+    // code becomes a device cookie, scoped to this hub's own path, never shown.
+    function pair(route) {
+      if (!pairsDir) return send(404, 'not found\n', 'text/plain; charset=utf-8')
+      const r = pairing.redeem(pairsDir, route.code)
+      if (!r.ok) return send(403, `${r.why}\n`, 'text/plain; charset=utf-8')
+      const cookie = `${pairing.COOKIE}=${r.token}; Path=/${token}/; Max-Age=31536000; HttpOnly; SameSite=Strict`
+      return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/`, 'Set-Cookie': cookie })
+    }
+    // Start, continue or stop a hosted session: same origin, a paired device,
+    // a spec and a fixed verb, nothing else. Back to the project's view.
+    async function driveIt(route) {
+      const driveWith = drive || (render && render.drive)
+      if (!driveWith || !pairsDir) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      if (!device()) return send(403, 'this device is not paired — run skitterspec host pair at the machine and open the link it prints\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, 1024)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      const keys = [...form.keys()]
+      if (keys.some((k) => k !== 'target' && k !== 'verb' && k !== 'stop')) return send(400, 'a spec and a verb only — no free text reaches a session\n', 'text/plain; charset=utf-8')
+      try {
+        const out = await driveWith({ project: route.project, target: form.get('target'), verb: form.get('verb'), stop: form.get('stop') === '1' })
+        if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${encodeURIComponent(`${route.project}/${form.get('target')}`)}` })
+      } catch (error) {
+        return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
     if (route.kind === 'check') return answer(route)
     if (route.kind === 'verdict') return press(route)
     // A Check's answer, as a plain form post: same origin only, a known spec
@@ -347,7 +393,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
       // step through Needs you, with a way to skip and a way to stop.
       const flow = q.get('flow') === '1'
-      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null }))
+      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(device()), token }))
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -447,7 +493,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null } = {}) => {
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
@@ -464,6 +510,17 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     // so a step ticked a moment ago is gone (feat-manual-steps-inline).
     const { stepsForRow } = require('../env/manual.js')
     for (const r of Object.values(model.groups || {}).flat()) r.manual = stepsForRow(r)
+    // Hosted sessions (feat-hub-hosted-agents phase 4): each row's session, read
+    // from its project's host record every request, and whether this device
+    // may drive. The forms post to `_drive/<project>`.
+    const { sessionsFor } = require('../host/drive.js')
+    const hosted = new Map()
+    for (const r of Object.values(model.groups || {}).flat()) {
+      if (!r.repo) continue
+      if (!hosted.has(r.repo)) hosted.set(r.repo, sessionsFor(r.repo))
+      r.hosted = hosted.get(r.repo).sessions[r.spec] || null
+      r.drive = paired && token ? { action: `/${token}/_drive/${encodeURIComponent(r.project)}` } : null
+    }
     // What a verdict pressed here became (feat-hub-verdicts, decision 5).
     for (const r of Object.values(model.groups || {}).flat()) {
       r.sent = sentFor(`${r.project}/${r.spec}`)
@@ -487,6 +544,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     return row ? row.repo : null
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
+  render.drive = require('../host/drive.js').createDriver({ repoOf })
   // A verdict pressed on a row: checked against the board's row, sent through
   // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
   // a receipt, not state: the project's pending store is the record, and a
@@ -580,7 +638,7 @@ if (require.main === module) {
   const quiet = Boolean(process.env.SKITTERSPEC_HUB_NO_READS)
   const sheet = hubCss()
   const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href, stateDir })
-  const server = createHubServer({ token: read.settings.token, render, css: sheet.text })
+  const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()
   startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(

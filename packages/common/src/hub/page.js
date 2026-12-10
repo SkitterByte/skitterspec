@@ -429,11 +429,12 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   // phase 5), so the hub links there; the panel stays only where no page is.
   const steps = r.served ? stepsLinkHtml(r) : stepsPanelHtml(r.spec, r.manual)
   const asked = questionsHtml(r)
+  const hosted = hostedHtml(r)
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
     `<div class="mu sm13">${r.type ? `${esc(TYPE_WORD[r.type])}: ` : ''}${esc(r.sentence)}${who}${remoteHtml(a)}</div></div>` +
-    `<div class="bd${r.served && !answered && !gone && !asked && !steps ? ' slim' : ''}">${gone}${answered}${asked}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
+    `<div class="bd${r.served && !answered && !gone && !asked && !steps && !hosted ? ' slim' : ''}">${gone}${answered}${asked}${hosted}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
   )
 }
 
@@ -447,6 +448,38 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
 const FIT_JS = `document.querySelectorAll('iframe[data-fit]').forEach(function(f){function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}f.addEventListener('load',function(){try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}})})`
 
 const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
+
+// HOSTED SESSIONS (feat-hub-hosted-agents phase 4). A paired device gets the
+// fixed verbs as plain form posts to `_drive/<project>`; an unpaired one gets
+// one line saying how to pair. A session already working, queued or waiting
+// on the reader offers Stop instead of a second start.
+const HOSTED_WORD = Object.freeze({ working: 'working', queued: 'queued', waiting: 'waiting on you', interrupted: 'interrupted', ended: 'ended', stopped: 'stopped', failed: 'failed' })
+const VERB_WORD = Object.freeze({ start: 'Start', next: 'Next phase', resume: 'Resume', complete: 'Complete', pr: 'Open PR' })
+const BUSY = new Set(['working', 'queued', 'waiting'])
+
+function verbsFor(r) {
+  if (r.group === 'done') return []
+  if (!r.worktree) return ['start']
+  return r.type === 'complete' ? ['complete', 'pr', 'resume'] : ['next', 'resume']
+}
+
+function hostedHtml(r) {
+  const h = r.hosted || null
+  const state = h ? HOSTED_WORD[h.state] || h.state : null
+  const line = h ? `<p class="mu">Hosted session${h.sessionId ? ` <span class="mono">${esc(h.sessionId.slice(0, 8))}</span>` : ''}: ${esc(state)}${h.wait ? ` (${esc(h.wait.kind)})` : ''}.</p>` : ''
+  if (!r.drive) {
+    const verbs = verbsFor(r)
+    if (!h && !verbs.length) return ''
+    return `<div class="sec">${line}<p class="mu sm13">To start an agent on it from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p></div>`
+  }
+  const form = (fields, label, cls = 'b') =>
+    `<form method="post" action="${esc(r.drive.action)}" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${cls}" type="submit">${esc(label)}</button></form>`
+  const buttons = h && BUSY.has(h.state)
+    ? form({ target: r.spec, stop: '1' }, 'Stop', 'b gh')
+    : verbsFor(r).map((v, i) => form({ target: r.spec, verb: v }, VERB_WORD[v], i === 0 ? 'b pri' : 'b')).join(' ')
+  if (!line && !buttons) return ''
+  return `<section class="sec"><h3 style="font-weight:500">Hosted agent</h3>${line}<div class="ac" style="gap:8px;flex-wrap:wrap">${buttons}</div></section>`
+}
 const forwardAction = (r) => `./_forward/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
 
 /**

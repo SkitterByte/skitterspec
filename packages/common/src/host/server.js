@@ -87,6 +87,13 @@ function owedFrom({ gate, turn, questions }) {
   return open.length ? { kind: 'ask', since: open[0] } : null
 }
 
+/** The hosted verb a finishing verdict runs under, or null. Pure. */
+function finishingVerb(verdict) {
+  if (verdict === 'complete' || verdict === 'commit-land') return 'complete'
+  if (verdict === 'push' || verdict === 'pr') return 'pr'
+  return null
+}
+
 const WAIT_ARGS = {
   review: (t, since) => ['spec-env', 'review', 'wait', t, '--since', since],
   ask: (t, since) => ['spec-env', 'ask', 'wait', t, '--since', since],
@@ -187,11 +194,23 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, now
     const { kind, since } = rec.wait
     const w = waitFor(WAIT_ARGS[kind](t, since))
     waits.set(t, w)
-    w.done.then((arrived) => {
+    w.done.then(async (arrived) => {
       waits.delete(t)
       const now2 = sessions.get(t)
       if (!arrived || !now2 || now2.state !== 'waiting') return
-      enqueue({ target: t, verb: now2.verb, prompt: wakePrompt(kind, t, since), resume: now2.sessionId || null })
+      // A finishing verdict pressed on the page (Complete, Push branch, Open
+      // PR) is what permits landing or a push: the woken session runs under
+      // that finishing verb, so the policy lets it through — a push still
+      // asked on the page first (decision 11). Read, never claimed: the
+      // session claims it.
+      let verb = now2.verb
+      if (kind === 'review') {
+        const w8 = await json(['spec-env', 'review', 'waiting', '--json'])
+        const pass = ((w8 && w8.waiting) || []).filter((x) => x.spec === t && String(x.at) >= String(since)).pop()
+        if (pass) verb = finishingVerb(pass.verdict) || verb
+      }
+      if (verb !== now2.verb) set(t, { verb })
+      enqueue({ target: t, verb, prompt: wakePrompt(kind, t, since), resume: now2.sessionId || null })
     })
   }
 
@@ -289,7 +308,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, now
   return { handler, start, stop, list, live, waits, queued, afterTurn }
 }
 
-module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt }
+module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])

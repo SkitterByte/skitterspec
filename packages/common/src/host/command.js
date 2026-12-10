@@ -26,7 +26,7 @@ const { startProcess, stopProcess, readPid, isAlive } = require('../env/supervis
 const { waitListening } = require('../env/ports.js')
 
 const SERVER_SCRIPT = path.join(__dirname, 'server.js')
-const USAGE = 'Usage: skitterspec host <start|stop|status|run <target> <verb>> [--state-dir <path>] [--json]\n'
+const USAGE = 'Usage: skitterspec host <start|stop [spec]|status|run <target> <verb>|pair [name]|revoke <name>|pairs> [--state-dir <path>] [--json]\n'
 
 /** One directory per project, named so a person can tell which is which. */
 function hostStateDir(project, { override = null, env = process.env, home = os.homedir() } = {}) {
@@ -94,7 +94,7 @@ function call(cfg, method, route, body) {
   })
 }
 
-async function hostCommand(args, { out = process.stdout, project, config = {}, engine = process.argv[1], env = process.env } = {}) {
+async function hostCommand(args, { out = process.stdout, project, config = {}, engine = process.argv[1], env = process.env, addresses = [], isTailnet = () => false, hubDir = null } = {}) {
   const say = (s) => out.write(s)
   const flags = { json: false, stateDir: null }
   const rest = []
@@ -104,6 +104,7 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
     else rest.push(args[i])
   }
   const sub = rest[0]
+  if (sub === 'pair' || sub === 'revoke' || sub === 'pairs') return pairCommand(sub, rest.slice(1), { say, flags, env, addresses, isTailnet, hubDir })
   if (!['start', 'stop', 'status', 'run'].includes(sub)) {
     say(USAGE)
     return sub ? 1 : 0
@@ -196,6 +197,48 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
     return 1
   }
   say(`skitterspec host: ${verb} ${target} started in ${r.json.cwd}\n`)
+  return 0
+}
+
+/**
+ * Pairing a device to drive from the hub (phase 4): machine-level, kept in
+ * the hub's state directory. `pair` prints the hub's links with a one-time
+ * code that expires in ten minutes; opening one on the phone pairs it.
+ */
+function pairCommand(sub, rest, { say, flags, env, addresses, isTailnet, hubDir }) {
+  const pairing = require('./pairing.js')
+  const { hubStateDir, readHubSettings, hubTiers } = require('../hub/server.js')
+  const dir = hubDir || hubStateDir({ env })
+  if (sub === 'pairs') {
+    const devices = pairing.list(dir)
+    if (flags.json) say(JSON.stringify({ devices }, null, 2) + '\n')
+    else if (!devices.length) say('skitterspec host: no device is paired — skitterspec host pair [name]\n')
+    else for (const d of devices) say(`  ${d.name}  paired ${d.pairedAt}\n`)
+    return 0
+  }
+  if (sub === 'revoke') {
+    if (!rest[0]) {
+      say('skitterspec host revoke <name> — skitterspec host pairs lists them\n')
+      return 1
+    }
+    say(pairing.revoke(dir, rest[0]) ? `skitterspec host: ${rest[0]} can no longer drive the hub\n` : `skitterspec host: no device named ${rest[0]}\n`)
+    return 0
+  }
+  const read = readHubSettings(dir)
+  if (!read.settings) {
+    say('skitterspec host: start the hub first (skitterspec hub start) — pairing links point at it\n')
+    return 1
+  }
+  const name = rest.join(' ') || 'phone'
+  const minted = pairing.mintPairing(dir, name)
+  if (!minted.ok) {
+    say(`skitterspec host: ${minted.why}\n`)
+    return 1
+  }
+  say(`skitterspec host: open one of these on ${name} within 10 minutes to pair it. Each works once.\n`)
+  for (const tier of hubTiers({ settings: read.settings, addresses, isTailnet })) {
+    if (tier.url) say(`  ${(tier.tier + ':').padEnd(9)}${tier.url}_pair?code=${minted.code}\n`)
+  }
   return 0
 }
 
