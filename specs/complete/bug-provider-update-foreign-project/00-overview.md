@@ -61,3 +61,4 @@ failed).
 
 - 2026-12-10 — Bug reproduced; failing test added (red).
 - 2026-12-10 — Fixed: provider bins refuse install verbs in a foreign provider's project; test green.
+- 2026-12-10 — Completed; fix done, tests green.
