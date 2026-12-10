@@ -97,7 +97,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Beat carries pid, activity, binding | ⬜ | [01-beat-pid-activity.md](01-beat-pid-activity.md) |
+| 1 | Beat carries pid, activity, binding | ✅ | [01-beat-pid-activity.md](01-beat-pid-activity.md) |
 | 2 | Host roster and spec index | ⬜ | [02-host-roster.md](02-host-roster.md) |
 | 3 | Hub reads the roster | ⬜ | [03-hub-reads-roster.md](03-hub-reads-roster.md) |
 
@@ -108,3 +108,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created.
+- 2026-12-10 — Phase 1: the beat records PreToolUse but not PostToolUse,
+  and `Notification` stays `waiting` (its event marks needs-you in phase 2).
+  On Windows the pid lookup runs in a detached helper, because PowerShell
+  took 4.5s in the VM. Bindings live in `<hub state>/bindings/`, and
+  `skitterspec agent` is allowlisted in the docs-claims test until phase 3.

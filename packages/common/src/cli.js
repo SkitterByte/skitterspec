@@ -677,6 +677,10 @@ Usage:
                               <start|next|resume|complete|pr>, or run
                               idea:<id> spec. Fixed verbs only (--state-dir,
                               --json).
+  skitterspec agent <cmd>     This session's spec, for the hub. bind <spec> says
+                              this session works it (refused while another
+                              running session holds it), unbind releases it,
+                              status shows it (--session, --json).
   skitterspec idea <cmd>      Ideas not specced yet, where the team can see them:
                               in the tracker when the provider holds ideas, else
                               specs/ideas.md landed on the base branch (never
@@ -10782,6 +10786,15 @@ async function run(argv) {
 
   if (cmd === 'idea') {
     process.exitCode = await require('./ideacmd.js').ideaCommand(rest)
+    return
+  }
+
+  if (cmd === 'agent') {
+    // A session naming the spec it works (feat-agent-liveness). The project is
+    // the primary checkout, so a worktree and its checkout bind as one.
+    const project = primaryAnchor(process.cwd(), gitReader(process.cwd())).dir
+    const { hubStateDir } = require('./hub/server.js')
+    process.exitCode = require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir() })
     return
   }
 

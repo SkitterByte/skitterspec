@@ -150,6 +150,20 @@ naming both.
 with the `⏸` block and name `skitterspec epic status <epic>` in `Next`: an
 epic's work is its members', each built with `/spec-next` in its own worktree.
 
+## 1b. Tell the hub this session works it
+
+```
+skitterspec agent bind <spec>
+```
+
+It records the spec this session is working, so the hub draws it as running
+because a live session said so, not because of the folder the session is
+standing in. **Never fatal, and never a gate.** With no session id it binds
+nothing and says so. When another running session holds the spec, it refuses
+and names that session. Relay that once, in `Notes`, and carry on: the build
+is not conditional on it, and the operator decides which tab keeps the spec.
+Say nothing when it binds.
+
 ## 2. Pre-flight — the last phase is committed, and was answered
 
 Before writing any code for this phase, get the workspace clean:

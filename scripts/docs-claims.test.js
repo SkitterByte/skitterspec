@@ -820,6 +820,7 @@ test('no shipped surface still offers commitWith "none"', () => {
 const TOP_LEVEL_UNDOCUMENTED = {
   update: 'documented in the package READMEs and --help; the site has no install-maintenance page',
   gating: 'opt-in; documented in spec-planning.md and --help, not yet on the site',
+  agent: 'feat-agent-liveness phase 3 documents it on the hub and reference pages; --help until then',
 }
 
 function topLevelCommands() {

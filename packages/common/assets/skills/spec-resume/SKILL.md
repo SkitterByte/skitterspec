@@ -130,6 +130,20 @@ unless the session is already standing in it.
 argument must name this spec, the same positive signal `/spec-start` asks for.
 If it names anything else, stop with `❌`, print the path, and write nothing.
 
+## 2b. Tell the hub this session works it
+
+```
+skitterspec agent bind <spec>
+```
+
+It records the spec this session is working, so the hub draws it as running
+because a live session said so, not because of the folder the session is
+standing in. **Never fatal, and never a gate.** With no session id it binds
+nothing and says so. When another running session holds the spec, it refuses
+and names that session. Relay that once, in `Notes`, and carry on: the build
+is not conditional on it, and the operator decides which tab keeps the spec.
+Say nothing when it binds.
+
 ## 3. Show where it stands
 
 **Apply what the page sent, first.** Run

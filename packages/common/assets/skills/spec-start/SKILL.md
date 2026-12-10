@@ -263,6 +263,20 @@ There is no worktree, no bootstrap and no hand-off — the checkout is already t
 workbench. Its planner enforces the same gate from the engine side, so relay any
 refusal and stop.
 
+## 3b. Tell the hub this session works it
+
+```
+skitterspec agent bind <spec>
+```
+
+It records the spec this session is working, so the hub draws it as running
+because a live session said so, not because of the folder the session is
+standing in. **Never fatal, and never a gate.** With no session id it binds
+nothing and says so. When another running session holds the spec, it refuses
+and names that session. Relay that once, in `Notes`, and carry on: the build
+is not conditional on it, and the operator decides which tab keeps the spec.
+Say nothing when it binds.
+
 ## 4. Move the spec into development
 
 **Do this before you report anything**, so no path can end with a provisioned

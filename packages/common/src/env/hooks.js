@@ -157,11 +157,13 @@ const HOOKS = [
     timeout: HOOK_TIMEOUT,
   },
   // The agent heartbeat (feat-agent-names phase 2): one small file per
-  // session saying working, waiting or ended, for the hub. FIVE EVENTS, one
+  // session saying working, waiting or ended, for the hub. SIX EVENTS, one
   // script, and ONLY IN AGENT MODE (`when`): every other project would pay a
-  // node start on every prompt and stop for a file nobody reads. File writes
+  // node start on every prompt and stop for a file nobody reads. PreToolUse
+  // (feat-agent-liveness) is what shows activity; it writes at most once a
+  // second and spawns no `ps` while the session's pid is alive. File writes
   // only, no engine, so its timeout is short.
-  ...['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'SessionEnd'].map((event) => ({
+  ...['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop', 'Notification', 'SessionEnd'].map((event) => ({
     key: `agent-beat-${event}`,
     stem: '.claude/hooks/agent-beat',
     event,
