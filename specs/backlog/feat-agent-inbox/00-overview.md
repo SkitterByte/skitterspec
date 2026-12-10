@@ -12,7 +12,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/537"
 > **Raised:** 2026-12-10
 > **Area:** packages/common/assets/hooks/ (agent-beat.cjs, new inbox hook), packages/common/src/host/ (server.js, session.js, drive.js, pairing.js), packages/common/src/hub/ (server.js, forward.js, page.js), packages/common/src/env/review.js, packages/common/assets/rules/spec-planning.md
 > **Epic:** epic-hub-agents
-> **Waits on:** feat-agent-liveness
+> **Waits on:** feat-agent-liveness, feat-hub-followups
 > **Docs:** hub, reference, runbook
 
 ## Summary
@@ -53,7 +53,8 @@ away from.
 
 1. **Free text needs a paired device.** A message is a prompt into a session
    that can run code, so it takes the paired token from
-   `feat-hub-hosted-agents`. The hub read link alone gets 403. This lifts
+   `feat-hub-hosted-agents`, checked through the shared `device()` helper
+   from `feat-hub-followups` phase 3. The hub read link alone gets 403. This lifts
    that spec's "no prompt box" decision, deliberately, for paired devices
    only.
 2. **Mid-turn delivery is a hook.** A `PostToolUse` hook drains the inbox
@@ -112,3 +113,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created.
+- 2026-12-10 — Waits on `feat-hub-followups` for the shared pairing helper (phase 3).
