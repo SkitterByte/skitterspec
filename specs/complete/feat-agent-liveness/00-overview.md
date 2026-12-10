@@ -133,3 +133,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   host. The board's Running rows with no proven agent move to a new In
   progress group. Naming a session at start moved out to a follow-up: it
   needs the installed session-title hook's matcher migrated.
+- 2026-12-10 — Completed; all phases done, tests green. Naming a session at
+  start continues as `feat-agent-names-at-start` (#557).
