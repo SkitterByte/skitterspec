@@ -71,7 +71,7 @@ test('pairing: writeAllowed lets loopback and a paired device through, nothing e
 })
 
 test('pairing: the device cookie is scoped to the host, so a review page on another port sends it', () => {
-  assert.match(pairing.deviceCookie('v'), /^ss_drive=v; Path=\/; .*HttpOnly; SameSite=Strict$/)
+  assert.match(pairing.deviceCookie('v'), /^ss_drive=v; Path=\/; .*HttpOnly; SameSite=Lax$/)
 })
 
 test('review server: an unpaired device off this machine cannot send a verdict or an answer', async () => {

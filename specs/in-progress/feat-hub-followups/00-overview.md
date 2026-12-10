@@ -68,7 +68,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Hub items update themselves | ➖ | [02-live-item.md](02-live-item.md) |
 | 3 | Writes from off the machine need pairing | ✅ | [03-paired-writes.md](03-paired-writes.md) |
 | 4 | The hub finds every skitterspec project | ✅ | [04-project-registry.md](04-project-registry.md) |
-| 5 | Ideas on the hub, with Spec it | ⬜ | [05-hub-ideas.md](05-hub-ideas.md) |
+| 5 | Ideas on the hub, with Spec it | ✅ | [05-hub-ideas.md](05-hub-ideas.md) |
 
 ## Open questions
 
@@ -81,3 +81,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Joined `epic-hub-agents` and runs first. Phase 2 was cancelled because `feat-hub-live-updates` owns live updates with SSE (decision 5). Phase 1 was kept as a stopgap until the agent feed lands (decision 6). Phase 5's Ideas list is carried into the new home by `feat-hub-agents-home`.
 - 2026-12-10 — Phase 3: the device cookie went host-wide (`Path=/`) so review pages see it; old path-scoped cookies are re-issued on the next hub visit. Drive keeps needing pairing even on loopback.
 - 2026-12-10 — Phase 4: recorded projects join `--all-projects` only, not category scope. The registry is off under the test runner unless a file is named.
+- 2026-12-10 — Phase 5 phone check: a paired phone saw no Spec it on a hub link opened from another app, because a SameSite=Strict cookie is not sent on a cross-site navigation. The device cookie is now SameSite=Lax (still never sent on a cross-site POST); a Strict one is re-issued as Lax on the next in-hub visit.
+- 2026-12-10 — Phase 5 phone check: Spec it landed on Now (the new spec is not on the board until its next read), and the new spec's open question left it under Running (a spec with no folder yet read as specless). Spec it now opens a Starting item for it, and a spec being written with an open question goes to Needs you.
+- 2026-12-10 — Phase 5 phone check passed: Spec it on #487 started feat-hosted-hub-relay-reach-the, and its grill questions were answered on its page. A visible sign that a hosted agent is working was left to feat-agent-liveness and feat-agent-feed.

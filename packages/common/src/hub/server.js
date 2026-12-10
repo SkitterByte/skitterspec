@@ -310,7 +310,9 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       try {
         const out = await driveWith({ project: route.project, target: form.get('target'), verb: form.get('verb'), stop: form.get('stop') === '1' })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${encodeURIComponent(`${route.project}/${form.get('target')}`)}` })
+        // An idea comes back as the spec it became (phase 5).
+        const fresh = out.target && out.target !== form.get('target') ? '&started=1' : ''
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${encodeURIComponent(`${route.project}/${out.target || form.get('target')}`)}${fresh}` })
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -407,7 +409,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // on its next visit, so nobody has to pair again (phase 3).
       const known = device()
       const refresh = known ? { 'Set-Cookie': pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)) } : {}
-      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(known), token, justPaired: q.get('paired') === '1' && Boolean(known) }), 'text/html; charset=utf-8', refresh)
+      return send(200, await render({ view: route.view, host: hostOf(req), row, flow, project: route.project || null, product: route.product || null, paired: Boolean(known), token, justPaired: q.get('paired') === '1' && Boolean(known), started: q.get('started') === '1' }), 'text/html; charset=utf-8', refresh)
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -507,7 +509,14 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
   const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false } = {}) => {
+  // A project's ideas (feat-hub-followups phase 5), read only for its own
+  // page and kept for five minutes: a tracker-kept list is a network read.
+  const ideaReads = new Map()
+  const ideasOf = (repo) => {
+    if (!ideaReads.has(repo)) ideaReads.set(repo, cached(() => exec(['idea', 'list', '--json'], { cwd: repo }), { ttlMs: 5 * 60_000, stale: true }))
+    return ideaReads.get(repo).get()
+  }
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false } = {}) => {
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
@@ -543,7 +552,22 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
       // first delivery), while a later render is a new press.
       if (r.verdicts && r.verdicts.length) r.pressId = `hub-${require('node:crypto').randomBytes(8).toString('hex')}`
     }
-    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired })
+    if (view === 'project' && project) {
+      const p = model.projects.find((x) => x.name === project)
+      const repo = p && p.rows.map((r) => r.repo).find(Boolean)
+      if (repo) {
+        try {
+          const read = await ideasOf(repo)
+          const v = read && read.value
+          const list = v && v.ok && v.data && Array.isArray(v.data.ideas) ? v.data.ideas : null
+          model.ideas = { [project]: list ? { ideas: list } : { why: (v && v.reason) || 'the ideas could not be read' } }
+        } catch (error) {
+          model.ideas = { [project]: { why: error.message } }
+        }
+        model.ideaDrive = { [project]: paired && token ? `/${token}/_drive/${encodeURIComponent(project)}` : null }
+      }
+    }
+    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired, started })
   }
   render.warm = () => {
     board.warm()

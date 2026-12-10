@@ -103,7 +103,7 @@ function createDriver({ repoOf, runningHostImpl = runningHost, startHost = start
     if (!cfg) return { ok: false, status: 409, why: `${project}'s host is not running` }
     const r = stop ? await callImpl(cfg, 'POST', '/stop', { target }) : await callImpl(cfg, 'POST', '/run', { target, verb })
     const okStatus = stop ? 200 : 202
-    if (r.status === okStatus) return { ok: true, status: 200, state: r.json && r.json.state }
+    if (r.status === okStatus) return { ok: true, status: 200, state: r.json && r.json.state, target: (r.json && r.json.target) || target }
     return { ok: false, status: r.status || 502, why: (r.json && r.json.error) || `${project}'s host answered ${r.status}` }
   }
 }

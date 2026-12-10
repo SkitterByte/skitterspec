@@ -136,7 +136,14 @@ function writeAllowed({ address, cookie }, stateDir) {
   return device ? { ok: true, via: 'paired', device: device.name } : { ok: false, why: NOT_PAIRED }
 }
 
-/** The device cookie, scoped to the whole host so a review page on another port sends it too. */
-const deviceCookie = (value) => COOKIE + '=' + value + '; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict'
+/**
+ * The device cookie, scoped to the whole host so a review page on another
+ * port sends it too. LAX, NOT STRICT (phase 5's phone check): a hub link
+ * opened from another app is a cross-site navigation, and a Strict cookie is
+ * not sent on it, so a paired phone saw an unpaired page until it tapped
+ * within the hub. Lax sends it on that top-level GET and still never on a
+ * cross-site POST, which is the only kind of request that writes.
+ */
+const deviceCookie = (value) => COOKIE + '=' + value + '; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax'
 
 module.exports = { mintPairing, redeem, verify, revoke, list, tokenFromCookie, COOKIE, CODE_TTL_MS, isLoopback, writeAllowed, deviceCookie, NOT_PAIRED }

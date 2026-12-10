@@ -1076,6 +1076,35 @@ async function boardStatus(argv, from) {
  * `skitterspec tada`, whose open items are exactly these, so the two can never
  * disagree about what is in flight.
  */
+/**
+ * A spec still being written (feat-hub-followups phase 5): its worktree is
+ * provisioned but its folder is not, as when Spec it starts a hosted /spec.
+ * Its grill asks on its page, so an open question puts it in Needs you, as
+ * any other spec's would. Null when it has none, or the store cannot be read
+ * (cannot tell, so the row stays as it was).
+ */
+function askingWhileWritten(dir, r) {
+  if (r.found || !r.worktree) return null
+  try {
+    const ask = require('./env/ask.js')
+    const qs = ask.readQuestions(reviewOutPath(dir, r.spec), r.spec)
+    if (qs.corrupt) return null
+    const open = ask.openQuestions(qs.store)
+    if (!open.length) return null
+    const questions = open.map((q) => ({
+      id: q.id,
+      text: q.text,
+      options: Array.isArray(q.options) ? q.options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) })) : [],
+      free: q.free === true,
+      ...(q.detail ? { detail: q.detail } : {}),
+    }))
+    const why = open.length === 1 ? `asked: ${open[0].text}` : `${open.length} questions are open`
+    return { ...r, specless: false, questions, next: { verb: 'answer', state: `being written · ${open.length === 1 ? '1 question' : `${open.length} questions`} open`, command: null, link: null, why } }
+  } catch {
+    return null
+  }
+}
+
 function inFlightRows(from) {
   const anchor = primaryAnchor(from, gitReader(from))
   const dir = anchor.dir
@@ -1084,7 +1113,7 @@ function inFlightRows(from) {
   const rows = (present ? collectInFlight({ dir, provisioned: provisionedSpecs(dir, config) }) : []).map((r) => {
     // Only a spec whose own copy was read, and which is still in flight, gets
     // a next action — a finished or unreadable one has nothing true to offer.
-    if (!(isInFlight(r) && r.found)) return r
+    if (!(isInFlight(r) && r.found)) return askingWhileWritten(dir, r) || r
     const inputs = readNextInputs({
       folder: r.spec,
       bucket: r.bucket,

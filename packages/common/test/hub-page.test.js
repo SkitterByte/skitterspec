@@ -529,6 +529,8 @@ test('the served hub draws the four places and a project, and reads the day only
       boardReads += 1
       return BOARD
     }
+    // A project's page reads its ideas (feat-hub-followups phase 5).
+    if (args[0] === 'idea') return { ok: true, data: { ideas: [] } }
     dayReads += 1
     return DAY
   }

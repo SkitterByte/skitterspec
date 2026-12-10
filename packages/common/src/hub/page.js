@@ -647,7 +647,7 @@ function stepsLinkHtml(r) {
   return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(r.url)}?tab=steps" target="_top">Work them on its page</a></section>`
 }
 
-function nowPlace(model, { row = null, flow = false, readLine = '', now = new Date() } = {}) {
+function nowPlace(model, { row = null, flow = false, readLine = '', now = new Date(), started = false } = {}) {
   const g = model.groups
   // Any card on any place opens here, so the item is looked up in every group.
   const chosen = row ? Object.values(g).flat().find((r) => keyOf(r) === row) || null : null
@@ -661,6 +661,15 @@ function nowPlace(model, { row = null, flow = false, readLine = '', now = new Da
     foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
     `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
+  // JUST STARTED FROM THE HUB (feat-hub-followups phase 5): a spec Spec it
+  // created is not on the board until its next read, so its item says so,
+  // and stays open, rather than showing some other row in its place.
+  if (started && row && !chosen) {
+    const [proj, spec] = String(row).split('/')
+    const wait = `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a><div class="a"><h1>${esc(spec || row)}</h1></div>` +
+      `<div class="mu sm13">${esc(proj || '')}</div></div><div class="bd"><section class="state"><h2>Starting</h2><p class="mu">Its hosted session has started. It shows here, with its first question, once the board is read again, usually within 20 seconds.</p><div><a class="b" href="./?row=${esc(encodeURIComponent(row))}&amp;started=1">Check again</a></div></section></div>`
+    return { cls: 'app open', cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${wait}</section>` }
+  }
   return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now, { flow })}</section>` }
 }
 
@@ -794,12 +803,37 @@ function projectsPlace(model) {
 // a phone (the stylesheet stacks `.kb` below 760px; `details` fold there).
 const BOARD_ORDER = ['backlog', 'parked', 'running', 'needsYou', 'done']
 
+/**
+ * A project's ideas (feat-hub-followups phase 5), with Spec it on a paired
+ * device: it posts the idea to the project's host, which names the spec,
+ * provisions its worktree and starts a hosted /spec there. An unpaired device
+ * sees the list and how to pair. An unreadable list says so, never "none".
+ */
+function ideasHtml(read, action) {
+  if (!read) return ''
+  if (read.why) return `<section class="sec" style="max-width:720px;margin-top:20px"><h3 style="font-weight:500">Ideas</h3><p class="mu">Cannot tell: ${esc(read.why)}</p></section>`
+  const list = Array.isArray(read.ideas) ? read.ideas : []
+  if (!list.length) return ''
+  const handle = (x) => (x.identifier ? String(x.identifier) : `idea:${x.id}`)
+  const rows = list
+    .map((x) => {
+      const title = x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)
+      const button = action
+        ? `<form method="post" action="${esc(action)}" style="display:inline"><input type="hidden" name="target" value="${esc(handle(x))}"><input type="hidden" name="verb" value="spec"><button class="b" type="submit">Spec it</button></form>`
+        : ''
+      return `<li class="ac" style="justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)"><span><span class="mu mono sm13">${esc(handle(x))}</span> ${title}</span>${button}</li>`
+    })
+    .join('')
+  const pair = action ? '' : '<p class="mu sm13">To spec one from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>'
+  return `<section class="sec" style="max-width:720px;margin-top:20px"><h3 style="font-weight:500">Ideas <span class="mu">${list.length}</span></h3>${pair}<ul style="list-style:none;margin:0;padding:0">${rows}</ul></section>`
+}
+
 function projectPlace(model, name, product = null) {
   const unread = model.cannotTell.find((c) => c.project === name)
   if (unread) return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1>${cannotTellHtml([unread])}</section>` }
   const p = model.projects.find((x) => x.name === name)
   if (!p) {
-    return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1><section class="state" style="max-width:560px;margin-top:16px"><h2>Nothing here</h2><p class="mu">This project has no spec in flight, or is not one the hub reads.</p></section></section>` }
+    return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1><section class="state" style="max-width:560px;margin-top:16px"><h2>Nothing here</h2><p class="mu">This project has no spec in flight, or is not one the hub reads.</p></section>${ideasHtml((model.ideas || {})[name], (model.ideaDrive || {})[name])}</section>` }
   }
   // Products, where the project has two or more: a pill each, and the board
   // filtered to the one chosen. A product it does not have shows them all.
@@ -825,7 +859,7 @@ function projectPlace(model, name, product = null) {
   return {
     cls: 'app',
     cols: '200px minmax(0,1fr)',
-    body: `<section class="pg"><div class="ac"><a class="b gh only-narrow" href="./?view=projects">${svg('back', 'ic')}</a><h1 style="font-size:20px;line-height:26px">${esc(p.name)}</h1>${pills}</div><div class="kb only-wide">${wide}</div><div class="secs only-narrow" style="padding-top:12px">${narrow}</div></section>`,
+    body: `<section class="pg"><div class="ac"><a class="b gh only-narrow" href="./?view=projects">${svg('back', 'ic')}</a><h1 style="font-size:20px;line-height:26px">${esc(p.name)}</h1>${pills}</div><div class="kb only-wide">${wide}</div><div class="secs only-narrow" style="padding-top:12px">${narrow}</div>${ideasHtml((model.ideas || {})[p.name], (model.ideaDrive || {})[p.name])}</section>`,
   }
 }
 
@@ -930,7 +964,7 @@ const ONE_TAP_JS = `(function () {
   })
 })()`
 
-function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false } = {}) {
+function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false } = {}) {
   const place = TITLE[view] ? view : 'now'
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -953,7 +987,7 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
   else if (place === 'projects') shape = projectsPlace(model)
   else if (place === 'agents') shape = agentsPlace(model, now)
   else if (place === 'project') shape = projectPlace(model, project, product)
-  else shape = nowPlace(model, { row, flow, readLine, now })
+  else shape = nowPlace(model, { row, flow, readLine, now, started })
   // Just paired (feat-hub-hosted-agents): say so where the device lands,
   // and where the verbs are, since a spec not started is not on Now.
   if (paired && shape.body.includes('<section class="pg">')) {
@@ -980,5 +1014,6 @@ ${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COP
 
 module.exports = {
   FIT_JS,
+  ideasHtml,
   limitsHtml,
   answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }

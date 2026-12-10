@@ -22,7 +22,7 @@ const http = require('node:http')
 const path = require('node:path')
 const crypto = require('node:crypto')
 
-const { parseRun, promptFor, VERBS } = require('./verbs.js')
+const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt } = require('./verbs.js')
 const { runSession } = require('./session.js')
 const bridge = require('./bridge.js')
 
@@ -110,7 +110,7 @@ function wakePrompt(kind, t, since) {
   return `Results from the Steps tab for ${t} have arrived, and this run started the wait, so read them with \`skitterspec spec-env steps ${t} --claim-since ${since}\` and act on them as /spec-next says.${tail}`
 }
 
-function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, now = () => new Date() } = {}) {
+function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date() } = {}) {
   const cfg = readJson(path.join(stateDir, 'host.json'), null)
   if (!cfg || !cfg.project || !cfg.control) throw new Error(`${stateDir}/host.json is missing or unreadable — start the host with skitterspec host start`)
   const run = exec || ((args) => bridge.runEngine(args, { cwd: cfg.project, entry: cfg.engine }))
@@ -228,9 +228,59 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, now
     }
   }
 
+  // git in the project's primary checkout. Injectable for tests.
+  const git =
+    gitImpl ||
+    ((args) =>
+      new Promise((resolve) => {
+        require('node:child_process').execFile('git', ['-C', cfg.project, ...args], { windowsHide: true }, (error, stdout, stderr) => resolve({ ok: !error, stdout, stderr }))
+      }))
+
+  /**
+   * SPEC IT (feat-hub-followups phase 5): name the spec from the idea's title
+   * and provision its `--docs` worktree BEFORE the session starts, so the
+   * grill's questions reach a real spec page. `{ ok, spec, worktree }` or
+   * `{ ok: false, status, why }`. WHAT WOULD FOOL THIS: the plan is read for
+   * its one `git worktree add <path> -b <branch> <base>` line; a path with a
+   * space in it does not match, and the idea is refused rather than guessed.
+   */
+  async function provisionIdea(idea) {
+    const listed = await json(['idea', 'list', '--json'])
+    const ideas = (listed && listed.ideas) || []
+    const found = ideas.find((x) => (idea.startsWith('#') ? x.identifier === idea : `idea:${x.id}` === idea))
+    if (!found) return { ok: false, status: 404, why: `no idea ${idea} is waiting in this project` }
+    const base = specNameFor(found.title, found.id || found.identifier)
+    let spec = null
+    for (let n = 1; n <= 9 && !spec; n++) {
+      const name = n === 1 ? base : `${base}-${n}`
+      const r = await json(['spec-env', 'resolve', name, '--json'])
+      if (!(r && r.ok)) spec = name
+    }
+    if (!spec) return { ok: false, status: 409, why: `${base} and its next eight names are taken` }
+    const plan = String((await run(['spec-env', 'up', spec, '--docs'])).stdout || '')
+    const m = /^\s*git worktree add (\S+) -b (\S+) (\S+)\s*$/m.exec(plan)
+    if (!m) return { ok: false, status: 409, why: `could not read the provisioning plan for ${spec}` }
+    const added = await git(['worktree', 'add', m[1], '-b', m[2], m[3]])
+    if (!added.ok) return { ok: false, status: 409, why: `git worktree add failed for ${spec}: ${String(added.stderr || '').trim()}` }
+    // Seeds the gitignored files; nothing more under --docs. Best-effort.
+    await run(['spec-env', 'bootstrap', spec, '--docs']).catch(() => null)
+    return { ok: true, spec, worktree: m[1] }
+  }
+
   async function start(target, verb) {
     const p = parseRun(target, verb)
     if (!p.ok) return { status: 400, body: { error: p.why } }
+    // An idea becomes a spec before its session starts, and the session is
+    // kept under that spec's name, so its waits, questions and hub row are
+    // the spec's own.
+    if (VERBS[p.verb].target === 'idea') {
+      const made = await provisionIdea(p.target)
+      if (!made.ok) return { status: made.status, body: { error: made.why } }
+      sessions.set(made.spec, { target: made.spec, verb: p.verb, idea: p.target, cwd: made.worktree, worktree: made.worktree, sessionId: null, state: 'queued', startedAt: now().toISOString() })
+      save()
+      enqueue({ target: made.spec, verb: p.verb, prompt: ideaPrompt(p.target, made.spec), resume: null })
+      return { status: 202, body: { target: made.spec, verb: p.verb, cwd: made.worktree, state: sessions.get(made.spec).state } }
+    }
     const cur = sessions.get(p.target)
     if (live.has(p.target) || queued.some((j) => j.target === p.target) || (cur && cur.state === 'waiting')) {
       return { status: 409, body: { error: `${p.target} already has a hosted session (${cur ? cur.state : 'working'})` } }

@@ -8,7 +8,8 @@
  */
 
 const SPEC_NAME = /^(feat|chore|issue|bug|hotfix|incident|epic)-[a-z0-9]+(-[a-z0-9]+)*$/
-const IDEA = /^idea:[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+// An idea kept in specs/ideas.md (`idea:<id>`) or in the tracker (`#<n>`).
+const IDEA = /^(idea:[A-Za-z0-9][A-Za-z0-9_-]{0,63}|#[0-9]{1,9})$/
 
 // `where` says which tree the session stands in: the spec's own worktree, or
 // the primary checkout (a spec not provisioned yet, or a new one from an idea).
@@ -38,7 +39,7 @@ function parseRun(target, verb) {
   const v = VERBS[verb]
   const t = typeof target === 'string' ? target : ''
   if (v.target === 'idea' ? !IDEA.test(t) : !SPEC_NAME.test(t)) {
-    return { ok: false, why: v.target === 'idea' ? `${verb} takes an idea: idea:<id>` : `not a spec name: ${t}` }
+    return { ok: false, why: v.target === 'idea' ? `${verb} takes an idea: idea:<id> or #<n>` : `not a spec name: ${t}` }
   }
   return { ok: true, verb, target: t }
 }
@@ -47,4 +48,22 @@ function promptFor(verb, target) {
   return VERBS[verb].prompt(target)
 }
 
-module.exports = { VERBS, HOST_NOTE, SPEC_NAME, IDEA, parseRun, promptFor }
+/**
+ * The spec name an idea is written as (feat-hub-followups phase 5): `feat-`
+ * and the first five words of its title, or `feat-idea-<id>` when the title
+ * leaves nothing. The grill may decide it is a chore; the name is a handle,
+ * and the spec's own Type header records the kind. Pure.
+ */
+function specNameFor(title, id) {
+  const words = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 5)
+  let slug = words.join('-').slice(0, 48).replace(/-+$/, '')
+  if (!slug) slug = `idea-${String(id || 'x').toLowerCase().replace(/[^a-z0-9]+/g, '')}`
+  return `feat-${slug}`
+}
+
+/** The fixed prompt for a hosted /spec of an idea, in its own provisioned worktree. Pure. */
+function ideaPrompt(idea, spec) {
+  return `/spec ${idea} — write it as ${spec}. Its --docs worktree is already provisioned and this session stands in it, so every question you ask reaches ${spec}'s page.`
+}
+
+module.exports = { VERBS, HOST_NOTE, SPEC_NAME, IDEA, parseRun, promptFor, specNameFor, ideaPrompt }
