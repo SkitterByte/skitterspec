@@ -98,7 +98,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Beat carries pid, activity, binding | ✅ | [01-beat-pid-activity.md](01-beat-pid-activity.md) |
-| 2 | Host roster and spec index | ⬜ | [02-host-roster.md](02-host-roster.md) |
+| 2 | Host roster and spec index | ✅ | [02-host-roster.md](02-host-roster.md) |
 | 3 | Hub reads the roster | ⬜ | [03-hub-reads-roster.md](03-hub-reads-roster.md) |
 
 ## Open questions
@@ -113,3 +113,18 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   On Windows the pid lookup runs in a detached helper, because PowerShell
   took 4.5s in the VM. Bindings live in `<hub state>/bindings/`, and
   `skitterspec agent` is allowlisted in the docs-claims test until phase 3.
+- 2026-12-10 — Phase 2: a spec held only by an agent nobody can vouch for
+  (no pid, another machine) is a sixth group, `unconfirmed`, rather than
+  `running` or `no-agent`. Each beat now carries its `repo` (the primary
+  checkout, read from `.git`), which is how the host tells its own agents
+  from another project's. With no host running, `host agents|specs` compute
+  the same answer on the spot, without the needs only the host reads.
+  Agent mode is off in every project on this machine, so no beats exist yet;
+  the manual steps turn it on in the worktree.
+- 2026-12-10 — Phase 2's manual run with real Claude Code tabs: a tab
+  closed with Cmd+W ends cleanly (SessionEnd) and leaves the list, so `gone`
+  is only for a session that dies without saying so. An idle tab's "waiting
+  for your input" Notification was read as a permission prompt; the beat now
+  records `notice` and only `permission` is needs-you. Sessions are named at
+  their first prompt, so an untouched tab shows its id; phase 3 names it at
+  start.

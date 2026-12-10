@@ -89,9 +89,11 @@ test('beatFor carries the name the record holds, and a null name before one is a
     machine: null,
     event: 'Stop',
     at: now.toISOString(),
+    repo: null,
     pid: null,
     pidStart: null,
     spec: null,
+    notice: null,
     tool: null,
   })
   assert.strictEqual(beat.beatFor(payload, { project: 'acme', agents: null, env: {}, now }).name, null)
@@ -502,4 +504,31 @@ test('the hub never reads a helper’s answer as a beat', () => {
   } finally {
     hub.cleanup()
   }
+})
+
+test('repoOf finds the primary checkout from the checkout, a subfolder, and a worktree', () => {
+  const s = scratch()
+  try {
+    const main = path.join(s.dir, 'acme')
+    fs.mkdirSync(path.join(main, '.git', 'worktrees', 'feat-x'), { recursive: true })
+    fs.mkdirSync(path.join(main, 'src'), { recursive: true })
+    const wt = path.join(s.dir, 'acme-wt', 'feat-x')
+    fs.mkdirSync(path.join(wt, 'pkg'), { recursive: true })
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'feat-x')}\n`)
+    assert.strictEqual(beat.repoOf(main), main)
+    assert.strictEqual(beat.repoOf(path.join(main, 'src')), main)
+    assert.strictEqual(beat.repoOf(path.join(wt, 'pkg')), main)
+  } finally {
+    s.cleanup()
+  }
+})
+
+test('noticeOf tells a permission prompt from an idle notice, by type or by words', () => {
+  const n = (over) => beat.noticeOf({ hook_event_name: 'Notification', ...over })
+  assert.strictEqual(n({ notification_type: 'permission_prompt' }), 'permission')
+  assert.strictEqual(n({ notification_type: 'idle_prompt' }), 'idle')
+  assert.strictEqual(n({ message: 'Claude needs your permission to use Bash' }), 'permission')
+  assert.strictEqual(n({ message: 'Claude is waiting for your input' }), 'idle')
+  assert.strictEqual(n({ message: 'something new' }), null)
+  assert.strictEqual(beat.noticeOf({ hook_event_name: 'Stop', message: 'permission' }), null)
 })

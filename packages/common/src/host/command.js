@@ -9,6 +9,8 @@
  *   host status [--json]       the host and its sessions
  *   host run <target> <verb>   start a session: a spec and start|next|resume|
  *                              complete|pr, or idea:<id> and spec
+ *   host agents [--json]       this project's agents, each proven by its process
+ *   host specs [--json]        every spec, grouped by whether an agent holds it
  *
  * The pidfile is the single source of truth for whether it runs, as for the
  * hub. Everything from outside is injected so a test drives the real command
@@ -26,7 +28,36 @@ const { startProcess, stopProcess, readPid, isAlive } = require('../env/supervis
 const { waitListening } = require('../env/ports.js')
 
 const SERVER_SCRIPT = path.join(__dirname, 'server.js')
-const USAGE = 'Usage: skitterspec host <start|stop [spec]|status|run <target> <verb>|pair [name]|revoke <name>|pairs> [--state-dir <path>] [--json]\n'
+const USAGE = 'Usage: skitterspec host <start|stop [spec]|status|run <target> <verb>|agents|specs|pair [name]|revoke <name>|pairs> [--state-dir <path>] [--json]\n'
+
+const AGO = (ms) => {
+  if (!Number.isFinite(ms)) return 'unknown'
+  const s = Math.round(ms / 1000)
+  if (s < 90) return `${s}s ago`
+  const m = Math.round(s / 60)
+  return m < 90 ? `${m}m ago` : `${Math.round(m / 60)}h ago`
+}
+
+/** One agent as a line. Pure. */
+function agentLine(a) {
+  const name = (a.name || a.session.slice(0, 8)).padEnd(8)
+  const what =
+    a.state === 'working' && a.tool ? `  ${a.tool.name}${a.tool.target ? ` ${a.tool.target}` : ''}` : a.state === 'needs-you' && a.need ? `  ${a.need.kind}` : ''
+  const age = a.state === 'cannot-tell' || a.state === 'gone' ? `  (last beat ${AGO(a.ageMs)})` : ''
+  return `  ${name}  ${a.state.padEnd(11)}  ${a.spec || 'no spec'}${what}${age}\n`
+}
+
+const GROUP_ORDER = ['running', 'unconfirmed', 'no-agent', 'backlog', 'done', 'cancelled']
+const GROUP_LABEL = { running: 'Running', unconfirmed: 'In progress, agent unconfirmed', 'no-agent': 'In progress, no agent', backlog: 'Backlog', done: 'Done', cancelled: 'Cancelled' }
+
+/** The roster and spec index computed here, when no host is running to ask. */
+function computeHere(project, hubDir) {
+  const roster = require('./roster.js')
+  const { scanFolders, scanBranches } = require('./server.js')
+  const r = roster.readRoster({ hubDir, project })
+  const specs = roster.specIndexOf({ folders: scanFolders(project), branches: scanBranches(project), roster: r.agents })
+  return { agents: { project, ok: r.ok, why: r.why, at: new Date().toISOString(), agents: r.agents }, specs: { project, at: new Date().toISOString(), specs } }
+}
 
 /** One directory per project, named so a person can tell which is which. */
 function hostStateDir(project, { override = null, env = process.env, home = os.homedir() } = {}) {
@@ -105,7 +136,7 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
   }
   const sub = rest[0]
   if (sub === 'pair' || sub === 'revoke' || sub === 'pairs') return pairCommand(sub, rest.slice(1), { say, flags, env, addresses, isTailnet, hubDir })
-  if (!['start', 'stop', 'status', 'run'].includes(sub)) {
+  if (!['start', 'stop', 'status', 'run', 'agents', 'specs'].includes(sub)) {
     say(USAGE)
     return sub ? 1 : 0
   }
@@ -161,6 +192,42 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
       return 1
     }
     say(`skitterspec host: started for ${project} (pid ${res.pid})\n`)
+    return 0
+  }
+
+  if (sub === 'agents' || sub === 'specs') {
+    const pid = runningPid(stateDir)
+    const cfg = readHost(stateDir)
+    let body = null
+    let here = false
+    if (pid && cfg) {
+      const r = await call(cfg, 'GET', `/${sub}`)
+      if (r.status === 200 && r.json) body = r.json
+    }
+    if (!body) {
+      // No host to ask: the same answer, computed now, without the needs
+      // that only the host's engine reads keep.
+      const { hubStateDir } = require('../hub/server.js')
+      body = computeHere(path.resolve(project), hubDir || hubStateDir({ env }))[sub]
+      here = true
+    }
+    if (flags.json) {
+      say(JSON.stringify({ ...body, from: here ? 'computed' : 'host' }, null, 2) + '\n')
+      return 0
+    }
+    if (here) say('skitterspec host: not running, so this was read just now, without each spec\'s questions and reviews\n')
+    if (sub === 'agents') {
+      if (body.ok === false) say(`  the heartbeats could not be read (${body.why}); this says nothing about which agents run\n`)
+      else if (!body.agents.length) say('  no agents\n')
+      for (const a of body.agents || []) say(agentLine(a))
+      return 0
+    }
+    for (const g of GROUP_ORDER) {
+      const rows = (body.specs || []).filter((x) => x.group === g)
+      if (!rows.length) continue
+      say(`${GROUP_LABEL[g]}\n`)
+      for (const x of rows) say(`  ${x.name}${x.agents.length ? `  ${x.agents.map((a) => `${a.name || a.session.slice(0, 8)} (${a.state})`).join(', ')}` : ''}${x.source === 'branch' ? `  on ${String(x.ref).replace(/^refs\/(heads|remotes)\//, '')}` : ''}\n`)
+    }
     return 0
   }
 
@@ -242,4 +309,4 @@ function pairCommand(sub, rest, { say, flags, env, addresses, isTailnet, hubDir 
   return 0
 }
 
-module.exports = { hostCommand, hostStateDir, USAGE }
+module.exports = { hostCommand, hostStateDir, agentLine, computeHere, USAGE }

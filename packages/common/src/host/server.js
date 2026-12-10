@@ -25,6 +25,7 @@ const crypto = require('node:crypto')
 const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt } = require('./verbs.js')
 const { runSession } = require('./session.js')
 const bridge = require('./bridge.js')
+const roster = require('./roster.js')
 
 const MAX_BODY = 4096
 
@@ -110,7 +111,43 @@ function wakePrompt(kind, t, since) {
   return `Results from the Steps tab for ${t} have arrived, and this run started the wait, so read them with \`skitterspec spec-env steps ${t} --claim-since ${since}\` and act on them as /spec-next says.${tail}`
 }
 
-function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date() } = {}) {
+// How often the roster is checked with nothing else prompting it, and how
+// long a spec's needs and the spec branches are trusted before a re-read.
+const ROSTER_EVERY_MS = 5000
+const NEEDS_TTL_MS = 10_000
+const BRANCHES_TTL_MS = 60_000
+
+/** The spec branches of a project (`land.specDocs: "branch"`); [] on any cannot-tell. */
+function scanBranches(project) {
+  try {
+    const { loadEnvConfig } = require('../env/config.js')
+    const { specBranchDocs } = require('../env/specbranches.js')
+    const { resolveBaseBranch } = require('../env/resolve.js')
+    const { execFileSync } = require('node:child_process')
+    const git = (argv) => {
+      try {
+        return execFileSync('git', ['-C', project, ...argv], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).toString().trim()
+      } catch {
+        return null
+      }
+    }
+    const { config } = loadEnvConfig(project)
+    return specBranchDocs(git, config, resolveBaseBranch(config, git)).map((b) => ({ folder: b.folder, bucket: b.bucket, ref: b.ref }))
+  } catch {
+    return []
+  }
+}
+
+/** The project's spec folders on disk; [] when they cannot be read. */
+function scanFolders(project) {
+  try {
+    return require('../products.js').listSpecFolders(project)
+  } catch {
+    return []
+  }
+}
+
+function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date(), hubDir = null, watch = false, readRosterImpl = roster.readRoster, scanFoldersImpl = scanFolders, scanBranchesImpl = scanBranches } = {}) {
   const cfg = readJson(path.join(stateDir, 'host.json'), null)
   if (!cfg || !cfg.project || !cfg.control) throw new Error(`${stateDir}/host.json is missing or unreadable — start the host with skitterspec host start`)
   const run = exec || ((args) => bridge.runEngine(args, { cwd: cfg.project, entry: cfg.engine }))
@@ -326,6 +363,88 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
 
   const list = () => [...sessions.values()].sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))
 
+  // ── the roster and the spec index (feat-agent-liveness phase 2) ──────────
+  // Kept in memory and refreshed on a beat landing and every few seconds, so
+  // a read never waits on a scan. A refresh that fails keeps the last good
+  // answer and says when it was made; it never empties the list.
+  const hubState = hubDir || cfg.hubDir || require('../hub/server.js').hubStateDir()
+  let agentsCache = { ok: true, at: null, agents: [] }
+  let specsCache = { at: null, specs: [] }
+  let branchesCache = { at: 0, branches: [] }
+  const needsCache = new Map() // spec -> { at, need }
+  let refreshing = null
+
+  async function needOf(spec) {
+    const hit = needsCache.get(spec)
+    if (hit && now().getTime() - hit.at < NEEDS_TTL_MS) return hit.need
+    const [gate, turn, questions] = await Promise.all([
+      json(['spec-env', 'review', 'gate', spec, '--json']),
+      json(['spec-env', 'turn', 'show', spec, '--json']),
+      json(['spec-env', 'ask', spec, '--json']),
+    ])
+    const need = owedFrom({ gate, turn, questions })
+    needsCache.set(spec, { at: now().getTime(), need })
+    return need
+  }
+
+  async function refresh() {
+    if (refreshing) return refreshing
+    refreshing = (async () => {
+      try {
+        const first = readRosterImpl({ hubDir: hubState, project: cfg.project, now: now() })
+        if (!first.ok) {
+          agentsCache = { ...agentsCache, ok: false, why: first.why }
+        } else {
+          const specs = [...new Set(first.agents.filter((a) => a.spec && a.state !== 'gone' && a.state !== 'cannot-tell').map((a) => a.spec))]
+          const needs = new Map()
+          for (const spec of specs) {
+            const need = await needOf(spec)
+            if (need) needs.set(spec, need)
+          }
+          const second = needs.size ? readRosterImpl({ hubDir: hubState, project: cfg.project, now: now(), needs }) : first
+          agentsCache = { ok: second.ok, at: now().toISOString(), agents: second.agents }
+        }
+        if (now().getTime() - branchesCache.at > BRANCHES_TTL_MS) branchesCache = { at: now().getTime(), branches: scanBranchesImpl(cfg.project) }
+        specsCache = { at: now().toISOString(), specs: roster.specIndexOf({ folders: scanFoldersImpl(cfg.project), branches: branchesCache.branches, roster: agentsCache.agents }) }
+      } catch (error) {
+        agentsCache = { ...agentsCache, ok: false, why: error.message }
+      } finally {
+        refreshing = null
+      }
+    })()
+    return refreshing
+  }
+
+  const timers = []
+  if (watch) {
+    refresh()
+    const every = setInterval(refresh, ROSTER_EVERY_MS)
+    every.unref()
+    timers.push(every)
+    let soon = null
+    const nudge = () => {
+      if (soon) return
+      soon = setTimeout(() => {
+        soon = null
+        refresh()
+      }, 300)
+      soon.unref()
+    }
+    for (const dir of [path.join(hubState, 'agents'), path.join(hubState, 'bindings'), path.join(cfg.project, 'specs')]) {
+      try {
+        const w = fs.watch(dir, { recursive: process.platform !== 'linux' }, nudge)
+        w.on('error', () => {})
+        w.unref()
+        timers.push(w)
+      } catch {
+        // not there yet: the interval covers it
+      }
+    }
+  }
+  const close = () => {
+    for (const t of timers) (typeof t.close === 'function' ? t.close() : clearInterval(t))
+  }
+
   function handler(req, res) {
     const reply = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
@@ -339,6 +458,14 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     })
     req.on('end', async () => {
       if (req.method === 'GET' && req.url === '/sessions') return reply(200, { project: cfg.project, maxSessions: max, sessions: list() })
+      if (req.method === 'GET' && req.url === '/agents') {
+        if (!agentsCache.at) await refresh()
+        return reply(200, { project: cfg.project, ...agentsCache })
+      }
+      if (req.method === 'GET' && req.url === '/specs') {
+        if (!specsCache.at) await refresh()
+        return reply(200, { project: cfg.project, ...specsCache })
+      }
       if (req.method === 'POST' && (req.url === '/run' || req.url === '/stop')) {
         let b
         try {
@@ -355,14 +482,14 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     })
   }
 
-  return { handler, start, stop, list, live, waits, queued, afterTurn }
+  return { handler, start, stop, list, live, waits, queued, afterTurn, refresh, close, agents: () => agentsCache, specs: () => specsCache }
 }
 
-module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb }
+module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb, scanFolders, scanBranches }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])
-  const host = createHost(stateDir)
+  const host = createHost(stateDir, { watch: true })
   const cfg = readJson(path.join(stateDir, 'host.json'), {})
   http.createServer(host.handler).listen(cfg.port, '127.0.0.1', () => {
     process.stdout.write(`skitterspec host: listening on 127.0.0.1:${cfg.port}\n`)

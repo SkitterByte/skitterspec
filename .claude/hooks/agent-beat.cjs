@@ -325,6 +325,26 @@ function activityOf(payload) {
 }
 
 /**
+ * What a Notification is about: `permission` (a prompt waiting on the person),
+ * `idle` (Claude Code's "waiting for your input" after a quiet minute), or
+ * null for any other. Newer Claude Code sends `notification_type`; older ones
+ * only the message, so the words are read when the type is absent. Measured
+ * 2026-12-10: an idle tab sent a Notification a minute after its last
+ * command, and was read as a permission prompt until this told them apart.
+ * Pure.
+ */
+function noticeOf(payload) {
+  if (!payload || payload.hook_event_name !== 'Notification') return null
+  const type = typeof payload.notification_type === 'string' ? payload.notification_type : ''
+  if (/permission/i.test(type)) return 'permission'
+  if (/idle/i.test(type)) return 'idle'
+  const msg = typeof payload.message === 'string' ? payload.message : ''
+  if (/permission/i.test(msg)) return 'permission'
+  if (/waiting for your input|idle/i.test(msg)) return 'idle'
+  return null
+}
+
+/**
  * Should this event be written? A PreToolUse beat right after another beat is
  * not, so a burst of calls costs one write. Pure.
  */
@@ -384,6 +404,44 @@ function procMain(stateDir, session, from) {
   fs.renameSync(tmp, file)
 }
 
+/**
+ * The primary checkout of the repo `dir` is in, or null: the directory whose
+ * `.git` is a folder, or, from a worktree, the one its `.git` file points
+ * back to. File reads only, no git. It is how the host tells its own agents
+ * from another project's, whether a session started in the checkout or in a
+ * spec's worktree.
+ */
+function repoOf(dir, { fsImpl = fs } = {}) {
+  let d = path.resolve(dir)
+  for (let i = 0; i < 64; i++) {
+    const g = path.join(d, '.git')
+    let st = null
+    try {
+      st = fsImpl.statSync(g)
+    } catch {
+      // not here
+    }
+    if (st && st.isDirectory()) return d
+    if (st && st.isFile()) {
+      let text = ''
+      try {
+        text = fsImpl.readFileSync(g, 'utf8')
+      } catch {
+        return d
+      }
+      const m = /^gitdir:\s*(.+)$/m.exec(text)
+      if (!m) return d
+      const gitdir = path.resolve(d, m[1].trim())
+      const at = gitdir.lastIndexOf(`${path.sep}.git${path.sep}worktrees${path.sep}`)
+      return at >= 0 ? gitdir.slice(0, at) : d
+    }
+    const up = path.dirname(d)
+    if (up === d) return null
+    d = up
+  }
+  return null
+}
+
 /** The spec a session bound itself to, or null. */
 function bindingOf(stateDir, session) {
   const b = readJson(path.join(stateDir, 'bindings', `${session}.json`))
@@ -398,7 +456,7 @@ function bindingOf(stateDir, session) {
  * has none yet (the first prompt's two hooks run side by side) beats with a
  * null name, and the next beat carries it.
  */
-function beatFor(payload, { project, agents = null, machine = null, env = process.env, now = new Date(), proc = null, spec = null, prev = null } = {}) {
+function beatFor(payload, { project, repo = null, agents = null, machine = null, env = process.env, now = new Date(), proc = null, spec = null, prev = null } = {}) {
   const state = stateOf(payload.hook_event_name)
   if (!state) return null
   const session = payload.session_id
@@ -417,9 +475,11 @@ function beatFor(payload, { project, agents = null, machine = null, env = proces
     machine: machine ? { id: machine.id, label: machine.label } : null,
     event: payload.hook_event_name,
     at: now.toISOString(),
+    repo: typeof repo === 'string' && repo ? repo : null,
     pid: proc && Number.isInteger(proc.pid) ? proc.pid : null,
     pidStart: proc && typeof proc.start === 'string' ? proc.start : null,
     spec: typeof spec === 'string' && spec ? spec : null,
+    notice: noticeOf(payload),
     // The last thing it did, carried until the next tool call replaces it.
     tool: payload.hook_event_name === 'PreToolUse' ? { ...activityOf(payload), at: now.toISOString() } : prev && prev.tool && typeof prev.tool === 'object' ? prev.tool : null,
   }
@@ -455,7 +515,15 @@ function main() {
   if (!shouldWrite(payload.hook_event_name, prev, now)) done()
   const proc = session ? processFor(payload.hook_event_name, prev, { lookup: lookupFor(stateDir, session) }) : null
   const spec = session ? bindingOf(stateDir, session) : null
-  const beat = beatFor(payload, { project: projectNameOf(projectDir), agents, machine, now, proc, spec, prev })
+  let repo = prev && typeof prev.repo === 'string' ? prev.repo : null
+  if (!repo) {
+    try {
+      repo = repoOf(projectDir)
+    } catch {
+      // no repo: the host matches by binding alone
+    }
+  }
+  const beat = beatFor(payload, { project: projectNameOf(projectDir), repo, agents, machine, now, proc, spec, prev })
   if (!beat) done()
   try {
     writeBeat(stateDir, beat)
@@ -495,10 +563,12 @@ module.exports = {
   claudeOf,
   pidAlive,
   activityOf,
+  noticeOf,
   shouldWrite,
   processFor,
   lookupFor,
   procMain,
+  repoOf,
   bindingOf,
   beatFor,
   writeBeat,
