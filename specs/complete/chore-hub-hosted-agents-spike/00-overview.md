@@ -196,3 +196,7 @@ trigger for code-writing sessions on this machine. The outline:
   `feat-hub-hosted-agents` drives the user's own `claude` CLI instead. The
   spike's technical findings still hold, because the SDK spawns that same
   CLI.
+- 2026-12-10 — Spike code removed before landing (answered on the page):
+  `scripts/spikes/hub-host/` and the Agent SDK devDependency. Both stay in
+  git history; the Findings keep the results.
+- 2026-12-10 — Completed; all phases done, tests green.
