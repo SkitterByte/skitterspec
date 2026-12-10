@@ -36,6 +36,19 @@ const {
 async function main(argv) {
   const [cmd, ...rest] = argv
 
+  // An install verb aimed at a project another provider owns would put this
+  // provider's set over that one's — refuse before anything is read or written.
+  const refused = require('@skitterbyte/skitterspec-common/src/provider.js').refuseForeignInstall({
+    self: 'azure-boards',
+    argv,
+    cwd: process.cwd(),
+    warn: (line) => console.error(line),
+  })
+  if (refused !== null) {
+    process.exitCode = refused
+    return
+  }
+
   // A source package HAS a runnable bin and src, but its assets/ is
   // PRE-composition (seam markers still literal). Installing from it would
   // write those markers into the user's skills — refuse before any install

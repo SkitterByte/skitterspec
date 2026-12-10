@@ -11,7 +11,7 @@
 
 const { spawnSync } = require('node:child_process')
 const { existsSync } = require('node:fs')
-const { dirname, join } = require('node:path')
+const { dirname, join, resolve: resolvePath } = require('node:path')
 
 // Each provider: its config file, and where its register module lives — in the
 // published superset (vendored under src/vendor/) and in the workspace source
@@ -152,6 +152,48 @@ function forwardInstallCommand({ cwd, argv, target = cwd, resolve = resolvePacka
 }
 
 /**
+ * The other half of forwardInstallCommand: a PROVIDER's own bin running an
+ * install verb in a project configured for a different provider
+ * (bug-provider-update-foreign-project). Its asset set is its own, so it would
+ * rewrite that provider's skills and rules with its own and add its own docs to
+ * specs/.core/. Refused, naming the bin that owns the project.
+ *
+ * `self` is the provider name (`github`, `azure-boards`). Returns the exit
+ * status (1) when refused, or null to carry on: another verb, help, `update
+ * --all` (which runs each project's own bin), no project, no provider
+ * configured (where a provider's init is how one gets set up), or `self` among
+ * those configured.
+ *
+ * WHAT WOULD FOOL THIS: a project whose provider config file was deleted reads
+ * as unconfigured, and the install goes ahead as before. That is the harmless
+ * side of a cannot-tell: nothing here ever refuses without a config to cite.
+ */
+function refuseForeignInstall({ self, argv, cwd, warn = () => {} }) {
+  const [cmd, ...rest] = argv
+  if (!INSTALL_VERBS.includes(cmd)) return null
+  if (cmd === 'update' && rest.includes('--all')) return null
+  if (rest.includes('--help') || rest.includes('-h')) return null
+  let target = cwd
+  try {
+    const { opts, positional } = require('./cli.js').parse(rest)
+    target = resolvePath(cwd, opts.dir || positional[0] || '.')
+  } catch {
+    // A flag parse() rejects is left for run() to report; judge the cwd.
+  }
+  const dir = projectDir(target)
+  if (!dir) return null
+  const configured = PROVIDERS.filter((p) => existsSync(join(dir, p.configFile)))
+  if (configured.length === 0 || configured.some((p) => p.name === self)) return null
+  const owner = configured[0]
+  warn(
+    `skitterspec-${self}: ${cmd} refused — ${dir} is set up for ${owner.name} (${owner.configFile}), ` +
+      `and the ${self} set would overwrite its skills. Run skitterspec-${owner.name} ${cmd} there, ` +
+      `or skitterspec ${cmd}, which hands it to the right one.`,
+  )
+  return 1
+}
+
+/**
  * Run a verb the base does not ship (`commands`, e.g. `spec-sync`) on the
  * provider configured in the project at or above `cwd`, through that
  * provider's own bin, so `skitterspec spec-sync …` answers exactly as
@@ -192,4 +234,4 @@ function forwardProviderCommand({
   return 1
 }
 
-module.exports = { registerConfiguredProvider, forwardProviderCommand, forwardInstallCommand, INSTALL_VERBS, PROVIDERS, providerBin, resolvePackage, projectDir }
+module.exports = { registerConfiguredProvider, forwardProviderCommand, forwardInstallCommand, refuseForeignInstall, INSTALL_VERBS, PROVIDERS, providerBin, resolvePackage, projectDir }
