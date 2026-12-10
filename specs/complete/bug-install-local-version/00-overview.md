@@ -54,3 +54,4 @@ _No external surface changes — internal refactor only._
 
 - 2026-12-10 — Bug reproduced; failing test added (red).
 - 2026-12-10 — Fixed: report asks the global bin npm installed into; test green.
+- 2026-12-10 — Completed; fix done, tests green.
