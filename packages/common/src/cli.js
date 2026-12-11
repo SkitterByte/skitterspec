@@ -677,6 +677,16 @@ Usage:
                               The hub at your tailnet's HTTPS address, through
                               tailscale serve (--https-port when 443's / is
                               taken). Changes Tailscale, so a person runs it.
+  skitterspec up [--all] [--json] [--no-qr]
+                              The hub, this project's review server (every
+                              project's with --all) and the relay, brought up
+                              together, each with its engine and every address,
+                              ending on a QR code for the phone.
+  skitterspec restart [--all] [--json]
+                              Restart them; links survive (tokens are stored).
+  skitterspec down [--all] [--hub]
+                              Stop this project's review server (every one with
+                              --all); the hub only with --hub or --all.
   skitterspec hub relay <status|pair>
                               What this machine sends to its self-hosted relay
                               (relay.url) and what the hub last managed to;
@@ -9247,6 +9257,133 @@ function offerableLanAddresses(nets = require('node:os').networkInterfaces()) {
  * Returns `{ port, token, loopback, pid, started }`, or `{ error }` — never
  * throws, because every caller's fallback is to carry on without a server.
  */
+/**
+ * The controls `skitterspec up | down | restart` composes (feat-one-command-up),
+ * each one an existing verb's own code: `hub start|stop|status --json`,
+ * `ensureReviewServer`, and the review server's pidfile and settings.
+ */
+function upDeps() {
+  const hub = require('./hub/command.js')
+  const hubDeps = (out) => ({
+    out,
+    addresses: offerableLanAddresses(),
+    isTailnet: isTailnetAddress,
+    resolveNames: () => require('./hub/names.js').machineNames({ addresses: offerableLanAddresses(), isTailnet: isTailnetAddress }),
+    resolveServe: (settings) => require('./hub/tailnet.js').serveStatus(settings.tailnetPort),
+  })
+  const runHub = async (args) => {
+    let text = ''
+    const code = await hub.hubCommand(args, hubDeps({ write: (s) => { text += s; return true } }))
+    let json = null
+    try {
+      json = JSON.parse(text)
+    } catch {}
+    return { code, text: text.trim(), json }
+  }
+  // Read synchronously from the hub's own files, so `up` can decide before acting.
+  const hubStatus = () => {
+    const stateDir = require('./hub/server.js').hubStateDir()
+    const pid = readPid(path.join(stateDir, 'hub.pid'))
+    const running = pid && isAlive(pid) ? pid : null
+    const engine = running ? require('./hub/server.js').hubEngineLine(stateDir, running) : null
+    return { running: Boolean(running), pid: running, engine }
+  }
+  const projectOf = (dir) => {
+    try {
+      const { config } = loadEnvConfig(dir)
+      return { dir, config, name: projectName(config) || path.basename(dir) }
+    } catch {
+      return null
+    }
+  }
+  const reviewBits = (p) => {
+    const sdir = stateDirLabel(p.config)
+    const settingsFile = path.resolve(p.dir, `${sdir}/review-serve.json`)
+    return { settingsFile, proc: serveProcFor(p.config, settingsFile, { root: p.dir }) }
+  }
+  const urlsOf = (up) => {
+    const addrs = offerableLanAddresses()
+    const lan = addrs.find((a) => !isTailnetAddress(a)) || null
+    const tail = addrs.find((a) => isTailnetAddress(a)) || null
+    return {
+      local: serveUrl('127.0.0.1', up),
+      network: !up.loopback && lan ? serveUrl(lan, up) : null,
+      tailnet: !up.loopback && tail ? serveUrl(tail, up) : null,
+    }
+  }
+  return {
+    here: () => {
+      const dir = primaryAnchor(process.cwd(), gitReader(process.cwd())).dir
+      return fs.existsSync(path.join(dir, 'specs', '.core', 'env.config.json')) ? projectOf(dir) : null
+    },
+    projects: () => require('./projects.js').list().filter((d) => fs.existsSync(path.join(d, 'specs', '.core', 'env.config.json'))).map(projectOf).filter(Boolean),
+    hub: {
+      status: () => {
+        const s = hubStatus()
+        return { ...s, tiers: [] }
+      },
+      start: async () => {
+        const r = await runHub(['start', '--json'])
+        if (r.code !== 0 || !r.json) return { ok: false, why: r.text.replace(/^skitterspec hub:\s*/, '') || 'the hub did not start' }
+        return { ok: true, pid: r.json.pid, tiers: r.json.tiers || [] }
+      },
+      tiers: async () => {
+        const r = await runHub(['status', '--json'])
+        return (r.json && r.json.tiers) || []
+      },
+      stop: async () => {
+        const before = hubStatus()
+        await runHub(['stop'])
+        return { stopped: before.running, pid: before.pid }
+      },
+    },
+    review: {
+      status: (p) => {
+        const { settingsFile, proc } = reviewBits(p)
+        const pid = readPid(path.resolve(p.dir, proc.pidFile))
+        const running = pid && isAlive(pid) ? pid : null
+        let settings = {}
+        try {
+          settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'))
+        } catch {}
+        const engine = running ? require('./engine-line.js').engineLine({ script: settings.script, current: proc.script, root: settings.engineRoot || null, version: settings.engine || null }) : null
+        return { running: Boolean(running), pid: running, engine }
+      },
+      start: async (p, { restart = false } = {}) => {
+        const host = p.config.review.allowNetwork ? '0.0.0.0' : '127.0.0.1'
+        const up = await ensureReviewServer(p.dir, p.config, { host, restart })
+        if (up.error) {
+          const why = up.error === 'busy' ? `port ${up.port} is already in use` : up.error === 'unreadable' ? `a server is running (pid ${up.pid}) whose settings could not be read` : String(up.error)
+          return { ok: false, why }
+        }
+        return { ok: true, pid: up.pid, started: Boolean(up.started), urls: urlsOf(up) }
+      },
+      stop: async (p) => {
+        const { proc } = reviewBits(p)
+        const pid = readPid(path.resolve(p.dir, proc.pidFile))
+        const running = pid && isAlive(pid) ? pid : null
+        if (running) await stopProcess(proc, { rootDir: p.dir })
+        return { stopped: Boolean(running), pid: running }
+      },
+    },
+    relay: () => {
+      const stateDir = require('./hub/server.js').hubStateDir()
+      const read = require('./hub/relay-config.js').readRelayConfig(stateDir)
+      if (!read.config || !read.config.url) return { configured: false }
+      const st = require('./hub/relay-client.js').readRelayStatus(stateDir).status || {}
+      return {
+        configured: true,
+        url: read.config.url,
+        state: st.state || null,
+        lastPushAt: st.lastPushAt || null,
+        lastError: st.lastError || null,
+        secretFrom: process.env[read.config.secretEnv] ? 'env' : 'none',
+        publicUrl: null,
+      }
+    },
+  }
+}
+
 async function ensureReviewServer(dir, config, { host = '127.0.0.1', port, restart = false } = {}) {
   const sdir = stateDirLabel(config)
   const abs = (rel) => path.resolve(dir, rel)
@@ -10814,6 +10951,26 @@ async function run(argv) {
       resolveNames: () => require('./hub/names.js').machineNames({ addresses: offerableLanAddresses(), isTailnet: isTailnetAddress }),
       resolveServe: (settings) => require('./hub/tailnet.js').serveStatus(settings.tailnetPort),
     })
+    return
+  }
+
+  // ONE COMMAND (feat-one-command-up): the hub, review servers and relay,
+  // up or restarted together, every address printed. Claude may run these.
+  if (cmd === 'up' || cmd === 'down' || cmd === 'restart') {
+    const { parseUpArgs, runUp, formatUp } = require('./up.js')
+    const parsed = parseUpArgs(rest)
+    if (parsed.error) {
+      process.stderr.write(`skitterspec ${cmd}: ${parsed.error}\nUsage: skitterspec <up|down|restart> [--all] [--hub] [--json] [--no-qr]\n`)
+      process.exitCode = 1
+      return
+    }
+    const { code, result } = await runUp(cmd, parsed.flags, upDeps())
+    if (parsed.flags.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+    else {
+      const qrOf = parsed.flags.qr ? (link) => { const { encode, toTerminal } = require('./hub/qr.js'); return toTerminal(encode(link)) } : null
+      process.stdout.write(formatUp(result, { qr: qrOf }))
+    }
+    process.exitCode = code
     return
   }
 

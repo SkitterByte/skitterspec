@@ -82,7 +82,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Review server keeps its link; engines named | ✅ | [01-kept-tokens.md](01-kept-tokens.md) |
-| 2 | `skitterspec up`, `down`, `restart` | ⬜ | [02-up-down-restart.md](02-up-down-restart.md) |
+| 2 | `skitterspec up`, `down`, `restart` | ✅ | [02-up-down-restart.md](02-up-down-restart.md) |
 | 3 | Relay secret stored once | ⬜ | [03-relay-secret.md](03-relay-secret.md) |
 | 4 | `relay up --local`, shipped, and the real run | ⬜ | [04-relay-local.md](04-relay-local.md) |
 
@@ -94,3 +94,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-11 — Spec created after the relay phone check. Grilled: one command now and the merge later, top-level up/down/restart, kept review-server tokens, this project or --all, engines named, secret stored by a person, Claude may run up/restart, relay up --local shipped in the package, runs auto.
 - 2026-12-11 — Phase 1: the review server already kept its token across restarts (`.spec-env/review-token`, reused on every start including the engine-upgrade restart) and `--rotate-token` already existed, both with tests; Decision 3's flag is that existing `--rotate-token`, not a new `--rotate`. The phase added the engine line: `spec-env review serve --status` and `hub status` name version and package root, flagging `gone` or `differs`; the hub records its engine at start (`hub-engine.json`). The "never restart the review server" rule was the operator's memory, not a repo rule, and is retired there.
+- 2026-12-11 — Phase 2: `up` reads a hub's engine from its own command line where it recorded none (a hub started before phase 1), so the hub left running from the deleted relay worktree was found and restarted. Running `up` from this worktree in a shell without the relay secret restarted the operator's hub without it, so its relay push stopped until a restart with the secret; phase 3's stored secret is what removes that trap. `--help` carries up, restart and down as three entries, which the docs-claims test requires.

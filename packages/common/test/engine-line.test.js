@@ -78,3 +78,14 @@ test('a hub running from a deleted worktree is flagged gone', (t) => {
   assert.equal(line.state, 'gone')
   assert.match(line.text, /^dev · .* — gone/)
 })
+
+test('a hub with no record is read from its own command line, and flagged gone', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-engine-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const commandOf = () => '/usr/bin/node /deleted/worktree/packages/common/src/hub/server.js /home/me/.skitterspec/hub'
+  const line = hubEngineLine(dir, 4242, { commandOf })
+  assert.equal(line.state, 'gone')
+  // A command line that names no hub script, or none at all, says nothing.
+  assert.equal(hubEngineLine(dir, 4242, { commandOf: () => 'node something-else.js' }), null)
+  assert.equal(hubEngineLine(dir, 4242, { commandOf: () => null }), null)
+})

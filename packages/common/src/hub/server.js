@@ -1221,16 +1221,32 @@ if (require.main === module) {
  * The running hub's engine line, or null: read from what it recorded at
  * start, only when that record is for the pid running now.
  */
-function hubEngineLine(stateDir, pid, { current = __filename } = {}) {
+function hubEngineLine(stateDir, pid, { current = __filename, commandOf = commandLineOf } = {}) {
   if (!pid) return null
-  let rec
+  const { engineLine } = require('../engine-line.js')
+  let rec = null
   try {
     rec = JSON.parse(fs.readFileSync(path.join(stateDir, ENGINE_FILE), 'utf-8'))
   } catch {
+    rec = null
+  }
+  if (rec && rec.pid === pid) return engineLine({ script: rec.script, current, root: rec.root || null, version: rec.version || null })
+  // A HUB STARTED BEFORE THE RECORD EXISTED says where it runs only in its
+  // own command line. Read from there where the platform can say; anything
+  // it cannot is cannot-tell, and says nothing.
+  const cmd = commandOf(pid)
+  const m = cmd ? /(\S*[\\/]src[\\/]hub[\\/]server\.js)/.exec(cmd) : null
+  return m ? engineLine({ script: m[1], current }) : null
+}
+
+/** A process's command line, or null where it cannot be read (Windows, a gone pid). */
+function commandLineOf(pid) {
+  if (process.platform === 'win32') return null
+  try {
+    return require('node:child_process').execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim() || null
+  } catch {
     return null
   }
-  if (!rec || rec.pid !== pid) return null
-  return require('../engine-line.js').engineLine({ script: rec.script, current, root: rec.root || null, version: rec.version || null })
 }
 
 module.exports = {
