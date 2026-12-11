@@ -75,7 +75,7 @@ This Mac already serves `/` on 443 (a dev server), so the steps use
   - Where: Android Chrome on cellular, with Tailscale on
 - [x] On that page, without `host pair` on this phone, answer or press a verdict on any item. It is refused with the line saying how to pair
   - Where: Android Chrome, on the `https://` link
-- [ ] Turn it off, and check your own serve config survived
+- [x] Turn it off, and check your own serve config survived
   - Where: a terminal on this Mac
 
   ```sh
