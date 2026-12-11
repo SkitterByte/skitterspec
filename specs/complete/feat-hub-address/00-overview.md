@@ -209,3 +209,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   cookie is now called that in the docs, apart from `host pair`'s device
   pairing. The settings key is `tailnetPort`, since `servePort` already
   names the review server's port.
+- 2026-12-11 — Completed; all phases done, tests green.
