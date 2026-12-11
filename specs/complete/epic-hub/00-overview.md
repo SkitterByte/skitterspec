@@ -100,3 +100,4 @@ None.
   after the design handoff; session names became numbers.
 - 2026-12-09 — Decision 8 and two members added after the "your turn" design
   handoff; the epic stays open for them.
+- 2026-12-11 — Completed; all nine members are complete and landed.
