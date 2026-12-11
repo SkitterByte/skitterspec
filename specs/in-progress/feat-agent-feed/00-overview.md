@@ -112,7 +112,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Agent page: header, working, needs inline | ✅ | [01-agent-page.md](01-agent-page.md) |
 | 2 | Cross links and live wiring | ✅ | [02-links-and-live.md](02-links-and-live.md) |
-| 3 | Agent page: feedback, cards, verdict bar | ⬜ | [03-page-polish.md](03-page-polish.md) |
+| 3 | Agent page: feedback, cards, verdict bar | 🔄 | [03-page-polish.md](03-page-polish.md) |
 
 ## Open questions
 
@@ -181,3 +181,15 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   after a press, needs not drawn as cards, a Result box on Done-only steps,
   and a verdict easy to miss next to the review page's bar. Decided by the
   operator to fix here rather than in a follow-up spec.
+- 2026-12-11 — Found on the phone check of phase 3: after `/spec-land` the
+  review server resolved the spec from the base branch's copy, so phase 3's
+  steps and verdict, offered by the agent page from the worktree, were
+  refused. The server now prefers the spec's own worktree copy.
+- 2026-12-11 — Phase 3's phone check: Sending, the cards and the pinned bar
+  were seen working. Two more defects found and fixed: the receipt sat in the
+  live body and was swapped away before it could be read, and the verdict bar
+  was drawn while the turn's current item was the steps, so the project
+  refused the verdict unseen. Pressing Done waits on the resolver fix
+  reaching the review server, which runs the primary checkout's copy.
+- 2026-12-11 — Follow-up surfaced: the agent page should offer only the
+  turn's current item, as the project accepts only that one.

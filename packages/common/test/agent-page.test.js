@@ -482,3 +482,111 @@ test('a press is not swallowed as a repeat of an old press of a rewritten step',
   const again = steps.addStepEntry(res.store, guide, { phase: 2, step: 1, kind: 'done' }, { at: iso() })
   assert.strictEqual(again.repeat, true)
 })
+
+// ── phase 3: feedback, cards, verdict bar ───────────────────────────────────
+
+function phase3Page() {
+  const needs = {
+    ok: true,
+    unreadable: [],
+    needs: [
+      { kind: 'review', id: 'review', since: iso(-2000), phase: 2, totals: { files: 5, additions: 60, deletions: 79 } },
+      { kind: 'step', id: 'step:2.1', since: iso(-2000), phase: { n: 2, title: 'T' }, step: { n: 1, text: 'Run it', scripts: [{ lang: 'sh', body: 'echo hi', result: 'hi' }], wantsResult: false }, proof: null, entries: [], done: false },
+      { kind: 'step', id: 'step:2.2', since: iso(-2000), phase: { n: 2, title: 'T' }, step: { n: 2, text: 'Press Commit', where: 'phone', scripts: [], wantsResult: true, result: 'the page says Sent' }, proof: null, entries: [], done: false },
+    ],
+  }
+  return ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent({ state: 'waiting' }), needs, action: './x', passId: 'hub-1' })
+}
+const sectionOf = (html, id) => html.slice(html.indexOf(`data-live="need:${id}"`), html.indexOf('</section>', html.indexOf(`data-live="need:${id}"`)))
+
+test('sending: every form on the page shows Sending at once', () => {
+  const html = phase3Page()
+  const forms = (html.match(/<form\b/g) || []).length
+  assert.ok(forms > 0)
+  assert.strictEqual((html.match(/<form\b[^>]*data-sending/g) || []).length, forms)
+  assert.ok(html.includes(ap.SENDING_JS))
+  assert.match(ap.SENDING_JS, /Sending\\u2026/)
+  assert.match(ap.SENDING_JS, /classList\.add\('sending'\)/)
+})
+
+test('cards: one card per need, its kind, place and since in one header line', () => {
+  const html = phase3Page()
+  assert.strictEqual((html.match(/class="need card /g) || []).length, 3)
+  assert.match(html, /<div class="need-h"><span class="chip needs">Review<\/span><span class="small">Phase 2 · 5 files, \+60 −79<\/span><span class="small muted push">since /)
+  assert.match(html, /<div class="need-h"><span class="chip needs">Step<\/span><span class="small">Phase 2, step 2<\/span>/)
+})
+
+test('a step with no script offers only Done and Didn\'t work, its good result as text', () => {
+  const bare = sectionOf(phase3Page(), 'step:2.2')
+  assert.doesNotMatch(bare, /Paste what it printed/)
+  assert.doesNotMatch(bare, /Send result/)
+  assert.match(bare, /A good result<\/span><div>the page says Sent/)
+  assert.match(bare, /name="kind" value="done"/)
+  assert.match(bare, />Didn’t work</)
+})
+
+test('stays as it was: a step with a script that wants its output keeps the Result box', () => {
+  const scripted = sectionOf(phase3Page(), 'step:2.1')
+  assert.match(scripted, /Paste what it printed/)
+})
+
+test('verdict bar: the review need draws the pinned bar, both verdicts equal', () => {
+  const html = phase3Page()
+  assert.match(html, /<footer class="vbar" data-live="verdict-bar"/)
+  assert.strictEqual((html.match(/<button class="v-commit" type="submit">/g) || []).length, 2)
+  assert.match(html, /✓ Commit &amp; Continue/)
+  assert.match(html, /\.agent \.vbar \{ position:sticky;bottom:0/)
+  // The card itself carries no verdict buttons any more.
+  assert.doesNotMatch(sectionOf(html, 'review'), /name="verdict"/)
+})
+
+test('verdict bar: stays silent with no review open', () => {
+  const html = ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent(), needs: { ok: true, needs: [], unreadable: [] } })
+  assert.doesNotMatch(html, /class="vbar"/)
+})
+
+test('an answer leaves the board cache alone, so the reload after it is not held', async () => {
+  const { agentPages } = require('../src/hub/server.js')
+  const { buildModel } = require('../src/hub/data.js')
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-ap3-')))
+  fs.mkdirSync(path.join(dir, 'agents'))
+  fs.writeFileSync(path.join(dir, 'agents', 's.json'), JSON.stringify({ session: 's', name: 'SKS 1', state: 'waiting', at: iso(-1000), cwd: '/repo-wt/alpha', repo: '/repo', spec: 'feat-alpha' }))
+  let invalidated = 0
+  const row = { project: 'proj', repo: '/repo', spec: 'feat-alpha', worktree: '/repo-wt/alpha', verb: 'build', text: '', sentence: '' }
+  const board = { get: async () => ({ value: { ok: true, data: { groups: { running: [row] } } }, at: Date.now() }), invalidate: () => (invalidated += 1) }
+  const forward = async () => ({ status: 200, type: 'application/json', body: '{"id":"x"}' })
+  try {
+    const pages = agentPages({ board, buildModel, reviewServerFor: () => ({ port: 1, token: 't' }), forward, repoOf: async () => '/repo', exec: async () => ({ ok: false }), stateDir: dir, readNeeds: async () => ({ ok: true, needs: [], unreadable: [] }) })
+    const out = await pages.send({ project: 'proj', name: 'SKS 1', form: new URLSearchParams('need=step&phase=2&step=1&kind=done') })
+    assert.strictEqual(out.ok, true, out.why)
+    assert.strictEqual(invalidated, 0)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a spec landed mid-flight is judged against its worktree\'s copy, not the base branch\'s', async () => {
+  const p = project()
+  // The branch moves on after the land: a phase only its worktree has.
+  fs.writeFileSync(path.join(p.spec.path, '03-more.md'), STEPS_PHASE.replace('# Phase 1 — Build it', '# Phase 3 — More').replace('Restart the worker', 'Only on the branch'))
+  fs.writeFileSync(path.join(p.spec.path, '01-build.md'), STEPS_PHASE.replace('🔄', '✅').replace('In progress', 'Done').replace(/- \[ \]/g, '- [x]'))
+  fs.writeFileSync(path.join(p.spec.path, '02-later.md'), LATER_PHASE.replace('⬜', '✅').replace('Not started', 'Done').replace(/- \[ \]/g, '- [x]'))
+  const s = await serve(p.dir, p.config)
+  try {
+    const out = await senderFor(p.dir, s.srv)({ project: 'proj', spec: 'feat-alpha', form: new URLSearchParams('need=step&phase=3&step=2&kind=done') })
+    assert.strictEqual(out.ok, true, out.why)
+    const e = steps.readSteps(p.out, 'feat-alpha').store.entries.find((x) => x.phase === 3)
+    assert.strictEqual(e.stepText, 'Only on the branch')
+  } finally {
+    await s.close()
+    p.cleanup()
+  }
+})
+
+test('a receipt sits outside every live section, so the first live read cannot swap it away', () => {
+  const html = ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent({ state: 'waiting' }), needs: { ok: true, needs: [], unreadable: [] }, receipt: { ok: false, why: 'phase 3 has no open step 99' } })
+  const at = html.indexOf('Not sent: phase 3 has no open step 99')
+  assert.ok(at > 0)
+  assert.ok(at < html.indexOf('data-live="agent-body"'), 'drawn before the live body')
+  assert.doesNotMatch(html.slice(html.lastIndexOf('<', at), at), /data-live/)
+})

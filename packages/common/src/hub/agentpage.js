@@ -101,12 +101,20 @@ function headerHtml({ agent, project, phase = null, specHref = null, now }) {
 function stepNeedHtml(need, action) {
   const page = require('../env/specpage.js')
   const p = need.phase
-  const label = need.proof ? `Phase ${p.n}, proof` : `Phase ${p.n}, step ${need.step.n}`
   if (need.done) {
     const title = need.proof ? need.proof.hypothesis || 'Proof' : need.step.text
     return `<p class="line"><span class="chip done">Done</span><span>${esc(title)}</span><span class="small muted">the agent ticks it on its next run</span></p>`
   }
-  let screen = need.proof ? page.proofScreen(p, need.proof, need.entries, action) : page.stepScreen(p, need.step, need.entries, action)
+  // A STEP WITH NO SCRIPT IS DONE OR NOT (phase 3): there is nothing it
+  // printed, so its good result is read, not pasted back. The Result box and
+  // Send result beside Done made three buttons out of one choice.
+  const bare = !need.proof && need.step.scripts.length === 0 && !need.step.message
+  const step = bare ? { ...need.step, wantsResult: false } : need.step
+  let screen = need.proof ? page.proofScreen(p, need.proof, need.entries, action) : page.stepScreen(p, step, need.entries, action)
+  if (bare && need.step.result) {
+    const good = `<div class="ex-g"><span class="t-label">A good result</span><div>${esc(need.step.result)}</div></div>`
+    screen = screen.replace(/(<form method="post")/, `${good}$1`)
+  }
   // Copy is shown on every tier: the agent page's script falls back where
   // `navigator.clipboard` is withheld, so the button is never hidden.
   screen = screen.replace(/ data-copy hidden>/g, ' data-copy>')
@@ -118,42 +126,65 @@ function stepNeedHtml(need, action) {
   screen = screen.replace(/>Something went wrong</g, '>Didn’t work<')
   // Each of its forms posts to this page, which forwards it to the step
   // route; the hidden field says which kind of need it answers.
-  screen = screen.replace(/(<form\b[^>]*>)/g, '$1<input type="hidden" name="need" value="step">')
-  return `<div class="line"><span class="t-label">${esc(label)}</span></div>${screen}`
+  screen = screen.replace(/<form\b([^>]*)>/g, '<form$1 data-sending><input type="hidden" name="need" value="step">')
+  return screen
 }
 
 /** A question, answered on its own form so answering it leaves the rest. Pure. */
 function questionNeedHtml(need, action) {
   const page = require('../env/specpage.js')
-  return `<form class="qs stack g16" method="post" action="${esc(action)}"><input type="hidden" name="need" value="question">${page.openQuestionHtml(need.question)}<button class="btn pri full" type="submit">Send</button></form>`
+  return `<form class="qs stack g16" method="post" action="${esc(action)}" data-sending><input type="hidden" name="need" value="question">${page.openQuestionHtml(need.question)}<button class="btn pri full" type="submit">Send</button></form>`
 }
 
 /** A review waiting on a verdict: its counts, the verdicts, and the diff. Pure. */
-function reviewNeedHtml(need, { action, diffHref, passId }) {
-  const t = need.totals
-  const counts = t ? `${t.files} ${t.files === 1 ? 'file' : 'files'}, +${t.additions} −${t.deletions}` : 'counts not recorded'
-  const verdict = (value, label, cls) =>
-    `<form method="post" action="${esc(action)}"><input type="hidden" name="need" value="review"><input type="hidden" name="verdict" value="${value}">` +
-    `<input type="hidden" name="phase" value="${esc(need.phase ?? '')}"><input type="hidden" name="passId" value="${esc(passId)}">` +
-    `<button class="btn ${cls} full" type="submit">${label}</button></form>`
+const countsOf = (t) => (t ? `${t.files} ${t.files === 1 ? 'file' : 'files'}, +${t.additions} \u2212${t.deletions}` : 'counts not recorded')
+
+function reviewNeedHtml(need, { diffHref }) {
   return [
-    `<div class="line"><span class="chip needs">Review</span><span class="small muted">phase ${esc(need.phase ?? '?')} · ${esc(counts)}</span></div>`,
-    '<h2 class="t-head">The phase is built and waits on your verdict</h2>',
-    `<div class="stack g8">${verdict('commit', 'Commit', 'pri')}${verdict('commit-continue', 'Commit &amp; Continue', '')}</div>`,
-    diffHref ? `<p><a class="btn quiet" href="${esc(diffHref)}">Open the diff</a> <span class="small muted">to read it, comment, or ask for changes</span></p>` : '',
+    `<p>Phase ${esc(need.phase ?? '?')} is built and waits on your verdict, in the bar at the bottom of the screen.</p>`,
+    diffHref ? `<p><a class="btn" href="${esc(diffHref)}">Open the diff</a> <span class="small muted">to read it, comment, or ask for changes</span></p>` : '',
   ].join('')
+}
+
+/**
+ * The verdict bar (phase 3): the review page's, pinned to the bottom of the
+ * screen while a review is open, so the verdict cannot scroll away. Both
+ * committing verdicts are equal: neither is the quiet one. Pure.
+ */
+function verdictBarHtml(need, { action, passId }) {
+  const verdict = (value, label) =>
+    `<form method="post" action="${esc(action)}" data-sending><input type="hidden" name="need" value="review"><input type="hidden" name="verdict" value="${value}">` +
+    `<input type="hidden" name="phase" value="${esc(need.phase ?? '')}"><input type="hidden" name="passId" value="${esc(passId)}">` +
+    `<button class="v-commit" type="submit">${label}</button></form>`
+  return (
+    `<footer class="vbar" data-live="verdict-bar" role="group" aria-label="Your verdict"><span class="vbar-t">Your verdict · phase ${esc(need.phase ?? '?')} · ${esc(countsOf(need.totals))}</span>` +
+    `<div class="vbar-b">${verdict('commit', '\u2713 Commit')}${verdict('commit-continue', '\u2713 Commit &amp; Continue')}</div></footer>`
+  )
 }
 
 const SINCE = (need, now) => (need.since ? `<span class="small muted">since ${esc(sinceWords(need.since, now))}</span>` : '')
 
 /** Every open need, oldest first, each its own live section. Pure. */
+/** A need's card header: its kind, what it is, and since when. Pure. */
+function cardHead(n, now) {
+  let kind
+  let title
+  if (n.kind === 'question') [kind, title] = ['Question', '']
+  else if (n.kind === 'review') [kind, title] = ['Review', `Phase ${n.phase ?? '?'} \u00b7 ${countsOf(n.totals)}`]
+  else if (n.proof) [kind, title] = ['Proof', `Phase ${n.phase.n}`]
+  else [kind, title] = [n.done ? 'Done' : 'Step', `Phase ${n.phase.n}, step ${n.step.n}`]
+  const chip = n.done ? 'done' : 'needs'
+  return `<div class="need-h"><span class="chip ${chip}">${esc(kind)}</span>${title ? `<span class="small">${esc(title)}</span>` : ''}${SINCE(n, now).replace('class="small muted"', 'class="small muted push"')}</div>`
+}
+
+/** Every open need, oldest first, each its own card and live section. Pure. */
 function needsHtml(needs, { action, diffHref, passId, now }) {
   return needs
     .map((n) => {
-      const body =
-        n.kind === 'question' ? questionNeedHtml(n, action) : n.kind === 'review' ? reviewNeedHtml(n, { action, diffHref, passId }) : stepNeedHtml(n, action)
-      const head = n.kind === 'question' ? '' : `<div class="line">${SINCE(n, now)}</div>`
-      return `<section class="need stack g16" data-live="need:${esc(n.id)}" data-need="${esc(n.kind)}" data-need-id="${esc(n.id)}">${head}${body}</section>`
+      const body = n.kind === 'question' ? questionNeedHtml(n, action) : n.kind === 'review' ? reviewNeedHtml(n, { diffHref }) : stepNeedHtml(n, action)
+      // A question's own renderer already says what it is and when.
+      const head = n.kind === 'question' ? '' : cardHead(n, now)
+      return `<section class="need card stack g16${n.done ? ' folded' : ''}" data-live="need:${esc(n.id)}" data-need="${esc(n.kind)}" data-need-id="${esc(n.id)}">${head}${body}</section>`
     })
     .join('')
 }
@@ -204,6 +235,44 @@ const AGENT_COPY_JS = `(function () {
 })()`
 
 /**
+ * SENDING, AT ONCE (phase 3). A press waits on the hub and the project before
+ * the page comes back, and nothing on screen said so: the reader pressed again
+ * or gave up. Every form here marks its button `Sending…`, disables its
+ * buttons and fades its card the moment it is sent. The page that comes back
+ * says Sent, or why not. With script off the form still posts.
+ */
+const SENDING_JS = `(function () {
+  document.addEventListener('submit', function (e) {
+    var f = e.target
+    if (!f || !f.hasAttribute || !f.hasAttribute('data-sending')) return
+    if (f.getAttribute('data-sent')) { e.preventDefault(); return }
+    f.setAttribute('data-sent', '1')
+    var b = e.submitter
+    if (b) b.textContent = 'Sending\\u2026'
+    var card = f.closest('.need, .vbar')
+    if (card) card.classList.add('sending')
+    setTimeout(function () { f.querySelectorAll('button').forEach(function (x) { x.disabled = true }) }, 0)
+  }, true)
+})()`
+
+// The agent page's own pieces, on the spec page's tokens: a card per need,
+// and the review page's verdict bar, pinned.
+const AGENT_CSS = `
+.agent .need.card { border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--sunken) }
+.agent .need.folded { padding:10px 14px }
+.agent .need-h { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
+.agent .need-h .push { margin-left:auto }
+.agent .sending { opacity:.55;pointer-events:none }
+.agent .vbar.sending { opacity:1 }
+.agent .vbar.sending .vbar-b { opacity:.55 }
+.agent .vbar { position:sticky;bottom:0;z-index:10;margin:8px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--ground) }
+.agent .vbar-t { display:block;font-size:13px;color:var(--muted);margin-bottom:8px }
+.agent .vbar-b { display:grid;grid-template-columns:1fr 1fr;gap:8px }
+.agent .vbar-b form { margin:0 }
+.agent .v-commit { width:100%;min-height:48px;border-radius:10px;border:0;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer }
+`
+
+/**
  * The whole page. Pure but for the stylesheet, read once by the spec page.
  *
  *   agent      as `joinAgents` and `joinUsage` give it, or null
@@ -223,13 +292,16 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
   } else {
     parts.push(headerHtml({ agent, project, phase, specHref, now }))
     const body = []
-    if (receipt) {
-      body.push(
-        receipt.ok
-          ? `<p class="state" role="status" data-live="receipt">Sent. ${esc(receipt.what)}</p>`
-          : `<p class="state fail" role="alert" data-live="receipt">Not sent: ${esc(receipt.why)}</p>`,
-      )
-    }
+    // THE RECEIPT IS NOT LIVE, and sits outside the live body. It is said
+    // once, on the page a press comes back to; the live client re-reads the
+    // page as soon as it connects, and that read no longer carries it, so
+    // inside the body it was swapped away before anyone could read it.
+    const said = !receipt
+      ? ''
+      : receipt.ok
+        ? `<p class="state receipt" role="status">Sent. ${esc(receipt.what)}</p>`
+        : `<p class="state fail receipt" role="alert">Not sent: ${esc(receipt.why)}</p>`
+    if (said) parts.push(`<div class="pad">${said}</div>`)
     if (agent.state === 'gone') {
       // A GONE AGENT NEVER READS AS CURRENT: no needs, no activity, only that
       // it is gone and how to bring the work back.
@@ -245,6 +317,8 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
       const n = needs.needs.length
       body.push(`<h2 class="t-head" data-live="needs-count">${n === 1 ? 'It needs one thing from you' : `It needs ${n} things from you, oldest first`}</h2>`)
       body.push(needsHtml(needs.needs, { action, diffHref, passId, now }))
+      const review = needs.needs.find((n) => n.kind === 'review')
+      if (review) body.push(verdictBarHtml(review, { action, passId }))
     } else {
       const line = activityLine(agent)
       body.push(
@@ -270,12 +344,14 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<style>${specCss()}</style>
+<style>${specCss()}
+${AGENT_CSS}</style>
 </head>
 <body class="hub spec agent">
 <p class="small pad"><a href="${esc(hubHref)}?view=agents">← Agents</a></p>
 ${parts.join('\n')}
 <script>${AGENT_COPY_JS}</script>
+<script>${SENDING_JS}</script>
 ${liveScript({ events: `${hubHref}_events` })}
 </body>
 </html>
@@ -425,6 +501,8 @@ module.exports = {
   headerHtml,
   stepNeedHtml,
   needsHtml,
+  verdictBarHtml,
+  SENDING_JS,
   renderAgentPage,
   requestFor,
   createNeedSender,

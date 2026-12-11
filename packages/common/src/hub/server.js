@@ -1025,7 +1025,10 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     const agent = ap.findAgent(model, project, name)
     const out = !agent || !agent.spec ? { ok: false, why: `${name} is not on a spec in ${project}, so there is nothing to answer` } : await sendNeed({ project, spec: agent.spec, form })
     receipts.set(`${project}/${name}`, { ...out, atMs: Date.now() })
-    if (out.ok && board.invalidate) board.invalidate()
+    // THE BOARD IS NOT THROWN AWAY HERE (phase 3). This page reads it only to
+    // find the agent's project, which an answer does not change, and a fresh
+    // read across every project is what held the reload for tens of seconds.
+    // The needs, which an answer does change, are read afresh on every load.
     return out
   }
   return { page, send }

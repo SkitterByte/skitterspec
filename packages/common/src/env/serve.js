@@ -1599,10 +1599,27 @@ function serverHooks(dir, config) {
 
   const resolveOne = (folder) => {
     try {
-      return resolveSpec(folder, dir, config, {
+      const found = resolveSpec(folder, dir, config, {
         searchDirs: [...liveWorktreePaths(trimmedGit)],
         specless: specless(),
       })
+      // ITS OWN WORKTREE'S COPY WINS (feat-agent-feed). The primary checkout
+      // is searched first, so once a spec has landed mid-flight (`/spec-land`)
+      // the base branch's copy was read here: steps and verdicts were judged
+      // against a phase list the branch had moved on from, and the agent
+      // page, which reads the worktree like every engine command does, offered
+      // what this server then refused. A worktree that does not hold the
+      // folder keeps the first answer.
+      const wt = found && found.worktreePath
+      if (wt && path.resolve(wt) !== path.resolve(dir) && found.path && !path.resolve(found.path).startsWith(path.resolve(wt) + path.sep)) {
+        try {
+          const own = resolveSpec(folder, dir, config, { searchDirs: [...liveWorktreePaths(trimmedGit)], preferDirs: [wt], specless: specless() })
+          if (own && own.path && path.resolve(own.path).startsWith(path.resolve(wt) + path.sep)) return own
+        } catch {
+          // cannot tell: keep what was found
+        }
+      }
+      return found
     } catch {
       return null
     }
