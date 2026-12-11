@@ -356,4 +356,45 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .vd.read svg, .dnr svg { width:15px;height:15px;flex:none;margin-top:3px }
 /* Framed in the hub, the hub's header already names the spec. */
 .framed .spec-head { display:none }
+/* The thread (feat-hub-thread): one stream, one reply box. Kept inside the
+   turn section so the spec page loads it with the rest. */
+.spec .tag { font:12px/18px var(--mono);border:1px solid var(--edge);border-radius:5px;padding:0 6px;white-space:nowrap }
+.msg { display:flex;flex-direction:column;gap:8px;max-width:720px }
+.msg .who { display:flex;gap:8px;align-items:center }
+.msg .prose { font-size:15px;line-height:23px }
+.msg .prose p+p { margin-top:8px }
+.msg .prose.chg { background:var(--accent-tint);border-radius:8px;padding:10px 12px }
+.msg .rep { border:1px solid var(--line);border-radius:8px;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px }
+.msg.you { align-self:flex-end;align-items:flex-end;max-width:min(560px,90%) }
+.msg.you .bub { background:var(--accent-tint);border-radius:12px 12px 4px 12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere }
+.msg.you .note p+p { margin-top:6px }
+.rcpt { text-align:right }
+.fold summary { display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-size:14px;color:var(--muted);padding:6px 0 }
+.fold summary::-webkit-details-marker { display:none }
+.fold summary svg { width:14px;height:14px;color:var(--done);flex:none }
+.fold summary .show { color:var(--accent);margin-left:4px }
+.fold[open] summary .show { display:none }
+.fl { display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:13px;min-width:0 }
+.fl > span:nth-child(2) { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0 }
+.ask { display:flex;flex-direction:column;gap:8px;max-width:720px }
+.ask-h { font-size:16px;line-height:22px;font-weight:600 }
+.nxt { display:flex;gap:10px;align-items:baseline;font-size:14px;color:var(--muted);padding:8px 0;border-top:1px solid var(--line) }
+.nxt b { color:var(--ink);font-weight:600 }
+.rfoot { position:sticky;bottom:0;background:var(--ground);padding:8px 16px 16px;max-width:760px;margin:0 auto }
+.rbox { border:1px solid var(--edge);border-radius:10px;background:var(--ground);display:flex;flex-direction:column }
+.rbox .rb-l { padding:10px 12px 0;color:var(--muted) }
+.rbox .chips { display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0 }
+.opt-chip { min-height:32px;padding:5px 12px;border-radius:6px;border:1px solid var(--edge);background:none;color:var(--ink);font:inherit;font-size:13px;cursor:pointer }
+.opt-chip[aria-pressed="true"] { background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600 }
+.rbox .rb-t { border:0;background:none;color:var(--ink);font:inherit;padding:10px 12px;resize:vertical;min-height:48px }
+.rbox .rb-t:focus { outline:none }
+.rbox:focus-within { border-color:var(--accent) }
+.rbox .rb-f { display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 12px }
+.rbox .send { min-height:36px;padding:6px 14px }
+@media (max-width: 760px) {
+  .opt-chip { min-height:44px;font-size:15px }
+  .rbox { border-radius:12px }
+  .rbox .rb-t { font-size:16px }
+  .rbox .send { min-height:44px }
+}
 /* ── end Your turn ── */

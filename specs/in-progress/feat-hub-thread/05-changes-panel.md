@@ -17,5 +17,6 @@ github_issue_id: "#572"
 - [ ] Line notes made in the panel ride with the Request changes reply (decision 8)
 - [ ] Layout: thread and panel share the width about 1 : 1.5; in the hub the list hides while it is open (the framed page tells the hub)
 - [ ] The report table's Changes row opens the panel
+- [ ] Drop the diff page's own verdict bar where it is the panel: the verdict is the reply box's chips
 - [ ] Add `thread-changes.test.js`: button on every turn, counts, bookkeeping folded, line notes sent with Request changes, escaping of file names and diff text
 - [ ] Run `pnpm build` and `pnpm test` — green before the phase is done.

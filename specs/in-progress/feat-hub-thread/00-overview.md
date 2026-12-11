@@ -146,7 +146,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Thread log, thread render and the reply box for questions and verdicts | ⬜ | [01-thread-and-reply.md](01-thread-and-reply.md) |
+| 1 | Thread log, thread render and the reply box for questions and verdicts | ✅ | [01-thread-and-reply.md](01-thread-and-reply.md) |
 | 2 | Receipts, the stall box and queued messages | ⬜ | [02-receipts.md](02-receipts.md) |
 | 3 | Step cards that can fail, with pasted output | ⬜ | [03-steps.md](03-steps.md) |
 | 4 | Screenshots as attachments | ⬜ | [04-screenshots.md](04-screenshots.md) |
@@ -162,3 +162,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-11 — Spec created from the hub-thread design handoff (kept in
   `design/`). Rule 10 (one fixed agent name) replaced by decision 5.
+- 2026-12-11 — Phase 1: the TurnBar and numbered later items went with the
+  old turn view, ahead of phases 3 and 6. The diff page keeps its verdict
+  bar until phase 5 makes it the changes panel.

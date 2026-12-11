@@ -813,22 +813,25 @@ function pickTurnTab(asked) {
   return ABOUT_TABS.includes(asked) ? asked : 'turn'
 }
 
-/** The strip while a turn is posted: the turn, then About's four. Pure. */
+/**
+ * The strip while a turn is posted: the thread, then "About this spec" and its
+ * four record views. No counts (feat-hub-thread rule 6): later items depend
+ * on answers, so "2 of 3" promised a plan the page cannot keep. Pure.
+ */
 function turnTabsHtml(active, turn, { hrefFor = (t) => `?tab=${t}` } = {}) {
-  const at = turnPlace(turn)
-  const first = `<a class="tab${active === 'turn' ? ' on' : ''}" href="${esc(hrefFor('turn'))}"${active === 'turn' ? ' aria-current="page"' : ''}>Your turn${at ? `<b>${at.n} of ${at.of}</b>` : ''}</a>`
+  const first = `<a class="tab${active === 'turn' ? ' on' : ''}" href="${esc(hrefFor('turn'))}"${active === 'turn' ? ' aria-current="page"' : ''}>Thread</a>`
   const rest = ABOUT_TABS.map((t, k) => {
     const cls = ['tab', t === active ? 'on' : '', k === 0 ? 'gap' : ''].filter(Boolean).join(' ')
     return `<a class="${cls}" href="${esc(hrefFor(t))}"${t === active ? ' aria-current="page"' : ''}>${ABOUT_LABELS[t]}</a>`
   })
-  return `<nav class="spec-tabs" aria-label="Spec sections">${first}${rest.join('')}</nav>`
+  return `<nav class="spec-tabs" aria-label="Spec sections">${first}<span class="about-l small muted gap">About this spec</span>${rest.join('').replace(' gap"', '"')}</nav>`
 }
 
-/** BackToTurn: the bar on every About view that leads back to the current item. Pure. */
+/** BackToTurn: the bar on every About view that leads back to the thread. Pure. */
 function backToTurnHtml(turn, { href = '?tab=turn' } = {}) {
   const at = turnPlace(turn)
   if (!at) return ''
-  return `<div class="back2">It’s your turn on this spec: ${at.n} of ${at.of}, ${esc(at.item.title)}<a href="${esc(href)}">Go back</a></div>`
+  return `<div class="back2">Waiting on you: ${esc(at.item.title)}<a href="${esc(href)}">Back to the thread</a></div>`
 }
 
 function paragraphs(text) {
@@ -836,32 +839,6 @@ function paragraphs(text) {
     .split(/\n\s*\n/)
     .map((p) => `<p>${inline(p.trim()).replace(/\n/g, '<br>')}</p>`)
     .join('')
-}
-
-function agentMessageHtml(turn) {
-  const by = turn.by || 'The agent'
-  return (
-    `<div class="agm"><span class="chip">${esc(by)}</span><div>${paragraphs(turn.message || '')}` +
-    `<p class="small muted">Turn ${esc(turn.turn || 1)}, posted ${esc(when(turn.posted))}</p></div></div>`
-  )
-}
-
-// While an answer is in flight the item it answers reads Sent, the agent gets
-// its own blue segment after it, and every later item "May change" (`TWait`).
-function turnBarHtml(turn, status = null) {
-  const waiting = inFlight(status)
-  const items = turn.items
-    .map((i, k) => {
-      const sent = waiting && i.state === 'current'
-      const cls = i.state === 'done' || sent ? 'dn' : i.state === 'current' ? 'on' : ''
-      const sub = sent ? 'Sent' : i.state === 'done' ? 'Done' : waiting ? 'May change' : esc(i.title)
-      const li = `<li class="${cls}"${i.state === 'current' && !sent ? ' aria-current="step"' : ''}>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}${i.new && !waiting ? '<span class="new">New</span>' : ''}<span>${sub}</span></li>`
-      if (!sent) return li
-      const said = status.state === 'not-picked-up' ? 'Not picked up' : 'Reading your answer'
-      return li + `<li class="wt2" aria-current="step">${esc(turn.by || 'The agent')}<span>${said}</span></li>`
-    })
-    .join('')
-  return `<ol class="stp" aria-label="This turn">${items}</ol>`
 }
 
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>'
@@ -880,14 +857,10 @@ function shortWhen(at, now = Date.now()) {
 }
 
 // What was done, then what you gave and when, on a line of its own.
-function doneItemHtml(i, k) {
+function doneItemHtml(i) {
   const a = i.answer
   const said = [a && a.text ? esc(a.text) : '', a && a.at ? esc(shortWhen(a.at)) : ''].filter(Boolean).join(' · ')
-  return `<div class="dnr">${TICK}<div><span>${k + 1} ${esc(i.title)}</span>${said ? `<span class="small muted">${said}</span>` : ''}</div></div>`
-}
-
-function laterItemHtml(i, k, mayChange = false) {
-  return `<div class="lat"><b>${k + 1} ${TYPE_WORDS[i.type] || esc(i.type)}</b>${esc(i.title)}<span>${mayChange ? 'may change' : `after step ${k}`}</span></div>`
+  return `<div class="dnr">${TICK}<div><span>${esc(i.title)}</span>${said ? `<span class="small muted">${said}</span>` : ''}</div></div>`
 }
 
 /** How long, as the Waiting box says it: `40s`, `3m`, `2h`. Pure. */
@@ -932,39 +905,6 @@ function waitingHtml(turn, status, { spec, unread = null, now = Date.now() } = {
   const head = amber ? `${WARN}Sent, but not picked up` : `<span class="live"></span>Waiting for ${esc(by)}`
   const sig = `${turn.turn || ''}|${status.state}`
   return `<section class="wt${amber ? ' amb' : ''}" role="status" data-poll="${esc(encodeURIComponent(spec))}/turn" data-sig="${esc(sig)}"><h2>${head}</h2>${parts.join('')}</section>`
-}
-
-// The agent's reply to the last item: one line when nothing changed
-// (`TTurn2`), the reply on top when the plan did (`TChanged`).
-function replyHtml(turn) {
-  const r = turn.reply
-  if (!r || !r.text) return ''
-  const by = esc(turn.by || 'The agent')
-  if (r.changed) return `<div class="chg"><b>${by} replied, and changed the plan.</b> ${inline(r.text)}<p class="small muted">${esc(when(r.at))}</p></div>`
-  return `<div class="vd read">${TICK}<div><b>${by} has your answer.</b> ${inline(r.text)} <span class="small muted">${esc(when(r.at))}</span></div></div>`
-}
-
-// The turn is over (`TDone`): what was done, what the agent is doing, and
-// the next spec on this server that needs the reader.
-function turnDoneHtml(turn, { nextUp = null } = {}) {
-  const by = esc(turn.by || 'The agent')
-  const parts = ['<h2 class="t-head">That’s everything for now</h2>']
-  parts.push(`<p class="muted">${turn.reply && turn.reply.text ? `${inline(turn.reply.text)} ` : ''}${by} is carrying on with the work.</p>`)
-  turn.items.forEach((i, k) => {
-    if (i.state === 'done') parts.push(doneItemHtml(i, k))
-  })
-  if (nextUp) {
-    const more = nextUp.more ? `, then ${nextUp.more} more` : ''
-    parts.push(
-      '<section class="stack g8"><h2 class="t-head">Next for you</h2>' +
-        `<div class="list"><a class="row" href="${esc(encodeURIComponent(nextUp.spec))}"><div class="b"><strong class="mono">${esc(nextUp.spec)}</strong>` +
-        `<span><b>${esc(TYPE_WORDS[nextUp.type] || nextUp.type)}</b>${esc(more)}: ${esc(nextUp.title)}</span></div><span class="go" aria-hidden="true">›</span></a></div>` +
-        `<p><a class="btn pri" href="${esc(encodeURIComponent(nextUp.spec))}">Open it</a></p></section>`,
-    )
-  } else {
-    parts.push('<p class="small muted">Nothing else on this project is waiting on you.</p>')
-  }
-  return parts.join('')
 }
 
 // Every form in the current item comes back to the turn, not to the tab it
@@ -1016,47 +956,225 @@ function currentItemHtml(item, data) {
     .join('')
 }
 
+
+// ── the thread (feat-hub-thread) ─────────────────────────────────────────────
+//
+// THE SPEC PAGE IS A THREAD WITH ONE REPLY BOX. Oldest first: earlier turns
+// folded to one line, the latest agent message and its report, your replies
+// to it, the item waiting on you, one Next line, then the reply box. Every
+// answer goes through that box; a question's options and a review's verdicts
+// are chips in it.
+
+// The diff page's table of verdicts by button set, less `discuss`: a note
+// sent with no chip IS discuss (decision 3).
+const VERDICT_OFFERS = {
+  midrun: ['continue', 'changes'],
+  authoring: ['commit-start', 'commit', 'changes'],
+  refresh: ['commit', 'changes'],
+  nospec: ['commit-land', 'commit', 'changes'],
+  committing: ['commit', 'commit-continue', 'changes'],
+  fix: ['commit', 'changes'],
+  manual: ['commit', 'changes'],
+  snapshot: [],
+  final: ['complete', 'push', 'pr', 'changes'],
+}
+const CHIP_WORDS = {
+  commit: 'Commit',
+  'commit-continue': 'Commit & continue',
+  'commit-start': 'Commit & Start',
+  'commit-land': 'Commit & Land',
+  complete: 'Complete',
+  push: 'Push branch',
+  pr: 'Open PR',
+  continue: 'Continue',
+  changes: 'Request changes',
+  discuss: 'Discuss',
+}
+
+/** The verdicts a button set offers as chips. Pure. An unknown set is the committing one. */
+function verdictChips(set) {
+  return (VERDICT_OFFERS[set] || VERDICT_OFFERS.committing).slice()
+}
+
+/** A verdict's reader-facing name. Pure. */
+function verdictWord(v) {
+  return CHIP_WORDS[v] || String(v)
+}
+
+// The placeholder that follows a chip: what a note under it is for.
+const CHIP_PLACEHOLDER = { changes: 'What should change?' }
+
+/** The name the thread gives its agent: never "The agent" (rule 10). Pure. */
+function agentNameOf(data, turn) {
+  return (data && data.agentName) || (turn && turn.by) || 'Agent'
+}
+
+function agentTag(name, at) {
+  return `<div class="who"><span class="tag mono">${esc(name)}</span>${at ? `<span class="small muted">${esc(shortWhen(at))}</span>` : ''}</div>`
+}
+
 /**
- * The turn view. `turn` is one `openTurn` accepted; `data.status` is the
- * engine's `turnStatus`, `data.unread` its `unreadWords`, `data.nextUp` the
- * next spec that needs the reader. Pure. Four states:
- *
- * - **open** (`TTurn`, `TTurn2`, `TChanged`): the agent's message, or its
- *   reply once it has answered one, the bar, done lines, the current item
- *   open, later lines;
- * - **waiting** (`TWait`, `TNotPicked`): the answer is with the agent, so
- *   nothing is a form, later items "may change", and the page polls;
- * - **done** (`TDone`): nothing is current.
+ * One agent turn in the thread: its reply to your last answer, then its
+ * message, then (the latest turn only) its report table. Pure.
  */
-function turnPane(turn, data = {}) {
+function agentTurnHtml(e, name, { report = null } = {}) {
+  const parts = []
+  if (e.reply && e.reply.text) parts.push(`<div class="prose${e.reply.changed ? ' chg' : ''}">${e.reply.changed ? '<b>The plan changed.</b> ' : ''}${paragraphs(e.reply.text)}</div>`)
+  if (e.message) parts.push(`<div class="prose">${paragraphs(e.message)}</div>`)
+  if (report && Array.isArray(report.rows) && report.rows.length) parts.push(reportTable(report))
+  return `<article class="msg ag">${agentTag(e.by || name, e.at)}${parts.join('')}</article>`
+}
+
+/** One reply of yours: the chip in bold, then your note. Pure. */
+function yourReplyHtml(e) {
+  const chip = e.chip ? `<strong>${esc(e.chip)}</strong>` : ''
+  const note = e.note ? `<div class="note">${paragraphs(e.note)}</div>` : ''
+  const about = e.item && e.item.title ? `<span class="small muted">${esc(e.item.title)}</span>` : ''
+  return `<article class="msg you"><div class="bub">${chip}${note}</div><div class="rcpt small muted">${about ? `${about} · ` : ''}Sent ${esc(shortWhen(e.at))}</div></article>`
+}
+
+/** An earlier entry as one line, for the fold. Pure. */
+function foldedLineHtml(e, name) {
+  if (e.kind === 'turn') {
+    const first = String(e.message || (e.reply && e.reply.text) || '').split('\n')[0].slice(0, 160)
+    return `<div class="fl"><span class="tag mono">${esc(e.by || name)}</span><span>${esc(first)}</span><span class="small muted push">${esc(shortWhen(e.at))}</span></div>`
+  }
+  const what = [e.chip, e.note ? String(e.note).split('\n')[0].slice(0, 120) : null].filter(Boolean).join(' — ')
+  return `<div class="fl you"><span class="small muted">You</span><span>${esc(what)}</span><span class="small muted push">${esc(shortWhen(e.at))}</span></div>`
+}
+
+/**
+ * The thread's entries for this view: the log's, with the posted turn put in
+ * when the log has not got it (a turn posted before the log existed, or a
+ * line that failed to write). Pure.
+ */
+function threadEntries(turn, log) {
+  const entries = (log && Array.isArray(log.entries) ? log.entries : []).slice()
+  if (!turn) return entries
+  const has = entries.some((e) => e.kind === 'turn' && e.turn === turn.turn && (!turn.turn || e.turn !== null))
+  if (!has) {
+    entries.push({ kind: 'turn', at: turn.posted, turn: turn.turn, by: turn.by, message: turn.message, reply: turn.reply || null, next: turn.next || null, items: turn.items })
+    entries.sort((x, y) => String(x.at).localeCompare(String(y.at)))
+  }
+  return entries
+}
+
+/** The item waiting on you, drawn as the thread draws it. Pure. */
+function threadItemHtml(item, data) {
+  const r = item.ref || {}
+  if (item.type === 'question') {
+    if (!data.questions) return '<p class="state fail">The question store could not be read, so this question cannot be shown or answered here. Nothing was changed.</p>'
+    const q = data.questions.find((x) => x.id === r.question)
+    if (!q) return `<p class="state">The agent asked about ${esc(r.question)}, which is not in the question store. Answer it in the agent's tab.</p>`
+    return `<section class="ask" data-item="${esc(item.id)}"><h2 class="ask-h">${esc(q.text)}</h2>${q.detail ? `<div class="prose">${paragraphs(q.detail)}</div>` : ''}</section>`
+  }
+  if (item.type === 'review') {
+    const ph = r.phases || []
+    const which = ph.length > 1 ? `phases ${esc(ph.join(', '))}` : `phase ${esc(ph.join(''))}`
+    return (
+      `<section class="ask" data-item="${esc(item.id)}"><h2 class="ask-h">Your verdict on ${which}</h2>` +
+      `<p class="muted">Read the changes, then pick a verdict below. A note with no verdict asks ${esc(agentNameOf(data))} to talk it over. <a href="?tab=review">Open the changes</a></p></section>`
+    )
+  }
+  // Steps and proofs keep their own card until phase 3 moves them into the
+  // reply box; every form on it still comes back to the thread.
+  return `<section class="stack g16" data-item="${esc(item.id)}">${backToTurn(currentItemHtml(item, data))}</section>`
+}
+
+/** The chips a current item offers, `[{ value, label, placeholder }]`. Pure. */
+function chipsFor(item, data) {
+  if (item.type === 'question') {
+    const q = (data.questions || []).find((x) => x.id === (item.ref || {}).question)
+    return q ? q.options.map((o) => ({ value: o.value, label: o.label })) : []
+  }
+  if (item.type === 'review') return verdictChips(data.verdictSet).map((v) => ({ value: v, label: verdictWord(v), placeholder: CHIP_PLACEHOLDER[v] || null }))
+  return []
+}
+
+/** Does this item take its answer through the reply box yet? Pure. */
+const repliesHere = (item) => item.type === 'question' || item.type === 'review'
+
+/**
+ * The reply box (rule 1: the one way to answer). A form that works with
+ * script off: each chip is a submit button carrying its value, so a press
+ * sends that chip with whatever note is typed; Send sends the note alone.
+ * The page's script turns the chips into toggles, names the chip on Send,
+ * and sends on ⌘⏎. Pure.
+ */
+function replyBoxHtml(item, data) {
+  const name = agentNameOf(data)
+  const chips = chipsFor(item, data)
+  const chipHtml = chips
+    .map((c) => `<button class="opt-chip" type="submit" name="chip" value="${esc(c.value)}" aria-pressed="false"${c.placeholder ? ` data-ph="${esc(c.placeholder)}"` : ''}>${esc(c.label)}</button>`)
+    .join('')
+  const passId = data.passId ? `<input type="hidden" name="passId" value="${esc(data.passId)}">` : ''
+  return (
+    `<form class="rbox" method="post" action="${esc(data.replyAction || 'reply')}" data-reply>` +
+    `<input type="hidden" name="item" value="${esc(item.id)}">${passId}<input type="hidden" name="chip" value="" data-chip disabled>` +
+    `<label class="rb-l small" for="rb-note">Reply to ${esc(name)}</label>` +
+    (chipHtml ? `<div class="chips" role="group" aria-label="Options">${chipHtml}</div>` : '') +
+    `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="4000" placeholder="Add a note, or type any reply…" data-ph0="Add a note, or type any reply…"></textarea>` +
+    `<div class="rb-f"><span class="small muted push" data-kbd hidden>⌘⏎ sends</span><button class="btn pri send" type="submit" data-send>Send</button></div>` +
+    '</form>'
+  )
+}
+
+/**
+ * The thread view. `turn` is one `openTurn` accepted. `data` carries what the
+ * turn view always read (questions, guide, steps, the step action, status,
+ * unread) plus `thread` (the log as `readThread` gave it), `agentName`,
+ * `replyAction`, `verdictSet`, `report` (the latest report entry) and
+ * `passId`. Pure. Returns `{ body, foot }`: the reply box is the foot, drawn
+ * outside the live-swapped region so a half-typed note survives a swap.
+ */
+function threadPane(turn, data = {}) {
+  const name = agentNameOf(data, turn)
   const at = turnPlace(turn)
   const status = data.status || null
   const waiting = Boolean(at) && inFlight(status)
   const parts = []
   if (data.error) parts.push(`<p class="state fail" role="alert">${esc(data.error)}</p>`)
-  if (!at) return parts.join('') + turnDoneHtml(turn, data)
-  if (data.stepsCorrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
-  const reply = waiting ? '' : replyHtml(turn)
-  // The message leads until the agent has replied; after that the reply is
-  // its latest word, and the message stays one press away.
-  if (!reply) parts.push(agentMessageHtml(turn))
-  else if (turn.reply.changed) parts.push(reply)
-  parts.push(turnBarHtml(turn, waiting ? status : null))
-  turn.items.forEach((i, k) => {
-    if (i.state === 'done') parts.push(doneItemHtml(i, k))
-  })
-  if (reply && !turn.reply.changed) parts.push(reply)
-  if (waiting) {
-    parts.push(waitingHtml(turn, status, data))
-  } else {
-    // The bar already says where this is and whether it is new.
-    parts.push(`<section class="stack g16" aria-label="${at.n} of ${at.of}, ${esc(TYPE_WORDS[at.item.type] || at.item.type)}">${backToTurn(currentItemHtml(at.item, data))}</section>`)
+  const log = data.thread || { entries: [], unreadable: 0, skipped: 0 }
+  const entries = threadEntries(turn, log)
+  const { earlier, recent, earlierTurns } = require('./thread.js').foldThread(entries)
+  // FINISHED THINGS FOLD (rule 9): earlier turns, and this turn's done items.
+  const done = turn.items.filter((i) => i.state === 'done')
+  if (earlier.length || log.skipped) {
+    const bits = []
+    if (earlierTurns) bits.push(earlierTurns === 1 ? '1 earlier turn' : `${earlierTurns} earlier turns`)
+    if (log.skipped) bits.push(`${log.skipped} older ${log.skipped === 1 ? 'entry' : 'entries'} not shown`)
+    parts.push(`<details class="fold"><summary>${TICK}<span>${esc(bits.join(' · ') || 'Earlier')}</span><span class="show">Show</span></summary><div class="stack">${earlier.map((e) => foldedLineHtml(e, name)).join('')}</div></details>`)
   }
-  const later = turn.items.map((i, k) => (i.state === 'later' ? laterItemHtml(i, k, waiting) : '')).join('')
-  if (later) parts.push(`<div>${later}</div>`)
-  if (waiting) parts.push(`<p class="small muted">You can leave this page. The spec goes back to Needs you when ${esc(turn.by || 'the agent')} replies.</p>`)
-  if (reply) parts.push(`<details><summary>${esc(turn.by || 'The agent')}’s message</summary>${agentMessageHtml(turn)}</details>`)
-  return parts.join('')
+  if (log.unreadable) parts.push(`<p class="small muted">${log.unreadable === 1 ? '1 entry' : `${log.unreadable} entries`} of this thread could not be read.</p>`)
+  const lastTurnAt = recent.length && recent[0].kind === 'turn' ? recent[0] : null
+  // The report belongs to the latest turn when it was written for it: after
+  // the turn before it was posted.
+  const prevAt = earlier.filter((e) => e.kind === 'turn').map((e) => e.at).pop() || ''
+  const report = data.report && String(data.report.at || '') > String(prevAt) ? data.report : null
+  for (const e of recent) {
+    if (e.kind === 'turn') parts.push(agentTurnHtml(e, name, { report: e === lastTurnAt ? report : null }))
+    else parts.push(yourReplyHtml(e))
+  }
+  if (done.length) parts.push(`<div class="dn-list">${done.map(doneItemHtml).join('')}</div>`)
+  if (!at) {
+    parts.push(`<p class="muted">Nothing is waiting on you. ${esc(name)} is carrying on with the work.</p>`)
+    if (data.nextUp) parts.push(`<p class="small"><a href="${esc(encodeURIComponent(data.nextUp.spec))}">Next for you: ${esc(data.nextUp.spec)} — ${esc(data.nextUp.title)}</a></p>`)
+    return { body: parts.join(''), foot: '' }
+  }
+  if (data.stepsCorrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
+  if (waiting) parts.push(waitingHtml(turn, status, { ...data, agentName: name }))
+  else parts.push(threadItemHtml(at.item, { ...data, agentName: name }))
+  // ONLY NOW AND NEXT (rule 6): one line, the agent's, and nothing at all
+  // when it gave none.
+  if (turn.next) parts.push(`<p class="nxt"><b>Next</b><span>${esc(turn.next)}</span></p>`)
+  const foot = !waiting && repliesHere(at.item) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
+  return { body: parts.join(''), foot }
+}
+
+/** The turn view as one string: the thread, then its reply box. Pure. */
+function turnPane(turn, data = {}) {
+  const t = threadPane(turn, data)
+  return t.body + t.foot
 }
 
 // THE ONLY SCRIPT THE TURN ADDS (decision 5), and only while an answer is in
@@ -1082,6 +1200,44 @@ const TURN_SCRIPT = `<script>
       if (now !== sig) location.reload()
     }, function () { if (refresh) refresh.hidden = false })
   }, 3000)
+})()
+</script>`
+
+// THE REPLY BOX'S SCRIPT (feat-hub-thread). None of it is needed: with script
+// off a chip is a submit button. With it, a chip toggles (single-select, a
+// second press turns it off), Send names what it sends, is off with nothing
+// to send, the placeholder follows the chip, and Cmd/Ctrl+Enter sends.
+const REPLY_SCRIPT = `<script>
+(function () {
+  var f = document.querySelector('form[data-reply]')
+  if (!f) return
+  var hidden = f.querySelector('[data-chip]')
+  var send = f.querySelector('[data-send]')
+  var box = f.querySelector('textarea')
+  var kbd = f.querySelector('[data-kbd]')
+  var chips = f.querySelectorAll('.opt-chip')
+  var picked = null
+  hidden.disabled = false
+  if (kbd) kbd.hidden = false
+  function draw() {
+    chips.forEach(function (c) { c.setAttribute('aria-pressed', c === picked ? 'true' : 'false') })
+    hidden.value = picked ? picked.value : ''
+    var label = picked ? picked.textContent : ''
+    send.textContent = label ? 'Send \u201c' + label + '\u201d' : 'Send'
+    send.disabled = !picked && !box.value.trim()
+    box.placeholder = (picked && picked.getAttribute('data-ph')) || box.getAttribute('data-ph0')
+  }
+  chips.forEach(function (c) {
+    c.type = 'button'
+    c.removeAttribute('name')
+    c.addEventListener('click', function () { picked = picked === c ? null : c; draw() })
+  })
+  box.addEventListener('input', draw)
+  box.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !send.disabled) { e.preventDefault(); f.requestSubmit ? f.requestSubmit(send) : f.submit() }
+  })
+  f.addEventListener('submit', function () { send.disabled = true })
+  draw()
 })()
 </script>`
 
@@ -1178,8 +1334,8 @@ function agentLinkHtml(agent, href = null) {
  * the tab strip, and `lead` sits above the body (BackToTurn), while a turn is
  * posted.
  */
-function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null, usage = '', strip = null, lead = '' }) {
-  const title = `${tab === 'turn' ? 'Your turn' : strip ? ABOUT_LABELS[tab] : LABELS[tab]} · ${spec}`
+function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, openSteps = 0, sub = '', tabHref = null, usage = '', strip = null, lead = '', foot = '' }) {
+  const title = `${tab === 'turn' ? 'Thread' : strip ? ABOUT_LABELS[tab] : LABELS[tab]} · ${spec}`
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1197,7 +1353,7 @@ ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 ${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}>
 ${lead}${body}
-</main>${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${tab === 'turn' && /data-poll=/.test(body) ? '\n' + TURN_SCRIPT : ''}
+</main>${foot ? `\n<div class="rfoot">${foot}</div>` : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' && /data-poll=/.test(body) ? '\n' + TURN_SCRIPT : ''}
 ${liveScript({ spec })}
 </body>
 </html>
@@ -1246,6 +1402,9 @@ module.exports = {
   turnTabsHtml,
   backToTurnHtml,
   turnPane,
+  threadPane,
+  verdictChips,
+  verdictWord,
   turnCss,
   forWords,
   shortWhen,

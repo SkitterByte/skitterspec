@@ -20,6 +20,7 @@ skitterspec spec-env turn post <spec> --file <turn.json> --json
 ```json
 { "message": "Phase 5 is built, but I can't finish it without you. I need the resource group first, then two checks on Demo, then the review.",
   "by": "LSC 1",
+  "next": "Phase 6, the relay, once the review is in",
   "items": [
     { "type": "question", "title": "Which resource group?", "ref": { "question": "q3" } },
     { "type": "steps", "title": "Run two checks on Demo", "ref": { "phase": 5, "step": [1, 2] } },
@@ -41,6 +42,10 @@ skitterspec spec-env turn post <spec> --file <turn.json> --json
 
 - **`by`** is the session's name where it has one (`LSC 1`); leave it out
   otherwise.
+- **`next`** is one line (at most 200 characters) saying what comes after the
+  reader's answer, or that it depends on it ("Phase 6, if you pick rg-a").
+  The page shows it as the thread's one **Next** line, in place of a plan of
+  later items. Leave it out when you cannot say.
 - **Never write a state.** The engine derives done, current and later from the
   answer files, marks what is new against the last turn, and counts the turns.
 - **A refused post names what was wrong.** Fix it and post again. Never skip

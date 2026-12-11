@@ -234,6 +234,8 @@ test('the answer and step routes are forwarded, and nothing else two segments de
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'answer'], query: '' })
   // phase 5: a manual step's result or press, sent from the page's Steps tab.
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/step`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'step'], query: '' })
+  // feat-hub-thread: the thread's one reply box.
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/reply`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'reply'], query: '' })
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/other`, { token: HUB, method: 'POST' }), { kind: 'method' })
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer/x`, { token: HUB, method: 'POST' }), { kind: 'method' })
 })

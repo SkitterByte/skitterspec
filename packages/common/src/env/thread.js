@@ -1,0 +1,152 @@
+'use strict'
+
+/**
+ * A spec's thread (feat-hub-thread): one append-only log of what was said on
+ * it, read top to bottom like the CLI. `<spec>.thread.jsonl` sits beside the
+ * review page's other sidecars, one JSON object per line.
+ *
+ * TWO KINDS OF LINE, and the log holds only what no other store keeps:
+ *
+ * - `turn`  the agent stopped for the reader: its message, its reply to the
+ *           last answer, what it asked for, and one line of what comes next.
+ *           `turn.json` is rewritten on every post, so without this line an
+ *           earlier turn would be gone (decision 2).
+ * - `reply` the reader sent something from the page: the item it answered,
+ *           the chip picked, the note typed. The answer itself still lands in
+ *           its own store (a question's answer, a step's press, a verdict
+ *           pass); this line is the thread's copy of what was said.
+ *
+ * THE TURN STAYS THE GATE. `turn.json` decides what is current and what may be
+ * answered (feat-turn-engine decision 4); the log only remembers.
+ *
+ * A LINE THAT WILL NOT PARSE IS COUNTED, NEVER DROPPED IN SILENCE. The page
+ * says "1 entry could not be read", so a torn write reads as a gap someone can
+ * see rather than a thread that quietly skips a turn
+ * (`.claude/rules/negative-checks.md` rule 4).
+ *
+ * EVERY VALUE IS UNTRUSTED. A reply's note arrived through a browser; the log
+ * bounds it here and the page escapes it wherever it is drawn.
+ */
+
+const fs = require('node:fs')
+const path = require('node:path')
+
+const THREAD_SUFFIX = '.thread.jsonl'
+const KINDS = ['turn', 'reply']
+const MAX_NOTE = 4000
+const MAX_LINE = 64 * 1024
+// A log is read whole on every page view; past this the oldest lines are not
+// read, and the page says how many were left out.
+const MAX_LINES = 2000
+
+function threadPath(outPath) {
+  return outPath.replace(/\.html$/, '') + THREAD_SUFFIX
+}
+
+const text = (s, max) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, max) : null)
+
+/**
+ * Shape one line before it is written, or null when it is not one. Pure.
+ * Only the fields the page draws are kept, each bounded.
+ */
+function shapeEntry(entry) {
+  if (!entry || typeof entry !== 'object' || !KINDS.includes(entry.kind)) return null
+  const at = text(entry.at, 40) || new Date().toISOString()
+  if (entry.kind === 'turn') {
+    return {
+      kind: 'turn',
+      at,
+      turn: Number.isInteger(entry.turn) ? entry.turn : null,
+      by: text(entry.by, 40),
+      message: text(entry.message, 4000),
+      reply: entry.reply && text(entry.reply.text, 2000) ? { text: text(entry.reply.text, 2000), changed: Boolean(entry.reply.changed) } : null,
+      next: text(entry.next, 200),
+      items: Array.isArray(entry.items)
+        ? entry.items.slice(0, 12).map((i) => ({ id: text(i && i.id, 32), type: text(i && i.type, 16), title: text(i && i.title, 200) }))
+        : [],
+    }
+  }
+  const item = entry.item && typeof entry.item === 'object' ? { id: text(entry.item.id, 32), type: text(entry.item.type, 16), title: text(entry.item.title, 200) } : null
+  return {
+    kind: 'reply',
+    at,
+    item,
+    chip: text(entry.chip, 200),
+    note: text(entry.note, MAX_NOTE),
+    via: entry.via === 'tab' ? 'tab' : 'page',
+    code: text(entry.code == null ? null : String(entry.code), 64),
+  }
+}
+
+/**
+ * Append one line. Never throws: the log is the thread's memory, and a write
+ * that failed must not fail the answer it records. Returns whether it wrote.
+ */
+function appendThread(outPath, entry, { fsImpl = fs } = {}) {
+  const shaped = shapeEntry(entry)
+  if (!shaped) return false
+  try {
+    const file = threadPath(outPath)
+    fsImpl.mkdirSync(path.dirname(file), { recursive: true })
+    fsImpl.appendFileSync(file, JSON.stringify(shaped) + '\n')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Every line, oldest first: `{ entries, unreadable, skipped, present }`.
+ * `unreadable` counts lines that would not parse or are not a known kind;
+ * `skipped` counts the oldest lines past `MAX_LINES`. A missing file is an
+ * empty thread. Never throws.
+ */
+function readThread(outPath, { fsImpl = fs } = {}) {
+  let raw
+  try {
+    raw = fsImpl.readFileSync(threadPath(outPath), 'utf8')
+  } catch {
+    return { entries: [], unreadable: 0, skipped: 0, present: false }
+  }
+  let lines = raw.split('\n').filter((l) => l.trim())
+  const skipped = Math.max(0, lines.length - MAX_LINES)
+  if (skipped) lines = lines.slice(skipped)
+  const entries = []
+  let unreadable = 0
+  for (const line of lines) {
+    if (line.length > MAX_LINE) {
+      unreadable++
+      continue
+    }
+    try {
+      const shaped = shapeEntry(JSON.parse(line))
+      if (shaped) entries.push(shaped)
+      else unreadable++
+    } catch {
+      unreadable++
+    }
+  }
+  return { entries, unreadable, skipped, present: true }
+}
+
+/**
+ * Split a thread into what folds and what shows. Pure.
+ *
+ * Everything before the LATEST turn folds to one line: a finished turn and
+ * the replies to it are history. The latest turn and everything after it (the
+ * replies to it) show. With no turn at all, every line shows.
+ *
+ * @returns {{ earlier: object[], recent: object[], earlierTurns: number }}
+ */
+function foldThread(entries) {
+  const list = Array.isArray(entries) ? entries : []
+  let last = -1
+  list.forEach((e, k) => {
+    if (e && e.kind === 'turn') last = k
+  })
+  if (last <= 0) return { earlier: [], recent: list.slice(), earlierTurns: 0 }
+  const earlier = list.slice(0, last)
+  return { earlier, recent: list.slice(last), earlierTurns: earlier.filter((e) => e.kind === 'turn').length }
+}
+
+module.exports = { THREAD_SUFFIX, MAX_NOTE, MAX_LINES, threadPath, shapeEntry, appendThread, readThread, foldThread }

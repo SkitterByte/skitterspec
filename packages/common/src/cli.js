@@ -7266,6 +7266,9 @@ async function specEnvTurn(dir, config, positional, flags) {
   }
   const next = turn.deriveTurn(v.turn, prev.store, ctx, { at, spec: spec.folder, reply: rep.reply })
   turn.writeTurn(out, next)
+  // The thread's copy (feat-hub-thread decision 2): turn.json is rewritten on
+  // every post, so this line is what keeps an earlier turn readable.
+  require('./env/thread.js').appendThread(out, { kind: 'turn', at, turn: next.turn, by: next.by, message: next.message, reply: next.reply, next: next.next, items: next.items })
   if (flags.json) {
     process.stdout.write(JSON.stringify({ spec: spec.folder, turn: next }, null, 2) + '\n')
     return

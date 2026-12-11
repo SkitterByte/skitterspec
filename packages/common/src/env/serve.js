@@ -111,6 +111,10 @@ function routeFor(url, { token = null } = {}) {
     // THE STEP ROUTE (phase 5): a result, a Done or a Passed from the Steps
     // tab. POST-only, admitted by the token like the answer route.
     if (segments[1] === 'step') return { kind: 'step', spec: segments[0] }
+    // THE REPLY ROUTE (feat-hub-thread): the thread's one reply box. A chip,
+    // a note or both, for the turn's current item. POST-only, like the two
+    // above, and routed by the engine to the store that item answers into.
+    if (segments[1] === 'reply') return { kind: 'reply', spec: segments[0] }
     // THE TURN (feat-turn-engine): the agent's ordered list, read as JSON by
     // the spec page and the hub. A read; a POST here is not a route.
     if (segments[1] === 'turn') return { kind: 'turn', spec: segments[0] }
@@ -529,7 +533,15 @@ function receivePass(dir, config, spec, blob) {
   // or already claimed or replaced, and answering with what became of it is the
   // whole reply: the first delivery's code, or `spent` with no code to read out.
   if (added.repeat === 'spent') return { code: null, state: 'spent', accepted: parsed.accepted.length, comments: parsed.comments.length }
-  if (!added.repeat) writePending(out, added.pending)
+  if (!added.repeat) {
+    writePending(out, added.pending)
+    logReply(out, spec, { kind: 'review' }, {
+      chip: parsed.verdict ? require('./specpage.js').verdictWord(parsed.verdict) : null,
+      note: generalNote(parsed.comments),
+      code: added.code,
+      fallback: { id: 'review', type: 'review', title: parsed.phase ? `Phase ${parsed.phase}` : 'The review' },
+    })
+  }
   return { code: added.code, ...(added.repeat ? { state: 'waiting' } : {}), accepted: parsed.accepted.length, comments: parsed.comments.length }
 }
 
@@ -545,6 +557,96 @@ function turnRefusal(dir, spec, target) {
   const read = turn.readTurn(reviewOutPath(dir, spec.folder, null), spec.folder)
   if (read.corrupt || !read.store) return null
   return turn.orderRefusal(read.store, target)
+}
+
+/**
+ * The thread's copy of a reply (feat-hub-thread decision 2): which item it
+ * answered, the chip, the note. The item is the posted turn's when the turn
+ * holds one this answer lands on, else `fallback`. Never throws and never
+ * fails the answer: the store write already happened.
+ */
+function logReply(out, spec, target, { chip = null, note = null, code = null, fallback = null } = {}) {
+  try {
+    const t = require('./turn.js')
+    const read = t.readTurn(out, spec.folder)
+    const hit = read.store && !read.corrupt && Array.isArray(read.store.items) ? read.store.items.find((i) => t.targetsItem(i, target)) : null
+    const item = hit ? { id: hit.id, type: hit.type, title: hit.title } : fallback
+    require('./thread.js').appendThread(out, { kind: 'reply', at: new Date().toISOString(), item, chip, note, code, via: 'page' })
+  } catch {}
+}
+
+// A verdict's general note: the comments a pass carries on no file.
+function generalNote(comments) {
+  const notes = (comments || []).filter((c) => c && c.file === '(review)' && typeof c.note === 'string').map((c) => c.note.trim()).filter(Boolean)
+  return notes.length ? notes.join('\n\n') : null
+}
+
+/**
+ * The verdicts a review item offers as chips, by the page's button set
+ * (feat-hub-thread). The same table the diff page keeps, less `discuss`,
+ * which is a note sent with no chip. Never throws: a set that cannot be read
+ * is the committing set, which is what the diff page falls back to as well.
+ */
+function verdictSetFor(dir, config, spec) {
+  try {
+    const view = viewFor(dir, config, spec, rawGitReader(dir), { fallback: true })
+    return buttonsForView(view ? view.kind : null, spec, recordedButtons(dir, spec))
+  } catch {
+    return DEFAULT_BUTTON_SET
+  }
+}
+
+const REPLY_PASS_ID = /^[A-Za-z0-9._:-]{1,120}$/
+
+/**
+ * One reply from the thread's reply box (feat-hub-thread decision 3): a chip,
+ * a note or both, for the turn's CURRENT item, routed to the store that item
+ * answers into. `{ error }` when it cannot land, null (a 404) for a spec this
+ * server cannot resolve.
+ *
+ * THE ITEM THE PAGE WAS DRAWN FOR MUST STILL BE CURRENT. A reply carries the
+ * item's id, and one that names another item is refused rather than applied
+ * to whatever is current now: the reader chose a chip for the question they
+ * saw.
+ */
+function receiveReply(dir, config, spec, body) {
+  if (!spec) return null
+  const t = require('./turn.js')
+  const page = require('./specpage.js')
+  const out = reviewOutPath(dir, spec.folder, null)
+  const read = t.readTurn(out, spec.folder)
+  if (read.corrupt) return { error: 'the turn is not readable JSON, so nothing was sent' }
+  const cur = read.store ? t.currentItem(read.store) : null
+  const b = body && typeof body === 'object' ? body : {}
+  const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  if (!cur) return { error: 'nothing here is waiting on an answer now, so nothing was sent' }
+  const asked = str(b.item)
+  if (asked && asked !== cur.id) return { error: `the page was out of date: “${cur.title}” is the one waiting now, so nothing was sent` }
+  const chip = str(b.chip)
+  const note = str(b.note)
+  if (note && note.length > 4000) return { error: 'the note is longer than 4000 characters' }
+  if (!chip && !note) return { error: 'pick an option or type a reply, then send' }
+  if (cur.type === 'question') return receiveAnswer(spec, dir, { id: cur.ref.question, option: chip, text: note })
+  if (cur.type === 'review') {
+    const offered = page.verdictChips(verdictSetFor(dir, config, spec))
+    if (chip && !offered.includes(chip)) return { error: `${chip} is not a verdict this page offers` }
+    const verdict = chip || 'discuss'
+    if (verdict === 'changes' && !note) return { error: 'say what should change, then send' }
+    const phases = (cur.ref && cur.ref.phases) || []
+    const passId = str(b.passId) && REPLY_PASS_ID.test(str(b.passId)) ? str(b.passId) : `reply-${Date.now()}-${require('node:crypto').randomBytes(3).toString('hex')}`
+    const blob = {
+      version: 1,
+      spec: spec.folder,
+      verdict,
+      accepted: [],
+      unaccepted: [],
+      comments: note ? [{ id: `${passId}-note`, file: '(review)', line: null, note }] : [],
+      ...(phases.length ? { phase: Math.max(...phases) } : {}),
+      passId,
+    }
+    return receivePass(dir, config, spec, blob)
+  }
+  return { error: `this ${cur.type} is answered on its own card for now, so nothing was sent` }
 }
 
 /**
@@ -581,11 +683,15 @@ function receiveAnswer(spec, dir, body) {
     const res = ask.answerQuestion(store, { id, option: str(a.option), text: str(a.text), at: new Date().toISOString(), via: 'page' })
     if (!res.ok) { refused.push(items.length > 1 ? `${id}: ${res.reason}` : res.reason); continue }
     store = res.store
-    taken.push({ code: res.code, id: res.question.id })
+    taken.push({ code: res.code, id: res.question.id, question: res.question, option: str(a.option), text: str(a.text) })
   }
   if (taken.length) ask.writeQuestions(out, store)
+  for (const t of taken) {
+    const opt = t.option !== null && t.option !== '' ? (t.question.options || []).find((o) => o.value === t.option) : null
+    logReply(out, spec, { kind: 'question', id: t.id }, { chip: opt ? opt.label : t.option || null, note: t.text, code: t.code, fallback: { id: t.id, type: 'question', title: t.question.text } })
+  }
   if (!taken.length) return { error: refused.join('; ') }
-  const result = Array.isArray(b.answers) ? { answers: taken } : { code: taken[0].code, id: taken[0].id }
+  const result = Array.isArray(b.answers) ? { answers: taken.map((t) => ({ code: t.code, id: t.id })) } : { code: taken[0].code, id: taken[0].id }
   return refused.length ? { ...result, partial: refused.join('; ') } : result
 }
 
@@ -635,7 +741,12 @@ function receiveStep(spec, dir, body) {
   }
   const res = steps.addStepEntry(read.store, g, body)
   if (!res.ok) return { error: res.reason }
-  if (!res.repeat) steps.writeSteps(out, res.store)
+  if (!res.repeat) {
+    steps.writeSteps(out, res.store)
+    const e = res.entry
+    const word = { done: 'Done', passed: 'Passed', sent: 'Sent', result: 'Result', problem: 'It didn\u2019t work' }[e.kind] || e.kind
+    logReply(out, spec, { kind: 'step', phase: e.phase, step: e.step }, { chip: word, note: e.text || null, code: e.id, fallback: { id: `p${e.phase}s${e.step}`, type: e.step === 0 ? 'proof' : 'steps', title: `Phase ${e.phase}, ${e.step === 0 ? 'proof' : `step ${e.step}`}` } })
+  }
   return { id: res.entry.id, phase: res.entry.phase, step: res.entry.step }
 }
 
@@ -820,20 +931,37 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
 
   if (chosen === 'turn') {
     const st = require('./steps.js').readSteps(out, spec.folder)
-    const body = page.turnPane(turn, {
+    const rep = readReport(out, spec.folder)
+    // THE NAME THE THREAD SHOWS (decision 5): the agent bound to the spec
+    // now, else the name the turn was posted under.
+    let agentName = null
+    try {
+      const { hubStateDir } = require('../hub/server.js')
+      const a = specAgentFor(dir, spec, { stateDir: hubStateDir() })
+      agentName = a && a.name ? a.name : null
+    } catch {}
+    const at = page.turnPlace(turn)
+    const t = page.threadPane(turn, {
       questions: qs.corrupt ? null : qs.store.questions,
       guide: g,
       steps: st.corrupt ? null : st.store,
       stepsCorrupt: st.corrupt,
       answerAction: `${encodeURIComponent(spec.folder)}/answer`,
       stepAction: `${encodeURIComponent(spec.folder)}/step`,
+      replyAction: `${encodeURIComponent(spec.folder)}/reply`,
       error,
       spec: spec.folder,
       status: ts.status,
       unread: ts.unread,
-      nextUp: page.turnPlace(turn) ? null : nextUpFor(dir, typeof others === 'function' ? others() : [], spec.folder),
+      thread: require('./thread.js').readThread(out),
+      agentName,
+      verdictSet: at && at.item.type === 'review' ? verdictSetFor(dir, config, spec) : null,
+      report: rep.corrupt ? null : latestReport(rep.report),
+      // One id per drawn reply box, so a retried Send is the same press.
+      passId: `reply-${require('node:crypto').randomBytes(6).toString('hex')}`,
+      nextUp: at ? null : nextUpFor(dir, typeof others === 'function' ? others() : [], spec.folder),
     })
-    return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: 'turn', body, strip }), cookie: seen }
+    return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: 'turn', body: t.body, foot: t.foot, strip }), cookie: seen }
   }
 
   const rep = readReport(out, spec.folder)
@@ -1294,7 +1422,7 @@ function streamChanges(req, res, spec, watch) {
   return true
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1356,9 +1484,10 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     if (req.method === 'POST') {
       const w = require('../host/pairing.js').writeAllowed({ address: addressOf(req), cookie: req.headers.cookie }, pairsDir)
       // ...OR GRANTED BY THE LINK IT OPENED, for this spec's verdict, answer
-      // or step and nothing else. The run-mode toggle is not on the list: it
+      // or step, or a reply from the thread, which is one of those three
+      // sent from its one box (feat-hub-thread), and nothing else. The run-mode toggle is not on the list: it
       // changes how a run behaves, which is more than answering a review.
-      const grantable = Boolean(route.spec) && (route.kind === 'spec' || route.kind === 'answer' || route.kind === 'step')
+      const grantable = Boolean(route.spec) && (route.kind === 'spec' || route.kind === 'answer' || route.kind === 'step' || route.kind === 'reply')
       let granted = false
       if (!w.ok && grantable && grant) {
         try {
@@ -1370,6 +1499,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
       if (!w.ok && !granted) {
         const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
         if (form && route.kind === 'answer' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(w.why)}` })
+        if (form && route.kind === 'reply' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${turnUrl(token, route.spec)}&err=${remember(w.why)}` })
         return send(403, w.why, 'text/plain; charset=utf-8')
       }
     }
@@ -1406,6 +1536,37 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         }
         const json = out.answers ? { answers: out.answers, ...(out.partial ? { refused: out.partial } : {}) } : { code: out.code, id: out.id }
         return send(200, JSON.stringify(json), 'application/json; charset=utf-8')
+      })
+      return
+    }
+
+    // A REPLY FROM THE THREAD (feat-hub-thread), handled as an answer is: the
+    // token admits it, the engine routes it, and a form post goes back to the
+    // thread with any refusal shown there.
+    if (route.kind === 'reply') {
+      if (req.method !== 'POST' || !reply) return send(404, 'not found', 'text/plain; charset=utf-8')
+      const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
+      readBody(req).then((read) => {
+        if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
+        let body
+        if (form) {
+          const q = new URLSearchParams(read.body)
+          body = { item: q.get('item'), chip: q.get('chip'), note: q.get('note'), passId: q.get('passId') }
+        } else {
+          try {
+            body = JSON.parse(read.body)
+          } catch {
+            return send(400, 'not JSON', 'text/plain; charset=utf-8')
+          }
+        }
+        const out = reply(route.spec, body)
+        if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+        if (out.error) {
+          if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
+          return send(303, '', 'text/plain; charset=utf-8', { location: `${turnUrl(token, route.spec)}&err=${remember(out.error)}` })
+        }
+        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: turnUrl(token, route.spec) })
+        return send(200, JSON.stringify({ code: out.code || null, ...(out.state ? { state: out.state } : {}) }), 'application/json; charset=utf-8')
       })
       return
     }
@@ -1853,6 +2014,7 @@ function serverHooks(dir, config) {
     },
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
+    reply: (folder, body) => receiveReply(dir, config, resolveOne(folder), body),
     step: (folder, body) => receiveStep(resolveOne(folder), dir, body),
     turn: (folder) => {
       const one = resolveOne(folder)
@@ -1946,6 +2108,7 @@ module.exports = {
   buttonsForView,
   receivePass,
   receiveAnswer,
+  receiveReply,
   answersFromForm,
   specAgentFor,
   specAgentLinkFor,

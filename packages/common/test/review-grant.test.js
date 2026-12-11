@@ -45,6 +45,7 @@ async function server(dir, from = PHONE) {
     receive: (spec, pass) => (got.push(['verdict', spec, pass]), { code: '123456' }),
     answer: (spec, body) => (got.push(['answer', spec, body]), { code: '654321', id: 'q1' }),
     step: (spec, body) => (got.push(['step', spec, body]), { phase: 1, step: 1 }),
+    reply: (spec, body) => (got.push(['reply', spec, body]), { code: '777777' }),
     runMode: (spec, body) => (got.push(['runmode', spec, body]), { ok: true }),
     grant: {
       redeem: (spec, code) => {
@@ -152,15 +153,15 @@ test('a granted browser answers its own spec and no other', async () => {
     const cookie = cookieOf(open)
     assert.match(String(open.headers['set-cookie'][0]), /HttpOnly; SameSite=Lax$/)
 
-    for (const [url, kind] of [[`/${PAGE}/feat-x`, 'verdict'], [`/${PAGE}/feat-x/answer`, 'answer'], [`/${PAGE}/feat-x/step`, 'step']]) {
+    for (const [url, kind] of [[`/${PAGE}/feat-x`, 'verdict'], [`/${PAGE}/feat-x/answer`, 'answer'], [`/${PAGE}/feat-x/step`, 'step'], [`/${PAGE}/feat-x/reply`, 'reply']]) {
       const r = await request(port, { method: 'POST', url, body: '{}', headers: { ...json, cookie } })
       assert.strictEqual(r.status, 200, kind)
     }
-    assert.deepStrictEqual(got.map((g) => g.slice(0, 2)), [['verdict', 'feat-x'], ['answer', 'feat-x'], ['step', 'feat-x']])
+    assert.deepStrictEqual(got.map((g) => g.slice(0, 2)), [['verdict', 'feat-x'], ['answer', 'feat-x'], ['step', 'feat-x'], ['reply', 'feat-x']])
 
     const other = await request(port, { method: 'POST', url: `/${PAGE}/feat-y`, body: '{}', headers: { ...json, cookie } })
     assert.strictEqual(other.status, 403)
-    assert.strictEqual(got.length, 3, 'nothing reached feat-y')
+    assert.strictEqual(got.length, 4, 'nothing reached feat-y')
   } finally {
     s.close()
     fs.rmSync(dir, { recursive: true, force: true })

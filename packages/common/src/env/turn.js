@@ -38,6 +38,8 @@ const MAX_MESSAGE = 4000
 const MAX_TITLE = 200
 const MAX_REPLY = 2000
 const MAX_BY = 40
+// The Next line (feat-hub-thread): one line saying what is expected next.
+const MAX_NEXT = 200
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 function turnPath(outPath) {
@@ -94,6 +96,7 @@ function validateTurn(raw) {
   if (!isText(raw.message)) return { ok: false, reason: 'a turn needs its message, in your own words' }
   if (raw.message.length > MAX_MESSAGE) return { ok: false, reason: `the message is longer than ${MAX_MESSAGE} characters` }
   if (raw.by !== undefined && raw.by !== null && (typeof raw.by !== 'string' || raw.by.length > MAX_BY)) return { ok: false, reason: `by is a short name, at most ${MAX_BY} characters` }
+  if (raw.next !== undefined && raw.next !== null && (typeof raw.next !== 'string' || raw.next.length > MAX_NEXT)) return { ok: false, reason: `next is one line, at most ${MAX_NEXT} characters` }
   if (!Array.isArray(raw.items)) return { ok: false, reason: 'items is a list' }
   if (raw.items.length > MAX_ITEMS) return { ok: false, reason: `at most ${MAX_ITEMS} items` }
   const items = []
@@ -110,7 +113,7 @@ function validateTurn(raw) {
     if (items.some((x) => x.id === id)) return { ok: false, reason: `id "${id}" is used twice; give one of them an id` }
     items.push({ id, type: it.type, title: it.title.trim(), ref: shaped.ref })
   }
-  return { ok: true, turn: { message: raw.message.trim(), by: isText(raw.by) ? raw.by.trim() : null, items } }
+  return { ok: true, turn: { message: raw.message.trim(), by: isText(raw.by) ? raw.by.trim() : null, next: isText(raw.next) ? raw.next.trim().replace(/\s+/g, ' ') : null, items } }
 }
 
 // ── what the answer files say ────────────────────────────────────────────────
@@ -271,6 +274,7 @@ function deriveTurn(post, prev, ctx, { at, spec, reply = null }) {
     by: post.by,
     posted: at,
     message: post.message,
+    next: post.next || null,
     items,
     reply,
   }
@@ -507,6 +511,7 @@ module.exports = {
   shapeReply,
   currentItem,
   orderRefusal,
+  targetsItem: targets,
   formatTurn,
   WAIT_KINDS,
   PICKUP_GRACE_MS,
