@@ -104,6 +104,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   it whenever nothing awaited). A `feat-agent-liveness` bug, fixed here
   because this phase's check runs through it; `host-specs.test.js` holds
   the regression test.
+- 2026-12-11 — Completed; all phases done, tests green. Follow-up surfaced:
+  a fresh tab with nothing typed reads `working`, since SessionStart maps
+  to working in `agent-beat.cjs`; it should read idle. Not in scope here.
 - 2026-12-10 — The first manual run named nobody: `agent name` read agent
   mode from the primary checkout, not the session's tree. It now takes
   `--dir`, which the hook passes, as `spec-env title --dir` does.
