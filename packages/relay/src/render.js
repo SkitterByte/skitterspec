@@ -126,7 +126,6 @@ function emptyPage({ cssHref = './_hub.css', unreadable = [] } = {}) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="30">
 <title>Hub relay</title>
 <link rel="stylesheet" href="${esc(cssHref)}">
 </head>
@@ -142,18 +141,16 @@ function emptyPage({ cssHref = './_hub.css', unreadable = [] } = {}) {
  * `product` are the hub's own query, passed through.
  *
  * The hub's live script is taken out: the relay has no event stream, and a
- * stream that never connects would show "Reconnecting" for ever. The page
- * re-reads itself every 30 s instead, the heartbeat it is drawn from.
+ * stream that never connects would show "Reconnecting" for ever.
  */
 function renderRelayPage({ snapshots = [], unreadable = [], writes = [], now = new Date(), heartbeatMs = HEARTBEAT_MS, cssHref = './_hub.css', view = 'now', row = null, flow = false, project = null, product = null } = {}) {
   if (!snapshots.length) return emptyPage({ cssHref, unreadable })
   const model = mergeModels(snapshots, { now, heartbeatMs, unreadable, writes })
-  const html = renderHubPage(model, { view, row, flow, project, product, cssHref, now }).replace(liveScript({ events: './_events', fragment: './_fragment/' }), '')
-  // NEVER UNDER A HALF-TYPED ANSWER. A page with a text box is not refreshed:
-  // a reload would throw away what the reader is typing. Buttons alone are
-  // safe to redraw, and that keeps a waiting row's receipt current.
-  if (html.includes('<textarea')) return html
-  return html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta http-equiv="refresh" content="30">')
+  // NO SELF-REFRESH. A page that reloads itself jumps a phone back to the
+  // top, so a reader scrolling to an answer never reaches it, and a reload
+  // under a half-typed answer loses it. The reader pulls to refresh, and the
+  // read line says when the rows were read.
+  return renderHubPage(model, { view, row, flow, project, product, cssHref, now }).replace(liveScript({ events: './_events', fragment: './_fragment/' }), '')
 }
 
 /** The page an unpaired browser gets: a code box, and no row text at all. */

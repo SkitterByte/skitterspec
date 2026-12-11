@@ -30,6 +30,12 @@ const { createStore, validId } = require('./store.js')
 const { createQueue, outcomeOf } = require('./queue.js')
 const { renderRelayPage, pairPage, mergeModels, HEARTBEAT_MS } = require('./render.js')
 const { hubCss } = require('@skitterbyte/skitterspec-common/src/hub/server.js')
+const icons = require('@skitterbyte/skitterspec-common/src/hub/icon.js')
+
+/** The relay's "not here" page: what it does not carry, and the way back. */
+const notHere = (cssHref) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not on the relay</title><link rel="stylesheet" href="${cssHref}"></head>` +
+  '<body class="hub c"><main class="app"><section class="pg"><section class="state" style="max-width:560px"><h2>Not on the relay</h2><p class="mu">The relay carries the hub\'s rows and what you send from them. A spec\'s own page, and anything else that lives on the machine, opens only there.</p><p><a class="b" href="/">Back to Now</a></p></section></section></main></body></html>\n'
 
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_FORM_BYTES = 64 * 1024
@@ -194,7 +200,25 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
 
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { ok: false, reason: 'not here' })
 
-    if (url.pathname === '/') {
+    // The hub page's own furniture: the app manifest and its icons, open like
+    // the stylesheet, since they say nothing about any spec.
+    if (url.pathname === '/manifest.webmanifest') {
+      return send(res, 200, JSON.stringify(icons.manifest(), null, 2), 'application/manifest+json; charset=utf-8', { 'cache-control': 'public, max-age=86400' })
+    }
+    const icon = /^\/_icon-(\d+)\.png$/.exec(url.pathname)
+    if (icon) {
+      const png = icons.iconPng(Number(icon[1]))
+      if (png) {
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' })
+        return res.end(png)
+      }
+    }
+
+    // An agent's page lives on the machine, not here: its link goes to the
+    // Agents place, which the relay does draw.
+    if (parts[0] === 'agent') return send(res, 303, '', 'text/plain; charset=utf-8', { location: '/?view=agents' })
+
+    if (url.pathname === '/' || url.pathname === '/_day') {
       if (!paired(req)) return html(res, 200, pairPage({ cssHref: sheet.href }))
       const { snapshots, unreadable } = store.list()
       const q = url.searchParams
@@ -205,7 +229,7 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
         now: now(),
         heartbeatMs,
         cssHref: sheet.href,
-        view: q.get('view') || 'now',
+        view: url.pathname === '/_day' ? 'today' : q.get('view') || 'now',
         row: q.get('row'),
         flow: q.get('flow') === '1',
         project: q.get('project'),
@@ -214,7 +238,10 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
       return html(res, 200, page)
     }
 
-    return send(res, 404, { ok: false, reason: 'not found' })
+    // Anything else the hub page links to that the relay does not carry (a
+    // spec's own page, the live stream) is said in words, with the way back,
+    // never a bare JSON error on a phone.
+    return html(res, 404, notHere(sheet.href))
   }
 
   /** A press on a row: queued for its machine, then back to the row. */

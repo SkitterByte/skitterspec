@@ -38,7 +38,7 @@ test('the relay page shows the rows a local renderHubPage of the same model show
   assert.doesNotMatch(relayHtml, /cannot tell/)
   // No event stream on the relay: the page re-reads itself instead.
   assert.doesNotMatch(relayHtml, /_events/)
-  assert.match(relayHtml, /http-equiv="refresh"/)
+  assert.doesNotMatch(relayHtml, /http-equiv="refresh"/)
 })
 
 test('the stylesheet is served at the href the page links', async (t) => {
@@ -129,7 +129,7 @@ test('a machine whose board could not be read says so, and is not counted as emp
   assert.match(html, /Laptop: the board timed out/)
 })
 
-test('a page with a text box is never refreshed under the reader', () => {
+test('the page never reloads itself under the reader, text box or not', () => {
   const model = modelWith(ROWS)
   model.groups.needsYou[0].type = 'question'
   model.groups.needsYou[0].questions = [{ id: 'q1', text: 'Which?', options: [], free: true }]
@@ -148,4 +148,24 @@ test("a relay row names no local pairing: the hub's host pair line stays home", 
   assert.match(html, /Hosted session: working/)
   const local = renderHubPage(model, { now: NOW })
   assert.match(local, /host pair/)
+})
+
+test('what the hub page links to is served or answered in words, never a bare not found', async (t) => {
+  const { base } = await startPaired(t)
+  await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
+  const today = await page(base, { query: '_day' })
+  assert.equal(today.status, 200)
+  assert.match(await today.text(), /feat-alpha-review/)
+  assert.equal((await fetch(`${base}/manifest.webmanifest`)).status, 200)
+  assert.equal((await fetch(`${base}/_icon-180.png`)).headers.get('content-type'), 'image/png')
+  const agent = await fetch(`${base}/agent/alpha/SKS%201`, { redirect: 'manual', headers: { cookie: paired } })
+  assert.equal(agent.status, 303)
+  assert.equal(agent.headers.get('location'), '/?view=agents')
+  const other = await page(base, { query: 'p/alpha/feat-alpha-review' })
+  assert.equal(other.status, 404)
+  assert.match(other.headers.get('content-type'), /text\/html/)
+  assert.match(await other.text(), /Not on the relay/)
+  // Today is a page of rows: unpaired, it is the pairing page.
+  const unpaired = await page(base, { cookie: null, query: '_day' })
+  assert.doesNotMatch(await unpaired.text(), /feat-alpha-review/)
 })

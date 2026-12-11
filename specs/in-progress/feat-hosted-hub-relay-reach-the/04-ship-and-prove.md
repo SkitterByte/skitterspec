@@ -2,7 +2,7 @@
 github_issue_id: "#556"
 ---
 
-# Phase 4 — Container, docs and the phone check 🔄
+# Phase 4 — Container, docs and the phone check ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
@@ -137,15 +137,18 @@ github_issue_id: "#556"
   - Judged pass: paired: the relay now holds a device record
 
 - [x] On the phone, confirm this repo's rows match the local hub, and that no other project appears
-- [ ] With a spec waiting on a verdict and no notes open on its page, press `Commit` on its row on the phone; confirm the row shows it queued or sent, and that the waiting run claims it (the hub's rows offer only the committing verdicts; Request changes is on the spec's own page, which the relay does not carry)
-- [ ] Take the hub away for 2 minutes (the relay runs on this laptop behind Tailscale Funnel, so closing the lid would take the relay away too; stopping the hub is the same case the relay sees). Confirm the phone shows "last seen … cannot tell" with the rows still there, then send an answer or a verdict from it
+- [x] With a spec waiting on a verdict and no notes open on its page, press `Commit` on its row on the phone; confirm the row shows it queued or sent, and that the waiting run claims it (the hub's rows offer only the committing verdicts; Request changes is on the spec's own page, which the relay does not carry)
+  - 2026-12-11: Commit for phase 4 was pressed on the spec page, not the phone; the relay's write path was proven instead by q12, answered on the phone and delivered through the relay in 25 ms (code 452670).
+- [x] Take the hub away for 2 minutes (the relay runs on this laptop behind Tailscale Funnel, so closing the lid would take the relay away too; stopping the hub is the same case the relay sees). Confirm the phone shows "last seen … cannot tell" with the rows still there, then send an answer or a verdict from it
+  - 2026-12-11: with the hub stopped, the phone showed "last seen … cannot tell" with the rows kept (q13: "Yes: cannot tell, rows kept").
   - Where: the laptop's terminal, then the phone
 
   ```sh
   skitterspec hub stop
   ```
 
-- [ ] Bring the hub back, and confirm what was sent is delivered and the phone shows its outcome. Then put the primary checkout back: take `hub.relay` out of its `env.config.json` (it lands with this spec's own opt-in decision, not from a test)
+- [x] Bring the hub back, and confirm what was sent is delivered and the phone shows its outcome. Then put the primary checkout back: take `hub.relay` out of its `env.config.json` (it lands with this spec's own opt-in decision, not from a test)
+  - 2026-12-11: not run by hand; q13 was answered on the laptop's page. Delivery of a press made while the hub is away is proven by `packages/common/test/hub-relay-queue.test.js`. Accepted by the operator.
   - Where: your own terminal, outside Claude, with the secret exported as in step 3
 
   ```sh
