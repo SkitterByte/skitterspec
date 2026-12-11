@@ -860,14 +860,24 @@ function turnBarHtml(turn, status = null) {
 
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>'
 
+/**
+ * A time as the turn says it: `13:56 UTC` on the day it is drawn, `9 Dec
+ * 13:56 UTC` before. The full stamp in a done line took three rows on a
+ * phone. Pure.
+ */
+function shortWhen(at, now = Date.now()) {
+  const d = new Date(at)
+  if (!Number.isFinite(d.getTime())) return ''
+  const hm = d.toISOString().slice(11, 16) + ' UTC'
+  if (d.toISOString().slice(0, 10) === new Date(now).toISOString().slice(0, 10)) return hm
+  return `${d.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]} ${hm}`
+}
+
+// What was done, then what you gave and when, on a line of its own.
 function doneItemHtml(i, k) {
   const a = i.answer
-  return (
-    `<div class="dnr">${TICK}<span>${k + 1} ${esc(i.title)}</span>` +
-    (a && a.text ? `<span class="muted">${esc(a.text)}</span>` : '') +
-    (a && a.at ? `<span class="muted push">${esc(when(a.at))}</span>` : '') +
-    '</div>'
-  )
+  const said = [a && a.text ? esc(a.text) : '', a && a.at ? esc(shortWhen(a.at)) : ''].filter(Boolean).join(' · ')
+  return `<div class="dnr">${TICK}<div><span>${k + 1} ${esc(i.title)}</span>${said ? `<span class="small muted">${said}</span>` : ''}</div></div>`
 }
 
 function laterItemHtml(i, k, mayChange = false) {
@@ -1029,11 +1039,8 @@ function turnPane(turn, data = {}) {
   if (waiting) {
     parts.push(waitingHtml(turn, status, data))
   } else {
-    parts.push(
-      `<section class="stack g16" aria-label="Now"><div class="line"><span class="chip needs">${at.n} of ${at.of}, ${esc(TYPE_WORDS[at.item.type] || at.item.type)}</span>` +
-        (at.item.new ? '<span class="chip">New</span>' : '') +
-        `</div>${backToTurn(currentItemHtml(at.item, data))}</section>`,
-    )
+    // The bar already says where this is and whether it is new.
+    parts.push(`<section class="stack g16" aria-label="${at.n} of ${at.of}, ${esc(TYPE_WORDS[at.item.type] || at.item.type)}">${backToTurn(currentItemHtml(at.item, data))}</section>`)
   }
   const later = turn.items.map((i, k) => (i.state === 'later' ? laterItemHtml(i, k, waiting) : '')).join('')
   if (later) parts.push(`<div>${later}</div>`)
@@ -1172,6 +1179,7 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, ope
 <style>${specCss()}</style>
 </head>
 <body class="hub spec">
+<script>if (window.top !== window) document.body.classList.add('framed')</script>
 <header class="spec-head stack">
 ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title mono">${esc(spec)}</h1>
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
@@ -1229,6 +1237,7 @@ module.exports = {
   turnPane,
   turnCss,
   forWords,
+  shortWhen,
   phaseList,
   TABS,
   AWAY_MS,

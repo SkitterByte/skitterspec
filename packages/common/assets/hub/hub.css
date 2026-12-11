@@ -341,10 +341,18 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 @media (max-width: 760px) {
   .c .agm, .spec .agm { font-size:15px;line-height:22px }
   .c .stp, .spec .stp { font-size:14px }
+  /* Five segments cannot each hold words on a phone: only the one that is
+     happening now keeps them. */
+  .spec .stp li:not(.on):not(.wt2) span:not(.new) { display:none }
   .spec .back2 { flex-wrap:wrap }
 }
 /* The spec page draws the agent's name as a chip, and a long item title must not widen the bar. */
-.agm .chip { align-self:start;margin-top:1px }
+.agm .chip { align-self:start;margin-top:1px;white-space:nowrap }
 .stp li span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
-.dnr .push { margin-left:auto }
+.dnr > div { display:flex;flex-direction:column;min-width:0 }
+/* The reply's tick: the spec page has no `.vd svg` size of its own, so without this it filled the screen. */
+.vd.read { display:flex;gap:10px }
+.vd.read svg, .dnr svg { width:15px;height:15px;flex:none;margin-top:3px }
+/* Framed in the hub, the hub's header already names the spec. */
+.framed .spec-head { display:none }
 /* ── end Your turn ── */

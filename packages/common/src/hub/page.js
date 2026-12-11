@@ -436,8 +436,14 @@ function arrowsHtml(r, needs) {
  */
 function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   if (!r) return ''
-  const flowing = flow || Boolean(r.sent && r.sent.ok)
-  const answered = checkHtml(r, now) + sentHtml(r) + (flowing ? nextHtml(r, needs) : '') + verdictsHtml(r)
+  // A POSTED TURN, SERVED, IS THE ITEM (feat-turn-page). The spec's page
+  // opens at its current item and is the one place to answer it, so the hub
+  // draws no question, verdict or steps panel of its own beside it: two forms
+  // for one question, in two looks, was the mess this removes. A Check is the
+  // hub's own and stays. No turn, or no page: the item as before.
+  const turnPage = Boolean(r.served && r.turn)
+  const flowing = !turnPage && (flow || Boolean(r.sent && r.sent.ok))
+  const answered = checkHtml(r, now) + (turnPage ? '' : sentHtml(r) + (flowing ? nextHtml(r, needs) : '') + verdictsHtml(r))
   const down = r.serverDown
     ? `<section class="state"><h2>Its page is not being served</h2><p class="mu">In that project, run:</p>${commandHtml(SERVE)}</section>`
     : ''
@@ -472,8 +478,8 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   // The open manual steps, commands and all (feat-manual-steps-inline). A
   // served spec is worked on its own page's Steps tab (feat-spec-page-questions
   // phase 5), so the hub links there; the panel stays only where no page is.
-  const steps = r.served ? stepsLinkHtml(r) : stepsPanelHtml(r.spec, r.manual)
-  const asked = questionsHtml(r)
+  const steps = turnPage ? '' : r.served ? stepsLinkHtml(r) : stepsPanelHtml(r.spec, r.manual)
+  const asked = turnPage ? '' : questionsHtml(r)
   const hosted = hostedHtml(r)
   const said = turnCard(r)
   return (

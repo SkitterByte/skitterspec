@@ -927,3 +927,20 @@ test('the opened item and every way to it land on the current item; the poll rid
   assert.match(live, /querySelector\('\.nl'\)/)
   assert.doesNotMatch(renderHubPage(busy, { view: 'agents', now: NOW }), /querySelector\('\.nl'\)/, 'only Now polls')
 })
+
+test('a served spec with a posted turn: the item is its page, with no hub form beside it', () => {
+  const q = { id: 'q4', text: 'Which group?', options: [{ value: 'a', label: 'A' }], free: true }
+  const row = (extra) =>
+    buildModel({ board: turnBoard({ needsYou: [r('alpha', '/a', 'feat-t', 'question', 'x', { type: 'question', sentence: 's', questions: [q], review: { verdicts: ['commit'] }, ...extra })] }), serverFor: up, now: NOW }).groups.needsYou[0]
+  const withTurnRow = row({ turn: withTurn({ id: 'q4', type: 'question', title: 'Which group?' }, 1) })
+  const item = itemHtml(withTurnRow, [withTurnRow], NOW)
+  assert.match(item, /<iframe class="pv" src="\.\/p\/alpha\/feat-t\?tab=turn"/)
+  assert.doesNotMatch(item, /<form/, 'one place to answer: the page')
+  assert.doesNotMatch(item, /name="option"/)
+  // Sent from the hub before the turn view existed: still not drawn twice.
+  const sent = { ...withTurnRow, sent: { ok: true, answer: { id: 'q4', label: 'A' } } }
+  assert.doesNotMatch(itemHtml(sent, [sent], NOW), /Next for you/)
+
+  const plain = row({})
+  assert.match(itemHtml(plain, [plain], NOW), /name="option" value="a"/, 'stays: no turn, the hub still asks it')
+})
