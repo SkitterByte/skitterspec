@@ -687,6 +687,11 @@ Usage:
   skitterspec down [--all] [--hub]
                               Stop this project's review server (every one with
                               --all); the hub only with --hub or --all.
+  skitterspec relay secret <set|clear|status>
+                              The relay's hub secret, stored once on this
+                              machine (asked for with echo off) so the hub
+                              pushes without it exported; an exported variable
+                              still wins. set and clear are yours to run.
   skitterspec hub relay <status|pair>
                               What this machine sends to its self-hosted relay
                               (relay.url) and what the hub last managed to;
@@ -9377,7 +9382,9 @@ function upDeps() {
         state: st.state || null,
         lastPushAt: st.lastPushAt || null,
         lastError: st.lastError || null,
-        secretFrom: process.env[read.config.secretEnv] ? 'env' : 'none',
+        // Where the RUNNING hub got it, from its own status; this shell's
+        // environment is not the daemon's.
+        secretFrom: st.secretFrom || (st.state === 'off' ? 'none' : null),
         publicUrl: null,
       }
     },
@@ -10951,6 +10958,21 @@ async function run(argv) {
       resolveNames: () => require('./hub/names.js').machineNames({ addresses: offerableLanAddresses(), isTailnet: isTailnetAddress }),
       resolveServe: (settings) => require('./hub/tailnet.js').serveStatus(settings.tailnetPort),
     })
+    return
+  }
+
+  // THE RELAY ON THIS MACHINE (feat-one-command-up): its secret, stored once
+  // by a person (set and clear are person-only; the secret guard refuses them
+  // to Claude), and in phase 4 a local relay.
+  if (cmd === 'relay') {
+    if (rest[0] === 'secret') {
+      const { readRelayConfig } = require('./hub/relay-config.js')
+      const read = readRelayConfig(require('./hub/server.js').hubStateDir())
+      process.exitCode = await require('./relay-secret.js').relaySecretCommand(rest[1] || null, { secretEnv: (read.config && read.config.secretEnv) || 'SKITTERSPEC_RELAY_SECRET' })
+      return
+    }
+    process.stdout.write('Usage: skitterspec relay secret <set|clear|status>\n')
+    process.exitCode = rest[0] ? 1 : 0
     return
   }
 

@@ -129,6 +129,11 @@ function judgeBash(command, ctx) {
       return 'changing a setting is the person\'s to do — they type /spec-settings. Claude may list or show settings, never set them'
     }
   }
+  // The relay's secret is set and cleared by the person, in their terminal
+  // (feat-one-command-up). `status` says only whether one is stored.
+  if (/\bskitterspec(?:\.js)?\s+relay\s+secret\s+(set|clear)\b/.test(cmd)) {
+    return 'the relay secret is set by the person in their own terminal, never through Claude: they run skitterspec relay secret set'
+  }
   if (/\bspec-sync\s+credentials\b/.test(cmd)) {
     return 'credentials are set by the person in their own terminal, never through Claude — a credential typed or printed here lands in the conversation'
   }

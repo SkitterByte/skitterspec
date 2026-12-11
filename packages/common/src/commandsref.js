@@ -107,7 +107,8 @@ function safeRead(file) {
 // CLI verbs only a person runs, by the start of their usage line. `hub
 // tailnet` changes this machine's Tailscale config (feat-hub-address,
 // decision 7), which is outside the repo.
-const PERSON_ONLY_CLI = ['skitterspec hub tailnet']
+// `relay secret` reads a credential from the terminal (feat-one-command-up).
+const PERSON_ONLY_CLI = ['skitterspec hub tailnet', 'skitterspec relay secret']
 
 function cliEntries(help, exec) {
   const out = []

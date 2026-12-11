@@ -316,7 +316,7 @@ const STATUS_FILE = 'relay-status.json'
  *   relay.json unreadable            does not start, says so
  *   the variable is unset or empty   does not start, says so, names the variable
  */
-function startRelayClient({ stateDir, getModel, env = process.env, log = () => {}, fsImpl = require('node:fs'), machineOf = null, ...opts } = {}) {
+function startRelayClient({ stateDir, getModel, env = process.env, log = () => {}, fsImpl = require('node:fs'), machineOf = null, readStored = undefined, ...opts } = {}) {
   const path = require('node:path')
   const { readRelayConfig } = require('./relay-config.js')
   const writeStatus = (s) => {
@@ -335,11 +335,15 @@ function startRelayClient({ stateDir, getModel, env = process.env, log = () => {
   }
   if (!read.config || !read.config.url) return { client: null, why: 'not configured' }
   const { url, secretEnv } = read.config
-  const value = env[secretEnv]
-  if (typeof value !== 'string' || !value) {
-    const why = `${secretEnv} is not set in the hub's environment`
+  // The variable wins (a deliberate override); else the secret a person
+  // stored once with `skitterspec relay secret set` (feat-one-command-up).
+  const { resolveSecret } = require('../relay-secret.js')
+  const found = resolveSecret(secretEnv, { env, ...(readStored ? { read: readStored } : {}) })
+  const value = found.value
+  if (!value) {
+    const why = found.why || `no relay secret: $${secretEnv} is not set in the hub's environment and none is stored (skitterspec relay secret set)`
     log(`relay: not started — ${why}`)
-    writeStatus({ url, state: 'off', lastError: why })
+    writeStatus({ url, state: 'off', lastError: why, secretFrom: null })
     return { client: null, why }
   }
   const identity = machineOf ? machineOf(stateDir) : require('../../assets/hooks/agent-beat.cjs').machineIdentity(stateDir)
@@ -349,7 +353,7 @@ function startRelayClient({ stateDir, getModel, env = process.env, log = () => {
     writeStatus({ url, state: 'off', lastError: why })
     return { client: null, why }
   }
-  const client = createRelayClient({ url, secret: value, machine: identity, getModel, log, onStatus: writeStatus, ...opts })
+  const client = createRelayClient({ url, secret: value, machine: identity, getModel, log, onStatus: (s) => writeStatus({ ...s, secretFrom: found.from }), ...opts })
   return { client: client.start() }
 }
 

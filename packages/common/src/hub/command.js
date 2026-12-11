@@ -356,7 +356,8 @@ function relayCommand(verb, flags, { say, stateDir, env = process.env, fetchImpl
     say(`skitterspec hub relay: not configured — set relay.url with /spec-settings (writes ${read.file})\n`)
     return 0
   }
-  const lines = [`skitterspec hub relay: ${view.url}`, `  secret:    from $${view.secretEnv} (its value is never shown)`]
+  const from = s.secretFrom === 'env' ? `$${view.secretEnv}` : s.secretFrom === 'store' ? 'the stored secret (skitterspec relay secret)' : `$${view.secretEnv} or the stored secret`
+  const lines = [`skitterspec hub relay: ${view.url}`, `  secret:    from ${from} (its value is never shown)`]
   if (!running) lines.push('  hub:       not running — skitterspec hub start')
   if (view.statusUnreadable) lines.push(`  state:     cannot tell (${view.statusUnreadable})`)
   else if (!view.state) lines.push('  state:     cannot tell — the hub has not reported since it was configured; restart it to pick the relay up')
@@ -375,7 +376,7 @@ function relayCommand(verb, flags, { say, stateDir, env = process.env, fetchImpl
  * sent; with it unset nothing is minted, and the hub's own page (its
  * `_relay-pair` button, which uses the running hub's) is named instead.
  */
-async function relayPair({ say, stateDir, env, fetchImpl }) {
+async function relayPair({ say, stateDir, env, fetchImpl, readStored = undefined }) {
   const { readRelayConfig } = require('./relay-config.js')
   const { createRelayClient } = require('./relay-client.js')
   const read = readRelayConfig(stateDir)
@@ -387,9 +388,10 @@ async function relayPair({ say, stateDir, env, fetchImpl }) {
     say(`skitterspec hub relay: not configured — set relay.url with /spec-settings (writes ${read.file})\n`)
     return 1
   }
-  const value = env[read.config.secretEnv]
-  if (typeof value !== 'string' || !value) {
-    say(`skitterspec hub relay: $${read.config.secretEnv} is not set in this shell, so no code was minted — set it here, or press Pair on the hub's page at /<hub token>/_relay-pair\n`)
+  const found = require('../relay-secret.js').resolveSecret(read.config.secretEnv, { env, ...(readStored ? { read: readStored } : {}) })
+  const value = found.value
+  if (!value) {
+    say(`skitterspec hub relay: no relay secret here ($${read.config.secretEnv} unset, none stored${found.why ? `: ${found.why}` : ''}), so no code was minted — store one with skitterspec relay secret set, or press Pair on the hub's page at /<hub token>/_relay-pair\n`)
     return 1
   }
   const client = createRelayClient({ url: read.config.url, secret: value, machine: { id: 'pairing' }, getModel: async () => null, ...(fetchImpl ? { fetchImpl } : {}) })

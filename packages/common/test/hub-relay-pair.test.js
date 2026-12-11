@@ -25,15 +25,15 @@ const sink = () => {
   return { say: (s) => out.push(s), text: () => out.join('') }
 }
 
-test('pair with the variable unset mints nothing, names it, and points at the hub page', async (t) => {
+test('pair with no secret, exported or stored, mints nothing, names both, and points at the hub page', async (t) => {
   const dir = tmp(t)
   writeRelayKey(dir, 'url', 'https://relay.example.com')
   let fetched = 0
   const o = sink()
-  const code = await relayPair({ say: o.say, stateDir: dir, env: {}, fetchImpl: async () => { fetched += 1 } })
+  const code = await relayPair({ say: o.say, stateDir: dir, env: {}, readStored: () => ({ value: null }), fetchImpl: async () => { fetched += 1 } })
   assert.equal(code, 1)
   assert.equal(fetched, 0)
-  assert.match(o.text(), /\$SKITTERSPEC_RELAY_SECRET is not set in this shell/)
+  assert.match(o.text(), /\$SKITTERSPEC_RELAY_SECRET unset, none stored/)
   assert.match(o.text(), /_relay-pair/)
 })
 
@@ -61,7 +61,7 @@ test('pair sends only a hash and prints the code', async (t) => {
 
 test('pair with no relay configured says so', async (t) => {
   const o = sink()
-  assert.equal(await relayPair({ say: o.say, stateDir: tmp(t), env: {} }), 1)
+  assert.equal(await relayPair({ say: o.say, stateDir: tmp(t), env: {}, readStored: () => ({ value: null }) }), 1)
   assert.match(o.text(), /not configured/)
 })
 

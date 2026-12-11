@@ -213,7 +213,7 @@ test('a missing secret variable starts nothing, and says so once', async (t) => 
   writeRelayKey(dir, 'url', 'https://relay.example.com')
   const lines = []
   let fetched = 0
-  const out = startRelayClient({ stateDir: dir, env: {}, getModel: async () => ({}), log: (l) => lines.push(l), fetchImpl: async () => { fetched += 1 }, machineOf: () => ({ id: 'm' }) })
+  const out = startRelayClient({ stateDir: dir, env: {}, readStored: () => ({ value: null }), getModel: async () => ({}), log: (l) => lines.push(l), fetchImpl: async () => { fetched += 1 }, machineOf: () => ({ id: 'm' }) })
   assert.equal(out.client, null)
   assert.match(out.why, /SKITTERSPEC_RELAY_SECRET is not set/)
   assert.equal(lines.length, 1)
@@ -225,7 +225,7 @@ test('a missing secret variable starts nothing, and says so once', async (t) => 
 test('no relay configured starts nothing and says nothing', (t) => {
   const dir = tmp(t)
   const lines = []
-  const out = startRelayClient({ stateDir: dir, env: { SKITTERSPEC_RELAY_SECRET: HUB_KEY }, getModel: async () => ({}), log: (l) => lines.push(l) })
+  const out = startRelayClient({ stateDir: dir, env: { SKITTERSPEC_RELAY_SECRET: HUB_KEY }, readStored: () => ({ value: null }), getModel: async () => ({}), log: (l) => lines.push(l) })
   assert.equal(out.client, null)
   assert.deepEqual(lines, [])
   assert.equal(readRelayStatus(dir).present, false)
@@ -235,7 +235,7 @@ test('a relay.json that will not parse starts nothing and is not written over', 
   const dir = tmp(t)
   fs.writeFileSync(path.join(dir, 'relay.json'), '{ torn')
   const lines = []
-  const out = startRelayClient({ stateDir: dir, env: { SKITTERSPEC_RELAY_SECRET: HUB_KEY }, getModel: async () => ({}), log: (l) => lines.push(l) })
+  const out = startRelayClient({ stateDir: dir, env: { SKITTERSPEC_RELAY_SECRET: HUB_KEY }, readStored: () => ({ value: null }), getModel: async () => ({}), log: (l) => lines.push(l) })
   assert.equal(out.client, null)
   assert.equal(lines.length, 1)
   const w = writeRelayKey(dir, 'url', 'https://relay.example.com')
