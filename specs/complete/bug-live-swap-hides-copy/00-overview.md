@@ -84,3 +84,4 @@ on the spec page, wired for a click).
 - 2026-12-11 — Bug reproduced from #564; failing tests added (red).
 - 2026-12-11 — Fixed: `live.js` announces swapped-in nodes and both pages
   re-wire them; the hub always carries Copy's script; tests green.
+- 2026-12-11 — Completed; fix in, failing tests green, suite green.
