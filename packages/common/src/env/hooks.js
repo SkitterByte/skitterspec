@@ -171,6 +171,18 @@ const HOOKS = [
     timeout: 5,
     when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
   })),
+  {
+    // The agent inbox (feat-agent-inbox phase 1): hands a busy session the
+    // messages typed for it on its hub page, after its next tool call. ONLY
+    // IN AGENT MODE, like the heartbeat, and file reads only: an empty inbox
+    // costs one failed readdir per tool call.
+    key: 'agent-inbox',
+    stem: '.claude/hooks/agent-inbox',
+    event: 'PostToolUse',
+    matcher: null,
+    timeout: 5,
+    when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
+  },
 ].map((h) => ({ event: 'PreToolUse', ...h, script: `${h.stem}.cjs`, re: hookStemRe(h.stem) }))
 
 /**

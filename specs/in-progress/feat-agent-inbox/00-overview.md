@@ -102,7 +102,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Inbox store and mid-turn delivery | ⬜ | [01-inbox-midturn.md](01-inbox-midturn.md) |
+| 1 | Inbox store and mid-turn delivery | ✅ | [01-inbox-midturn.md](01-inbox-midturn.md) |
 | 2 | Idle wake: one agent wait | ⬜ | [02-idle-wake.md](02-idle-wake.md) |
 | 3 | Hosted delivery and the message box | ⬜ | [03-hosted-and-page.md](03-hosted-and-page.md) |
 
@@ -114,3 +114,16 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-10 — Spec created.
 - 2026-12-10 — Waits on `feat-hub-followups` for the shared pairing helper (phase 3).
+- 2026-12-11 — Branch rebased onto `main` before phase 1: it was forked
+  before `feat-agent-liveness` and `feat-hub-followups` landed, so the code it
+  waits on was missing.
+- 2026-12-11 — Phase 1: the message route is the hub's
+  (`POST agent/<project>/<name>/message`, paired device, even from this
+  machine), and it writes the inbox itself. The hub and a CLI session share
+  one machine and one state dir, so a hop through the project's host added
+  nothing for a CLI agent; the host takes a message only for hosted sessions,
+  in phase 3. `skitterspec agent inbox send` queues the same way from a
+  terminal.
+- 2026-12-11 — Delivery is a `<id>.delivered` mark created exclusively beside
+  the message rather than a rewrite of it, so two hooks racing on parallel tool
+  calls hand a message over once.

@@ -50,6 +50,8 @@ const EVENTS_ROUTE = '_events'
 const FRAGMENT_ROUTE = '_fragment'
 // One agent's page (feat-agent-feed): `agent/<project>/<name>`.
 const AGENT_ROUTE = 'agent'
+// A message for one agent (feat-agent-inbox): `agent/<project>/<name>/message`.
+const MESSAGE_ROUTE = 'message'
 const MANIFEST_ROUTE = 'manifest.webmanifest'
 const ICON_ROUTE = /^_icon-(\d+)\.png$/
 // The pairing cookie (feat-hub-address): its value is the token itself, so
@@ -215,6 +217,11 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   }
   // An agent's page (feat-agent-feed): read with a GET, and a POST is an
   // answer to one of its needs, forwarded to the project's own routes.
+  // A message typed for an agent (feat-agent-inbox): a POST only, queued in
+  // that session's inbox for its next tool call.
+  if (segments[1] === AGENT_ROUTE && segments.length === 5 && segments[4] === MESSAGE_ROUTE) {
+    return verb === 'POST' ? { kind: 'agent-message', project: segments[2], name: segments[3] } : { kind: 'method' }
+  }
   if (segments[1] === AGENT_ROUTE && segments.length === 4) {
     const route = { kind: 'agent', project: segments[2], name: segments[3], sent: new URLSearchParams(rawQuery || '').get('sent') === '1' }
     if (verb === 'GET' || verb === 'HEAD') return route
@@ -460,6 +467,29 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${encodeURIComponent(`${route.project}/${out.target || form.get('target')}`)}${fresh}` })
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
+    if (route.kind === 'agent-message') return message(route)
+    // Free text into a session that can run code (feat-agent-inbox decision
+    // 1): same origin, and a PAIRED device even from this machine, as driving
+    // asks. The hub's read link alone is refused.
+    async function message(route) {
+      const with_ = agent || (render && render.agent)
+      if (!with_ || !with_.message || !pairsDir) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the message must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const dev = device()
+      if (!dev) return send(403, `${pairing.NOT_PAIRED}\n`, 'text/plain; charset=utf-8')
+      const body = await readLimited(req, MAX_ANSWER_FORM_BYTES)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      if ([...form.keys()].some((k) => k !== 'text')) return send(400, 'a message is its text only\n', 'text/plain; charset=utf-8')
+      try {
+        const out = await with_.message({ project: route.project, name: route.name, text: form.get('text'), from: dev.name })
+        if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+        const back = `/${token}/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?message=queued`
+        return send(303, '', 'text/plain; charset=utf-8', { Location: back })
+      } catch (error) {
+        return send(500, `message failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
     }
     if (route.kind === 'agent-send') return sendNeed(route)
@@ -1031,7 +1061,17 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     // The needs, which an answer does change, are read afresh on every load.
     return out
   }
-  return { page, send }
+  // A message for the agent (feat-agent-inbox): queued in its session's inbox
+  // on this machine, refused for an agent the hub cannot find or calls gone.
+  const message = async ({ project, name, text, from = null }) => {
+    const model = await modelFor('127.0.0.1')
+    const agent = ap.findAgent(model, project, name)
+    if (!agent) return { ok: false, status: 404, why: `no agent called ${name} in ${project}` }
+    if (agent.state === 'gone') return { ok: false, status: 409, why: `${name} is gone — start it again before sending it a message` }
+    const out = require('./inbox.js').queueMessage(stateDir, { session: agent.session, text, from, name, project })
+    return out.ok ? { ok: true, message: out.message } : { ok: false, status: 400, why: out.why }
+  }
+  return { page, send, message }
 }
 
 /** The tiers as the lines the CLI prints. */
