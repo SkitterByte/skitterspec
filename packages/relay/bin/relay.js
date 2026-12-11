@@ -5,7 +5,7 @@
  * Start the relay. Configured by environment only, so a container needs no
  * file mounted beyond its data volume:
  *
- *   PORT               the port to listen on (default 8080)
+ *   PORT               the port to listen on (default 7792)
  *   RELAY_DATA         the data directory (default ./data)
  *   RELAY_SECRET_ENV   the NAME of the variable holding the hub secret
  *                      (default SKITTERSPEC_RELAY_SECRET)
@@ -17,7 +17,7 @@
 const path = require('node:path')
 const { createRelay } = require('../src/server.js')
 
-const port = Number(process.env.PORT || 8080)
+const port = Number(process.env.PORT || 7792)
 const dataDir = path.resolve(process.env.RELAY_DATA || 'data')
 const secretEnv = process.env.RELAY_SECRET_ENV || 'SKITTERSPEC_RELAY_SECRET'
 

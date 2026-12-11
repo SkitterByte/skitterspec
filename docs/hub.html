@@ -8,7 +8,8 @@ covers:
   - packages/common/assets/hooks/agent-inbox.cjs
   - packages/common/src/agentwait.js
   - packages/common/assets/hooks/usage-tee.cjs
-verified: 1f6bfe5f95e1
+  - packages/relay/**
+verified: 2db79045ea68
 -->
 <html lang="en">
 <head>
@@ -629,6 +630,25 @@ verified: 1f6bfe5f95e1
   </div>
 </section>
 
+<!-- ============ REACH IT FROM ANYWHERE ============ -->
+<section id="relay">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="eyebrow">Relay</div>
+      <h2>Reach it from anywhere, without moving it.</h2>
+      <p class="lede">The hub can be read and answered from a phone on any network, with no tailnet and no LAN, through a small relay you host yourself. The hub opens the connection, outbound over HTTPS: it sends the relay its rows and collects the verdicts and answers queued there. The work, the worktrees and the review servers all stay on the laptop. The relay holds snapshots and a queue, and never reads a repo.</p>
+    </div>
+    <ol class="plain reveal">
+      <li><b>What leaves the machine.</b> Only projects that opt in, with <span class="m">"hub": { "relay": true }</span> in their committed <span class="m">env.config.json</span> (<span class="m">/spec-settings hub.relay true</span>), so a team decides together. Any other project is absent from what is sent: not redacted, not counted, not named. Of an opted-in project, only what the page draws: spec names, sentences, questions, agents' names and states. Never a local path, a start command, the hub's link or a session id, and never a spec's review page.</li>
+      <li><b>Run the relay.</b> One container with one volume, from the repo root: <span class="m">docker build -f packages/relay/Dockerfile -t skitterspec-relay .</span>, then <span class="m">docker run -d --name skitterspec-relay -p 127.0.0.1:7792:7792 -v skitterspec-relay:/data -e SKITTERSPEC_RELAY_SECRET skitterspec-relay</span>. It runs as an unprivileged user, installs nothing, and refuses to start without a hub secret of at least 16 characters, set in that host's own environment. Put it behind your own TLS proxy, for example Caddy:<br><span class="m">relay.example.com {<br>&nbsp;&nbsp;reverse_proxy 127.0.0.1:7792<br>}</span></li>
+      <li><b>Point the hub at it.</b> <span class="m">/spec-settings relay.url https://relay.example.com</span> (https, or http to localhost only). Set the same secret in your own terminal, outside Claude and not with <span class="m">!</span>, as <span class="m">SKITTERSPEC_RELAY_SECRET</span> (<span class="m">relay.secretEnv</span> names another variable), then <span class="m">skitterspec hub stop</span> and <span class="m">start</span> from that terminal. The hub pushes on every board change and every 30 seconds; a relay that is down is retried on a backoff and never slows the local page. <span class="m">skitterspec hub relay status</span> says what was last sent, when, and whether it failed.</li>
+      <li><b>Pair the phone.</b> <span class="m">skitterspec hub relay pair</span> prints a one-time code, eight characters, good for five minutes and once; the relay is sent only its hash. Open the relay on the phone and type it: the phone keeps an HttpOnly device cookie, and every page and write on the relay needs one. Where the secret is not set in your shell, press <b>Pair</b> on the hub's own <span class="m">_relay-pair</span> page instead, from this machine or a paired device.</li>
+      <li><b>Answer from anywhere.</b> A verdict or answer pressed on the relay is queued there, and its row says so: <i>queued — delivers when &lt;machine&gt; is back</i>. When the hub collects it, it is sent exactly as a press on the hub page is, through the same senders to the project's review server, and the row then shows what that server said: taken with its code, already taken, or refused in its own words. A verdict whose spec has moved to another phase since is refused before it is sent. Pressing twice queues once.</li>
+      <li><b>When the laptop sleeps.</b> After two missed heartbeats the relay says when the machine was last seen and that it <i>cannot tell</i> what is in flight there. Its rows stay, greyed, never emptied. Several machines can share one relay; each is grouped under its own label.</li>
+    </ol>
+  </div>
+</section>
+
 <!-- ============ WHAT IT WILL NOT DO ============ -->
 <section id="limits">
   <div class="wrap">
@@ -641,6 +661,7 @@ verified: 1f6bfe5f95e1
       <li><b>It never drives a terminal.</b> It types into no tab. A hosted session is started only by a paired device pressing a verb, and its permission prompts are answered by the host's policy or by you on the page, never by the hub.</li>
       <li><b>Cannot tell is never drawn as empty.</b> A project that could not be read is listed as such and adds no rows. A board that could not be read at all is a banner, not four empty groups.</li>
       <li><b>The link guards reading; pairing guards writing.</b> Anyone holding the link can read the names and states of your specs, as with the review server. Answering, pressing a verdict, sending a step's result or a Check's answer from another device also needs that device paired; on an unpaired one the write is refused with a line saying how to pair. Requests from this machine itself are exempt, except those through the tailnet HTTPS link: <span class="m">tailscale serve</span> hands them to a listener of the hub's own on <span class="m">127.0.0.1:7791</span>, and everything on that listener counts as another device, whatever its headers say. Starting, continuing or stopping a hosted session needs a paired device even here. Keep the hub to this machine with <span class="m">--host 127.0.0.1</span> where that matters.</li>
+      <li><b>Nothing reaches a relay unless a project says so.</b> With no <span class="m">relay.url</span>, or its secret unset, the hub sends nothing anywhere. With one, only projects whose committed config sets <span class="m">hub.relay</span> to <span class="m">true</span> are sent, and a config that cannot be read counts as no.</li>
       <li><b>A settings file it cannot read is never replaced.</b> <span class="m">start</span> refuses and says so, because a new link would break every bookmark.</li>
     </ol>
   </div>

@@ -50,9 +50,13 @@ function readRelayConfig(stateDir, { fsImpl = fs } = {}) {
 
 /** Is `raw` a relay address the client will send to? https, or http to loopback only. */
 function checkUrl(raw) {
+  // An address typed without a scheme gets the one it would need: http for
+  // this machine, https for anything else.
+  let text = String(raw).trim()
+  if (text && !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `${/^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(text) ? 'http' : 'https'}://${text}`
   let u
   try {
-    u = new URL(String(raw).trim())
+    u = new URL(text)
   } catch {
     return { ok: false, reason: 'expects a URL, e.g. https://relay.example.com' }
   }

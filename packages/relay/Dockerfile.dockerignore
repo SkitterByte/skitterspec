@@ -1,0 +1,6 @@
+# Context is the repo root; only the two packages' sources are copied.
+**/node_modules
+.git
+.spec-env
+specs
+docs

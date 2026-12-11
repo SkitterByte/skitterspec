@@ -267,6 +267,10 @@ test('relay.url takes https, or http to loopback only; secretEnv takes a name on
   assert.equal(checkUrl('http://127.0.0.1:8080').ok, true)
   assert.equal(checkUrl('http://relay.example.com').ok, false)
   assert.equal(checkUrl('not a url').ok, false)
+  // Typed without a scheme: http for this machine, https for anywhere else.
+  assert.equal(checkUrl('127.0.0.1:7792').value, 'http://127.0.0.1:7792')
+  assert.equal(checkUrl('localhost:7792').value, 'http://localhost:7792')
+  assert.equal(checkUrl('relay.example.com:8443').value, 'https://relay.example.com:8443')
   assert.equal(checkEnvName('MY_VAR').ok, true)
   assert.equal(checkEnvName('has spaces in it').ok, false)
 })
