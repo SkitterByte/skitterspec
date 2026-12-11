@@ -1,0 +1,90 @@
+---
+github_identifier: "#581"
+github_url: "https://github.com/SkitterByte/skitterspec/issues/581"
+---
+
+# Stall watchdog: a run that stops early becomes a need
+
+> **Type:** Feature
+> **Name:** feat-run-stall-watchdog (the spec folder name — the handle you paste into `/spec-start`)
+> **Tracker:** https://github.com/SkitterByte/skitterspec/issues/581
+> **Author:** Reuben Greaves
+> **Raised:** 2026-12-11
+> **Area:** packages/common/src/host/ (server.js, roster.js), packages/common/src/env/ (needs.js, run.js, specpage.js), packages/common/src/hub/ (agentpage.js, page.js, data.js), docs/hub.html, docs/reference.html
+> **Run:** auto
+> **Epic:** epic-unattended-runs
+> **Waits on:** none
+> **Docs:** hub, reference
+
+## Summary
+
+A run that stops with phases left and nothing asked of you is no longer shown
+as ended. The host resumes a hosted session once on its own. If it stops
+again, the spec shows a "Stopped early" need with the reason and a Resume
+button.
+
+## Problem
+
+`host/server.js` `afterTurn` sets a session to `ended` whenever its turn ends
+with no review, question or steps owed. A usage limit, an error result, or a
+model that ended its turn half-way through a phase all look the same as a
+finished run. `lastResult` is stored and never shown. A CLI tab has the same
+hole: it goes idle with its run still active, and the roster calls it idle.
+So the only way to know a run died is to look at its terminal.
+
+## Acceptance criteria
+
+- A hosted session whose turn ends with an active run record, phases left and nothing owed is `stalled`, never `ended` (proven by `node --test packages/common/test/host-stall.test.js`).
+- The host resumes that session once with a fixed prompt; a second stall in the same run is not resumed (proven by `host-stall.test.js`).
+- A stalled spec is a need of kind `stalled` on the roster, the agent page and the spec page, carrying the session's last result in one line (proven by `node --test packages/common/test/needs-stalled.test.js`).
+- Resume on that need continues the same session, hosted or CLI tab, and needs a paired device (proven by `needs-stalled.test.js` and phase 2's manual step).
+- An idle CLI tab bound to a spec with an active run and nothing owed for 2 minutes is the same need (proven by `needs-stalled.test.js` with a fake clock).
+- A run that ended, a session waiting on a verdict, and a supervised spec with no run record raise nothing (proven by stays-silent cases in both test files).
+
+## Decisions
+
+1. **The run record is the positive signal.** A stall is "the record says active, phases remain, nobody is working and nothing is owed". Rejected: reading the result subtype alone, which cannot tell a clean early stop from a finished run.
+2. **Resume once, then ask.** One automatic resume per run, recorded on the session. A usage limit fails the resume at once, which is the second stall and becomes the need. Rejected: back-off retries (can loop and spend tokens unseen), and always asking (most early stops are a model ending its turn).
+3. **The resume prompt is fixed text**: `/spec-next`, plus one sentence saying the run stopped early. No page text reaches the session, as with every hosted verb.
+4. **A CLI tab is never resumed automatically.** The host does not own it. Its need appears after 2 idle minutes, and Resume sends `/spec-next` through its inbox, which its `agent wait` wakes on.
+5. **Cannot-tell stays quiet.** An unreadable run record, or a roster entry with no proven process, raises no stall. It is shown as it is today.
+6. **A `failed` session is the same need.** A session that could not start (`claude` not found) shows its error under the same kind.
+
+## Solution overview
+
+`afterTurn` asks `spec-env run status <spec> --json` when nothing is owed. An
+active record with an unfinished phase makes the session `stalled`, with
+`stall: { reason, at, resumed }`. The first time, the host enqueues a resume
+of the same session id. `env/needs.js` gains a `stalled` kind, raised from the
+host's session record or from an idle bound agent past the threshold. The
+agent and spec pages render it as a card: the reason, when, and Resume, which
+posts to the host's existing `/run` with `resume`, or queues the inbox
+message for a CLI tab.
+
+## Impact
+
+| Surface | Change | Detail |
+|---------|--------|--------|
+| Host state | add | session state `stalled`, `stall { reason, at, resumed }` |
+| Business rule | add | one automatic resume per run; none for a CLI tab |
+| Need kind | add | `stalled` in `needs.js`, roster, agent page, spec page, hub rows |
+| Endpoint | update | host `POST /run` resume carries the session id of a stalled or failed session |
+| CLI command | update | `skitterspec host status` and `status --board` show `stopped early` |
+
+## Phases
+
+Each phase lives in its own file in this folder. Status: ⬜ not started ·
+🔄 in progress · ✅ done · ➖ cancelled.
+
+| # | Phase | Status | File |
+|---|-------|--------|------|
+| 1 | The host tells a stall from an ending, and resumes once | ⬜ | [01-detect-and-resume.md](01-detect-and-resume.md) |
+| 2 | The stalled need, on every page, with Resume | ⬜ | [02-stalled-need.md](02-stalled-need.md) |
+
+## Open questions
+
+- None
+
+## Changelog
+
+- 2026-12-11 — Spec created. Grilled: resume once, then ask.
