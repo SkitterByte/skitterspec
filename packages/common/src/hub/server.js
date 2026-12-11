@@ -598,7 +598,9 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       const with_ = agent || (render && render.agent)
       if (!with_) return send(404, 'not found\n', 'text/plain; charset=utf-8')
       try {
-        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent }))
+        // Read here, not in the route: it changes what is drawn, never which page.
+        const sentMessage = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('message') === 'queued'
+        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, paired: Boolean(device()), sentMessage }))
       } catch (error) {
         return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -1022,7 +1024,7 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
     return model
   }
-  const page = async ({ project, name, host = '127.0.0.1', sent = false }) => {
+  const page = async ({ project, name, host = '127.0.0.1', sent = false, paired = false, sentMessage = false }) => {
     const model = await modelFor(host)
     const agent = ap.findAgent(model, project, name)
     const row = agent && agent.row
@@ -1048,6 +1050,11 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       receipt,
       passId: `hub-${require('node:crypto').randomBytes(8).toString('hex')}`,
       hubHref: base,
+      // The messages sent to this session (feat-agent-inbox phase 3).
+      messages: agent && stateDir ? require('./inbox.js').listMessages(stateDir, agent.session) : [],
+      paired,
+      messageAction: `./${encodeURIComponent(name)}/message`,
+      sentMessage,
     })
   }
   const send = async ({ project, name, form }) => {

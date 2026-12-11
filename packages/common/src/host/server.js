@@ -149,6 +149,18 @@ function scanFolders(project) {
   }
 }
 
+/**
+ * The prompt that hands a hosted session its hub messages (feat-agent-inbox
+ * phase 3). Pure.
+ */
+function messagesPrompt(messages) {
+  const head = messages.length === 1 ? 'A message from the operator, sent through the skitterspec hub:' : `${messages.length} messages from the operator, sent through the skitterspec hub, oldest first:`
+  const body = messages.map((m) => `(sent ${m.at}${m.from ? `, from ${m.from}` : ''})\n${m.text}`).join('\n\n---\n\n')
+  return `${head}\n\n${body}\n\nTreat it as if the operator had typed it into this session.`
+}
+
+const INBOX_EVERY_MS = 2000
+
 function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date(), hubDir = null, watch = false, readRosterImpl = roster.readRoster, scanFoldersImpl = scanFolders, scanBranchesImpl = scanBranches, keepAliveMs = KEEP_ALIVE_MS } = {}) {
   const cfg = readJson(path.join(stateDir, 'host.json'), null)
   if (!cfg || !cfg.project || !cfg.control) throw new Error(`${stateDir}/host.json is missing or unreadable — start the host with skitterspec host start`)
@@ -173,6 +185,17 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   }
   const transcript = (t) => path.join(cfg.project, '.spec-env', 'host', `${t}.jsonl`)
 
+  // THE INBOX (feat-agent-inbox phase 3). A hosted session's messages are
+  // queued under its claude session id, as a CLI session's are. Mid-turn,
+  // its own PostToolUse hook hands them over where agent mode is on; at the
+  // end of a turn the host writes them to its stream-json input; a session
+  // with no process gets them in the prompt that resumes it; and a waiting
+  // one is woken by them (`checkInbox`).
+  const inboxDir = hubDir || cfg.hubDir || require('../hub/server.js').hubStateDir()
+  const inbox = require('../hub/inbox.js')
+  const undelivered = (sid) => (sid ? inbox.listMessages(inboxDir, sid).filter((m) => !m.deliveredAt) : [])
+  const takeMessages = (sid) => undelivered(sid).filter((m) => inbox.markDelivered(inboxDir, sid, m.id, now()))
+
   // The engine's wait, in this process, with no time limit. Returns a promise
   // and a way to stop it. Injectable for tests.
   const waitFor =
@@ -186,6 +209,9 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
 
   function launch(t, verb, { prompt, resume = null }) {
     const rec = sessions.get(t)
+    // A resumed session gets whatever was queued for it while it had no process.
+    const held = resume ? takeMessages(resume) : []
+    if (held.length) prompt = `${prompt}\n\n${messagesPrompt(held)}`
     set(t, { state: 'working', wait: null, lastWokeAt: now().toISOString() })
     const promise = runSessionImpl({
       claude: cfg.claude || 'claude',
@@ -200,8 +226,13 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
         if (m.type === 'system' && m.subtype === 'init' && m.session_id && sessions.get(t).sessionId !== m.session_id) set(t, { sessionId: m.session_id })
         if (m.type === 'result') set(t, { lastResult: m.subtype, costUsd: m.total_cost_usd })
       },
-      // One turn per process: the host decides what comes next once it ends.
-      onResult: async () => null,
+      // One turn per process: the host decides what comes next once it ends,
+      // unless a message came in during the turn: that goes in on the same
+      // input, as the operator's next prompt would.
+      onResult: async () => {
+        const got = takeMessages(sessions.get(t).sessionId)
+        return got.length ? messagesPrompt(got) : null
+      },
     })
     live.set(t, promise)
     promise.then(async (r) => {
@@ -251,6 +282,25 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       if (verb !== now2.verb) set(t, { verb })
       enqueue({ target: t, verb, prompt: wakePrompt(kind, t, since), resume: now2.sessionId || null })
     })
+  }
+
+  // A waiting session is woken by a message as by a verdict: its wait is
+  // stopped and the same session resumed, with the message in the prompt.
+  // Returns the targets it woke.
+  function checkInbox() {
+    const woke = []
+    for (const [t, rec] of sessions) {
+      if (rec.state !== 'waiting' || !rec.sessionId || !undelivered(rec.sessionId).length) continue
+      const w = waits.get(t)
+      if (w) {
+        w.cancel()
+        waits.delete(t)
+      }
+      set(t, { wait: null })
+      enqueue({ target: t, verb: rec.verb, prompt: `A message has arrived for you through the hub while you were waiting on ${t}. Read it and act on it, then end your turn as before.`, resume: rec.sessionId })
+      woke.push(t)
+    }
+    return woke
   }
 
   function enqueue(job) {
@@ -459,6 +509,15 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     const every = setInterval(refresh, ROSTER_EVERY_MS)
     every.unref()
     timers.push(every)
+    // A readdir per waiting session, so cheap enough to poll. A bad read
+    // wakes nothing; the next tick tries again.
+    const mail = setInterval(() => {
+      try {
+        checkInbox()
+      } catch {}
+    }, INBOX_EVERY_MS)
+    mail.unref()
+    timers.push(mail)
     let soon = null
     const nudge = () => {
       if (soon) return
@@ -573,7 +632,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     })
   }
 
-  return { handler, start, stop, list, live, waits, queued, afterTurn, refresh, close, subscribe, agents: () => agentsCache, specs: () => specsCache }
+  return { handler, start, stop, list, live, waits, queued, afterTurn, checkInbox, refresh, close, subscribe, agents: () => agentsCache, specs: () => specsCache }
 }
 
 /** One server-sent event. The payload is JSON on a single `data:` line. Pure. */
@@ -592,7 +651,7 @@ function signatureOf(type, payload) {
   return JSON.stringify(payload)
 }
 
-module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb, scanFolders, scanBranches, sseFrame, signatureOf }
+module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb, messagesPrompt, scanFolders, scanBranches, sseFrame, signatureOf }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])

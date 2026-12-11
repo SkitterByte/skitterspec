@@ -104,7 +104,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Inbox store and mid-turn delivery | ✅ | [01-inbox-midturn.md](01-inbox-midturn.md) |
 | 2 | Idle wake: one agent wait | ✅ | [02-idle-wake.md](02-idle-wake.md) |
-| 3 | Hosted delivery and the message box | ⬜ | [03-hosted-and-page.md](03-hosted-and-page.md) |
+| 3 | Hosted delivery and the message box | ✅ | [03-hosted-and-page.md](03-hosted-and-page.md) |
 
 ## Open questions
 
@@ -131,3 +131,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   session keeps exactly one wait whatever its turn is waiting on. The Stop
   hook asks only interactive sessions (`CLAUDE_CODE_ENTRYPOINT=cli`) to arm
   it; headless and hosted ones are left to the host.
+- 2026-12-11 — Phase 3: a hosted session is woken by a message only while it
+  is waiting; an interrupted or ended one is not restarted by a message and
+  gets it in the prompt of its next resume.

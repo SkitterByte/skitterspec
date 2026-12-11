@@ -258,6 +258,10 @@ const SENDING_JS = `(function () {
 // The agent page's own pieces, on the spec page's tokens: a card per need,
 // and the review page's verdict bar, pinned.
 const AGENT_CSS = `
+.agent .msgbox textarea { width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--ground);color:inherit }
+.agent .msgs { list-style:none;margin:0;padding:0 }
+.agent .msgs li { border-top:1px solid var(--line);padding-top:8px }
+.agent .msg-text { margin:0;white-space:pre-wrap }
 .agent .need.card { border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--sunken) }
 .agent .need.folded { padding:10px 14px }
 .agent .need-h { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
@@ -281,7 +285,32 @@ const AGENT_CSS = `
  *   action     where this page's forms post (its own address)
  *   receipt    what the last answer sent from here became, or null
  */
-function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date() }) {
+/**
+ * The message box and what was sent (feat-agent-inbox phase 3). A paired
+ * device gets a box; any reader sees each message as queued until the
+ * session takes it, then delivered. Newest first, the last ten. Pure.
+ */
+function messagesHtml({ agent, messages = [], paired = false, action = '', sentMessage = false, now = new Date() }) {
+  if (!agent || agent.state === 'gone') return ''
+  const box = paired
+    ? `<form method="post" action="${esc(action)}" class="stack g8" data-sending>` +
+      `<label class="small muted" for="agent-message">Message ${esc(agent.name || 'this agent')}. It reads it after its next tool call, or wakes for it when idle.</label>` +
+      `<textarea id="agent-message" name="text" rows="3" maxlength="4000" required placeholder="Skip the docs for now…"></textarea>` +
+      '<div><button class="btn primary" type="submit">Send</button></div></form>'
+    : '<p class="muted small">To message this agent from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>'
+  const said = sentMessage ? '<p class="state receipt" role="status">Queued. It reads it after its next tool call.</p>' : ''
+  const rows = messages
+    .slice(-10)
+    .reverse()
+    .map((m) => {
+      const state = m.deliveredAt ? `<span class="chip">delivered ${esc(sinceWords(m.deliveredAt === 'unknown' ? m.at : m.deliveredAt, now))}</span>` : '<span class="chip needs">queued</span>'
+      return `<li class="stack g4" data-message-id="${esc(m.id)}"><div class="need-h"><span class="small muted">${esc(sinceWords(m.at, now))}${m.from ? ` · ${esc(m.from)}` : ''}</span><span class="push">${state}</span></div><p class="msg-text">${esc(m.text)}</p></li>`
+    })
+  const list = rows.length ? `<ul class="msgs stack g8" data-live="messages">${rows.join('')}</ul>` : '<span data-live="messages"></span>'
+  return `<section class="stack g8 msgbox"><h2 class="t-head">Messages</h2>${said}${box}${list}</section>`
+}
+
+function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], paired = false, messageAction = '', sentMessage = false }) {
   const { specCss } = require('../env/specpage.js')
   const parts = []
   if (!agent) {
@@ -336,6 +365,9 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     // in it is being typed in, it is left alone and a new need is added
     // before the anchor instead (\`data-live-merge\`), never over the typing.
     parts.push(`<main class="stack g16 pad" data-live="agent-body" data-live-merge="data-need-id">${body.join('')}<span data-live-anchor></span></main>`)
+    // OUTSIDE the live body, so a swap never takes a half-typed message with it.
+    const msgs = messagesHtml({ agent, messages, paired, action: messageAction, sentMessage, now })
+    if (msgs) parts.push(`<div class="pad">${msgs}</div>`)
   }
   const title = agent ? `${agent.name}${agent.spec ? ` · ${agent.spec}` : ''}` : name
   return `<!doctype html>
@@ -493,6 +525,7 @@ function hostGet(host, url, { timeoutMs = 10_000 } = {}) {
 }
 
 module.exports = {
+  messagesHtml,
   AGENT_COPY_JS,
   agentHref,
   projectOfAgent,
