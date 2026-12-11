@@ -84,3 +84,4 @@ against `main`:
   same root cause, the swap re-created the fitted frame.
 - 2026-12-11 — Fixed: folds carried across a swap, frames patched around,
   `FIT_JS` delegated; tests green.
+- 2026-12-11 — Completed; fix done, tests green.
