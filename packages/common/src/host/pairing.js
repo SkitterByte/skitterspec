@@ -114,7 +114,9 @@ const COOKIE = 'ss_drive'
 // trusted with everything the page could do. WHAT WOULD FOOL THIS: a reverse
 // proxy on this machine (`tailscale serve`, nginx) makes every request look
 // like loopback. The servers bind the tailnet and LAN addresses themselves,
-// so nothing here sits behind one.
+// and the hub's one proxied entrance, `tailscale serve`, reaches it through a
+// listener of its own that reports itself as off the machine (the hub's
+// tailnet door, feat-hub-address decision 10), never as loopback.
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 const isLoopback = (address) => LOOPBACK.has(String(address || ''))
 const NOT_PAIRED = 'This device is not paired, so it cannot send answers or verdicts. At the machine, run `skitterspec host pair`, open the link it prints on this device, then send again.'

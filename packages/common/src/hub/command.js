@@ -1,7 +1,8 @@
 'use strict'
 
 /**
- * `skitterspec hub <start|stop|status|url|rotate>` (feat-hub-page, phase 2).
+ * `skitterspec hub <start|stop|status|url|rotate>` (feat-hub-page, phase 2),
+ * and `hub tailnet <on|off|status>` (feat-hub-address, phase 4).
  *
  * The pidfile in the state directory is the single source of truth for
  * whether the hub is running, as it is for the review server: `status` cannot
@@ -20,7 +21,8 @@ const { hubStateDir, readHubSettings, ensureHubSettings, rotateHubToken, hubTier
 
 const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
-  'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n'
+  'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n' +
+  '       skitterspec hub tailnet <on|off|status> [--https-port <n>]   (a person runs this; it changes Tailscale)\n'
 
 function procFor(stateDir, env = {}) {
   return {
@@ -35,7 +37,7 @@ function procFor(stateDir, env = {}) {
 }
 
 function parseArgs(args) {
-  const flags = { port: null, host: null, stateDir: null, json: false, qr: false }
+  const flags = { port: null, host: null, stateDir: null, json: false, qr: false, httpsPort: null }
   const rest = []
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i]
@@ -43,6 +45,7 @@ function parseArgs(args) {
     else if (a === '--qr') flags.qr = true
     else if (a === '--port') flags.port = args[(i += 1)]
     else if (a === '--host') flags.host = args[(i += 1)]
+    else if (a === '--https-port') flags.httpsPort = args[(i += 1)]
     else if (a === '--state-dir') flags.stateDir = args[(i += 1)]
     else rest.push(a)
   }
@@ -82,9 +85,10 @@ async function startHub(stateDir, settings, procEnv = {}) {
  * `{ lan, tailnet }`, the proven names (`names.js`). `procEnv` is added to
  * the server process's environment.
  */
-async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {}, resolveNames = null } = {}) {
-  const { sub, flags } = parseArgs(args)
+async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {}, resolveNames = null, resolveServe = null, tailscale = null } = {}) {
+  const { sub, extra, flags } = parseArgs(args)
   const say = (s) => out.write(s)
+  if (sub === 'tailnet') return tailnetCommand(extra[0] || null, flags, { say, env, tailscale, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {
     say(USAGE)
     return sub ? 1 : 0
@@ -110,7 +114,18 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
       names = null
     }
   }
-  const tiersOf = (settings) => hubTiers({ settings, addresses, isTailnet, names })
+  // Whether `tailscale serve` leads the tailnet HTTPS address to the hub
+  // (phase 4). No resolver, or one that cannot tell, adds no link.
+  let tailnetHttps = null
+  if (sub !== 'stop' && resolveServe) {
+    const read = readHubSettings(stateDir)
+    try {
+      tailnetHttps = read.settings ? await resolveServe(read.settings) : null
+    } catch {
+      tailnetHttps = null
+    }
+  }
+  const tiersOf = (settings) => hubTiers({ settings, addresses, isTailnet, names, tailnetHttps })
   const report = (head, settings, extra = {}) => {
     if (flags.json) {
       say(JSON.stringify({ ...extra, stateDir, tiers: settings ? tiersOf(settings) : [] }, null, 2) + '\n')
@@ -202,4 +217,92 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
   return 0
 }
 
-module.exports = { hubCommand, parseArgs, USAGE }
+/**
+ * `hub tailnet <on|off|status>`: the hub at the tailnet's HTTPS address
+ * (decisions 7, 10 and 11). It changes this machine's Tailscale config, so a
+ * person runs it; Claude never does. Without the CLI it says how to get it
+ * and changes nothing.
+ */
+async function tailnetCommand(verb, flags, { say, tailscale, stateDir }) {
+  // `tailscale` is `{ cli, run }`, injected by a test as a fake CLI.
+  const { findCli, runFile, serveStatus, serveOn, serveOff } = require('./tailnet.js')
+  const opts = { cli: tailscale && 'cli' in tailscale ? tailscale.cli : findCli(), run: (tailscale && tailscale.run) || runFile }
+  if (!['on', 'off', 'status'].includes(verb)) {
+    say(USAGE)
+    return verb ? 1 : 0
+  }
+  let httpsPort = 443
+  if (flags.httpsPort !== null) {
+    httpsPort = Number(flags.httpsPort)
+    if (!Number.isInteger(httpsPort) || httpsPort < 1 || httpsPort > 65535) {
+      say(`skitterspec hub tailnet: --https-port wants a number from 1 to 65535, got ${JSON.stringify(flags.httpsPort)}\n`)
+      return 1
+    }
+  }
+  if (!opts.cli) {
+    say('skitterspec hub tailnet: Tailscale is not installed, so nothing changed. Get it from https://tailscale.com/download\n')
+    return 0
+  }
+  // `status` writes nothing; `on` and `off` need the tailnet port, so they
+  // settle the settings the hub will start with.
+  let settings
+  if (verb === 'status') {
+    const read = readHubSettings(stateDir)
+    if (read.corrupt) {
+      say(`skitterspec hub tailnet: ${read.file} cannot be read (${read.why})\n`)
+      return 1
+    }
+    if (!read.settings) {
+      say('skitterspec hub tailnet: the hub has not been started yet — skitterspec hub start\n')
+      return 0
+    }
+    settings = read.settings
+  } else {
+    const ensured = ensureHubSettings(stateDir, {})
+    if (!ensured.ok) {
+      say(`skitterspec hub tailnet: ${ensured.reason}\n`)
+      return 1
+    }
+    settings = ensured.settings
+  }
+  const link = (url) => `${url}${settings.token}/`
+  const running = Boolean(runningPid(stateDir))
+  const notRunning = running ? '' : '  the hub is not running — skitterspec hub start\n'
+
+  if (verb === 'status') {
+    const st = await serveStatus(settings.tailnetPort, opts)
+    if (st.state === 'on') say(`skitterspec hub tailnet: on\n  ${link(st.url)}\n${notRunning}`)
+    else if (st.state === 'off') say('skitterspec hub tailnet: off — skitterspec hub tailnet on\n')
+    else say(`skitterspec hub tailnet: cannot tell (${st.why})\n`)
+    return 0
+  }
+
+  if (verb === 'on') {
+    const r = await serveOn(settings.tailnetPort, { ...opts, httpsPort })
+    if (r.ok) {
+      say(`skitterspec hub tailnet: ${r.already ? 'already on' : 'on'}\n  ${link(r.url)}\n${notRunning}`)
+      return 0
+    }
+    if (r.held) {
+      const next = r.held.port === 443 ? 8443 : r.held.port + 1
+      say(`skitterspec hub tailnet: nothing changed — ${r.why}.\n  Serve the hub on another HTTPS port instead: skitterspec hub tailnet on --https-port ${next}\n`)
+      return 1
+    }
+    say(`skitterspec hub tailnet: ${r.changed ? 'not finished' : 'nothing changed'} — Tailscale said:\n${String(r.why).split('\n').map((l) => `  ${l}`).join('\n')}\n${r.hint ? `  ${r.hint}\n` : ''}`)
+    return 1
+  }
+
+  const r = await serveOff(settings.tailnetPort, opts)
+  if (r.ok && !r.changed) {
+    say('skitterspec hub tailnet: already off\n')
+    return 0
+  }
+  if (r.ok) {
+    say(`skitterspec hub tailnet: off — ${r.url} no longer leads to the hub${r.kept === false ? '\n  WARNING: another handler on that port is gone too; check tailscale serve status' : ''}\n`)
+    return 0
+  }
+  say(`skitterspec hub tailnet: ${r.changed ? 'not finished' : 'nothing changed'} — ${r.why}\n${r.hint ? `  ${r.hint}\n` : ''}`)
+  return 1
+}
+
+module.exports = { hubCommand, tailnetCommand, parseArgs, USAGE }

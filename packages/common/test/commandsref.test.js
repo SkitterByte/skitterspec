@@ -64,6 +64,14 @@ test('every top-level verb in the help is listed, in this project\'s run form', 
   assert.ok(!rows.some((r) => r.name === 'skitterspec spec-env' && r.run.endsWith('<cmd>')), 'not the umbrella line')
 })
 
+test('hub tailnet is listed as a person\'s to run; the rest of hub is not', () => {
+  const rows = cliEntries(HELP, 'pnpm exec skitterspec')
+  const tailnet = rows.find((r) => r.name === 'skitterspec hub tailnet')
+  assert.ok(tailnet, 'listed')
+  assert.strictEqual(tailnet.who, 'you only')
+  assert.strictEqual(rows.find((r) => r.name === 'skitterspec hub').who, 'you or Claude')
+})
+
 test('a verb without a description is listed with —, not dropped', () => {
   const rows = cliEntries('Usage:\n  skitterspec bare\n\n  skitterspec full    Does a thing.\n', 'x skitterspec')
   assert.deepStrictEqual(rows.map((r) => [r.name, r.description]), [['skitterspec bare', '—'], ['skitterspec full', 'Does a thing.']])

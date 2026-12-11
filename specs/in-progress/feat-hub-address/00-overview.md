@@ -122,6 +122,17 @@ on every network address (`hub/server.js` routes anything without it to a
     because a header that stops being sent turns trust back on; proxying to
     the tailnet IP, because Tailscale may not accept a target that is not
     localhost.
+11. **`hub tailnet` shares the serve config; it never takes it over.**
+    *(Added 2026-12-11.)* A person's `tailscale serve` may already hold the
+    HTTPS port, as this Mac's did (`/` to a dev server, `/apk` to a file
+    server). So `on` takes a port's `/` only when nothing else holds it.
+    Otherwise it changes nothing, names the holder, and suggests
+    `--https-port 8443`, whose link carries the port. `off` removes only the
+    hub's own `/` handler, and only where it points at the tailnet door: the
+    whole port when the hub is alone on it, else `--set-path=/` alone, then
+    re-reads the config to check the other handlers survived. Rejected: always
+    a port of its own, which drops "no port" for everyone; mounting under
+    `/hub/`, which would need the hub's absolute redirects reworked.
 
 ## Solution overview
 
@@ -144,12 +155,12 @@ on every network address (`hub/server.js` routes anything without it to a
 | Surface | Change | Detail |
 |---------|--------|--------|
 | CLI command | update | `skitterspec hub url` (names first, IPs as alternates, `--qr`) |
-| CLI command | add | `skitterspec hub tailnet <on\|off\|status>` |
+| CLI command | add | `skitterspec hub tailnet <on\|off\|status> [--https-port <n>]`, listed as a person's to run |
 | Route/UI | add | `GET /` with a pairing cookie → 302 `/<token>/` |
 | Route/UI | add | `/<token>/manifest.webmanifest`, `/<token>/_icon-<size>.png` |
 | Route/UI | update | hub page: "Open on your phone" panel when opened on loopback |
 | Config | add | `hub` cookie (`HttpOnly; SameSite=Lax`) |
-| Config | add | hub serve port in the hub's settings, a second loopback listener that only `tailscale serve` targets |
+| Config | add | `tailnetPort` in the hub's settings (default: the hub port + 1), a second loopback listener that only `tailscale serve` targets |
 | Business rule | update | `writeAllowed`: a request on the serve listener is off-machine, so it needs a paired device |
 | Skill/rule | update | `/spec-hub` command runs `hub url --qr` |
 
@@ -163,7 +174,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Names before IPs in `hub url` | ✅ | [01-names.md](01-names.md) |
 | 2 | Pair once, bare address, home-screen icon | ✅ | [02-pairing.md](02-pairing.md) |
 | 3 | QR code in the terminal and on the hub | ✅ | [03-qr.md](03-qr.md) |
-| 4 | Tailnet HTTPS with `hub tailnet` | ⬜ | [04-tailnet.md](04-tailnet.md) |
+| 4 | Tailnet HTTPS with `hub tailnet` | ✅ | [04-tailnet.md](04-tailnet.md) |
 
 ## Open questions
 
@@ -190,3 +201,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   exists (phase 1), so phase 4 extends `hub/tailnet.js` rather than adding
   it. The branch is 78 commits behind main, including a rewrite of `hubTiers`
   and the hub's write routes, so phase 4 rebases first.
+- 2026-12-11 — Phase 4 built. The rebase met main's own `_pair` route (device
+  pairing), whose route kind was also `pair`; the bare-address route is now
+  `bare`, and a page answer sets both cookies. `tailscale serve status` on
+  this Mac showed 443 already serving `/` and `/apk`, which the planned
+  `on`/`off` would have overwritten and wiped: decision 11 added. The link
+  cookie is now called that in the docs, apart from `host pair`'s device
+  pairing. The settings key is `tailnetPort`, since `servePort` already
+  names the review server's port.

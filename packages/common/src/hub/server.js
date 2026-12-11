@@ -108,13 +108,23 @@ function readHubSettings(stateDir) {
   }
   const port = Number.isInteger(parsed.port) && parsed.port > 0 && parsed.port < 65536 ? parsed.port : DEFAULT_PORT
   const host = typeof parsed.host === 'string' && parsed.host ? parsed.host : DEFAULT_HOST
-  return { present: true, corrupt: false, settings: { token: parsed.token, port, host }, file }
+  const tailnetPort = Number.isInteger(parsed.tailnetPort) && parsed.tailnetPort > 0 && parsed.tailnetPort < 65536 && parsed.tailnetPort !== port ? parsed.tailnetPort : tailnetPortFor(port)
+  return { present: true, corrupt: false, settings: { token: parsed.token, port, host, tailnetPort }, file }
+}
+
+/**
+ * The tailnet door's port when none is stored: the one after the hub's.
+ * (decision 10). Never the hub's own port.
+ */
+function tailnetPortFor(port) {
+  return port < 65535 ? port + 1 : port - 1
 }
 
 function writeHubSettings(stateDir, settings) {
   fs.mkdirSync(stateDir, { recursive: true })
   const file = path.join(stateDir, SETTINGS_FILE)
-  fs.writeFileSync(file, JSON.stringify({ token: settings.token, port: settings.port, host: settings.host }, null, 2) + '\n', { mode: 0o600 })
+  const tailnetPort = settings.tailnetPort || tailnetPortFor(settings.port)
+  fs.writeFileSync(file, JSON.stringify({ token: settings.token, port: settings.port, host: settings.host, tailnetPort }, null, 2) + '\n', { mode: 0o600 })
   return file
 }
 
@@ -131,7 +141,10 @@ function ensureHubSettings(stateDir, { port = null, host = null, mint = mintHubT
     return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it; a new token would break every saved link` }
   }
   const base = read.settings || { token: mint(), port: DEFAULT_PORT, host: DEFAULT_HOST }
-  const settings = { token: base.token, port: port || base.port, host: host || base.host }
+  const nextPort = port || base.port
+  // A stored tailnet door follows a port change only when it would clash.
+  const tailnetPort = base.tailnetPort && base.tailnetPort !== nextPort ? base.tailnetPort : tailnetPortFor(nextPort)
+  const settings = { token: base.token, port: nextPort, host: host || base.host, tailnetPort }
   const changed = !read.settings || settings.port !== base.port || settings.host !== base.host
   if (changed) writeHubSettings(stateDir, settings)
   return { ok: true, settings, minted: !read.settings, changed, file: read.file }
@@ -142,7 +155,7 @@ function rotateHubToken(stateDir, { mint = mintHubToken } = {}) {
   const read = readHubSettings(stateDir)
   if (read.corrupt) return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it first` }
   const base = read.settings || { port: DEFAULT_PORT, host: DEFAULT_HOST }
-  const settings = { token: mint(), port: base.port, host: base.host }
+  const settings = { token: mint(), port: base.port, host: base.host, tailnetPort: base.tailnetPort || tailnetPortFor(base.port) }
   writeHubSettings(stateDir, settings)
   return { ok: true, settings, file: read.file }
 }
@@ -167,7 +180,7 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // `/` carrying the pairing cookie is sent on to the tokened address; every
   // other bare request stays the plain 404, so a port scan still learns
   // nothing. Only a read: the cookie never admits a write.
-  if (segments.length === 0 && (verb === 'GET' || verb === 'HEAD') && sameSecret(cookie, token)) return { kind: 'pair' }
+  if (segments.length === 0 && (verb === 'GET' || verb === 'HEAD') && sameSecret(cookie, token)) return { kind: 'bare' }
   if (!token || segments[0] !== token) return { kind: 'notfound' }
   // A project's pages, through the hub (phase 5): any read below the
   // project, and a POST only to a spec's own page, which is its verdict, or
@@ -290,18 +303,23 @@ function pairingOf(req) {
 }
 
 /**
- * Whether the reader reached the hub over HTTPS. Only `tailscale serve`
- * puts the hub behind HTTPS, and it proxies from loopback, so the forwarded
- * header is believed only from loopback.
- * WHAT WOULD FOOL THIS: another local process sending the header. The cost is
- * a `Secure` flag on a cookie sent over plain HTTP, which the browser then
- * drops: one more tokened visit, never a leaked token.
+ * THE TAILNET DOOR (decision 10). `tailscale serve` proxies the tailnet's
+ * HTTPS address to a listener of the hub's own on `127.0.0.1:<tailnetPort>`,
+ * and to nothing else. So every request on that listener came from another
+ * device, over HTTPS, even though its socket says loopback. This is the
+ * address the write check is given for it: never loopback, so an answer or a
+ * verdict sent through the tailnet HTTPS link needs a paired device, exactly
+ * as one sent to the tailnet IP does.
+ *
+ * Trust comes from WHICH LISTENER took the request, never from a header:
+ * `X-Forwarded-*` and `Tailscale-User-Login` are both things a client can
+ * send for itself.
+ *
+ * WHAT WOULD FOOL THIS: a process on this machine that connects to the
+ * tailnet port is treated as another device. That errs toward refusing (it
+ * is asked to pair), never toward trusting a stranger.
  */
-function viaHttps(req) {
-  const from = String((req.socket && req.socket.remoteAddress) || '')
-  const loop = from === '127.0.0.1' || from === '::1' || from === '::ffff:127.0.0.1'
-  return loop && String((req.headers && req.headers['x-forwarded-proto']) || '').toLowerCase() === 'https'
-}
+const TAILNET_DOOR_ADDRESS = 'tailscale-serve'
 
 /**
  * The Set-Cookie header that pairs this browser with the hub.
@@ -376,7 +394,10 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, addressOf = (req) => req.socket && req.socket.remoteAddress } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
+  // `door: 'tailnet'` is the listener `tailscale serve` proxies to (decision 10).
+  const tailnetDoor = door === 'tailnet'
+  const whoFrom = addressOf || (tailnetDoor ? () => TAILNET_DOOR_ADDRESS : (req) => req.socket && req.socket.remoteAddress)
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -386,7 +407,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     const pairing = require('../host/pairing.js')
     const device = () => (pairsDir ? pairing.verify(pairsDir, pairing.tokenFromCookie(req.headers.cookie)) : null)
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
-    if (route.kind === 'pair') return send(302, '', 'text/plain; charset=utf-8', { Location: `/${token}/` })
+    if (route.kind === 'bare') return send(302, '', 'text/plain; charset=utf-8', { Location: `/${token}/` })
     if (route.kind === 'manifest') {
       return send(200, JSON.stringify(require('./icon.js').manifest(), null, 2), 'application/manifest+json; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     }
@@ -402,7 +423,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // phase 3): an answer, a verdict, a step, a Check. Driving asks for a
     // paired device even from here, as it always has.
     if (req.method === 'POST' && route.kind !== 'drive') {
-      const w = pairing.writeAllowed({ address: addressOf(req), cookie: req.headers.cookie }, pairsDir)
+      const w = pairing.writeAllowed({ address: whoFrom(req), cookie: req.headers.cookie }, pairsDir)
       if (!w.ok) return send(403, `${w.why}\n`, 'text/plain; charset=utf-8')
     }
     if (route.kind === 'proxy') return proxy(route)
@@ -591,7 +612,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // on its next visit, so nobody has to pair again (phase 3).
       // Every page answer also sets the link cookie (feat-hub-address), so the
       // bare address opens the hub in this browser from now on.
-      const cookies = [pairingHeader(token, { secure: viaHttps(req) })]
+      const cookies = [pairingHeader(token, { secure: tailnetDoor })]
       if (known) cookies.push(pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)))
       return send(200, await draw(), 'text/html; charset=utf-8', { 'Set-Cookie': cookies })
     } catch (error) {
@@ -691,8 +712,12 @@ function phoneLinkReader(settings, { ttlMs = 10 * 60_000, now = Date.now } = {})
           const { isTailnetAddress } = require('../env/review.js')
           const { machineNames } = require('./names.js')
           const addresses = offerableLanAddresses()
-          const names = await machineNames({ addresses, isTailnet: isTailnetAddress })
-          return phoneLink(hubTiers({ settings, addresses, isTailnet: isTailnetAddress, names }))
+          const { serveStatus } = require('./tailnet.js')
+          const [names, tailnetHttps] = await Promise.all([
+            machineNames({ addresses, isTailnet: isTailnetAddress }),
+            serveStatus(settings.tailnetPort).catch(() => null),
+          ])
+          return phoneLink(hubTiers({ settings, addresses, isTailnet: isTailnetAddress, names, tailnetHttps }))
         } catch {
           return null
         }
@@ -716,9 +741,16 @@ function phoneLinkReader(settings, { ttlMs = 10 * 60_000, now = Date.now } = {})
  * A tier that is off keeps its line and says what turns it on, so a reader
  * never has to work out why a link is missing.
  */
-function hubTiers({ settings, addresses = [], isTailnet = () => false, names = null }) {
+function hubTiers({ settings, addresses = [], isTailnet = () => false, names = null, tailnetHttps = null }) {
   const at = (address) => `http://${address}:${settings.port}/${settings.token}/`
-  const tiers = [{ tier: 'local', url: at('127.0.0.1') }]
+  // The tailnet HTTPS address (phase 4) leads, and only once `serveStatus`
+  // has proven it on: its `url` is `https://<name>[:port]/`. It works with
+  // the hub on loopback too, since the tailnet door is loopback by design.
+  const tiers = []
+  if (tailnetHttps && tailnetHttps.state === 'on' && tailnetHttps.url) {
+    tiers.push({ tier: 'tailnet-https', url: `${tailnetHttps.url}${settings.token}/`, label: 'tailnet HTTPS' })
+  }
+  tiers.push({ tier: 'local', url: at('127.0.0.1') })
   if (isLoopbackHost(settings.host)) {
     const on = 'skitterspec hub start --host 0.0.0.0'
     tiers.push({ tier: 'network', url: null, note: `off — ${on} turns it on` })
@@ -1003,8 +1035,9 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
 // Alternates print as indented `also:` lines under their tier, as the review
 // server's do.
 function formatTiers(tiers) {
+  const width = Math.max(9, ...tiers.map((t) => t.tier.length + 2))
   return tiers.flatMap((t) => [
-    `  ${(t.tier + ':').padEnd(9)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`,
+    `  ${(t.tier + ':').padEnd(width)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`,
     ...(t.alternates || []).map((a) => `    also:  ${a.url}${a.label ? ` (${a.label})` : ''}`),
   ])
 }
@@ -1034,6 +1067,9 @@ if (require.main === module) {
   const events = require('./events.js').createEventHub({ onEvent: (type) => render.hostChanged && render.hostChanged(type) })
   if (render.hostChanged) render.onBoard = () => events.notify('board', { at: new Date().toISOString() })
   const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events })
+  // The tailnet door (decision 10): the same hub, on loopback only, for
+  // `tailscale serve` to proxy to. Everything on it is another device.
+  const tailnetDoor = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events, door: 'tailnet' })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()
   startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(
@@ -1043,8 +1079,17 @@ if (require.main === module) {
       process.exit(1)
     },
   )
+  // A door that cannot bind costs the tailnet HTTPS link, not the hub, so it
+  // is logged to hub.log and the hub carries on. WHAT WOULD FOOL `hub tailnet
+  // status`: it reads Tailscale's config, not this listener, so a door that
+  // failed to bind still reads as on; the log line is where that shows.
+  startHubServer(tailnetDoor, { port: read.settings.tailnetPort, host: '127.0.0.1' }).then(
+    () => {},
+    (err) => process.stderr.write(`hub: the tailnet door on 127.0.0.1:${read.settings.tailnetPort} is not open (${err.message})\n`),
+  )
   const shutdown = () => {
     events.close()
+    tailnetDoor.close()
     server.close(() => process.exit(0))
   }
   process.on('SIGTERM', shutdown)
@@ -1069,7 +1114,8 @@ module.exports = {
   sameSecret,
   pairingOf,
   pairingHeader,
-  viaHttps,
+  tailnetPortFor,
+  TAILNET_DOOR_ADDRESS,
   COOKIE_NAME,
   renderPlaceholder,
   createHubServer,

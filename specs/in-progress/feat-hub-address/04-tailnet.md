@@ -2,9 +2,9 @@
 github_issue_id: "#504"
 ---
 
-# Phase 4 — Tailnet HTTPS with `hub tailnet` 🔄
+# Phase 4 — Tailnet HTTPS with `hub tailnet` ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** A person runs `skitterspec hub tailnet on` and the hub answers at
 `https://<machine>.<tailnet>.ts.net/<token>/` with no port and a real

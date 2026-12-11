@@ -159,9 +159,12 @@ test('hub: a device paired under the old path-scoped cookie gets it re-issued ho
     const device = paired(dir)
     const r = await request(port, { url: `/${HUB}/`, headers: { cookie: `${pairing.COOKIE}=${device}` } })
     assert.strictEqual(r.status, 200)
-    assert.strictEqual(String(r.headers['set-cookie']), pairing.deviceCookie(device))
+    // The hub's link cookie (feat-hub-address) rides beside it on every page.
+    const set = [].concat(r.headers['set-cookie'] || [])
+    assert.ok(set.includes(pairing.deviceCookie(device)), set.join(' | '))
     const stranger = await request(port, { url: `/${HUB}/` })
-    assert.strictEqual(stranger.headers['set-cookie'], undefined, 'nothing is issued to an unpaired visitor')
+    const theirs = [].concat(stranger.headers['set-cookie'] || [])
+    assert.ok(!theirs.some((c) => c.startsWith(`${pairing.COOKIE}=`)), 'no device cookie is issued to an unpaired visitor')
   } finally {
     server.close()
     fs.rmSync(dir, { recursive: true, force: true })

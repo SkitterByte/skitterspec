@@ -673,6 +673,10 @@ Usage:
                               link that survives a restart (--port, --host,
                               --state-dir, --json). url prints local, network
                               and remote; rotate mints a new link.
+  skitterspec hub tailnet <on|off|status>
+                              The hub at your tailnet's HTTPS address, through
+                              tailscale serve (--https-port when 443's / is
+                              taken). Changes Tailscale, so a person runs it.
   skitterspec host <start|stop|status|run>
                               This project's hosted sessions: your own claude
                               CLI, headless, one session per spec. run <spec>
@@ -10794,6 +10798,7 @@ async function run(argv) {
       addresses: offerableLanAddresses(),
       isTailnet: isTailnetAddress,
       resolveNames: () => require('./hub/names.js').machineNames({ addresses: offerableLanAddresses(), isTailnet: isTailnetAddress }),
+      resolveServe: (settings) => require('./hub/tailnet.js').serveStatus(settings.tailnetPort),
     })
     return
   }

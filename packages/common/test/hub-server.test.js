@@ -152,7 +152,8 @@ test('a healthy settings file with extra or missing keys is read, not refused', 
   fs.writeFileSync(path.join(dir, SETTINGS_FILE), JSON.stringify({ token: TOKEN, somethingNewer: true }))
   const read = readHubSettings(dir)
   assert.strictEqual(read.corrupt, false)
-  assert.deepStrictEqual(read.settings, { token: TOKEN, port: DEFAULT_PORT, host: '0.0.0.0' })
+  // A file from before the tailnet door gets the default door, not a refusal.
+  assert.deepStrictEqual(read.settings, { token: TOKEN, port: DEFAULT_PORT, host: '0.0.0.0', tailnetPort: DEFAULT_PORT + 1 })
   assert.strictEqual(ensureHubSettings(dir).settings.token, TOKEN)
 })
 

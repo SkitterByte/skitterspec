@@ -104,6 +104,11 @@ function safeRead(file) {
  * The verbs in `skitterspec --help`: each `  skitterspec <usage>  <text>`
  * entry with its continuation lines, and `spec-env`'s subcommands one by one.
  */
+// CLI verbs only a person runs, by the start of their usage line. `hub
+// tailnet` changes this machine's Tailscale config (feat-hub-address,
+// decision 7), which is outside the repo.
+const PERSON_ONLY_CLI = ['skitterspec hub tailnet']
+
 function cliEntries(help, exec) {
   const out = []
   let cur = null
@@ -126,7 +131,12 @@ function cliEntries(help, exec) {
     if (cur && cont) cur.text += ` ${cont[1]}`
     else if (!line.trim()) cur = null
   }
-  return out.map((e) => ({ kind: 'cli', name: e.name, run: `${exec}${e.usage.replace(/^skitterspec/, '')}`, who: 'you or Claude', description: short(e.text) }))
+  return out.map((e) => {
+    // A verb that changes something outside the repo on this machine.
+    const person = PERSON_ONLY_CLI.some((u) => e.usage.startsWith(u))
+    const name = person ? e.usage.split(/\s+/).slice(0, 3).join(' ') : e.name
+    return { kind: 'cli', name, run: `${exec}${e.usage.replace(/^skitterspec/, '')}`, who: person ? 'you only' : 'you or Claude', description: short(e.text) }
+  })
 }
 
 /** The configured provider's `spec-sync` verbs, or [] when none answers. */

@@ -10,7 +10,12 @@ const { test } = require('node:test')
 const assert = require('node:assert')
 const http = require('node:http')
 
-const { createHubServer, routeFor, sameSecret, pairingOf, pairingHeader, viaHttps } = require('../src/hub/server.js')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+
+const { createHubServer, routeFor, sameSecret, pairingOf, pairingHeader, readHubSettings, ensureHubSettings, rotateHubToken, tailnetPortFor, SETTINGS_FILE } = require('../src/hub/server.js')
+const pairing = require('../src/host/pairing.js')
 const { iconPng, manifest, SIZES } = require('../src/hub/icon.js')
 const { renderHubPage } = require('../src/hub/page.js')
 
@@ -37,8 +42,8 @@ function request(port, pathname, { method = 'GET', headers = {} } = {}) {
 const cookie = (value) => ({ cookie: `other=1; hub=${value}` })
 
 test('routeFor: the bare address is the hub only with the matching cookie, and only for a read', () => {
-  assert.deepStrictEqual(routeFor('/', { token: TOKEN, cookie: TOKEN }), { kind: 'pair' })
-  assert.deepStrictEqual(routeFor('/', { token: TOKEN, method: 'HEAD', cookie: TOKEN }), { kind: 'pair' })
+  assert.deepStrictEqual(routeFor('/', { token: TOKEN, cookie: TOKEN }), { kind: 'bare' })
+  assert.deepStrictEqual(routeFor('/', { token: TOKEN, method: 'HEAD', cookie: TOKEN }), { kind: 'bare' })
   assert.deepStrictEqual(routeFor('/', { token: TOKEN }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor('/', { token: TOKEN, cookie: OTHER }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor('/', { token: TOKEN, method: 'POST', cookie: TOKEN }), { kind: 'notfound' })
@@ -64,15 +69,104 @@ test('sameSecret and pairingOf', () => {
   assert.strictEqual(pairingOf({ headers: {} }), null)
 })
 
-test('the pairing header is HttpOnly and SameSite=Lax, Secure only over HTTPS', () => {
+test('the pairing header is HttpOnly and SameSite=Lax, Secure only when asked', () => {
   const plain = pairingHeader(TOKEN)
   assert.match(plain, new RegExp(`^hub=${TOKEN}; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`))
   assert.match(pairingHeader(TOKEN, { secure: true }), /; Secure$/)
-  const loop = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-proto': 'https' } }
-  const lan = { socket: { remoteAddress: '192.168.0.9' }, headers: { 'x-forwarded-proto': 'https' } }
-  assert.strictEqual(viaHttps(loop), true)
-  assert.strictEqual(viaHttps(lan), false)
-  assert.strictEqual(viaHttps({ socket: { remoteAddress: '127.0.0.1' }, headers: {} }), false)
+})
+
+// THE TAILNET DOOR (decision 10): `tailscale serve` proxies to a listener of
+// its own, and nothing arriving there counts as this machine.
+
+function door(kind, dir) {
+  const forwarded = []
+  const forward = async (r) => (forwarded.push(r), { status: 200, body: '{}', type: 'application/json' })
+  const server = createHubServer({ token: TOKEN, pairsDir: dir, forward, render: () => '<p>hub</p>', door: kind })
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port, forwarded })))
+}
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hub-door-'))
+
+function post(port, pathname, headers = {}) {
+  const body = '{"verdict":"commit"}'
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers } }, (res) => {
+      res.resume()
+      res.on('end', () => resolve({ status: res.statusCode }))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+}
+
+test('tailnet door: a write from an unpaired device is refused, though its socket is loopback', async () => {
+  const dir = tmp()
+  const t = await door('tailnet', dir)
+  try {
+    const r = await post(t.port, `/${TOKEN}/p/alpha/feat-x`)
+    assert.strictEqual(r.status, 403)
+    assert.strictEqual(t.forwarded.length, 0, 'nothing was forwarded')
+    // Headers buy nothing: claiming to be local is still the tailnet door.
+    const claim = await post(t.port, `/${TOKEN}/p/alpha/feat-x`, { 'x-forwarded-for': '127.0.0.1', 'x-forwarded-proto': 'http' })
+    assert.strictEqual(claim.status, 403)
+    const m = pairing.mintPairing(dir, 'phone')
+    const device = pairing.redeem(dir, m.code).token
+    const ok = await post(t.port, `/${TOKEN}/p/alpha/feat-x`, { cookie: `${pairing.COOKIE}=${device}` })
+    assert.strictEqual(ok.status, 200, 'a paired device sends through it')
+  } finally {
+    t.server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('stays silent: the main door still lets this machine write unpaired', async () => {
+  const dir = tmp()
+  const m = await door('main', dir)
+  try {
+    const r = await post(m.port, `/${TOKEN}/p/alpha/feat-x`)
+    assert.strictEqual(r.status, 200)
+    assert.strictEqual(m.forwarded.length, 1)
+  } finally {
+    m.server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('tailnet door: the pairing cookie is Secure there and only there; a forwarded header changes nothing', async () => {
+  const dir = tmp()
+  const t = await door('tailnet', dir)
+  const m = await door('main', dir)
+  try {
+    const viaTailnet = [].concat((await request(t.port, `/${TOKEN}/`)).headers['set-cookie'] || [])
+    assert.ok(viaTailnet.some((c) => c.startsWith('hub=') && /; Secure$/.test(c)), viaTailnet.join(' | '))
+    const spoofed = [].concat((await request(m.port, `/${TOKEN}/`, { headers: { 'x-forwarded-proto': 'https' } })).headers['set-cookie'] || [])
+    assert.ok(spoofed.some((c) => c.startsWith('hub=') && !/Secure/.test(c)), spoofed.join(' | '))
+  } finally {
+    t.server.close()
+    m.server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('settings: the tailnet port follows the hub port, is kept, and never equals it', () => {
+  const dir = tmp()
+  try {
+    assert.strictEqual(tailnetPortFor(7790), 7791)
+    assert.strictEqual(tailnetPortFor(65535), 65534)
+    const first = ensureHubSettings(dir, {})
+    assert.strictEqual(first.settings.tailnetPort, first.settings.port + 1)
+    assert.strictEqual(readHubSettings(dir).settings.tailnetPort, first.settings.tailnetPort)
+    const moved = ensureHubSettings(dir, { port: first.settings.tailnetPort })
+    assert.notStrictEqual(moved.settings.tailnetPort, moved.settings.port, 'a port moved onto the door moves the door')
+    assert.strictEqual(rotateHubToken(dir).settings.tailnetPort, moved.settings.tailnetPort, 'a rotate keeps the door')
+    // A settings file from before the door: it gets the default, not a refusal.
+    fs.writeFileSync(path.join(dir, SETTINGS_FILE), JSON.stringify({ token: TOKEN, port: 7800, host: '0.0.0.0' }))
+    const old = readHubSettings(dir)
+    assert.strictEqual(old.corrupt, false)
+    assert.strictEqual(old.settings.tailnetPort, 7801)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('a tokened page pairs the browser; the paired bare address redirects to the hub', async () => {
