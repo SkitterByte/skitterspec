@@ -27,13 +27,27 @@ current item; proven by `spec-page.test.js` and `hub-page.test.js`.
       "Say what you saw" (found reading this phase's own step page)
 - [x] Read a `Where:` or `Result:` field wrapped over several lines
 - [x] Tests for both; docs in `review`
+- [x] A served spec with a posted turn opens as its page alone: no hub
+      question, verdict or steps panel beside it (found on the phone: two
+      forms for one question, the hub's with no sign a tap worked)
+- [x] Fit the turn on a phone: the page's own header hidden when framed
+      in the hub, short times on a done item's second line, words only on
+      the bar's current segment, no position chip over the item
 
 ## Manual steps
 
-- [ ] Answer from the phone through the hub
+- [x] Answer from the phone through the hub
   - Where: the hub on a phone, a spec in Needs you
   - Result: the card moves to Running, "Reading your answer", then back to
     Needs you with the next item's type, or off the list when done
+  - 2026-12-09: failed in part, on a branch hub (7792). Pass: the card
+    read "Question …, then 1 more" under Needs you, and "Reading your
+    answer" while the agent had it. Fail: after the reply it showed under
+    Running, "Phase 3 of 3 is being built", not Needs you as Steps. The
+    worktree was dirty, and the engine reads a dirty tree as building
+    before anything else; it has no rule that a posted turn's current item
+    needs the reader. The screen itself was judged not clear enough: a
+    design pass is wanted.
 
   - Sent from the page, 2026-12-09 13:51 UTC:
 

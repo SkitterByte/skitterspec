@@ -144,3 +144,23 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   run asks "Say what you saw". `Where:` and `Result:` fields read their
   wrapped lines. The turn view reuses that screen, so a turn would have
   carried the same confusion.
+- 2026-12-09 — Phase 3, from the phone check: the hub's item drew its own
+  question form above the spec's page, which drew the same question in the
+  turn view. With a turn posted and the page served, the hub now draws no
+  question, verdict or steps panel of its own. Its old form still has no
+  sign that a tap was taken, and shows a repeat tap's refusal over the
+  success; with no turn posted that form remains. Raised as a follow-up.
+- 2026-12-09 — Phase 3, second phone pass: the question sat below two
+  headers, a tab strip, a squeezed bar and three-row done lines. Framed in
+  the hub, the page now hides its own header; done lines carry a short
+  time on a second line; on a phone only the bar's current segment keeps
+  its words; the "N of M" chip over the item is gone, as the bar says it.
+- 2026-12-09 — Follow-up surfaced: the turn view framed in the hub on a
+  phone is not clear enough yet, even after the second pass; it wants a
+  design pass with Claude design before more is built on it.
+- 2026-12-09 — Follow-up surfaced: the engine has no rule that a posted
+  turn's current item needs the reader, so a spec whose tree is dirty shows
+  as "being built" under Running while it waits on you. Not decided here.
+- 2026-12-09 — Follow-up surfaced: the hub's own question form (specs with
+  no turn) gives no sign a tap was taken, and a repeat tap's refusal hides
+  the success. Being specced on its own.
