@@ -54,3 +54,4 @@ _No external surface changes — internal refactor only._
 
 - 2026-12-11 — Bug reproduced; failing test added (red).
 - 2026-12-11 — Fixed: the test hides any `cr` on PATH; test green.
+- 2026-12-11 — Completed; fix done, tests green.
