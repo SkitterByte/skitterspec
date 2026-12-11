@@ -5,6 +5,43 @@ What's new for users of skitterspec. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 25.7.0 — 11 Dec 2026
+
+**Highlights:** The hub no longer shows specs as running when nothing is working on them: Running now means a live Claude session or hosted agent holds the spec, and a closed tab drops off at once.
+
+### Agent
+- **New** — The hub names each agent the moment its session starts, so a tab nobody has typed in yet shows as SKS 1 rather than an id.
+
+### Host
+- **New** — skitterspec host agents and host specs show which Claude sessions are really alive and which specs they hold; a closed tab no longer counts as running.
+
+### Hub
+- **New** — Opening a spec on the hub from your phone now shows one form for its current question, on the spec's own page, laid out to fit a phone screen.
+- **New** — The hub's cards now say what a spec needs from you next and how much follows, show when an agent is reading your answer, and open the spec straight at the thing to do.
+- **New** — An agent's page now shows Sending the moment you press, draws each thing it needs as its own card, and keeps the verdict buttons pinned to the bottom of the screen.
+- **New** — Run skitterspec hub tailnet on to open the hub from your phone at an HTTPS tailnet address with a real certificate. It leaves any other tailscale serve setup on this machine alone.
+- **New** — skitterspec hub url --qr and /spec-hub now print a QR code you can scan to open the hub on your phone, and the hub page on your computer shows it under Open on your phone.
+- **New** — Open the hub's link once on a phone and after that just your-mac.local:7790 opens it, or add it to your home screen for a one-tap icon.
+- **New** — skitterspec hub url now prints a name you can type, such as your-mac.local or your tailnet name, with the IP below it as a fallback, so a new IP from the router no longer breaks the link.
+- **New** — A spec's page now names the agent working on it and links to that agent's page, which keeps itself current. Copy buttons on a spec's steps now work over the LAN and tailnet too.
+- **New** — Each agent now has its own page on the hub showing what it is working on, or every question, review and manual step it needs from you, each answerable right there.
+- **New** — The hub and each spec's page now update by themselves as things change, without reloading, and never replace what you are typing. When the connection drops, a banner says when the page last heard anything.
+- **New** — The hub no longer shows specs as running when nothing is working on them: Running now means a live Claude session or hosted agent holds the spec, and a closed tab drops off at once.
+- **New** — A project's hub page now lists its ideas, and a paired phone can press Spec it to start a hosted /spec whose questions come to the new spec's page.
+- **New** — The hub now lists every skitterspec project you have run the CLI in, including ones Claude Code has never opened.
+- **New** — Answers, verdicts and step results sent from another device now need that device paired with skitterspec host pair, so a leaked page link can only read. Devices already paired keep working, and this machine needs no pairing.
+- **Fixed** — Rewriting a spec's manual steps no longer leaves them showing as done, or swallows a press, because of an older press.
+- **Fixed** — skitterspec hub url leads the network link with the IP again, since Android phones cannot open .local names; the name is still listed for Apple devices.
+- **Fixed** — On a phone, a hub item's spec page now shows in full, so its Send and verdict buttons can be reached without opening the review page directly.
+
+### Install
+- **Fixed** — Running one provider's init or update in a project set up for a different provider is now refused, naming the right command, instead of quietly installing the wrong provider's files over it.
+
+### Review
+- **New** — After you answer on a spec's page, it shows the agent picking up your answer and replying, warns you when nobody picked it up and what to type to wake it, and moves on by itself.
+- **New** — A spec that needs you now opens on the agent's turn: its message, what it needs in order, and only the current item to answer, with the spec's summary, files and history one tab away.
+- **Fixed** — A manual step that asks for a result no longer also offers Done: you send what you saw, and the step is ticked once the agent passes it. A wrapped Result line now shows in full.
+
 ## 25.6.0 — 10 Dec 2026
 
 **Highlights:**
