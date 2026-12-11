@@ -99,7 +99,8 @@ on every network address (`hub/server.js` routes anything without it to a
    this machine's Tailscale configuration, which is outside the repo, so
    Claude never runs it. The verb finds the CLI on PATH, else at
    `/Applications/Tailscale.app/Contents/MacOS/Tailscale`. `on` runs
-   `tailscale serve --bg --https=443 http://127.0.0.1:<port>`. When the tailnet
+   `tailscale serve --bg --https=443 http://127.0.0.1:<serve port>`, the
+   separate listener of decision 10, never the hub's main port. When the tailnet
    has HTTPS certificates turned off, it relays Tailscale's own message and
    links the admin setting. Nothing is half-configured either way.
 8. **The tailnet HTTPS address still needs the token.** Trusting
@@ -107,6 +108,20 @@ on every network address (`hub/server.js` routes anything without it to a
    a LAN client could send that header itself. Pairing makes the token painless
    there too.
 9. **Built after `feat-hub-verdicts`.** Both edit routing in `hub/server.js`.
+10. **`tailscale serve` gets a listener of its own, and nothing on it counts
+    as this machine.** *(Added 2026-12-11.)* Main's hub now skips device
+    pairing for a write from loopback (`host/pairing.js` `writeAllowed`,
+    from feat-hub-followups). A serve aimed at the main port would make every
+    tailnet HTTPS request look like loopback, so anyone with the link could
+    send verdicts and start sessions unpaired. So the hub opens a second
+    listener on `127.0.0.1:<serve port>`, used only as serve's target.
+    Everything arriving there is off-machine for `writeAllowed` and HTTPS for
+    the pairing cookie's `Secure`. Trust comes from the listener, never from
+    a header. This replaces phase 2's reading of `X-Forwarded-Proto` on a
+    loopback socket. Rejected: distrusting Tailscale's forwarding headers,
+    because a header that stops being sent turns trust back on; proxying to
+    the tailnet IP, because Tailscale may not accept a target that is not
+    localhost.
 
 ## Solution overview
 
@@ -134,6 +149,8 @@ on every network address (`hub/server.js` routes anything without it to a
 | Route/UI | add | `/<token>/manifest.webmanifest`, `/<token>/_icon-<size>.png` |
 | Route/UI | update | hub page: "Open on your phone" panel when opened on loopback |
 | Config | add | `hub` cookie (`HttpOnly; SameSite=Lax`) |
+| Config | add | hub serve port in the hub's settings, a second loopback listener that only `tailscale serve` targets |
+| Business rule | update | `writeAllowed`: a request on the serve listener is off-machine, so it needs a paired device |
 | Skill/rule | update | `/spec-hub` command runs `hub url --qr` |
 
 ## Phases
@@ -165,3 +182,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   Chrome on Android left it off for links opened from another app (a Custom
   Tab counts as cross-site), so the bare address answered 404. The cookie
   still never admits a write.
+- 2026-12-11 — Reviewed against the code. Phases 1–3 hold. For phase 4, main
+  now trusts every loopback write (`writeAllowed`). A `tailscale serve` aimed
+  at `127.0.0.1:<port>` would have let any tailnet HTTPS visitor write
+  unpaired. Added decision 10 (a separate serve listener counts as
+  off-machine) and retargeted phase 4's tasks onto it. `findCli` already
+  exists (phase 1), so phase 4 extends `hub/tailnet.js` rather than adding
+  it. The branch is 78 commits behind main, including a rewrite of `hubTiers`
+  and the hub's write routes, so phase 4 rebases first.
