@@ -49,6 +49,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'manual',
   'steps',
   'ask',
+  'needs',
   'turn',
   'status',
   'resolve',
@@ -563,6 +564,7 @@ Usage:
                                 checks [spec]     run complete.checks in the spec's worktree
                                                   (advisory — always exits 0)
                                 manual [spec]     the open manual steps, commands verbatim
+                                needs [spec]      what it waits on from you: questions, a review, steps
                                                   (--results <file|->: tick the steps the pasted output marks ok)
                                                   (--script sh|ps prints a run-all script)
                                 steps [spec]      results and presses sent from the page's Steps tab
@@ -7150,6 +7152,22 @@ async function specEnvTurn(dir, config, positional, flags) {
   process.stdout.write(turn.formatTurn(spec.folder, next))
 }
 
+// `spec-env needs <spec> [--json]` (feat-agent-feed): what the spec waits on
+// from a person, oldest first, read from the stores its page answers into.
+function specEnvNeeds(dir, config, specArg, flags = {}) {
+  const { readNeeds, formatNeeds } = require('./env/needs.js')
+  let spec
+  try {
+    spec = resolveSpecWithWorktree(dir, config, specArg)
+  } catch (err) {
+    process.stdout.write(`spec-env needs: ${err.message}\n`)
+    process.exitCode = 1
+    return
+  }
+  const result = readNeeds(dir, config, spec)
+  process.stdout.write((flags.json ? JSON.stringify(result, null, 2) : formatNeeds(result)) + '\n')
+}
+
 async function specEnvAsk(dir, config, positional, flags) {
   const ask = require('./env/ask.js')
   const sub = positional[0] === 'wait' || positional[0] === 'answer' ? positional[0] : null
@@ -8632,7 +8650,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
   // costs a served page its narrowing, which is the harmless direction, and it
   // must never fail a render.
   try {
-    writeRenderRecord(out, { spec: spec.folder, buttons, at: now })
+    writeRenderRecord(out, { spec: spec.folder, buttons, at: now, ...(data.totals ? { totals: data.totals } : {}) })
   } catch {
     /* the page is the artefact; this is a note for the daemon */
   }
@@ -10630,6 +10648,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'ask':
       await specEnvAsk(dir, config, positional, flags)
+      break
+    case 'needs':
+      specEnvNeeds(dir, config, positional[0], flags)
       break
     case 'turn':
       await specEnvTurn(dir, config, positional, flags)

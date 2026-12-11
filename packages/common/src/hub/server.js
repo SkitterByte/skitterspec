@@ -48,6 +48,8 @@ const PAIR_ROUTE = '_pair'
 const DRIVE_ROUTE = '_drive'
 const EVENTS_ROUTE = '_events'
 const FRAGMENT_ROUTE = '_fragment'
+// One agent's page (feat-agent-feed): `agent/<project>/<name>`.
+const AGENT_ROUTE = 'agent'
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -186,6 +188,13 @@ function routeFor(url, { token, method = 'GET' } = {}) {
   if (segments[1] === FORWARD_ROUTE && segments.length === 4) {
     return verb === 'POST' ? { kind: 'verdict', project: segments[2], spec: segments[3] } : { kind: 'method' }
   }
+  // An agent's page (feat-agent-feed): read with a GET, and a POST is an
+  // answer to one of its needs, forwarded to the project's own routes.
+  if (segments[1] === AGENT_ROUTE && segments.length === 4) {
+    const route = { kind: 'agent', project: segments[2], name: segments[3], sent: new URLSearchParams(rawQuery || '').get('sent') === '1' }
+    if (verb === 'GET' || verb === 'HEAD') return route
+    return verb === 'POST' ? { ...route, kind: 'agent-send' } : { kind: 'method' }
+  }
   if (verb !== 'GET' && verb !== 'HEAD') return { kind: 'method' }
   // LIVE UPDATES (feat-hub-live-updates phase 1): the event stream, and one
   // section of a place as HTML. The fragment takes the same query its page
@@ -305,7 +314,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, addressOf = (req) => req.socket && req.socket.remoteAddress } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, addressOf = (req) => req.socket && req.socket.remoteAddress } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -359,6 +368,23 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${encodeURIComponent(`${route.project}/${out.target || form.get('target')}`)}${fresh}` })
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
+    if (route.kind === 'agent-send') return sendNeed(route)
+    // An answer from the agent page (feat-agent-feed): same origin only, then
+    // back to the page, which says what became of it. The project's server
+    // judges the answer; the hub only carries it.
+    async function sendNeed(route) {
+      const with_ = agent || (render && render.agent)
+      if (!with_) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the answer must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, MAX_ANSWER_FORM_BYTES)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      try {
+        await with_.send({ project: route.project, name: route.name, form: new URLSearchParams(body) })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?sent=1` })
+      } catch (error) {
+        return send(500, `send failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
     }
     if (route.kind === 'check') return answer(route)
@@ -446,6 +472,15 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // A HEAD asks whether the page is there, not what is on it: answering
     // without a render keeps a liveness check from costing a board read.
     if (req.method === 'HEAD') return send(200, '')
+    if (route.kind === 'agent') {
+      const with_ = agent || (render && render.agent)
+      if (!with_) return send(404, 'not found\n', 'text/plain; charset=utf-8')
+      try {
+        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent }))
+      } catch (error) {
+        return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
     // The stream stays open: no render, no board read, only what the hosts send.
     if (route.kind === 'events') {
       const hub = events || (render && render.events)
@@ -684,6 +719,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
   render.drive = require('../host/drive.js').createDriver({ repoOf })
+  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir })
   // A verdict pressed on a row: checked against the board's row, sent through
   // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
   // a receipt, not state: the project's pending store is the record, and a
@@ -752,6 +788,67 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   return render
 }
 
+/**
+ * The agent page's two halves (feat-agent-feed): `page` draws one agent from
+ * the board, its heartbeat and its spec's needs; `send` forwards an answer
+ * to one of those needs and keeps what came back for the page to say, once.
+ * The receipt is held IN MEMORY for a few minutes: the project's store is the
+ * record, and a restart forgets only the line that said so.
+ */
+function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null }) {
+  const ap = require('./agentpage.js')
+  const needsOf = readNeeds || ap.createNeedsReader({ exec })
+  const sendNeed = ap.createNeedSender({ repoOf, serverFor: reviewServerFor, forward })
+  const receipts = new Map()
+  const RECEIPT_MS = 5 * 60_000
+  const modelFor = async (host) => {
+    const b = await board.get()
+    const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks: null, today: require('./state.js').localDate() })
+    const { readBeats, joinAgents, proofFor } = require('./agents.js')
+    joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date(), { proof: proofFor(stateDir) })
+    const { readUsage, joinUsage } = require('./usage.js')
+    joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
+    return model
+  }
+  const page = async ({ project, name, host = '127.0.0.1', sent = false }) => {
+    const model = await modelFor(host)
+    const agent = ap.findAgent(model, project, name)
+    const row = agent && agent.row
+    let needs = null
+    if (agent && agent.state !== 'gone' && agent.spec) {
+      needs = row && row.repo ? await needsOf({ repo: row.repo, spec: agent.spec }) : { ok: false, why: `${agent.spec} is not on the board, so its project cannot be asked` }
+    }
+    const base = '../../'
+    const specHref = agent && agent.spec ? `${base}p/${encodeURIComponent(project)}/${encodeURIComponent(agent.spec)}` : null
+    const key = `${project}/${name}`
+    const r = receipts.get(key)
+    const receipt = sent && r && Date.now() - r.atMs < RECEIPT_MS ? r : null
+    if (receipt) receipts.delete(key)
+    return ap.renderAgentPage({
+      project,
+      name,
+      agent,
+      needs,
+      phase: ap.phaseOf(row, needs),
+      specHref,
+      diffHref: specHref ? `${specHref}?tab=review` : null,
+      action: `./${encodeURIComponent(name)}`,
+      receipt,
+      passId: `hub-${require('node:crypto').randomBytes(8).toString('hex')}`,
+      hubHref: base,
+    })
+  }
+  const send = async ({ project, name, form }) => {
+    const model = await modelFor('127.0.0.1')
+    const agent = ap.findAgent(model, project, name)
+    const out = !agent || !agent.spec ? { ok: false, why: `${name} is not on a spec in ${project}, so there is nothing to answer` } : await sendNeed({ project, spec: agent.spec, form })
+    receipts.set(`${project}/${name}`, { ...out, atMs: Date.now() })
+    if (out.ok && board.invalidate) board.invalidate()
+    return out
+  }
+  return { page, send }
+}
+
 /** The tiers as the lines the CLI prints. */
 function formatTiers(tiers) {
   return tiers.map((t) => `  ${(t.tier + ':').padEnd(9)}${t.url ? t.url + (t.label ? ` (${t.label})` : '') : t.note}`)
@@ -812,6 +909,8 @@ module.exports = {
   fragmentOf,
   EVENTS_ROUTE,
   FRAGMENT_ROUTE,
+  AGENT_ROUTE,
+  agentPages,
   renderPlaceholder,
   createHubServer,
   hubRenderer,

@@ -840,6 +840,13 @@ function sinceFrom(cookieHeader, spec, now = Date.now()) {
 const seenCookieName = (spec) => `seen_${String(spec).replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 module.exports = {
+  // The renderers the agent page reuses (feat-agent-feed), so a question
+  // and a step read there exactly as they do on this page's tabs.
+  openQuestionHtml,
+  stepScreen,
+  proofScreen,
+  problemForm,
+  specCss,
   phaseList,
   TABS,
   AWAY_MS,

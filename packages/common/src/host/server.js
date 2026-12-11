@@ -22,7 +22,7 @@ const http = require('node:http')
 const path = require('node:path')
 const crypto = require('node:crypto')
 
-const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt } = require('./verbs.js')
+const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt, SPEC_NAME } = require('./verbs.js')
 const { runSession } = require('./session.js')
 const bridge = require('./bridge.js')
 const roster = require('./roster.js')
@@ -542,6 +542,16 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       if (req.method === 'GET' && req.url === '/agents') {
         if (!agentsCache.at) await refresh()
         return reply(200, { project: cfg.project, ...agentsCache })
+      }
+      // One spec's needs, in full (feat-agent-feed): what the agent page
+      // draws. Read from the engine each time, never from the roster's
+      // cache, which keeps only the oldest need's kind.
+      if (req.method === 'GET' && /^\/needs\?/.test(req.url)) {
+        const spec = new URLSearchParams(req.url.split('?')[1]).get('spec') || ''
+        if (!SPEC_NAME.test(spec)) return reply(400, { error: 'name a spec: /needs?spec=<name>' })
+        const got = await json(['spec-env', 'needs', spec, '--json'])
+        if (!got || !Array.isArray(got.needs)) return reply(502, { error: `could not read the needs of ${spec}` })
+        return reply(200, { project: cfg.project, ...got })
       }
       if (req.method === 'GET' && req.url === '/specs') {
         if (!specsCache.at) await refresh()

@@ -110,7 +110,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Agent page: header, working, needs inline | ⬜ | [01-agent-page.md](01-agent-page.md) |
+| 1 | Agent page: header, working, needs inline | ✅ | [01-agent-page.md](01-agent-page.md) |
 | 2 | Cross links and live wiring | ⬜ | [02-links-and-live.md](02-links-and-live.md) |
 
 ## Open questions
@@ -127,3 +127,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-10 — Copy must reach the clipboard on every tier. The spec page
   hid it on plain http and trusted `navigator.clipboard` alone; the review
   page's `copyText` fallback is the one to reuse.
+- 2026-12-11 — Branch rebased onto main before phase 1: it forked before
+  `feat-hub-live-updates` and `feat-agent-liveness` landed, which it waits on.
+- 2026-12-11 — Needs come from a new engine verb, `spec-env needs <spec>
+  --json`, which the host's `GET /needs?spec=` and the hub both call. The
+  render record now keeps the diff's counts, so a review need can show them.
+- 2026-12-11 — The agent page's forms post to the page itself; the hub
+  forwards each as JSON to the project's answer, step or verdict route and
+  shows the project's own answer. A direct post through `/p/` would have
+  redirected to the spec page's tabs and lost the error text.

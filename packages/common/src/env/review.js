@@ -1843,19 +1843,24 @@ function readRenderRecord(outPath, specFolder) {
   } catch {
     // Absent is ordinary: most pages are opened off the index without the CLI
     // ever having rendered that spec.
-    return { buttons: null, corrupt: false, present: false }
+    return { buttons: null, totals: null, at: null, corrupt: false, present: false }
   }
   try {
     const parsed = JSON.parse(raw)
     const buttons = typeof parsed.buttons === 'string' && parsed.buttons ? parsed.buttons : null
+    // The diff's counts at that render (feat-agent-feed): what a review need
+    // says beside its verdicts. Absent on a record from before it was kept.
+    const t = parsed.totals
+    const totals = t && [t.files, t.additions, t.deletions].every(Number.isInteger) ? { files: t.files, additions: t.additions, deletions: t.deletions } : null
+    const at = typeof parsed.at === 'string' ? parsed.at : null
     // The folder is checked, not trusted: a record found under this spec's stem
     // that names another spec is not this spec's declaration.
     if (parsed.spec && specFolder && parsed.spec !== specFolder) {
-      return { buttons: null, corrupt: false, present: true }
+      return { buttons: null, totals: null, at: null, corrupt: false, present: true }
     }
-    return { buttons, corrupt: false, present: true }
+    return { buttons, totals, at, corrupt: false, present: true }
   } catch {
-    return { buttons: null, corrupt: true, present: true }
+    return { buttons: null, totals: null, at: null, corrupt: true, present: true }
   }
 }
 

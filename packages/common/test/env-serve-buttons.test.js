@@ -375,12 +375,14 @@ test('readRenderRecord: absent, corrupt and present are three states', () => {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-rec-')))
   try {
     const out = reviewOutPath(dir, 'feat-x', null)
-    assert.deepStrictEqual(readRenderRecord(out, 'feat-x'), { buttons: null, corrupt: false, present: false })
+    assert.deepStrictEqual(readRenderRecord(out, 'feat-x'), { buttons: null, totals: null, at: null, corrupt: false, present: false })
     fs.mkdirSync(path.dirname(out), { recursive: true })
     fs.writeFileSync(out.replace(/\.html$/, '') + '.render.json', 'nope')
-    assert.deepStrictEqual(readRenderRecord(out, 'feat-x'), { buttons: null, corrupt: true, present: true })
+    assert.deepStrictEqual(readRenderRecord(out, 'feat-x'), { buttons: null, totals: null, at: null, corrupt: true, present: true })
     writeRenderRecord(out, { spec: 'feat-x', buttons: 'midrun', at: 'now' })
-    assert.deepStrictEqual(readRenderRecord(out, 'feat-x'), { buttons: 'midrun', corrupt: false, present: true })
+    assert.deepStrictEqual(readRenderRecord(out, 'feat-x'), { buttons: 'midrun', totals: null, at: 'now', corrupt: false, present: true })
+    writeRenderRecord(out, { spec: 'feat-x', buttons: 'committing', at: 'now', totals: { files: 3, additions: 40, deletions: 2 } })
+    assert.deepStrictEqual(readRenderRecord(out, 'feat-x').totals, { files: 3, additions: 40, deletions: 2 })
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
