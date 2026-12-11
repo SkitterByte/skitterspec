@@ -65,6 +65,12 @@ wait on the current one, with its own wait and banner:
 | `steps`, `message`, `wait`, `proof` | `spec-env steps wait` (`ask-wait.md`, *Steps sent from the page*) |
 | `review` | `spec-env review wait` (`review-wait.md`) |
 
+**In an agent session, the wait is always `agent wait`.**
+Whatever the item, `skitterspec agent wait` watches all three stores and the session's hub inbox at once
+(`review-wait.md`, *In an agent session*). Use it in place of the wait the
+table names, with the same `--since`. The banner is still the one the table's
+file gives.
+
 ## After every item, take your turn
 
 An answer can change what comes next, so every claimed answer ends with your

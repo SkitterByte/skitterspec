@@ -100,6 +100,31 @@ with `--reply` before anything else waits.
 - **A harness with no background watch**: the turn ending is the wait. You still
   wait.
 
+## In an agent session: one `agent wait`
+
+In a project in agent mode (`session.title: "agent"`), an interactive session
+keeps **one** background wait, and it covers everything that can wake it:
+
+```
+skitterspec agent wait --since <timestamp>
+```
+
+It exits on whichever arrives first: a message typed for this session on its
+hub page, or a review verdict, an answer or a Steps press for the spec the
+session is bound to (`agent bind`). Run it **in place of** `review wait`,
+`ask wait` or `steps wait`, never beside one, and with the same `--since`
+you would have given them. Start it the same way and end the turn the same
+way. A second `agent wait` for the session is refused.
+
+On waking, run the `pick it up:` command it printed. For a verdict, an answer
+or a press, that is the claim the matching wait would have named. Route on it
+exactly as before. For a message it is `skitterspec agent inbox --claim`,
+which hands the message over: treat it as if the operator had typed it.
+
+Where the Stop hook says no wait is armed, arm this one and end the turn. A
+headless or hosted session (`claude -p`, the host) is never asked: the host
+wakes its own sessions.
+
 ## A watch that dies
 
 If the wait ends **without a verdict** and the operator did not stop it,

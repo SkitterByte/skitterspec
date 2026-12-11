@@ -103,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Inbox store and mid-turn delivery | ✅ | [01-inbox-midturn.md](01-inbox-midturn.md) |
-| 2 | Idle wake: one agent wait | ⬜ | [02-idle-wake.md](02-idle-wake.md) |
+| 2 | Idle wake: one agent wait | ✅ | [02-idle-wake.md](02-idle-wake.md) |
 | 3 | Hosted delivery and the message box | ⬜ | [03-hosted-and-page.md](03-hosted-and-page.md) |
 
 ## Open questions
@@ -127,3 +127,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-11 — Delivery is a `<id>.delivered` mark created exclusively beside
   the message rather than a rewrite of it, so two hooks racing on parallel tool
   calls hand a message over once.
+- 2026-12-11 — Phase 2: `agent wait` also wakes on a Steps press, so an agent
+  session keeps exactly one wait whatever its turn is waiting on. The Stop
+  hook asks only interactive sessions (`CLAUDE_CODE_ENTRYPOINT=cli`) to arm
+  it; headless and hosted ones are left to the host.

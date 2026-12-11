@@ -10832,7 +10832,7 @@ async function run(argv) {
       const { config } = loadEnvConfig(at)
       return config && config.session && config.session.title === 'agent' ? agentForTitle(at, config, { session }) : null
     }
-    process.exitCode = require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir(), nameFor })
+    process.exitCode = await require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir(), nameFor })
     return
   }
 

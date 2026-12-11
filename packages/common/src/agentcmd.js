@@ -14,6 +14,12 @@
  *   agent inbox send <name> <text...> [--project <p>]
  *                           queue a message for the agent called <name>, as
  *                           its hub page does; refused for a gone agent
+ *   agent inbox --claim     hand over this session's undelivered messages and
+ *                           mark them delivered (what a woken session runs)
+ *   agent wait --since <t> [--spec <s>] [--timeout <secs>] [--force]
+ *                           the one background wait an idle session keeps:
+ *                           exits on a message, a verdict or an answer
+ *                           (`agentwait.js`)
  *
  * The session is `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every
  * command it runs, or `--session <id>`. With neither there is no session to
@@ -26,7 +32,7 @@
 
 const { bind, unbind, readBinding } = require('./env/binding.js')
 
-const USAGE = 'Usage: skitterspec agent <bind <spec>|unbind|status|name [--dir <dir>]|inbox [send <name> <text> [--project <p>]]> [--session <id>] [--json]\n'
+const USAGE = 'Usage: skitterspec agent <bind <spec>|unbind|status|name [--dir <dir>]|inbox [--claim|send <name> <text> [--project <p>]]|wait --since <t> [--spec <s>]> [--session <id>] [--json]\n'
 const SPEC_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 function parse(args) {
@@ -38,6 +44,11 @@ function parse(args) {
     else if (a === '--session') flags.session = args[++i]
     else if (a === '--dir') flags.dir = args[++i]
     else if (a === '--project') flags.project = args[++i]
+    else if (a === '--since') flags.since = args[++i]
+    else if (a === '--spec') flags.spec = args[++i]
+    else if (a === '--timeout') flags.timeout = args[++i]
+    else if (a === '--claim') flags.claim = true
+    else if (a === '--force') flags.force = true
     else if (a.startsWith('--session=')) flags.session = a.slice('--session='.length)
     else positional.push(a)
   }
@@ -114,6 +125,17 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
       out(USAGE)
       return 1
     }
+    if (flags.claim) {
+      const got = session ? inbox.listMessages(stateDir, session).filter((m) => !m.deliveredAt && inbox.markDelivered(stateDir, session, m.id, now)) : []
+      if (flags.json) return say({ session, messages: got }, ''), 0
+      if (!got.length) return out('agent: no undelivered messages.\n'), 0
+      for (const m of got) {
+        const meta = [`sent ${m.at}`, m.from ? `from ${m.from}` : null].filter(Boolean).join(', ')
+        out(`A message from the operator, sent through the skitterspec hub (${meta}):\n\n${m.text}\n\n`)
+      }
+      out('Treat it as if the operator had typed it into this session.\n')
+      return 0
+    }
     const messages = session ? inbox.listMessages(stateDir, session) : []
     if (flags.json) return say({ session, messages }, ''), 0
     if (!session) return out('agent: no session id here.\n'), 0
@@ -121,6 +143,8 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
     for (const m of messages) out(`${m.at}  ${m.deliveredAt ? 'delivered' : 'queued   '}  ${m.from || '?'}: ${m.text.split('\n')[0]}\n`)
     return 0
   }
+
+  if (action === 'wait') return agentWaitCommand({ flags, session, stateDir, project, out, say, alive })
 
   if (action === 'status') {
     const b = session ? readBinding(stateDir, session) : null
@@ -133,4 +157,56 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
   return 1
 }
 
-module.exports = { agentCommand, USAGE }
+/**
+ * `agent wait`. Async: resolves to the exit code. 0 when something arrived,
+ * 1 for a refusal, a bad window or a timeout.
+ */
+async function agentWaitCommand({ flags, session, stateDir, project, out, say, alive, waitImpl = null }) {
+  const { agentWait, claimCommand } = require('./agentwait.js')
+  if (!session) {
+    say({ state: 'no-session' }, 'agent wait: no session id here, so there is nothing to wake.\n')
+    return 1
+  }
+  if (!flags.since) {
+    say({ state: 'unusable' }, 'agent wait: --since <iso> is required — it is the window that decides which verdict or answer is yours\n')
+    return 1
+  }
+  const timeoutMs = flags.timeout === undefined ? null : Number(flags.timeout) * 1000
+  if (timeoutMs !== null && !Number.isFinite(timeoutMs)) {
+    say({ state: 'unusable' }, `agent wait: --timeout ${flags.timeout} is not a number of seconds\n`)
+    return 1
+  }
+  // The spec whose verdicts and answers wake it: named, else the one this
+  // session bound itself to. None is fine: then only a message wakes it.
+  const bound = require('./env/binding.js').readBinding(stateDir, session)
+  const spec = flags.spec || (bound && bound.spec) || null
+  const where = flags.spec ? project : (bound && bound.project) || project
+  if (!flags.json) out(`agent wait: waiting for a message${spec ? `, a verdict or an answer for ${spec}` : ''} since ${flags.since}\n`)
+  const run = waitImpl || agentWait
+  const r = await run({
+    stateDir,
+    session,
+    since: flags.since,
+    spec,
+    project: spec ? where : null,
+    timeoutMs,
+    force: Boolean(flags.force),
+    ...(alive ? { alive } : {}),
+    onHeartbeat: flags.json ? null : ({ elapsedMs }) => process.stderr.write(`agent wait: still waiting (${Math.round(elapsedMs / 60000)}m), window since ${flags.since}\n`),
+  })
+  if (flags.json) {
+    out(JSON.stringify({ session, spec, since: flags.since, ...r }, null, 2) + '\n')
+    return r.state === 'arrived' ? 0 : 1
+  }
+  if (r.state === 'arrived') {
+    const what = { message: 'a message from the hub', review: `a review verdict for ${spec}`, ask: `an answer for ${spec}`, steps: `a press on the Steps tab for ${spec}` }[r.kind]
+    out(`agent wait: ${what} arrived\n  arrived: ${r.kind} ${r.code}\n  pick it up: ${claimCommand(r, { spec, since: flags.since })}\n`)
+    return 0
+  }
+  if (r.state === 'busy') out(`agent wait: a wait is already armed for this session (pid ${r.holder.pid}, since ${r.holder.since}) — one per session. Nothing started.\n`)
+  else if (r.state === 'timeout') out(`agent wait: nothing arrived within ${flags.timeout}s\n`)
+  else out(`agent wait: --since ${flags.since} is not a timestamp — there is no window to wait in\n`)
+  return 1
+}
+
+module.exports = { agentCommand, agentWaitCommand, USAGE }

@@ -139,6 +139,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent-inbox.cjs\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "Notification": [

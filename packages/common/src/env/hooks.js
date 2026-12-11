@@ -183,6 +183,17 @@ const HOOKS = [
     timeout: 5,
     when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
   },
+  {
+    // The same script on Stop (feat-agent-inbox phase 2): hands over messages
+    // that came in while the reply was written, and asks an interactive
+    // session once to arm its `agent wait` so it is woken when idle.
+    key: 'agent-inbox-Stop',
+    stem: '.claude/hooks/agent-inbox',
+    event: 'Stop',
+    matcher: null,
+    timeout: 5,
+    when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
+  },
 ].map((h) => ({ event: 'PreToolUse', ...h, script: `${h.stem}.cjs`, re: hookStemRe(h.stem) }))
 
 /**

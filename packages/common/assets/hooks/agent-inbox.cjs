@@ -15,6 +15,21 @@
  * tool calls) is skipped, so each is handed over once. The message file is
  * never deleted: the page shows it as delivered.
  *
+ * ON `Stop` (phase 2) it does one of two things, or nothing:
+ *
+ *   - messages still undelivered (sent while the last reply was written):
+ *     it blocks the stop and hands them over as the reason, so the session
+ *     carries on with them rather than going idle past them;
+ *   - otherwise, in an interactive session with no `agent wait` armed, it
+ *     blocks ONCE asking for one, so an idle tab is woken by a message, a
+ *     verdict or an answer. `stop_hook_active` (set when the session is
+ *     already continuing because of a Stop hook) is what makes it once.
+ *
+ * WHICH SESSIONS ARE ASKED: only `CLAUDE_CODE_ENTRYPOINT=cli`, the
+ * interactive CLI. A `claude -p` run and a hosted session say `sdk-cli`; the
+ * host wakes its own sessions, and a headless run asked to keep a wait would
+ * never end. An entrypoint it does not know is never asked (rule 4).
+ *
  * ONLY IN AGENT MODE, read again here as the heartbeat does, so a project
  * that turns the mode off afterwards delivers nothing.
  *
@@ -37,6 +52,7 @@ const INBOX_DIR = 'inbox'
 const MESSAGE_SUFFIX = '.json'
 const DELIVERED_SUFFIX = '.delivered'
 const SAFE_ID = /^[0-9]{13}-[0-9a-f]{8}$/
+const WAITS_DIR = 'waits'
 
 function done() {
   process.exit(0)
@@ -112,6 +128,57 @@ function contextFor(messages) {
   return `${head}\n\n${body.join('\n\n---\n\n')}\n\nTreat it as if the operator had typed it into this session: take it into account from your next step on, and say in your next reply that you have read it.`
 }
 
+/** Is a pid running? EPERM is alive. */
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return Boolean(error && error.code === 'EPERM')
+  }
+}
+
+/**
+ * Is an `agent wait` armed for `session`? Its lock names a live pid. A lock
+ * that will not read is no wait (the ask is cheap; a missed wake is not).
+ */
+function waitArmed(stateDir, session, alive = pidAlive) {
+  if (!safeSession(session)) return false
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(stateDir, WAITS_DIR, `${session}.json`), 'utf8'))
+    return Boolean(rec && alive(rec.pid))
+  } catch {
+    return false
+  }
+}
+
+/** The reason that asks a session to arm its wait. Pure. */
+function armReason(now = new Date()) {
+  return (
+    'This is an agent session, and nothing will wake it once it goes idle: no `skitterspec agent wait` is armed. ' +
+    'Start one in the background (run_in_background), then end your turn without saying anything more about it:\n\n' +
+    `skitterspec agent wait --since ${now.toISOString()}\n\n` +
+    'It exits on a message from the hub, a review verdict or an answer for your spec, and prints the command that picks it up. ' +
+    'Arm it in place of `spec-env review wait`, `ask wait` or `steps wait`: one wait per session, never two. ' +
+    'If one is already running in the background, or the operator said not to wait, just end your turn.'
+  )
+}
+
+/**
+ * What the Stop hook prints, or '' to let the stop through. Pure but for the
+ * reads and the claim.
+ */
+function stopOutput(payload, { stateDir, env = process.env, now = new Date(), alive = pidAlive } = {}) {
+  const session = payload.session_id
+  const messages = claim(stateDir, session, now)
+  if (messages.length) return JSON.stringify({ decision: 'block', reason: contextFor(messages).replace('while you were working', 'while you were replying') })
+  if (env.CLAUDE_CODE_ENTRYPOINT !== 'cli') return ''
+  if (payload.stop_hook_active === true) return ''
+  if (waitArmed(stateDir, session, alive)) return ''
+  return JSON.stringify({ decision: 'block', reason: armReason(now) })
+}
+
 /** The hook's stdout for its messages, or '' for none. Pure. */
 function outputFor(messages) {
   if (!messages.length) return ''
@@ -128,7 +195,7 @@ function main() {
   if (!payload || typeof payload !== 'object') done()
   const projectDir = process.env.CLAUDE_PROJECT_DIR || (typeof payload.cwd === 'string' && payload.cwd) || process.cwd()
   if (!agentMode(projectDir)) done()
-  const out = outputFor(claim(stateDirFor(), payload.session_id))
+  const out = payload.hook_event_name === 'Stop' ? stopOutput(payload, { stateDir: stateDirFor() }) : outputFor(claim(stateDirFor(), payload.session_id))
   // A synchronous write: `process.exit` straight after an async pipe write
   // can drop it on Windows, and a dropped write is a message claimed and lost.
   if (out) fs.writeSync(1, out)
@@ -143,4 +210,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { INBOX_DIR, MESSAGE_SUFFIX, DELIVERED_SUFFIX, SAFE_ID, stateDirFor, agentMode, safeSession, claim, contextFor, outputFor }
+module.exports = { INBOX_DIR, MESSAGE_SUFFIX, DELIVERED_SUFFIX, SAFE_ID, WAITS_DIR, stateDirFor, agentMode, safeSession, claim, contextFor, outputFor, waitArmed, armReason, stopOutput }
