@@ -129,11 +129,14 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
   }
   const tiersOf = (settings) => hubTiers({ settings, addresses, isTailnet, names, tailnetHttps })
   const report = (head, settings, extra = {}) => {
+    // Which copy of skitterspec the running hub is (feat-one-command-up).
+    const eng = extra.pid ? require('./server.js').hubEngineLine(stateDir, extra.pid) : null
     if (flags.json) {
-      say(JSON.stringify({ ...extra, stateDir, tiers: settings ? tiersOf(settings) : [] }, null, 2) + '\n')
+      say(JSON.stringify({ ...extra, stateDir, engine: eng && eng.text ? eng : null, tiers: settings ? tiersOf(settings) : [] }, null, 2) + '\n')
       return
     }
     say(`skitterspec hub: ${head}\n`)
+    if (eng && eng.text) say(`  engine:   ${eng.text}\n`)
     if (settings) say(formatTiers(tiersOf(settings)).join('\n') + '\n')
     // The QR code (feat-hub-address, phase 3): the best link a phone can
     // reach, for a camera to open. No phone link means no code, said so.

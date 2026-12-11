@@ -33,6 +33,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 
 const SETTINGS_FILE = 'settings.json'
+const ENGINE_FILE = 'hub-engine.json'
 const DEFAULT_PORT = 7790
 const DEFAULT_HOST = '0.0.0.0'
 const TOKEN_SHAPE = /^[0-9a-f]{32}$/
@@ -1141,6 +1142,14 @@ if (require.main === module) {
     process.stderr.write(`hub: ${read.file} ${read.corrupt ? `cannot be read (${read.why})` : 'is missing'}\n`)
     process.exit(1)
   }
+  // Which copy of skitterspec this hub runs (feat-one-command-up), for
+  // `hub status` to name, and to flag once that copy is deleted or replaced.
+  try {
+    const { engineOf } = require('../engine-line.js')
+    fs.writeFileSync(path.join(stateDir, ENGINE_FILE), `${JSON.stringify({ pid: process.pid, script: __filename, ...engineOf(__filename) }, null, 2)}\n`)
+  } catch {
+    // A status without its engine line costs nothing but that line.
+  }
   // SKITTERSPEC_HUB_NO_READS is for the test suite: a daemon started by a test
   // must not spend four minutes reading the developer's real projects, nor
   // leave those reads running after the test stops it.
@@ -1208,7 +1217,25 @@ if (require.main === module) {
   process.on('SIGINT', shutdown)
 }
 
+/**
+ * The running hub's engine line, or null: read from what it recorded at
+ * start, only when that record is for the pid running now.
+ */
+function hubEngineLine(stateDir, pid, { current = __filename } = {}) {
+  if (!pid) return null
+  let rec
+  try {
+    rec = JSON.parse(fs.readFileSync(path.join(stateDir, ENGINE_FILE), 'utf-8'))
+  } catch {
+    return null
+  }
+  if (!rec || rec.pid !== pid) return null
+  return require('../engine-line.js').engineLine({ script: rec.script, current, root: rec.root || null, version: rec.version || null })
+}
+
 module.exports = {
+  hubEngineLine,
+  ENGINE_FILE,
   DEFAULT_PORT,
   DEFAULT_HOST,
   SETTINGS_FILE,

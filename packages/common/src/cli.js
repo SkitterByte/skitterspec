@@ -9389,6 +9389,9 @@ async function ensureReviewServer(dir, config, { host = '127.0.0.1', port, resta
         token,
         script: proc.script,
         engine: engineVersionFor(proc.script),
+        // Where that engine lives, so a status read after its folder is
+        // deleted can still say which copy it was (feat-one-command-up).
+        engineRoot: require('./engine-line.js').engineOf(proc.script).root,
         // Recorded so the NEXT adoption can tell a rebuild from a restart. A
         // version alone cannot: the dist is rebuilt at the same version all day.
         scriptMtime: scriptMtimeOf(proc.script),
@@ -9489,7 +9492,13 @@ async function specEnvReviewServe(dir, config, flags) {
           ? `  port:  ${settings.port}${reason ? ` (${reason})` : ''}\n`
           : '') +
         (settings.port ? `  local: ${serveUrl('127.0.0.1', settings)}\n` : '') +
-        (settings.engine ? `  engine: ${settings.engine}\n` : '') +
+        (() => {
+          // Which copy of skitterspec it runs, and whether that copy still
+          // exists (feat-one-command-up): a server left running from a
+          // deleted worktree answers on its port and fails every page.
+          const line = require('./engine-line.js').engineLine({ script: settings.script, current: proc.script, root: settings.engineRoot || null, version: settings.engine || null })
+          return line.text ? `  engine: ${line.text}\n` : settings.engine ? `  engine: ${settings.engine}\n` : ''
+        })() +
         (verdict === 'stale'
           ? `  the engine moved under it — this one is ${engineVersionFor(proc.script)}\n`
           : verdict === 'newer'
