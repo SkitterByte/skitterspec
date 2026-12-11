@@ -134,3 +134,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-11 — Phase 3: a hosted session is woken by a message only while it
   is waiting; an interrupted or ended one is not restarted by a message and
   gets it in the prompt of its next resume.
+- 2026-12-11 — Completed; all phases done, tests green.
