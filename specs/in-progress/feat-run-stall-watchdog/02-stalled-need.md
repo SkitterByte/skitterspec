@@ -11,7 +11,7 @@ github_issue_id: "#583"
 ## Tasks
 
 - [ ] Add the `stalled` kind to `env/needs.js`, from the host's session record (hosted) or from an idle bound agent with an active run and nothing owed for 2 minutes (CLI tab, decision 4)
-- [ ] Count it in the roster's `needs-you` and the hub's Needs-you rows
+- [ ] Count it in the roster's `needs-you`, the hub's Needs-you rows and `status --board`
 - [ ] Render it on the agent page and the spec page: "Stopped early", the reason, how long ago, and Resume; escape the reason
 - [ ] Resume, paired only: a hosted session through the host's `/run` resume carrying its session id; a CLI tab through an inbox message `/spec-next`
 - [ ] Show a `failed` session under the same kind with its error (decision 6)

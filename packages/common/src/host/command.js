@@ -250,7 +250,7 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
     }
     say(`skitterspec host: running for ${cfg.project} (pid ${pid})\n`)
     if (!sessions.length) say('  no sessions yet\n')
-    for (const s of sessions) say(`  ${s.target}  ${s.verb}  ${s.state}${s.wait ? ` (${s.wait.kind} since ${s.wait.since})` : ''}${s.sessionId ? `  ${s.sessionId.slice(0, 8)}` : ''}\n`)
+    for (const s of sessions) say(`  ${s.target}  ${s.verb}  ${s.state === 'stalled' ? `stopped early (${(s.stall && s.stall.reason) || 'no reason recorded'})` : s.state}${s.wait ? ` (${s.wait.kind} since ${s.wait.since})` : ''}${s.sessionId ? `  ${s.sessionId.slice(0, 8)}` : ''}\n`)
     return 0
   }
 

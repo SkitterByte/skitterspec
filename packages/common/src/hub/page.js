@@ -565,7 +565,7 @@ const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commi
 // fixed verbs as plain form posts to `_drive/<project>`; an unpaired one gets
 // one line saying how to pair. A session already working, queued or waiting
 // on the reader offers Stop instead of a second start.
-const HOSTED_WORD = Object.freeze({ working: 'working', queued: 'queued', waiting: 'waiting on you', interrupted: 'interrupted', ended: 'ended', stopped: 'stopped', failed: 'failed' })
+const HOSTED_WORD = Object.freeze({ working: 'working', queued: 'queued', waiting: 'waiting on you', interrupted: 'interrupted', ended: 'ended', stopped: 'stopped', failed: 'failed', stalled: 'stopped early' })
 const VERB_WORD = Object.freeze({ start: 'Start', next: 'Next phase', resume: 'Resume', complete: 'Complete', pr: 'Open PR' })
 const BUSY = new Set(['working', 'queued', 'waiting'])
 

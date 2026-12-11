@@ -78,7 +78,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The host tells a stall from an ending, and resumes once | ⬜ | [01-detect-and-resume.md](01-detect-and-resume.md) |
+| 1 | The host tells a stall from an ending, and resumes once | ✅ | [01-detect-and-resume.md](01-detect-and-resume.md) |
 | 2 | The stalled need, on every page, with Resume | ⬜ | [02-stalled-need.md](02-stalled-need.md) |
 
 ## Open questions
@@ -88,3 +88,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-11 — Spec created. Grilled: resume once, then ask.
+- 2026-12-11 — Phase 1: "phases left" is read as the run record still being
+  active, since a run closes its record after its last phase. A stop the run
+  recorded during the turn (a blocker, an epic wait) is not a stall.
+  `status --board` reads no hosted sessions, so its line moves to phase 2,
+  where the need reaches it.

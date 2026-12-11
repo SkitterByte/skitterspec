@@ -95,6 +95,43 @@ function finishingVerb(verdict) {
   return null
 }
 
+/**
+ * Has a session that ended its turn with nothing owed stopped early
+ * (feat-run-stall-watchdog decision 1)? `{ run, reason }` or null. Pure over
+ * `spec-env run status <spec> --json` and the session's own record.
+ *
+ * THE RUN RECORD IS THE POSITIVE SIGNAL. An autonomous run closes its record
+ * (`run end`) after its last phase, so a record still `active` says phases
+ * remain. A stop the run recorded during this turn (`run stop`, for a blocker
+ * or an epic wait) is the run handing back on purpose, not a stall.
+ *
+ * WHAT WOULD FOOL THIS: a run status that will not parse, a corrupt record or
+ * a spec with no record all read as no stall, so the session ends as it did
+ * before this existed: an early stop missed, never a finished run accused.
+ * A supervised spec keeps no record unless someone switched its mode, and a
+ * supervised phase always ends owed, so it does not reach here.
+ */
+function stallFrom(status, rec) {
+  const record = status && status.ok && status.record && typeof status.record === 'object' ? status.record : null
+  if (!record || record.active !== true) return null
+  const since = String((rec && rec.lastWokeAt) || '')
+  const stops = Array.isArray(record.stops) ? record.stops : []
+  if (stops.some((x) => x && String(x.at || '') >= since)) return null
+  return { run: record.startedAt || null, reason: stallReason(rec) }
+}
+
+/** One line saying how the last turn ended, cut to 200 characters. Pure. */
+function stallReason(rec) {
+  const subtype = rec && rec.lastResult ? String(rec.lastResult) : 'the turn ended'
+  const detail = rec && rec.lastError ? String(rec.lastError).split('\n')[0].trim() : ''
+  const how = subtype === 'success' ? 'the turn ended with phases left' : subtype
+  return (detail ? `${how}: ${detail}` : how).slice(0, 200)
+}
+
+// The fixed prompt the host resumes a stalled run with (decision 3). No page
+// text and nothing a person typed reaches the session through it.
+const STALL_PROMPT = '/spec-next\n\nThis run stopped early, with phases still to build and nothing asked of the operator. Carry on from the spec files and git log.'
+
 const WAIT_ARGS = {
   review: (t, since) => ['spec-env', 'review', 'wait', t, '--since', since],
   ask: (t, since) => ['spec-env', 'ask', 'wait', t, '--since', since],
@@ -224,7 +261,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       approveConfig: { spec: t, verb, worktree: rec.worktree || null, project: cfg.project, engine: cfg.engine, permissions: cfg.permissions || {}, log: transcript(t) },
       onEvent: (m) => {
         if (m.type === 'system' && m.subtype === 'init' && m.session_id && sessions.get(t).sessionId !== m.session_id) set(t, { sessionId: m.session_id })
-        if (m.type === 'result') set(t, { lastResult: m.subtype, costUsd: m.total_cost_usd })
+        if (m.type === 'result') set(t, { lastResult: m.subtype, lastError: m.is_error ? String(m.result || (Array.isArray(m.errors) ? m.errors.join('; ') : '') || '').slice(0, 2000) : null, costUsd: m.total_cost_usd })
       },
       // One turn per process: the host decides what comes next once it ends,
       // unless a message came in during the turn: that goes in on the same
@@ -255,9 +292,23 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       json(['spec-env', 'ask', t, '--json']),
     ])
     const owed = owedFrom({ gate, turn, questions })
-    if (!owed) return set(t, { state: 'ended', wait: null, endedAt: now().toISOString() })
-    set(t, { state: 'waiting', wait: owed })
-    arm(t)
+    if (owed) {
+      set(t, { state: 'waiting', wait: owed })
+      return arm(t)
+    }
+    // Nothing owed: a finished run, or one that stopped early. The run record
+    // tells them apart (`stallFrom`); anything it cannot read stays `ended`.
+    const rec = sessions.get(t)
+    const stalled = stallFrom(await json(['spec-env', 'run', 'status', t, '--json']), rec)
+    if (!stalled) return set(t, { state: 'ended', wait: null, endedAt: now().toISOString() })
+    // One automatic resume per run (decision 2). A second stall in the same
+    // run is held for the person: a usage limit fails the resume at once, and
+    // that failure is this second stall.
+    const again = Boolean(rec.stall && rec.stall.resumed && rec.stall.run === stalled.run)
+    const at = now().toISOString()
+    if (again || !rec.sessionId) return set(t, { state: 'stalled', wait: null, stall: { ...stalled, at, resumed: again }, endedAt: at })
+    set(t, { state: 'stalled', wait: null, stall: { ...stalled, at, resumed: true } })
+    enqueue({ target: t, verb: rec.verb, prompt: STALL_PROMPT, resume: rec.sessionId })
   }
 
   // Waits on what the session is owed, then resumes the same session.
@@ -654,7 +705,7 @@ function signatureOf(type, payload) {
   return JSON.stringify(payload)
 }
 
-module.exports = { createHost, placeFor, sameSecret, owedFrom, wakePrompt, finishingVerb, messagesPrompt, scanFolders, scanBranches, sseFrame, signatureOf }
+module.exports = { createHost, placeFor, sameSecret, owedFrom, stallFrom, stallReason, STALL_PROMPT, wakePrompt, finishingVerb, messagesPrompt, scanFolders, scanBranches, sseFrame, signatureOf }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])
