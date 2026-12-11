@@ -189,6 +189,9 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
         // the engine's list, and only where the project's server is up,
         // since a press with nowhere to go sends nothing (decision 2).
         verdicts: group === 'needsYou' && srv && r.review && Array.isArray(r.review.verdicts) ? r.review.verdicts.filter((v) => v === 'commit' || v === 'commit-continue') : [],
+        // The phase those verdicts are for, so a press queued elsewhere (a
+        // relay) carries what its reader saw. Null where the board has none.
+        reviewPhase: r.review && Number.isInteger(r.review.phase) ? r.review.phase : null,
         group,
         url: reachable && group !== 'done' ? `http://${host}:${srv.port}/${srv.token ? srv.token + '/' : ''}${encodeURIComponent(r.spec)}` : null,
         // The hub can show its page: the project's review server is running.

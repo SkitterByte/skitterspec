@@ -3,11 +3,17 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { renderHubPage } = require('@skitterbyte/skitterspec-common/src/hub/page.js')
-const { HUB_KEY, startRelay, modelWith, putSnapshot } = require('./helpers.js')
+const { startRelay, modelWith, putSnapshot, pairCookie } = require('./helpers.js')
 const { renderRelayPage, mergeModels } = require('../src/render.js')
 
-const page = (base, { key = HUB_KEY, query = '' } = {}) =>
-  fetch(`${base}/${query}`, { headers: key ? { authorization: `Bearer ${key}` } : {} })
+// The page as a paired browser gets it; `cookie: null` is an unpaired one.
+let paired = null
+const page = (base, { cookie = paired, query = '' } = {}) => fetch(`${base}/${query}`, { headers: cookie ? { cookie } : {} })
+async function startPaired(t, opts) {
+  const r = await startRelay(t, opts)
+  paired = await pairCookie(r.relay, r.base)
+  return r
+}
 
 const ROWS = [
   { spec: 'feat-alpha-review', group: 'needsYou', sentence: 'Phase 2 waits on your verdict' },
@@ -17,7 +23,7 @@ const NOW = new Date('2026-12-11T12:00:00Z')
 const snap = (id, label, model) => ({ model, machine: { id, label }, receivedAt: NOW.toISOString() })
 
 test('the relay page shows the rows a local renderHubPage of the same model shows', async (t) => {
-  const { base } = await startRelay(t)
+  const { base } = await startPaired(t)
   const model = modelWith(ROWS)
   await putSnapshot(base, 'mac-1', { model, machine: { id: 'mac-1', label: 'Laptop' } })
   const res = await page(base)
@@ -36,7 +42,7 @@ test('the relay page shows the rows a local renderHubPage of the same model show
 })
 
 test('the stylesheet is served at the href the page links', async (t) => {
-  const { base } = await startRelay(t)
+  const { base } = await startPaired(t)
   await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
   const html = await (await page(base)).text()
   const href = html.match(/<link rel="stylesheet" href="\.([^"]+)"/)[1].replace(/&amp;/g, '&')
@@ -45,11 +51,12 @@ test('the stylesheet is served at the href the page links', async (t) => {
   assert.match(await css.text(), /\.cd\.stale/)
 })
 
-test('without the hub key the page carries no row text', async (t) => {
-  const { base } = await startRelay(t)
+test('an unpaired browser gets the pairing page and no row text', async (t) => {
+  const { base } = await startPaired(t)
   await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
-  const res = await page(base, { key: null })
-  assert.equal(res.status, 401)
+  const res = await page(base, { cookie: null })
+  assert.equal(res.status, 200)
+  assert.match(await res.clone().text(), /Pair this device/)
   const html = await res.text()
   for (const r of ROWS) {
     assert.ok(!html.includes(r.spec))
@@ -58,7 +65,7 @@ test('without the hub key the page carries no row text', async (t) => {
 })
 
 test('past two missed heartbeats the machine is cannot-tell, its rows kept and greyed', async (t) => {
-  const { base, clock } = await startRelay(t)
+  const { base, clock } = await startPaired(t)
   await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
   clock.at = new Date(clock.at.getTime() + 61_000)
   const html = await (await page(base)).text()
@@ -68,7 +75,7 @@ test('past two missed heartbeats the machine is cannot-tell, its rows kept and g
 })
 
 test('inside two heartbeats the machine is current and nothing is greyed', async (t) => {
-  const { base, clock } = await startRelay(t)
+  const { base, clock } = await startPaired(t)
   await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
   clock.at = new Date(clock.at.getTime() + 59_000)
   const html = await (await page(base)).text()
@@ -77,7 +84,7 @@ test('inside two heartbeats the machine is current and nothing is greyed', async
 })
 
 test('an empty store says no machine has connected, not that nothing is in flight', async (t) => {
-  const { base } = await startRelay(t)
+  const { base } = await startPaired(t)
   const html = await (await page(base)).text()
   assert.match(html, /No machine has connected/)
   assert.doesNotMatch(html, /Nothing needs you|No spec is in flight/)
@@ -120,4 +127,25 @@ test('a machine whose board could not be read says so, and is not counted as emp
   const html = renderRelayPage({ snapshots: [snap('m1', 'Laptop', bad)], now: NOW })
   assert.match(html, /could not be read/)
   assert.match(html, /Laptop: the board timed out/)
+})
+
+test('a page with a text box is never refreshed under the reader', () => {
+  const model = modelWith(ROWS)
+  model.groups.needsYou[0].type = 'question'
+  model.groups.needsYou[0].questions = [{ id: 'q1', text: 'Which?', options: [], free: true }]
+  model.groups.needsYou[0].localServed = true
+  const html = renderRelayPage({ snapshots: [snap('m1', 'Laptop', model)], now: NOW })
+  assert.match(html, /<textarea/)
+  assert.doesNotMatch(html, /http-equiv="refresh"/)
+})
+
+test("a relay row names no local pairing: the hub's host pair line stays home", () => {
+  const model = modelWith(ROWS)
+  model.groups.needsYou[0].worktree = '/w/alpha'
+  model.groups.needsYou[0].hosted = { verb: 'next', state: 'working', wait: null }
+  const html = renderRelayPage({ snapshots: [snap('m1', 'Laptop', model)], now: NOW })
+  assert.doesNotMatch(html, /host pair/)
+  assert.match(html, /Hosted session: working/)
+  const local = renderHubPage(model, { now: NOW })
+  assert.match(local, /host pair/)
 })

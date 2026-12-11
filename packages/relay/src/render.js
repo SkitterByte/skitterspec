@@ -22,6 +22,7 @@
 const { renderHubPage } = require('@skitterbyte/skitterspec-common/src/hub/page.js')
 const { GROUP_ORDER } = require('@skitterbyte/skitterspec-common/src/hub/data.js')
 const { liveScript } = require('@skitterbyte/skitterspec-common/src/live.js')
+const crypto = require('node:crypto')
 
 const HEARTBEAT_MS = 30_000
 /** Missed heartbeats before a machine is cannot-tell. */
@@ -50,7 +51,20 @@ function isStale(s, now, heartbeatMs = HEARTBEAT_MS) {
  * `unreadable` is the store's list of files it could not read: each becomes
  * a cannot-tell state, never a machine with nothing in flight.
  */
-function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, unreadable = [] } = {}) {
+/**
+ * What a row's last write on this relay became, as the hub page's `sent`
+ * receipt (`sentHtml`): queued while the machine has not reported, then the
+ * project server's own answer. Only the newest write for the row is shown.
+ */
+function sentOf(write, label) {
+  if (!write) return null
+  const p = write.payload || {}
+  const what = write.kind === 'answer' ? { answer: { id: p.id || null, label: p.option || null, typed: Boolean(p.text && String(p.text).trim()) } } : { verdict: p.verdict }
+  if (!write.outcome) return { queued: true, ok: true, machine: label, ...what }
+  return { ...write.outcome, ...what }
+}
+
+function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, unreadable = [], writes = [], mint = () => `relay-${crypto.randomBytes(8).toString('hex')}` } = {}) {
   const machines = [...snapshots].sort((a, b) => labelOf(a).localeCompare(labelOf(b)) || a.machine.id.localeCompare(b.machine.id))
   const multi = machines.length > 1
   const model = {
@@ -77,16 +91,22 @@ function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, 
     model.ok = true
     if (!model.readAt || Date.parse(m.readAt) > Date.parse(model.readAt)) model.readAt = m.readAt
     const groups = m.groups && typeof m.groups === 'object' ? m.groups : {}
-    const mine = new Map()
+    const byProject = new Map()
     for (const g of GROUP_ORDER) {
       for (const r of Array.isArray(groups[g]) ? groups[g] : []) {
-        const row = { ...r, project: name(r.project), group: g, served: false, url: null, stale }
+        // `machineId` and `origProject` are where a press on this row goes
+        // (phase 3); `relayed` keeps the hub's local-only lines off it.
+        const row = { ...r, project: name(r.project), group: g, served: false, url: null, stale, relayed: true, machineId: s.machine.id, origProject: r.project }
+        const mine = writes.filter((w) => w.machine === s.machine.id && w.project === r.project && w.spec === r.spec)
+        row.sent = sentOf(mine[mine.length - 1], label)
+        // One press id per render, as the hub mints: a double tap is one write.
+        if (Array.isArray(row.verdicts) && row.verdicts.length) row.pressId = mint()
         model.groups[g].push(row)
-        if (!mine.has(row.project)) mine.set(row.project, [])
-        mine.get(row.project).push(row)
+        if (!byProject.has(row.project)) byProject.set(row.project, [])
+        byProject.get(row.project).push(row)
       }
     }
-    for (const [pname, rows] of mine) model.projects.push({ name: pname, rows })
+    for (const [pname, rows] of byProject) model.projects.push({ name: pname, rows })
     for (const c of Array.isArray(m.cannotTell) ? m.cannotTell : []) model.cannotTell.push({ project: name(c.project), reason: c.reason })
     if (Array.isArray(m.agents)) model.agents.push(...m.agents)
   }
@@ -125,13 +145,32 @@ function emptyPage({ cssHref = './_hub.css', unreadable = [] } = {}) {
  * stream that never connects would show "Reconnecting" for ever. The page
  * re-reads itself every 30 s instead, the heartbeat it is drawn from.
  */
-function renderRelayPage({ snapshots = [], unreadable = [], now = new Date(), heartbeatMs = HEARTBEAT_MS, cssHref = './_hub.css', view = 'now', row = null, project = null, product = null } = {}) {
+function renderRelayPage({ snapshots = [], unreadable = [], writes = [], now = new Date(), heartbeatMs = HEARTBEAT_MS, cssHref = './_hub.css', view = 'now', row = null, flow = false, project = null, product = null } = {}) {
   if (!snapshots.length) return emptyPage({ cssHref, unreadable })
-  const model = mergeModels(snapshots, { now, heartbeatMs, unreadable })
-  const html = renderHubPage(model, { view, row, project, product, cssHref, now })
-  return html
-    .replace(liveScript({ events: './_events', fragment: './_fragment/' }), '')
-    .replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta http-equiv="refresh" content="30">')
+  const model = mergeModels(snapshots, { now, heartbeatMs, unreadable, writes })
+  const html = renderHubPage(model, { view, row, flow, project, product, cssHref, now }).replace(liveScript({ events: './_events', fragment: './_fragment/' }), '')
+  // NEVER UNDER A HALF-TYPED ANSWER. A page with a text box is not refreshed:
+  // a reload would throw away what the reader is typing. Buttons alone are
+  // safe to redraw, and that keeps a waiting row's receipt current.
+  if (html.includes('<textarea')) return html
+  return html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta http-equiv="refresh" content="30">')
 }
 
-module.exports = { renderRelayPage, mergeModels, isStale, utcWords, HEARTBEAT_MS, MISSED }
+/** The page an unpaired browser gets: a code box, and no row text at all. */
+function pairPage({ cssHref = './_hub.css', error = null } = {}) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair this device</title>
+<link rel="stylesheet" href="${esc(cssHref)}">
+</head>
+<body class="hub c">
+<main class="app"><section class="pg"><section class="state" style="max-width:560px"><h2>Pair this device</h2><p class="mu">This relay shows a hub's specs to paired devices only. At the machine, run <span class="mono">skitterspec hub relay pair</span>, or press Pair on the hub's relay page, and type the code it shows. A code works once, for five minutes.</p>${error ? `<p class="mu"><strong>${esc(error)}</strong></p>` : ''}<form method="post" action="./pair" class="stack g8"><input class="ta" name="code" autocomplete="one-time-code" autocapitalize="characters" inputmode="text" required aria-label="Pairing code"><div><button class="b p" type="submit">Pair</button></div></form></section></section></main>
+</body>
+</html>
+`
+}
+
+module.exports = { renderRelayPage, pairPage, mergeModels, sentOf, isStale, utcWords, HEARTBEAT_MS, MISSED }

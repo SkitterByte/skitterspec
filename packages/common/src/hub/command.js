@@ -23,7 +23,7 @@ const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
   'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n' +
   '       skitterspec hub tailnet <on|off|status> [--https-port <n>]   (a person runs this; it changes Tailscale)\n' +
-  '       skitterspec hub relay status [--json]\n'
+  '       skitterspec hub relay <status|pair> [--json]\n'
 
 function procFor(stateDir, env = {}) {
   return {
@@ -316,7 +316,8 @@ async function tailnetCommand(verb, flags, { say, tailscale, stateDir }) {
  * shell's environment is not the daemon's, so reading it here would answer a
  * different question.
  */
-function relayCommand(verb, flags, { say, stateDir }) {
+function relayCommand(verb, flags, { say, stateDir, env = process.env, fetchImpl = undefined }) {
+  if (verb === 'pair') return relayPair({ say, stateDir, env, fetchImpl })
   if (verb !== 'status') {
     say(USAGE)
     return verb ? 1 : 0
@@ -364,4 +365,38 @@ function relayCommand(verb, flags, { say, stateDir }) {
   return 0
 }
 
-module.exports = { hubCommand, tailnetCommand, relayCommand, parseArgs, USAGE }
+/**
+ * `hub relay pair`: mint a one-time code on this machine and hold its hash on
+ * the relay, for a phone to type at `<relay>/pair`. The secret is read from
+ * THIS shell's environment, by the variable relay.secretEnv names, and only
+ * sent; with it unset nothing is minted, and the hub's own page (its
+ * `_relay-pair` button, which uses the running hub's) is named instead.
+ */
+async function relayPair({ say, stateDir, env, fetchImpl }) {
+  const { readRelayConfig } = require('./relay-config.js')
+  const { createRelayClient } = require('./relay-client.js')
+  const read = readRelayConfig(stateDir)
+  if (read.corrupt) {
+    say(`skitterspec hub relay: ${read.file} cannot be read (${read.why})\n`)
+    return 1
+  }
+  if (!read.config || !read.config.url) {
+    say(`skitterspec hub relay: not configured — set relay.url with /spec-settings (writes ${read.file})\n`)
+    return 1
+  }
+  const value = env[read.config.secretEnv]
+  if (typeof value !== 'string' || !value) {
+    say(`skitterspec hub relay: $${read.config.secretEnv} is not set in this shell, so no code was minted — set it here, or press Pair on the hub's page at /<hub token>/_relay-pair\n`)
+    return 1
+  }
+  const client = createRelayClient({ url: read.config.url, secret: value, machine: { id: 'pairing' }, getModel: async () => null, ...(fetchImpl ? { fetchImpl } : {}) })
+  const out = await client.pair()
+  if (!out.ok) {
+    say(`skitterspec hub relay: no code was minted — ${out.why}\n`)
+    return 1
+  }
+  say(`skitterspec hub relay: type this code at ${out.url} within ${out.minutes} minutes (it works once)\n\n    ${out.code}\n`)
+  return 0
+}
+
+module.exports = { hubCommand, tailnetCommand, relayCommand, relayPair, parseArgs, USAGE }

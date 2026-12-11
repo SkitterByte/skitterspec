@@ -146,9 +146,18 @@ const SERVE_COMMAND = 'skitterspec spec-env review serve --host 0.0.0.0'
  * is asked.
  */
 function createVerdictSender({ repoOf, serverFor, forward, rowOf }) {
-  return async ({ project, spec, verdict, passId = null }) => {
+  return async ({ project, spec, verdict, passId = null, phase = null }) => {
     const row = await rowOf(project, spec)
     if (!row) return { ok: false, kind: 'refused', status: 404, why: `${project}/${spec} is not on the board` }
+    // A LATE PRESS IS REFUSED BEFORE IT IS SENT (feat-hosted-hub-relay-reach-the).
+    // A verdict queued on a relay carries the phase its reader saw; if the
+    // spec has moved to another phase since, it was not given against this
+    // work. Only two present phases that differ refuse: either one missing is
+    // cannot-tell and the pass goes as before (`negative-checks.md` rule 4).
+    const now = row.review && Number.isInteger(row.review.phase) ? row.review.phase : null
+    if (Number.isInteger(phase) && now !== null && phase !== now) {
+      return { ok: false, kind: 'refused', stale: true, status: 409, why: `this verdict was given against phase ${phase}, and ${spec} is now at phase ${now}` }
+    }
     const offered = row.review && Array.isArray(row.review.verdicts) ? row.review.verdicts : []
     if (!HUB_VERDICTS.includes(verdict) || !offered.includes(verdict)) {
       return { ok: false, kind: 'refused', status: 409, why: `${spec} is not offering ${verdict} here; open its page` }

@@ -533,6 +533,9 @@ function hostedHtml(r) {
   const h = r.hosted || null
   const state = h ? HOSTED_WORD[h.state] || h.state : null
   const line = h ? `<p class="mu">Hosted session${h.sessionId ? ` <span class="mono">${esc(h.sessionId.slice(0, 8))}</span>` : ''}: ${esc(state)}${h.wait ? ` (${esc(h.wait.kind)})` : ''}.</p>` : ''
+  // A relay's row (feat-hosted-hub-relay-reach-the): no session can be driven
+  // from there, so it says the session's state and nothing about pairing.
+  if (r.relayed) return h ? `<div class="sec">${line}</div>` : ''
   if (!r.drive) {
     const verbs = verbsFor(r)
     if (!h && !verbs.length) return ''
@@ -572,6 +575,9 @@ function sentHtml(r) {
   if (!s) return ''
   const word = s.answer ? (s.answer.label ? `“${s.answer.label}”` : s.answer.typed ? 'your answer' : 'the answer') : VERDICT_WORD[s.verdict] || s.verdict
   const to = r.agent && r.agent.name ? `${esc(r.agent.name)}` : `${esc(r.project)}'s review server`
+  // Queued on a relay (feat-hosted-hub-relay-reach-the): taken by the relay,
+  // not yet by the machine, so it says where it is and nothing more.
+  if (s.queued) return `<section class="state"><h2>${esc(word)} is queued</h2><p class="mu">It delivers when ${esc(s.machine || 'the machine')} is back, and what its review server says is shown here.</p></section>`
   if (s.ok) {
     if (s.state === 'spent') return `<section class="state"><h2>${esc(word)} was already taken</h2><p class="mu">That press reached ${to} earlier and has been picked up.</p></section>`
     const code = s.code ? ` Its code is <strong class="mono">${esc(s.code)}</strong>.` : ''
@@ -601,10 +607,17 @@ function questionsHtml(r) {
     ? '<section class="state"><h2>Its questions could not be read</h2><p class="mu">The question store will not parse, so any question in it is not shown or counted here.</p></section>'
     : ''
   if (!qs.length) return unreadable
-  const onPage = r.url ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>` : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
+  // A relay's row (feat-hosted-hub-relay-reach-the) has no page to link to,
+  // and is answered on the relay while its page is served at the machine.
+  const atHome = r.relayed && r.localServed
+  const onPage = r.url
+    ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>`
+    : atHome
+      ? '<p class="mu">Answer it on its page, at the machine.</p>'
+      : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
   // Answered here only while its project's server is up, and not once an
   // answer was taken: the row then waits on its agent, not on the reader.
-  const here = r.served && !(r.sent && r.sent.ok && r.sent.answer)
+  const here = (r.served || atHome) && !(r.sent && r.sent.ok && r.sent.answer)
   const items = qs.map((q) => `<li class="stack g8"><strong>${esc(q.text)}</strong>${q.detail ? `<span class="mu">${esc(q.detail)}</span>` : ''}${here ? answerHtml(r, q) : ''}</li>`).join('')
   // The page link stays for a question the hub cannot answer in place: no
   // server, or an older engine that sent no options.

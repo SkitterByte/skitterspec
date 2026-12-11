@@ -46,6 +46,7 @@ const CHECK_ROUTE = 'check'
 const FORWARD_ROUTE = '_forward'
 const PAIR_ROUTE = '_pair'
 const DRIVE_ROUTE = '_drive'
+const RELAY_PAIR_ROUTE = '_relay-pair'
 const EVENTS_ROUTE = '_events'
 const FRAGMENT_ROUTE = '_fragment'
 // One agent's page (feat-agent-feed): `agent/<project>/<name>`.
@@ -206,6 +207,13 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   if (segments.length === 2 && segments[1] === PAIR_ROUTE) {
     if (verb !== 'GET') return { kind: 'method' }
     return { kind: 'pair', code: new URLSearchParams(rawQuery || '').get('code') || '' }
+  }
+  // Pair a device with this machine's relay (feat-hosted-hub-relay-reach-the):
+  // a GET shows the button, a POST mints the code. Writes here need this
+  // machine or a paired device, like every write on the hub.
+  if (segments.length === 2 && segments[1] === RELAY_PAIR_ROUTE) {
+    if (verb === 'GET' || verb === 'HEAD') return { kind: 'relay-pair-page' }
+    return verb === 'POST' ? { kind: 'relay-pair' } : { kind: 'method' }
   }
   if (segments[1] === DRIVE_ROUTE && segments.length === 3) {
     return verb === 'POST' ? { kind: 'drive', project: segments[2] } : { kind: 'method' }
@@ -435,6 +443,23 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     }
     if (route.kind === 'proxy') return proxy(route)
     if (route.kind === 'pair') return pair(route)
+    if (route.kind === 'relay-pair-page' || route.kind === 'relay-pair') return relayPair(route)
+    // The relay's pairing code, minted on this machine's page and shown once.
+    async function relayPair(route) {
+      const mint = render && render.relayPair
+      const page = (title, body) =>
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/${token}/${CSS_ROUTE}"></head>` +
+        `<body class="hub c"><main class="app"><section class="pg"><section class="state" style="max-width:560px">${body}<p><a class="b" href="/${token}/">Back to the hub</a></p></section></section></main></body></html>\n`
+      if (!mint) return send(200, page('Relay', '<h2>No relay is running</h2><p class="mu">Set <span class="mono">relay.url</span> with /spec-settings, set its secret variable in your own terminal, and restart the hub.</p>'))
+      if (route.kind === 'relay-pair-page') {
+        return send(200, page('Pair with the relay', `<h2>Pair a device with the relay</h2><p class="mu">Mints a one-time code to type on the relay's pairing page. It works once, for five minutes.</p><form method="post" action="/${token}/${RELAY_PAIR_ROUTE}"><button class="b p" type="submit">Pair</button></form>`))
+      }
+      if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const out = await mint()
+      const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      if (!out.ok) return send(502, page('Relay', `<h2>No code was minted</h2><p class="mu">${esc(out.why)}.</p>`))
+      return send(200, page('Pairing code', `<h2>Type this code on the relay</h2><p style="font-size:28px;letter-spacing:4px" class="mono">${esc(out.code)}</p><p class="mu">At <a href="${esc(out.url)}">${esc(out.url)}</a>, within ${out.minutes} minutes. It works once.</p>`))
+    }
     if (route.kind === 'drive') return driveIt(route)
     // A phone opening the link `skitterspec host pair` printed: the one-time
     // code becomes a device cookie, never shown.
@@ -965,8 +990,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     }
     return s
   }
-  render.verdict = async ({ project, spec, verdict, passId }) => {
-    const out = await sendVerdict({ project, spec, verdict, passId })
+  render.verdict = async ({ project, spec, verdict, passId, phase = null }) => {
+    const out = await sendVerdict({ project, spec, verdict, passId, phase })
     if (out.status !== 404) sent.set(`${project}/${spec}`, { ...out, verdict, at: new Date().toISOString(), atMs: Date.now() })
     // The row moves once the board is read again: read it on the next
     // request, so the page this redirects to is not the one it left.
@@ -1130,7 +1155,21 @@ if (require.main === module) {
   // same board change the browsers hear about, and on its own heartbeat.
   const relay = quiet || !render.model
     ? { client: null }
-    : require('./relay-client.js').startRelayClient({ stateDir, getModel: render.model, log: (line) => process.stderr.write(`hub: ${line}\n`) })
+    : require('./relay-client.js').startRelayClient({
+        stateDir,
+        getModel: render.model,
+        log: (line) => process.stderr.write(`hub: ${line}\n`),
+        // A press queued on the relay (phase 3), sent exactly as a press on
+        // this hub's own page is: the same senders, the same receipts.
+        deliver: (w) => {
+          const p = w.payload || {}
+          if (w.kind === 'verdict') return render.verdict({ project: w.project, spec: w.spec, verdict: p.verdict, passId: w.passId || null, phase: Number.isInteger(w.phase) ? w.phase : null })
+          if (w.kind === 'answer') return render.answer({ project: w.project, spec: w.spec, id: p.id, option: p.option || null, text: p.text })
+          return { ok: false, kind: 'refused', why: `the hub does not know a ${w.kind} write` }
+        },
+      })
+  // Pairing a device with the relay from this hub's page (phase 3).
+  render.relayPair = relay.client ? () => relay.client.pair() : null
   if (relay.client) events.retain()
   if (render.hostChanged) {
     render.onBoard = () => {

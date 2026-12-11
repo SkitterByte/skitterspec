@@ -677,10 +677,11 @@ Usage:
                               The hub at your tailnet's HTTPS address, through
                               tailscale serve (--https-port when 443's / is
                               taken). Changes Tailscale, so a person runs it.
-  skitterspec hub relay status
+  skitterspec hub relay <status|pair>
                               What this machine sends to its self-hosted relay
                               (relay.url) and what the hub last managed to;
-                              only projects with hub.relay true are sent.
+                              only projects with hub.relay true are sent. pair
+                              mints a one-time code to pair a phone there.
   skitterspec host <start|stop|status|run>
                               This project's hosted sessions: your own claude
                               CLI, headless, one session per spec. run <spec>

@@ -86,7 +86,56 @@ function createStore(dataDir, { fsImpl = fs } = {}) {
     return { snapshots, unreadable }
   }
 
-  return { putSnapshot, list, readOne, dir }
+  /*
+   * THE OTHER RECORDS (phase 3): one JSON file each on the data dir, read and
+   * written whole. `devices.json` holds paired devices (hashes only),
+   * `codes.json` pairing codes (hashes only, with an expiry) and `writes.json`
+   * the queued verdicts and answers with their outcomes. Same rule as a
+   * snapshot: a file that will not parse is kept, and every change to it is
+   * refused until a person moves it, never written over.
+   */
+  const recordFile = (name) => path.join(dataDir, `${name}.json`)
+
+  /** `{ ok: true, value }` (the fallback when absent) or `{ ok: false, reason }`. */
+  function readRecord(name, fallback) {
+    let raw
+    try {
+      raw = fsImpl.readFileSync(recordFile(name), 'utf-8')
+    } catch (e) {
+      if (e && e.code === 'ENOENT') return { ok: true, value: fallback }
+      return { ok: false, reason: `cannot read ${name}.json (${e && e.code ? e.code : 'error'})` }
+    }
+    try {
+      const v = JSON.parse(raw)
+      if (v && typeof v === 'object' && !Array.isArray(v)) return { ok: true, value: v }
+    } catch {
+      // fall through
+    }
+    return { ok: false, reason: `${name}.json does not parse; kept, not overwritten` }
+  }
+
+  function writeRecord(name, value) {
+    fsImpl.mkdirSync(dataDir, { recursive: true })
+    const tmp = path.join(dataDir, `.${name}.${crypto.randomBytes(6).toString('hex')}.tmp`)
+    fsImpl.writeFileSync(tmp, JSON.stringify(value))
+    fsImpl.renameSync(tmp, recordFile(name))
+  }
+
+  /**
+   * Read, change and write one record in a single step. `change(value)`
+   * returns `{ value, result }`; an unreadable file changes nothing and its
+   * reason comes back. Node runs this without a yield, so two requests never
+   * interleave inside it.
+   */
+  function update(name, fallback, change) {
+    const got = readRecord(name, fallback)
+    if (!got.ok) return { ok: false, reason: got.reason }
+    const out = change(got.value)
+    if (out.value !== undefined) writeRecord(name, out.value)
+    return { ok: true, result: out.result }
+  }
+
+  return { putSnapshot, list, readOne, readRecord, update, dir }
 }
 
 module.exports = { createStore, validId }

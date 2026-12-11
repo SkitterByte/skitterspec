@@ -1,32 +1,44 @@
 'use strict'
 
 /**
- * The relay server (feat-hosted-hub-relay-reach-the phase 1): `node:http`, no
- * dependencies. It holds what hubs push and renders it, and nothing else. It
- * never reads a repo, a worktree, a gate or a heartbeat file (D1).
+ * The relay server (feat-hosted-hub-relay-reach-the): `node:http`, no
+ * dependencies. It holds what hubs push and what paired browsers send back,
+ * and nothing else. It never reads a repo, a worktree, a gate or a heartbeat
+ * file (D1).
  *
- *   PUT /api/machines/<id>/snapshot   hub secret   store a hub's model
- *   GET /                             hub secret   the page (see below)
- *   GET /_hub.css                     open         the hub's stylesheet
+ * The hub, under its key (`Authorization: Bearer <hub secret>`):
+ *   PUT  /api/machines/<id>/snapshot          store a hub's model
+ *   GET  /api/machines/<id>/writes?wait=25    long-poll for queued writes
+ *   POST /api/writes/<writeId>/outcome        what the project's server said
+ *   POST /api/pairing-codes                   hold a pairing code's hash
  *
- * THE PAGE'S BEARER GATE IS A STOPGAP for this phase only. Phase 3 puts
- * pairing in front of every page route before anything ships; until then a
- * browser cannot reach the page at all, which is the safe side.
+ * A browser, paired with a device cookie:
+ *   GET  /                                    the page; unpaired, the pairing page
+ *   POST /_forward/<project>/<spec>           a verdict or answer, queued (the
+ *                                             hub page's own form action)
+ *   GET  /pair · POST /pair                   spend a code for a device cookie
+ *   GET  /_hub.css                            open: the stylesheet
  *
- * The secret is compared in constant time over a hash of each side, so its
- * length leaks nothing either. A wrong or missing secret gets 401 before a
- * byte of the body is read, and nothing is stored.
+ * The hub key is compared in constant time over a hash of each side, so its
+ * length leaks nothing either. A wrong or missing key gets 401 before a byte
+ * of the body is read, and nothing is stored.
  */
 
 const http = require('node:http')
 const crypto = require('node:crypto')
 const { createStore, validId } = require('./store.js')
-const { renderRelayPage, HEARTBEAT_MS } = require('./render.js')
+const { createQueue, outcomeOf } = require('./queue.js')
+const { renderRelayPage, pairPage, mergeModels, HEARTBEAT_MS } = require('./render.js')
 const { hubCss } = require('@skitterbyte/skitterspec-common/src/hub/server.js')
 
 const MAX_BYTES = 2 * 1024 * 1024
+const MAX_FORM_BYTES = 64 * 1024
 /** A secret shorter than this is refused at start: it is the relay's only lock. */
 const MIN_SECRET = 16
+/** The longest a hub's long-poll is held open, in seconds. */
+const MAX_WAIT_S = 30
+const COOKIE = 'relay'
+const COOKIE_MAX_AGE = 400 * 24 * 60 * 60
 
 const digest = (s) => crypto.createHash('sha256').update(String(s)).digest()
 
@@ -35,6 +47,29 @@ function authorised(req, secretDigest) {
   const h = req.headers.authorization
   if (typeof h !== 'string' || !h.startsWith('Bearer ')) return false
   return crypto.timingSafeEqual(digest(h.slice('Bearer '.length)), secretDigest)
+}
+
+function cookieOf(req, name = COOKIE) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=')
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim()
+  }
+  return null
+}
+
+/**
+ * A browser write came from this relay's own page. A request with neither
+ * Origin nor Referer passes only when it sends no Origin at all (a plain form
+ * post from an old browser); one naming another host is refused.
+ */
+function sameOrigin(req) {
+  const from = req.headers.origin || req.headers.referer
+  if (!from || from === 'null') return !req.headers.origin
+  try {
+    return new URL(from).host === req.headers.host
+  } catch {
+    return false
+  }
 }
 
 function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
@@ -80,29 +115,137 @@ function machineOf(body, id) {
   return { id, label }
 }
 
+const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null)
+
 /**
  * The relay. `secret` is the hub secret's value (never logged); `now` is
  * injectable so a test can move the clock past the heartbeats.
+ * `secureCookie: false` is for tests over plain http only.
  */
-function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES } = {}) {
+function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true } = {}) {
   if (!dataDir) throw new Error('relay: no data directory')
   if (typeof secret !== 'string' || secret.length < MIN_SECRET) throw new Error(`relay: the hub secret must be at least ${MIN_SECRET} characters`)
   const secretDigest = digest(secret)
   const store = createStore(dataDir)
+  const queue = createQueue(store, { now })
   const sheet = hubCss()
+  // Hubs holding a long-poll open, by machine id: woken when a write queues.
+  const waiters = new Map()
+  const wake = (machine) => {
+    const set = waiters.get(machine)
+    if (!set) return
+    waiters.delete(machine)
+    for (const fn of set) fn()
+  }
+
+  const html = (res, status, body, extra = {}) => send(res, status, body, 'text/html; charset=utf-8', extra)
+  const paired = (req) => queue.isDevice(cookieOf(req))
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://relay.invalid')
-    const parts = url.pathname.split('/').filter(Boolean)
+    const parts = url.pathname.split('/').filter(Boolean).map((p) => {
+      try {
+        return decodeURIComponent(p)
+      } catch {
+        return null
+      }
+    })
+    if (parts.includes(null)) return send(res, 400, { ok: false, reason: 'bad path' })
 
-    // PUT /api/machines/<id>/snapshot
-    if (parts[0] === 'api' && parts[1] === 'machines' && parts[3] === 'snapshot' && parts.length === 4) {
-      if (req.method !== 'PUT') return send(res, 405, { ok: false, reason: 'PUT only' }, undefined, { allow: 'PUT' })
+    // ---------------------------------------------------------------- hub API
+    if (parts[0] === 'api') {
       if (!authorised(req, secretDigest)) {
         req.resume()
         return send(res, 401, { ok: false, reason: 'wrong or missing hub secret' })
       }
-      const id = decodeURIComponent(parts[2])
+      return api(req, res, parts, url)
+    }
+
+    // --------------------------------------------------------------- browser
+    if (url.pathname === '/_hub.css' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return send(res, 200, sheet.text, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=86400' })
+    }
+
+    if (url.pathname === '/pair') {
+      if (req.method === 'GET' || req.method === 'HEAD') return html(res, 200, pairPage({ cssHref: sheet.href }))
+      if (req.method !== 'POST') return send(res, 405, { ok: false, reason: 'GET or POST' })
+      if (!sameOrigin(req)) return html(res, 403, pairPage({ cssHref: sheet.href, error: 'The code must be sent from this relay\'s own page.' }))
+      const got = await readBody(req, 1024)
+      if (!got.ok) return send(res, got.status, { ok: false, reason: 'too large' })
+      const r = queue.redeem(new URLSearchParams(got.text).get('code'))
+      if (!r.ok) return html(res, 403, pairPage({ cssHref: sheet.href, error: r.reason }))
+      const cookie = `${COOKIE}=${r.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secureCookie ? '; Secure' : ''}`
+      return send(res, 303, '', 'text/plain; charset=utf-8', { location: './', 'set-cookie': cookie })
+    }
+
+    // Every page and write below is for a paired device only. An unpaired
+    // browser gets the pairing page, and no row text, on any of them.
+    if (req.method === 'POST' && parts[0] === '_forward' && parts.length === 3) {
+      if (!paired(req)) {
+        req.resume()
+        return html(res, 403, pairPage({ cssHref: sheet.href, error: 'This device is not paired.' }))
+      }
+      if (!sameOrigin(req)) {
+        req.resume()
+        return send(res, 403, 'the write must come from the relay\'s own page\n', 'text/plain; charset=utf-8')
+      }
+      return forward(req, res, parts[1], parts[2])
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { ok: false, reason: 'not here' })
+
+    if (url.pathname === '/') {
+      if (!paired(req)) return html(res, 200, pairPage({ cssHref: sheet.href }))
+      const { snapshots, unreadable } = store.list()
+      const q = url.searchParams
+      const page = renderRelayPage({
+        snapshots,
+        unreadable,
+        writes: queue.shown().writes,
+        now: now(),
+        heartbeatMs,
+        cssHref: sheet.href,
+        view: q.get('view') || 'now',
+        row: q.get('row'),
+        flow: q.get('flow') === '1',
+        project: q.get('project'),
+        product: q.get('product'),
+      })
+      return html(res, 200, page)
+    }
+
+    return send(res, 404, { ok: false, reason: 'not found' })
+  }
+
+  /** A press on a row: queued for its machine, then back to the row. */
+  async function forward(req, res, project, spec) {
+    const got = await readBody(req, MAX_FORM_BYTES)
+    if (!got.ok) return send(res, got.status, 'too large\n', 'text/plain; charset=utf-8')
+    const form = new URLSearchParams(got.text)
+    // The row is looked up on the page it was pressed on: the merged model.
+    const model = mergeModels(store.list().snapshots, { now: now(), heartbeatMs })
+    const row = Object.values(model.groups).flat().find((r) => r.project === project && r.spec === spec)
+    if (!row) return send(res, 404, `${project}/${spec} is not on this relay\n`, 'text/plain; charset=utf-8')
+    let write
+    if (form.has('id')) {
+      write = { kind: 'answer', payload: { id: str(form.get('id'), 200), option: str(form.get('option'), 200), text: typeof form.get('text') === 'string' ? form.get('text').slice(0, 20_000) : null } }
+    } else {
+      const verdict = form.get('verdict')
+      if (!Array.isArray(row.verdicts) || !row.verdicts.includes(verdict)) return send(res, 409, `${spec} is not offering ${verdict} here\n`, 'text/plain; charset=utf-8')
+      const passId = /^[A-Za-z0-9._:-]{1,120}$/.test(form.get('passId') || '') ? form.get('passId') : `relay-${crypto.randomBytes(8).toString('hex')}`
+      write = { kind: 'verdict', payload: { verdict }, passId, phase: Number.isInteger(row.reviewPhase) ? row.reviewPhase : null }
+    }
+    const q = queue.enqueue({ machine: row.machineId, project: row.origProject, spec, ...write })
+    if (!q.ok) return send(res, 503, `${q.reason}\n`, 'text/plain; charset=utf-8')
+    wake(row.machineId)
+    return send(res, 303, '', 'text/plain; charset=utf-8', { location: `./?row=${encodeURIComponent(`${project}/${spec}`)}` })
+  }
+
+  async function api(req, res, parts, url) {
+    // PUT /api/machines/<id>/snapshot
+    if (parts[1] === 'machines' && parts[3] === 'snapshot' && parts.length === 4) {
+      if (req.method !== 'PUT') return send(res, 405, { ok: false, reason: 'PUT only' }, undefined, { allow: 'PUT' })
+      const id = parts[2]
       if (!validId(id)) {
         req.resume()
         return send(res, 400, { ok: false, reason: 'bad machine id' })
@@ -119,41 +262,81 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
         return send(res, 400, { ok: false, reason: 'body has no model' })
       }
       const receivedAt = now().toISOString()
-      const snapshot = {
-        model: body.model,
-        machine: machineOf(body, id),
-        readAt: typeof body.model.readAt === 'string' ? body.model.readAt : null,
-        receivedAt,
-      }
+      const snapshot = { model: body.model, machine: machineOf(body, id), readAt: typeof body.model.readAt === 'string' ? body.model.readAt : null, receivedAt }
       const put = store.putSnapshot(id, snapshot)
       if (!put.ok) return send(res, 409, { ok: false, reason: put.reason })
       return send(res, 200, { ok: true, receivedAt })
     }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { ok: false, reason: 'not here' })
-
-    if (url.pathname === '/_hub.css') {
-      return send(res, 200, sheet.text, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=86400' })
+    // GET /api/machines/<id>/writes?wait=<s>: what is queued now, or the
+    // first write to arrive within the wait, or nothing when it runs out.
+    if (parts[1] === 'machines' && parts[3] === 'writes' && parts.length === 4) {
+      if (req.method !== 'GET') return send(res, 405, { ok: false, reason: 'GET only' })
+      const id = parts[2]
+      if (!validId(id)) return send(res, 400, { ok: false, reason: 'bad machine id' })
+      const wait = Math.max(0, Math.min(MAX_WAIT_S, Number(url.searchParams.get('wait')) || 0))
+      const first = queue.take(id)
+      if (!first.ok) return send(res, 503, { ok: false, reason: first.reason })
+      if (first.writes.length || !wait) return send(res, 200, { ok: true, writes: first.writes })
+      return new Promise((resolve) => {
+        let done = false
+        const finish = () => {
+          if (done) return
+          done = true
+          clearTimeout(timer)
+          const set = waiters.get(id)
+          if (set) set.delete(finish)
+          const next = queue.take(id)
+          send(res, next.ok ? 200 : 503, next.ok ? { ok: true, writes: next.writes } : { ok: false, reason: next.reason })
+          resolve()
+        }
+        const timer = setTimeout(finish, wait * 1000)
+        if (!waiters.has(id)) waiters.set(id, new Set())
+        waiters.get(id).add(finish)
+        req.on('close', () => {
+          if (done) return
+          done = true
+          clearTimeout(timer)
+          const set = waiters.get(id)
+          if (set) set.delete(finish)
+          resolve()
+        })
+      })
     }
 
-    if (url.pathname === '/') {
-      // Stopgap gate (phase 1): pairing replaces it in phase 3. No row text
-      // reaches a request without the secret.
-      if (!authorised(req, secretDigest)) return send(res, 401, '<!doctype html><title>Hub relay</title><p>Not paired.</p>', 'text/html; charset=utf-8')
-      const { snapshots, unreadable } = store.list()
-      const q = url.searchParams
-      const html = renderRelayPage({
-        snapshots,
-        unreadable,
-        now: now(),
-        heartbeatMs,
-        cssHref: sheet.href,
-        view: q.get('view') || 'now',
-        row: q.get('row'),
-        project: q.get('project'),
-        product: q.get('product'),
-      })
-      return send(res, 200, html, 'text/html; charset=utf-8')
+    // POST /api/writes/<writeId>/outcome  { machine, outcome }
+    if (parts[1] === 'writes' && parts[3] === 'outcome' && parts.length === 4) {
+      if (req.method !== 'POST') return send(res, 405, { ok: false, reason: 'POST only' })
+      const got = await readBody(req, 16 * 1024)
+      if (!got.ok) return send(res, got.status, { ok: false, reason: 'too large' })
+      let body
+      try {
+        body = JSON.parse(got.text)
+      } catch {
+        return send(res, 400, { ok: false, reason: 'body is not JSON' })
+      }
+      const outcome = outcomeOf(body && body.outcome)
+      if (!outcome || !validId(String(body.machine || ''))) return send(res, 400, { ok: false, reason: 'an outcome and a machine' })
+      const r = queue.settle(parts[2], body.machine, outcome)
+      if (!r.ok) return send(res, 503, { ok: false, reason: r.reason })
+      if (r.result === 'unknown') return send(res, 404, { ok: false, reason: 'no such write' })
+      return send(res, 200, { ok: true, result: r.result })
+    }
+
+    // POST /api/pairing-codes  { hash }
+    if (parts[1] === 'pairing-codes' && parts.length === 2) {
+      if (req.method !== 'POST') return send(res, 405, { ok: false, reason: 'POST only' })
+      const got = await readBody(req, 1024)
+      if (!got.ok) return send(res, got.status, { ok: false, reason: 'too large' })
+      let body
+      try {
+        body = JSON.parse(got.text)
+      } catch {
+        return send(res, 400, { ok: false, reason: 'body is not JSON' })
+      }
+      const r = queue.addCode(body && body.hash)
+      if (!r.ok) return send(res, 400, { ok: false, reason: r.reason })
+      return send(res, 200, { ok: true, expiresInMs: r.expiresInMs })
     }
 
     return send(res, 404, { ok: false, reason: 'not found' })
@@ -165,7 +348,16 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
       else res.end()
     })
   })
-  return { server, store, handle }
+  const release = () => {
+    for (const set of [...waiters.values()]) for (const fn of [...set]) fn()
+    waiters.clear()
+  }
+  /** Answer every long-poll held open, then stop: a stop is not kept waiting on one. */
+  const stop = (cb) => {
+    release()
+    server.close(cb)
+  }
+  return { server, store, queue, handle, stop }
 }
 
-module.exports = { createRelay, authorised, readBody, MAX_BYTES, MIN_SECRET }
+module.exports = { createRelay, authorised, readBody, sameOrigin, cookieOf, MAX_BYTES, MIN_SECRET, COOKIE }

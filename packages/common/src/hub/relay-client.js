@@ -27,6 +27,10 @@ const MAX_BACKOFF_MS = 5 * 60_000
 const FIRST_BACKOFF_MS = 2_000
 const PUSH_TIMEOUT_MS = 15_000
 const CHANGE_DEBOUNCE_MS = 500
+/** How long the relay holds the hub's long-poll before answering empty. */
+const POLL_WAIT_S = 25
+/** A pairing code: 8 characters from an alphabet with no look-alikes. */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 const GROUPS = ['needsYou', 'running', 'inProgress', 'parked', 'done', 'backlog']
 
@@ -36,7 +40,7 @@ const pick = (obj, keys) => {
   return out
 }
 
-const ROW_KEYS = ['project', 'spec', 'verb', 'type', 'text', 'sentence', 'product', 'on', 'questions', 'questionsUnreadable', 'turn', 'verdicts', 'group', 'serverDown']
+const ROW_KEYS = ['project', 'spec', 'verb', 'type', 'text', 'sentence', 'product', 'on', 'questions', 'questionsUnreadable', 'turn', 'verdicts', 'reviewPhase', 'group', 'serverDown']
 const AGENT_KEYS = ['name', 'project', 'state', 'at', 'ageMs', 'asOf', 'remote', 'machine', 'spec']
 
 /** An agent as the relay may see it: no cwd, repo, session id, tool or back-reference. */
@@ -72,6 +76,9 @@ function filterModel(model, isOptedIn = defaultOptedIn) {
       row.group = g
       row.url = null
       row.served = false
+      // Whether its page is served at the machine: what lets the relay offer
+      // an answer form, since delivery goes through that server.
+      row.localServed = Boolean(r.served)
       if (r.agent !== undefined) row.agent = r.agent ? agentOut(r.agent) : null
       if (r.hosted) row.hosted = pick(r.hosted, ['verb', 'state', 'wait'])
       out.groups[g].push(row)
@@ -108,6 +115,8 @@ function createRelayClient({
   log = () => {},
   onStatus = () => {},
   now = () => new Date(),
+  deliver = null,
+  pollWaitS = POLL_WAIT_S,
 } = {}) {
   const status = { url, state: 'starting', lastPushAt: null, lastError: null, projects: [], machine: machine ? machine.id : null }
   let timer = null
@@ -175,11 +184,106 @@ function createRelayClient({
     schedule(failures ? backoff() : heartbeatMs)
   }
 
+  /*
+   * THE WRITES (phase 3). A long-poll held open on the relay; each write it
+   * hands back is delivered through the hub's own sender, as a press on the
+   * hub page would be, and what the project's server said goes back to the
+   * relay. A write whose outcome could not be posted is remembered here and
+   * its outcome posted again on the next round, never delivered twice by
+   * this process. A hub that dies in between is retried by the relay once
+   * its lease runs out, and the verdict's passId makes that repeat mint nothing.
+   */
+  const settled = new Map() // writeId -> outcome, until the relay has it
+  let polling = false
+  const apiHeaders = { 'content-type': 'application/json', authorization: `Bearer ${secret}` }
+
+  async function postOutcome(writeId, outcome) {
+    const res = await fetchImpl(`${url}/api/writes/${encodeURIComponent(writeId)}/outcome`, {
+      method: 'POST',
+      headers: apiHeaders,
+      body: JSON.stringify({ machine: machine.id, outcome }),
+      signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+    })
+    // 404: the relay no longer holds it (pruned, or a reset store). Nothing
+    // more can be said there, so it is dropped rather than retried for ever.
+    if (!res.ok && res.status !== 404) throw new Error(`the relay answered ${res.status}`)
+  }
+
+  async function pollOnce() {
+    for (const [id, outcome] of [...settled]) {
+      await postOutcome(id, outcome)
+      settled.delete(id)
+    }
+    const res = await fetchImpl(`${url}/api/machines/${encodeURIComponent(machine.id)}/writes?wait=${pollWaitS}`, {
+      headers: apiHeaders,
+      signal: AbortSignal.timeout((pollWaitS + 10) * 1000),
+    })
+    if (!res.ok) throw new Error(`the relay answered ${res.status}`)
+    const body = await res.json()
+    let n = 0
+    for (const w of Array.isArray(body.writes) ? body.writes : []) {
+      if (stopped) break
+      let outcome
+      try {
+        outcome = await deliver(w)
+      } catch (e) {
+        outcome = { ok: false, kind: 'unreachable', why: `the hub could not deliver it (${(e && e.message) || 'error'}), so it cannot tell whether it was taken` }
+      }
+      settled.set(w.writeId, outcome)
+      await postOutcome(w.writeId, outcome)
+      settled.delete(w.writeId)
+      n += 1
+    }
+    // A write delivered moves its row: send the board as it is now.
+    if (n && !failures) schedule(debounceMs)
+    return n
+  }
+
+  async function pollLoop() {
+    if (polling || !deliver) return
+    polling = true
+    let misses = 0
+    while (!stopped) {
+      try {
+        await pollOnce()
+        misses = 0
+      } catch {
+        misses += 1
+        const ms = Math.min(maxBackoffMs, firstBackoffMs * 2 ** Math.max(0, misses - 1))
+        await new Promise((r) => {
+          const t = setTimeout(r, ms)
+          if (t.unref) t.unref()
+        })
+      }
+    }
+    polling = false
+  }
+
+  /**
+   * Mint a pairing code and hold its hash on the relay. The code itself is
+   * returned to show at the machine, and never sent.
+   */
+  async function pair() {
+    const c = require('node:crypto')
+    const code = [...c.randomBytes(8)].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')
+    const hash = c.createHash('sha256').update(code).digest('hex')
+    let res
+    try {
+      res = await fetchImpl(`${url}/api/pairing-codes`, { method: 'POST', headers: apiHeaders, body: JSON.stringify({ hash }), signal: AbortSignal.timeout(PUSH_TIMEOUT_MS) })
+    } catch (e) {
+      return { ok: false, why: `the relay could not be reached (${(e && e.message) || 'error'})` }
+    }
+    if (!res.ok) return { ok: false, why: `the relay answered ${res.status}` }
+    return { ok: true, code, url: `${url}/pair`, minutes: 5 }
+  }
+
   return {
     start() {
       schedule(0)
+      pollLoop()
       return this
     },
+    pair,
     /** The board changed: push soon, unless the relay is down (its backoff stands). */
     changed() {
       if (stopped || failures) return
@@ -195,8 +299,9 @@ function createRelayClient({
       timer = null
     },
     status: () => ({ ...status }),
-    /** For tests: push now and wait for it. */
+    /** For tests: push now and wait for it; deliver one round of writes. */
     tick,
+    pollOnce,
   }
 }
 
@@ -259,4 +364,4 @@ function readRelayStatus(stateDir, { fsImpl = require('node:fs') } = {}) {
   }
 }
 
-module.exports = { createRelayClient, startRelayClient, readRelayStatus, filterModel, STATUS_FILE, HEARTBEAT_MS, MAX_BACKOFF_MS }
+module.exports = { createRelayClient, startRelayClient, readRelayStatus, filterModel, STATUS_FILE, HEARTBEAT_MS, MAX_BACKOFF_MS, CODE_ALPHABET }
