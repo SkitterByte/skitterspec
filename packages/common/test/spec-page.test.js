@@ -356,7 +356,7 @@ test('turnPane: the message, the bar, done folded, the current open, later grey,
   assert.match(html, /2 of 3, Question/)
   // Only the current item is a form, and its form comes back to the turn.
   assert.strictEqual((html.match(/<form/g) || []).length, 1)
-  assert.match(html, /<form class="q stack g16" method="post" action="feat-x\/answer"><input type="hidden" name="back" value="turn">/)
+  assert.match(html, /<form class="qs stack g16" method="post" action="feat-x\/answer"><input type="hidden" name="back" value="turn">/)
 })
 
 test('turnPane: a steps item is drawn by the step screen, a review item links to the review', () => {

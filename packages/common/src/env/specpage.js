@@ -978,7 +978,11 @@ function currentItemHtml(item, data) {
     if (!data.questions) return '<p class="state fail">The question store could not be read, so this question cannot be shown or answered here. Nothing was changed.</p>'
     const q = data.questions.find((x) => x.id === r.question)
     if (!q) return `<p class="state">The agent asked about ${esc(r.question)}, which is not in the question store. Answer it in the agent's tab.</p>`
-    return q.answer ? `<div class="list">${answeredHtml(q)}</div>` : openQuestionHtml(q, data.answerAction)
+    if (q.answer) return `<div class="list">${answeredHtml(q)}</div>`
+    // The questions tab sends every open question in one form (feat-hub-
+    // followups); the turn's current item is one question, so its form holds
+    // just that one, with the same fields and one Send.
+    return `<form class="qs stack g16" method="post" action="${esc(data.answerAction)}">${openQuestionHtml(q)}${sendHtml(1)}</form>`
   }
   if (item.type === 'review') {
     const phases = (r.phases || []).join(', ')

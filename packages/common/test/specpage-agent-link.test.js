@@ -191,7 +191,9 @@ test('agent page: each need is its own live section, keyed for a merge', () => {
 test('spec page: Copy is shown without a secure context, and falls back to a selection', () => {
   const page = require('../src/env/specpage.js')
   const html = page.renderTabPage({ spec: 'feat-alpha', tab: 'steps', body: '<div class="ex-h"><button class="btn push" type="button" data-copy hidden>Copy</button></div><pre class="sc">echo hi</pre>' })
-  const script = html.slice(html.indexOf('<script>'), html.indexOf('</script>'))
+  // The Copy script, not the first one: a framed page's class script comes
+  // before it (feat-turn-page phase 3).
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((t) => t.includes('data-copy')) || ''
   // Shown on every tier: unhiding is no longer behind the clipboard check.
   assert.match(script, /document\.querySelectorAll\('\[data-copy\]'\)\.forEach\(function \(b\) \{\n    b\.hidden = false/)
   assert.match(script, /execCommand\('copy'\)/)
