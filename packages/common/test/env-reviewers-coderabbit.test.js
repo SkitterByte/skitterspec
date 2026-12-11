@@ -21,6 +21,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { spawn } = require('node:child_process')
 
 const cr = require('../src/env/reviewers/coderabbit.js')
 const { BUNDLED_ADAPTERS, runReviewer, reconcile, outcomeFor } = require('../src/env/reviewers.js')
@@ -30,6 +31,22 @@ const ok = { exitCode: 0, stderr: '' }
 
 function tmpdir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-cr-'))
+}
+
+// A directory holding a `cr` that sleeps past any reviewer timeout.
+function slowCr() {
+  const bin = tmpdir()
+  fs.writeFileSync(path.join(bin, 'cr'), '#!/bin/sh\nsleep 30\n', { mode: 0o755 })
+  return bin
+}
+
+// PATH less every directory holding a `cr`, so "not installed" holds on any
+// machine. The shell itself is spawned by absolute path, so it still runs.
+function withoutCr(PATH) {
+  const names = ['cr', 'cr.exe', 'cr.cmd', 'cr.bat']
+  return PATH.split(path.delimiter)
+    .filter((d) => d && !names.some((n) => fs.existsSync(path.join(d, n))))
+    .join(path.delimiter)
 }
 
 /* ==========================================================================
@@ -262,8 +279,14 @@ test('the runner reports an auth failure as `did not run`, through the adapter',
 
 test('stays silent: `cr` not installed is that reviewer\'s outcome, not a crash', async () => {
   const dir = tmpdir()
-  const entry = { name: 'coderabbit', use: 'coderabbit', command: null, format: null, timeout: 10 }
-  const { checks, outcome } = await runReviewer(entry, { worktree: dir, adapters: BUNDLED_ADAPTERS })
+  // A `cr` that hangs, first on PATH: it stands in for the real CodeRabbit
+  // CLI on a machine that has one, which this test must never run. It took
+  // 6.5s alone and timed out under the full suite (bug-coderabbit-real-cr).
+  const PATH = withoutCr([slowCr(), process.env.PATH].join(path.delimiter))
+  const env = { ...process.env, PATH, Path: PATH }
+  const spawnFn = (cmd, args, opts) => spawn(cmd, args, { ...opts, env })
+  const entry = { name: 'coderabbit', use: 'coderabbit', command: null, format: null, timeout: 5 }
+  const { checks, outcome } = await runReviewer(entry, { worktree: dir, adapters: BUNDLED_ADAPTERS, spawnFn })
   assert.equal(checks.length, 0)
   // `sh -c` reports a missing command as exit 127; either reading is a "did not
   // run", which is the only thing the page needs to be right about.
