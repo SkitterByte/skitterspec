@@ -28,6 +28,7 @@ const path = require('node:path')
 
 const ASSETS = path.join(__dirname, '..', '..', 'assets')
 const { labelOf } = require('./manual.js')
+const { liveScript } = require('../live.js')
 
 const TABS = ['steps', 'questions', 'review', 'summary', 'spec', 'history']
 const LABELS = { steps: 'Steps', questions: 'Questions', review: 'Review', summary: 'Summary', spec: 'Spec', history: 'History' }
@@ -66,7 +67,7 @@ function tabsHtml(active, { openQuestions = 0, openSteps = 0, hrefFor = (t) => `
     const current = t === active ? ' aria-current="page"' : ''
     return `<a class="${cls}" href="${esc(hrefFor(t))}"${current}>${LABELS[t]}${count}</a>`
   })
-  return `<nav class="spec-tabs" aria-label="Spec sections">${items.join('')}</nav>`
+  return `<nav class="spec-tabs" aria-label="Spec sections" data-live="tabs">${items.join('')}</nav>`
 }
 
 // ── Questions ────────────────────────────────────────────────────────────────
@@ -104,46 +105,10 @@ function openQuestionHtml(q) {
 }
 
 function sendHtml(n) {
-  return `<div class="qs-send stack g4"><button class="btn pri full" type="submit">${n === 1 ? 'Send' : 'Send answers'}</button>` +
+  return `<div class="qs-send stack g4" data-live-anchor><button class="btn pri full" type="submit">${n === 1 ? 'Send' : 'Send answers'}</button>` +
     (n > 1 ? '<p class="small muted">Sends every question you have answered. Any left blank stay open.</p>' : '') +
     '</div>'
 }
-
-// NEW QUESTIONS ARRIVE WITHOUT A RELOAD, and nothing the reader has typed or
-// picked is touched: the page is fetched every few seconds and only cards it
-// does not already hold are added, above the Send. With nothing open there is
-// no form to keep, so the page simply reloads when a question appears. The
-// script is optional: without it the page still works, one reload at a time.
-const QUESTIONS_SCRIPT = `<script>
-(function () {
-  if (!window.fetch || !window.DOMParser) return
-  function tick() {
-    fetch(location.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null }).then(function (html) {
-      if (!html) return
-      var doc = new DOMParser().parseFromString(html, 'text/html')
-      var form = document.querySelector('form.qs')
-      var fresh = doc.querySelectorAll('form.qs [data-q]')
-      if (!form) { if (fresh.length) location.reload(); return }
-      var send = form.querySelector('.qs-send')
-      var added = 0
-      for (var i = 0; i < fresh.length; i++) {
-        var id = fresh[i].getAttribute('data-q')
-        if (form.querySelector('[data-q="' + id.replace(/"/g, '') + '"]')) continue
-        form.insertBefore(document.importNode(fresh[i], true), send)
-        added++
-      }
-      if (added) {
-        var n = form.querySelectorAll('[data-q]').length
-        var btn = send.querySelector('button')
-        if (btn) btn.textContent = n === 1 ? 'Send' : 'Send answers'
-        var tab = document.querySelector('.spec-tabs a.on')
-        if (tab) { var b = tab.querySelector('b'); if (!b) { b = document.createElement('b'); tab.appendChild(b) } b.textContent = String(n) }
-      }
-    }).catch(function () {})
-  }
-  setInterval(tick, 5000)
-})()
-</script>`
 
 function answeredHtml(q) {
   const a = q.answer
@@ -839,9 +804,10 @@ ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 </header>${usage}
 ${tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
-<main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}">
+<main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}>
 ${body}
-</main>${tab === 'steps' || tab === 'spec' ? '\n' + COPY_SCRIPT : ''}${tab === 'questions' ? '\n' + QUESTIONS_SCRIPT : ''}
+</main>${tab === 'steps' || tab === 'spec' ? '\n' + COPY_SCRIPT : ''}
+${liveScript({ spec })}
 </body>
 </html>
 `

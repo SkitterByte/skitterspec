@@ -89,6 +89,13 @@ function createForwarder({ repoOf, serverFor, request = http.request, timeoutMs 
           },
         },
         (res) => {
+          // An event stream (a spec page's live updates) is passed through as
+          // it arrives, never buffered: it has no end to wait for. It carries
+          // no token to rewrite, only the spec's name and a time.
+          if (/^text\/event-stream/i.test(String(res.headers['content-type'] || ''))) {
+            req.setTimeout(0)
+            return done({ status: res.statusCode || 200, type: res.headers['content-type'], stream: res, abort: () => req.destroy() })
+          }
           const chunks = []
           res.on('data', (c) => chunks.push(c))
           res.on('end', () => {

@@ -134,7 +134,7 @@ function connectHost(host, { onEvent, onClose }) {
  * the host's own payload. The last of each kind per project is kept, so a
  * browser that connects late starts from the current state.
  */
-function createEventHub({ discover = () => listHosts(), connect = connectHost, rescanMs = RESCAN_MS, retryMs = RETRY_MS, keepAliveMs = KEEP_ALIVE_MS } = {}) {
+function createEventHub({ discover = () => listHosts(), connect = connectHost, rescanMs = RESCAN_MS, retryMs = RETRY_MS, keepAliveMs = KEEP_ALIVE_MS, onEvent = null } = {}) {
   const clients = new Set()
   const subs = new Map() // repo -> { close }
   const last = new Map() // `${repo}\0${type}` -> frame
@@ -157,6 +157,7 @@ function createEventHub({ discover = () => listHosts(), connect = connectHost, r
         const frame = `event: ${type}\ndata: ${JSON.stringify({ repo, ...payload })}\n\n`
         last.set(`${repo}\0${type}`, frame)
         broadcast(frame)
+        if (onEvent) onEvent(type, payload, repo)
       },
       onClose: () => {
         if (subs.get(repo) !== sub) return
@@ -212,13 +213,18 @@ function createEventHub({ discover = () => listHosts(), connect = connectHost, r
     })
   }
 
+  /** An event of the hub's own (`board`: a fresh board read is in), to every browser. */
+  function notify(type, payload = {}) {
+    broadcast(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`)
+  }
+
   function close() {
     for (const c of clients) c.end()
     clients.clear()
     stopAll()
   }
 
-  return { attach, close, scan, clients, subs }
+  return { attach, close, notify, scan, clients, subs }
 }
 
 module.exports = { listHosts, hostRoot, sseParser, connectHost, createEventHub }

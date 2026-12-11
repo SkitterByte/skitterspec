@@ -113,6 +113,9 @@ function routeFor(url, { token = null } = {}) {
     // THE TURN (feat-turn-engine): the agent's ordered list, read as JSON by
     // the spec page and the hub. A read; a POST here is not a route.
     if (segments[1] === 'turn') return { kind: 'turn', spec: segments[0] }
+    // THE SPEC'S EVENTS (feat-hub-live-updates): a stream that says when
+    // this spec's page changed, so the page re-reads itself. A read.
+    if (segments[1] === 'events') return { kind: 'events', spec: segments[0] }
     const m = /^phase-(\d+)$/.exec(segments[1])
     if (m) return { kind: 'snapshot', spec: segments[0], phase: Number(m[1]) }
     return { kind: 'notfound' }
@@ -1082,7 +1085,58 @@ function readBody(req, limit = MAX_PASS_BYTES) {
   })
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, token = null, project = null, pairsDir = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
+/**
+ * Watches `reviewsDir` for files of `spec` (`<spec>.<anything>`) and calls
+ * `onChange` once per burst. Returns the stop.
+ *
+ * WHAT WOULD FOOL THIS: `fs.watch` can report no filename on some
+ * platforms, and a change with none is counted as this spec's: a page that
+ * re-reads itself once too often costs a fetch, a page that misses a change
+ * shows old data. The folder not existing yet is watched as nothing; the
+ * page's own 10s poll, once the stream errors, is what covers it.
+ */
+function watchSidecars(reviewsDir, spec, onChange, { watchImpl = fs.watch, debounceMs = 150 } = {}) {
+  let soon = null
+  let w
+  try {
+    w = watchImpl(reviewsDir, (event, name) => {
+      if (name && !String(name).startsWith(`${spec}.`)) return
+      if (soon) return
+      soon = setTimeout(() => {
+        soon = null
+        onChange()
+      }, debounceMs)
+    })
+    w.on('error', () => {})
+  } catch {
+    return () => {}
+  }
+  return () => {
+    if (soon) clearTimeout(soon)
+    w.close()
+  }
+}
+
+const SPEC_EVENTS_KEEP_ALIVE_MS = 15_000
+
+/** Serves one spec's event stream; false when the spec cannot be watched. */
+function streamChanges(req, res, spec, watch) {
+  let stop = null
+  const off = watch(spec, () => res.write(`event: change\ndata: ${JSON.stringify({ spec, at: new Date().toISOString() })}\n\n`))
+  if (!off) return false
+  stop = off
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' })
+  res.write(': skitterspec spec\n\n')
+  const beat = setInterval(() => res.write(': keep-alive\n\n'), SPEC_EVENTS_KEEP_ALIVE_MS)
+  beat.unref()
+  req.on('close', () => {
+    clearInterval(beat)
+    stop()
+  })
+  return true
+}
+
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1192,6 +1246,14 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         return send(200, JSON.stringify(out), 'application/json; charset=utf-8')
       })
       return
+    }
+
+    // A spec's event stream: `change` whenever its review sidecars do (a
+    // question, the turn, the gate, a pass, a step). No hook, or a spec this
+    // server cannot resolve, is not found.
+    if (route.kind === 'events') {
+      if (req.method !== 'GET' || !watch) return send(404, 'not found', 'text/plain; charset=utf-8')
+      return streamChanges(req, res, route.spec, watch) || send(404, 'not found', 'text/plain; charset=utf-8')
     }
 
     // THE TURN, as JSON (feat-turn-engine). A read only, admitted by the token
@@ -1597,6 +1659,13 @@ function serverHooks(dir, config) {
     // A spec this daemon cannot resolve is not a pass that was claimed — it is
     // a lookup that could not see, so it says nothing rather than reporting the
     // comfortable answer. Same rule the engine's own three states follow.
+    // Calls `onChange` when one of the spec's review sidecars changes;
+    // returns the stop, or null for a spec this daemon cannot resolve.
+    watch: (folder, onChange) => {
+      const one = resolveOne(folder)
+      if (!one) return null
+      return watchSidecars(path.dirname(reviewOutPath(dir, one.folder, null)), one.folder, onChange)
+    },
     passState: (folder, code) => {
       const one = resolveOne(folder)
       if (!one) return { state: 'unknown' }
@@ -1637,6 +1706,7 @@ module.exports = {
   receiveStep,
   turnRefusal,
   createReviewServer,
+  watchSidecars,
   startReviewServer,
 }
 

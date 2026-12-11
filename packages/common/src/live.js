@@ -1,0 +1,136 @@
+'use strict'
+
+/**
+ * The live client (feat-hub-live-updates phase 2), shared by the hub and the
+ * spec page. One small dependency-free script:
+ *
+ * - It subscribes to the page's event stream and, on any event, re-reads the
+ *   page's `data-live="<key>"` sections and swaps in the ones that changed.
+ *   With a `data-fragment` base it asks for each section on its own
+ *   (`<base><key>?<query>`, the hub); without one it reads the page itself
+ *   and takes the sections from it (the spec page).
+ * - NOTHING THE READER TYPED IS REPLACED. A section holding the focus, or a
+ *   field changed from what the page drew, is left as it is. One marked
+ *   `data-live-merge="<attr>"` instead gains the children it lacks, matched
+ *   by that attribute and put before its `[data-live-anchor]`: a new question
+ *   arrives beside the half-typed answer to the last one.
+ * - A STALE VIEW IS LABELLED. When the stream drops, a banner says
+ *   "Reconnecting" and when the page last heard anything, and the sections
+ *   are re-read every 10s until the stream is back. Without script the page
+ *   is what it always was: drawn once, current at the moment it was read.
+ *
+ * Configuration rides on the script tag: `data-events` (the stream's URL, or
+ * `data-spec`, from which the spec page's stream is found on its own path) and
+ * `data-fragment`.
+ */
+
+const LIVE_JS = `(function () {
+  var me = document.currentScript
+  if (!me || !window.fetch || !window.DOMParser || !window.EventSource) return
+  var cfg = me.dataset
+  var events = cfg.events
+  if (!events && cfg.spec) {
+    var segs = location.pathname.split('/')
+    var at = segs.lastIndexOf(encodeURIComponent(cfg.spec))
+    if (at < 0) return
+    events = segs.slice(0, at + 1).join('/') + '/events'
+  }
+  if (!events) return
+  var POLL_MS = 10000
+  var heard = Date.now()
+  var es = null, poll = null, soon = null, banner = null
+
+  function fieldChanged(f) {
+    if (f.type === 'radio' || f.type === 'checkbox') return f.checked !== f.defaultChecked
+    if (f.tagName === 'SELECT') { for (var i = 0; i < f.options.length; i++) if (f.options[i].selected !== f.options[i].defaultSelected) return true; return false }
+    if (f.type === 'hidden' || f.type === 'submit' || f.type === 'button') return false
+    return f.value !== f.defaultValue
+  }
+  function busy(el) {
+    var a = document.activeElement
+    if (a && a !== document.body && el.contains(a) && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(a.tagName)) return true
+    var fs = el.querySelectorAll('input, textarea, select')
+    for (var i = 0; i < fs.length; i++) if (fieldChanged(fs[i])) return true
+    return false
+  }
+  function merge(cur, fresh) {
+    var attr = cur.getAttribute('data-live-merge')
+    var anchor = cur.querySelector('[data-live-anchor]')
+    if (!attr || !anchor) return
+    var got = fresh.querySelectorAll('[' + attr + ']')
+    for (var i = 0; i < got.length; i++) {
+      var id = got[i].getAttribute(attr)
+      var have = cur.querySelectorAll('[' + attr + ']'), dup = false
+      for (var j = 0; j < have.length; j++) if (have[j].getAttribute(attr) === id) dup = true
+      if (!dup) anchor.parentNode.insertBefore(document.importNode(got[i], true), anchor)
+    }
+    var label = fresh.querySelector('[data-live-anchor]')
+    if (label && anchor.querySelector('button') && label.querySelector('button')) anchor.querySelector('button').textContent = label.querySelector('button').textContent
+  }
+  function swap(cur, fresh) {
+    if (!fresh || cur.outerHTML === fresh.outerHTML) return
+    if (busy(cur)) return merge(cur, fresh)
+    cur.parentNode.replaceChild(document.importNode(fresh, true), cur)
+  }
+  function parse(html) { return new DOMParser().parseFromString(html, 'text/html') }
+  function get(url) { return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null }) }
+  function refresh() {
+    var parts = document.querySelectorAll('[data-live]')
+    if (!parts.length) return
+    if (cfg.fragment) {
+      Array.prototype.forEach.call(parts, function (cur) {
+        var key = cur.getAttribute('data-live')
+        get(cfg.fragment + encodeURIComponent(key) + location.search).then(function (html) {
+          if (html) swap(cur, parse(html).querySelector('[data-live]'))
+        }).catch(function () {})
+      })
+      return
+    }
+    get(location.href).then(function (html) {
+      if (!html) return
+      var doc = parse(html)
+      Array.prototype.forEach.call(parts, function (cur) {
+        swap(cur, doc.querySelector('[data-live="' + cur.getAttribute('data-live').replace(/"/g, '') + '"]'))
+      })
+      if (doc.title) document.title = doc.title
+    }).catch(function () {})
+  }
+  function later() {
+    if (soon) return
+    soon = setTimeout(function () { soon = null; refresh() }, 250)
+  }
+  function clock(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) }
+  function down() {
+    if (!banner) {
+      banner = document.createElement('p')
+      banner.className = 'live-off'
+      banner.setAttribute('role', 'status')
+      banner.setAttribute('data-live-banner', '')
+      document.body.insertBefore(banner, document.body.firstChild)
+    }
+    banner.textContent = 'Reconnecting. Last heard ' + clock(heard) + '; what you see may be older than that.'
+    if (!poll) poll = setInterval(refresh, POLL_MS)
+  }
+  function up() {
+    heard = Date.now()
+    if (banner) { banner.parentNode.removeChild(banner); banner = null }
+    if (poll) { clearInterval(poll); poll = null; refresh() }
+  }
+  function heardIt() { heard = Date.now(); later() }
+  function open() {
+    es = new EventSource(events)
+    es.onopen = up
+    es.onmessage = heardIt
+    ;['roster', 'specs', 'needs', 'board', 'change'].forEach(function (t) { es.addEventListener(t, heardIt) })
+    es.onerror = function () { down(); if (es.readyState === 2) setTimeout(open, POLL_MS) }
+  }
+  open()
+})()`
+
+/** The script tag for a page. `opts` is `{ events, spec, fragment }`; each optional. Pure. */
+function liveScript({ events = null, spec = null, fragment = null } = {}) {
+  const attr = (k, v) => (v ? ` data-${k}="${String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])}"` : '')
+  return `<script${attr('events', events)}${attr('spec', spec)}${attr('fragment', fragment)}>${LIVE_JS}</script>`
+}
+
+module.exports = { LIVE_JS, liveScript }

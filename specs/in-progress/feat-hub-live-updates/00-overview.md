@@ -83,7 +83,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Event streams: host and hub | ✅ | [01-event-streams.md](01-event-streams.md) |
-| 2 | Live pages: hub and spec page | ⬜ | [02-live-pages.md](02-live-pages.md) |
+| 2 | Live pages: hub and spec page | ✅ | [02-live-pages.md](02-live-pages.md) |
 
 ## Open questions
 
@@ -102,3 +102,14 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   draws exactly as the page does. Phase 2 adds those attributes. The hub opens
   host streams only while a browser is listening. The host re-reads needs as
   soon as `.spec-env/reviews` changes, not when the 10s cache runs out.
+- 2026-12-10 — Phase 2: the spec page gets its stream from its own review
+  server (`<spec>/events`, which watches that spec's sidecars in
+  `.spec-env/reviews`), not from the hub. The hub's proxy passes event
+  streams through unbuffered, so a spec page open inside the hub stays live.
+  On the hub, agent state comes from heartbeats read on every request, so it
+  shows within 2s. A new need waits for the board, which is re-read in the
+  background on a host's `needs`/`specs` event, and the page re-draws on the
+  `board` event that follows. While a section holds the focus or typed input,
+  it is not swapped. On the hub that section is the whole `main`.
+- 2026-12-11 — Phase 2's phone check moved from the hub's Agents view to the spec page. Agent mode is off in this project (`session.title` is `true`), so no session writes a heartbeat and the Agents view has nothing to update. The spec page uses the same live client.
+- 2026-12-11 — `spec-env review serve` always starts the repo's installed daemon (`node_modules/@skitterbyte/skitterspec`), not the code it was run from, so the phone check runs the branch's `serve.js` directly. It writes the server's pid to the usual pidfile, so `serve --stop` still stops it.

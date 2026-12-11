@@ -39,6 +39,7 @@
 const { stepsPanelHtml } = require('../env/manual.js')
 const { blockedText } = require('../tada/todo.js')
 const { addDays, nextMonday, localDate } = require('./state.js')
+const { liveScript } = require('../live.js')
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -310,7 +311,7 @@ function sidebarHtml(model, place, { project = null, product = null, readLine = 
     .join('')
   const unread = model.cannotTell.map((x) => `<a class="v" href="./?project=${encodeURIComponent(x.project)}">${esc(x.project)}<span>not read</span></a>`).join('')
   return (
-    `<nav class="sb" aria-label="Places">` +
+    `<nav class="sb" aria-label="Places" data-live="sb">` +
     v('now', './', 'Now', c.needs ? `<span class="o">${c.needs}</span>` : '') +
     v('today', './_day', 'Today') +
     v('parked', './?view=parked', 'Parked', c.due ? `<span class="w2">${c.due} due</span>` : c.parked ? `<span>${c.parked}</span>` : '') +
@@ -326,7 +327,7 @@ function barHtml(model, place) {
   const a = (key, href, label, em = '') =>
     `<a${place === key ? ' class="on" aria-current="page"' : ''} href="${href}">${svg(key)}${label}${em}</a>`
   return (
-    `<nav class="nb" aria-label="Places">` +
+    `<nav class="nb" aria-label="Places" data-live="nb">` +
     a('now', './', 'Now', c.needs ? `<em>${c.needs}</em>` : '') +
     a('today', './_day', 'Today') +
     a('parked', './?view=parked', 'Parked', c.due ? `<em class="wt">${c.due}</em>` : '') +
@@ -1006,8 +1007,9 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 <link rel="stylesheet" href="${esc(cssHref)}">
 </head>
 <body class="hub c">
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine })}${shape.body}</main>
 ${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}
+${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
 </html>
 `

@@ -430,6 +430,12 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
           prefix: `/${token}/${PROXY_ROUTE}/${encodeURIComponent(route.project)}/`,
           cssHref: `/${token}/${CSS_ROUTE}`,
         })
+        if (out.stream) {
+          res.writeHead(out.status, { 'Content-Type': out.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+          out.stream.pipe(res)
+          req.on('close', () => out.abort())
+          return
+        }
         // A form answer is sent back to its page with a redirect, already
         // rewritten to the hub's address by the forwarder.
         return send(out.status, out.body, out.type, out.location ? { Location: out.location } : {})
@@ -645,6 +651,28 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     board.warm()
     day.warm()
   }
+  // A host said a spec's needs or folders changed (feat-hub-live-updates):
+  // read the board again in the background, and say so once it is in, so the
+  // pages re-draw from it. A change during a read asks for one more after it,
+  // so the last change is never older than the read that shows it.
+  let reading = false
+  let again = false
+  render.hostChanged = (type) => {
+    if (type !== 'needs' && type !== 'specs') return
+    if (reading) {
+      again = true
+      return
+    }
+    reading = true
+    Promise.resolve(board.warm()).then(() => {
+      reading = false
+      if (render.onBoard) render.onBoard()
+      if (again) {
+        again = false
+        render.hostChanged(type)
+      }
+    })
+  }
   // The project's checkout, from the board the page is drawn from: a project
   // the board does not name is not one the hub forwards to.
   const repoOf = async (project) => {
@@ -750,7 +778,8 @@ if (require.main === module) {
   const render = quiet ? renderPlaceholder : hubRenderer({ cwd: stateDir, cssHref: sheet.href, stateDir })
   // The event fan-out holds no stream until a browser connects, so a quiet
   // (test) hub gets one too: with no host running, it sends nothing.
-  const events = require('./events.js').createEventHub()
+  const events = require('./events.js').createEventHub({ onEvent: (type) => render.hostChanged && render.hostChanged(type) })
+  if (render.hostChanged) render.onBoard = () => events.notify('board', { at: new Date().toISOString() })
   const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()

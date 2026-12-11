@@ -102,11 +102,12 @@ test('pane: one open question says Send; none open draws no form', () => {
   assert.doesNotMatch(page.questionsPane(ask.emptyQuestions('feat-alpha'), { action: 'x' }), /<form /)
 })
 
-test('tab page: the live script rides the Questions tab only', () => {
+test('tab page: every tab carries the live client, and only Questions merges new cards', () => {
   const q = page.renderTabPage({ spec: 'feat-alpha', tab: 'questions', body: '' })
   const h = page.renderTabPage({ spec: 'feat-alpha', tab: 'history', body: '' })
-  assert.match(q, /DOMParser/)
-  assert.doesNotMatch(h, /DOMParser/)
+  for (const html of [q, h]) assert.match(html, /<script data-spec="feat-alpha">/)
+  assert.match(q, /<main [^>]*data-live-merge="data-q"/)
+  assert.doesNotMatch(h, /<main [^>]*data-live-merge/)
 })
 
 test('form: answers are read per card, and blank cards are left out', () => {

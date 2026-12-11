@@ -202,18 +202,19 @@ test('every value is escaped', () => {
   assert.match(html, /src="\.\/p\/%3Cb%3Ep%3C%2Fb%3E\/feat-%3Cscript%3E"/)
 })
 
-test('the four places are links in a sidebar and a bottom bar, with no script but Copy\'s', () => {
+test('the four places are links in a sidebar and a bottom bar, with no script but Copy\'s and the live client', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
   const { COPY_JS } = require('../src/hub/page.js')
   assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS], 'one script, and it is Copy\'s')
-  assert.doesNotMatch(renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW }), /<script/i, 'a page with no command carries no script')
+  const parked = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW })
+  assert.deepStrictEqual(parked.match(/<script[^>]*>/gi), ['<script data-events="./_events" data-fragment="./_fragment/">'], 'a page with no command carries only the live client')
   assert.match(html, /<body class="hub c">/)
-  const sb = /<nav class="sb" aria-label="Places">(.*?)<\/nav>/s.exec(html)[1]
+  const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
   assert.match(sb, /<a class="v on" href="\.\/" aria-current="page">Now<span class="o">2<\/span><\/a>/)
   assert.match(sb, /<a class="v" href="\.\/_day">Today<\/a>/)
   assert.match(sb, /<a class="v" href="\.\/\?view=parked">Parked<span class="w2">1 due<\/span><\/a>/)
   assert.match(sb, /<a class="v" href="\.\/\?project=alpha">alpha<span class="o">1<\/span><\/a>/)
-  const nb = /<nav class="nb" aria-label="Places">(.*?)<\/nav>/s.exec(html)[1]
+  const nb = /<nav class="nb" aria-label="Places" data-live="nb">(.*?)<\/nav>/s.exec(html)[1]
   for (const [href, label] of [['./', 'Now'], ['./_day', 'Today'], ['./?view=parked', 'Parked'], ['./?view=projects', 'Projects']]) {
     assert.ok(nb.includes(`href="${href}"><svg`) || nb.includes(`aria-current="page" href="${href}"><svg`), label)
   }
@@ -291,7 +292,7 @@ const PRODUCTS = {
 test('a project with products is split into them: sidebar, badges, list and board', () => {
   const m = buildModel({ board: PRODUCTS, now: NOW })
   const now = renderHubPage(m, { now: NOW })
-  const sb = /<nav class="sb" aria-label="Places">(.*?)<\/nav>/s.exec(now)[1]
+  const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(now)[1]
   assert.match(sb, /<a class="v" href="\.\/\?project=ereqs">ereqs<span class="o">2<\/span><\/a><a class="v sb2" href="\.\/\?project=ereqs&amp;product=ereqs">Ereqs<span class="o">1<\/span><\/a><a class="v sb2" href="\.\/\?project=ereqs&amp;product=tendering">Tendering<span class="o">1<\/span><\/a>/)
   assert.match(now, /<span class="nn">feat-bids<\/span><span class="pb">ereqs Tendering<\/span>/)
   assert.match(now, /<span class="nn">feat-inbox<\/span><span class="pb">ereqs<\/span>/, 'the product named after its project adds nothing to the badge')
@@ -364,7 +365,7 @@ test('a project\'s board: six columns on a wide screen, groups that fold on a ph
 test('Projects, on a phone: one line each, saying what it holds', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'projects', now: NOW })
   assert.match(html, /<a class="ln2"[^>]*href="\.\/\?project=alpha"><span>alpha<\/span><span style="font-size:14px" class=""><span style="color:var\(--needs-ink\)">1 needs you<\/span>/)
-  assert.match(html, /<nav class="nb" aria-label="Places">.*<a class="on" aria-current="page" href="\.\/\?view=projects">/s)
+  assert.match(html, /<nav class="nb" aria-label="Places" data-live="nb">.*<a class="on" aria-current="page" href="\.\/\?view=projects">/s)
 })
 
 test('a project the hub does not know is said so, not drawn as an empty board', () => {
@@ -624,7 +625,7 @@ test('a checks file that cannot be read applies nothing and says so in the read 
   const m = buildModel({ board: BOARD, now: NOW, checks: { ok: false, why: 'not JSON' } })
   assert.strictEqual(m.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check')
   const html = renderHubPage(m, { now: NOW })
-  const sb = /<nav class="sb" aria-label="Places">(.*?)<\/nav>/s.exec(html)[1]
+  const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
   assert.match(sb, /Your Check answers cannot be read \(not JSON\), so none is applied\./, 'in the read line, which a phone sees under the list')
 })
 
@@ -764,7 +765,7 @@ test('a question with options is answered on the hub: each option its own button
   assert.strictEqual(buttons.length, 2)
   assert.match(buttons[0], /name="option" value="keep"[^]*Keep them, marked as &lt;unmatched&gt;[^]*Recommended\. 212 rows/)
   assert.match(buttons[1], /value="drop"[^]*Drop them/)
-  assert.doesNotMatch(html, /aria-pressed="true"|checked/, 'nothing is chosen for the reader')
+  assert.doesNotMatch(html, /aria-pressed="true"|\schecked\b/, 'nothing is chosen for the reader')
   assert.match(html, /<div class="stack g8 only-wide"><label[^>]*>Add a note<\/label><textarea/, 'a note on a wide screen')
   assert.doesNotMatch(html, /Answer on its page/, 'answered here, so no trip to the page')
 })

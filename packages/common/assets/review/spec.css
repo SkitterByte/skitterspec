@@ -149,3 +149,6 @@ details.wrong[open] > summary, details.again[open] > summary { margin-bottom:8px
 .wait { border:1px solid var(--wait);background:var(--wait-tint);color:var(--wait-ink);border-radius:12px;padding:12px }
 .chip.wait { background:var(--wait-tint);color:var(--wait-ink) }
 pre.sc mark { background:var(--wait-tint);color:var(--wait-ink);border-radius:3px;padding:0 2px }
+
+/* The live client lost its stream (feat-hub-live-updates): says how old the view may be. */
+.live-off { position:sticky;top:0;z-index:20;margin:0;padding:8px 16px;background:var(--wait-tint);color:var(--wait-ink);border-bottom:1px solid var(--wait);font-size:13px }

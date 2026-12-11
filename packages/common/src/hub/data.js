@@ -304,9 +304,9 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
       }
       return refresh().then((fresh) => (fresh.value && fresh.value.ok ? { ...fresh, refreshing: false } : entry ? { ...entry, refreshing: false } : { ...fresh, refreshing: false }))
     },
-    /** Start a read now, for a server that wants its first page to be quick. */
+    /** Start a read now, for a server that wants its first page to be quick. Resolves when it is in. */
     warm() {
-      refresh()
+      return refresh()
     },
     /** The next `get` reads again and waits for it: something was just changed. */
     invalidate() {
