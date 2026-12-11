@@ -1,6 +1,10 @@
-# Phase 3 — Agent page: feedback, cards, verdict bar 🔄
+---
+github_issue_id: "#559"
+---
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+# Phase 3 — Agent page: feedback, cards, verdict bar ✅
+
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** a press on the agent page is seen at once, each need reads as one
 card, and the verdict is as hard to miss as on the review page.
@@ -58,7 +62,7 @@ button that scrolled away.
   - Where: your phone
   - Result: each need is its own card, and the verdict bar sits at the bottom of the screen
 
-- [ ] Press Done on this step, on the agent page
+- [x] Press Done on this step, on the agent page
   - Where: your phone, the agent page
   - Result: `Sending…` shows at once, then the page says Sent and this step folds to its title
   - 2026-12-11 — Not yet: refused by the review server, which reads the base

@@ -112,7 +112,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Agent page: header, working, needs inline | ✅ | [01-agent-page.md](01-agent-page.md) |
 | 2 | Cross links and live wiring | ✅ | [02-links-and-live.md](02-links-and-live.md) |
-| 3 | Agent page: feedback, cards, verdict bar | 🔄 | [03-page-polish.md](03-page-polish.md) |
+| 3 | Agent page: feedback, cards, verdict bar | ✅ | [03-page-polish.md](03-page-polish.md) |
 
 ## Open questions
 
@@ -193,3 +193,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   reaching the review server, which runs the primary checkout's copy.
 - 2026-12-11 — Follow-up surfaced: the agent page should offer only the
   turn's current item, as the project accepts only that one.
+- 2026-12-11 — Landed phase 3 onto main mid-spec, so the review server, which
+  runs the primary checkout's copy, can take the worktree-copy fix and phase
+  3's last step can run; spec stays In Progress. Only the hub page's
+  `verified:` stamp conflicted, after feat-hub-address landed.
