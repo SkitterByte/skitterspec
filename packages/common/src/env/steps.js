@@ -101,7 +101,10 @@ function addStepEntry(store, guide, input, { at = new Date().toISOString(), id =
   if (!t) return { ok: false, reason: `phase ${phase} has no open ${step === 0 ? 'proof' : `step ${step}`}; it may have been done since the page was drawn` }
   const entries = Array.isArray(store.entries) ? store.entries : []
   const stepText = t.kind === 'proof' ? oneLine(t.proof.hypothesis || 'Proof') : t.step.text
-  const same = (e) => e.phase === phase && e.step === step && !e.appliedAt
+  // A repeat is a press of the same step AS WORDED NOW (feat-agent-feed): an
+  // unapplied press left over from a step list rewritten since must not
+  // swallow a press of the new step at its number.
+  const same = (e) => e.phase === phase && e.step === step && !e.appliedAt && (e.stepText === undefined || e.stepText === stepText)
 
   if (kind === 'problem') {
     if (!Object.hasOwn(PROBLEM_REASONS, String(b.reason))) return { ok: false, reason: `say what went wrong: one of ${Object.keys(PROBLEM_REASONS).join(', ')}` }

@@ -111,7 +111,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Agent page: header, working, needs inline | ✅ | [01-agent-page.md](01-agent-page.md) |
-| 2 | Cross links and live wiring | 🔄 | [02-links-and-live.md](02-links-and-live.md) |
+| 2 | Cross links and live wiring | ✅ | [02-links-and-live.md](02-links-and-live.md) |
 
 ## Open questions
 
@@ -164,3 +164,15 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   fallback as the agent page: shown on every tier, a selection and
   `execCommand('copy')` where the clipboard is withheld. Raised on this
   spec's own Steps tab over the tailnet.
+- 2026-12-11 — Landed phases 1 and 2 onto main mid-spec, so agent mode is
+  on where the title hook reads it and phase 2's manual steps can run; spec
+  stays In Progress. The rebase's only conflicts were the docs pages'
+  `verified:` stamps and one adjacent paragraph, taken from both sides.
+
+- 2026-12-11 — Manual steps cut from ten to three. Once phase 2 landed,
+  the session building the spec was itself named SKS 1 and bound, so it is
+  the agent under test; the setup steps were all for a second session.
+- 2026-12-11 — A step press counts on the agent page only for the words it
+  was sent against: rewriting the steps under four unapplied presses made
+  every new step read as done, with no buttons. Follow-up surfaced: the
+  spec page's Steps tab matches presses by number alone, the same way.

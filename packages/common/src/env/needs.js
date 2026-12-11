@@ -17,6 +17,7 @@
  */
 
 const KINDS = Object.freeze(['question', 'review', 'step'])
+const oneLine = (t) => String(t ?? '').replace(/\s+/g, ' ').trim()
 
 /**
  * The steps a person owes now: the open steps (and open proof) of each phase
@@ -81,7 +82,14 @@ function needsOf({ spec, questions = null, gate = null, record = null, guide = n
       const phase = { n: p.n, title: p.title, file: p.file }
       const list = [...p.steps.map((s) => ({ n: s.n, s })), ...(p.proof ? [{ n: 0, proof: p.proof }] : [])]
       for (const x of list) {
-        const entries = corrupt || !steps ? [] : entriesFor(steps.store, p.n, x.n)
+        // A PRESS BELONGS TO THE WORDS IT WAS SENT AGAINST. Presses are
+        // keyed by phase and step number, so a step list rewritten under them
+        // would inherit an old Done and hide its buttons. `steps --apply`
+        // already refuses a press whose step has changed; this reads the
+        // same way. A press with no recorded words cannot be matched, and is
+        // left out: the harmless way to be wrong is a button shown again.
+        const words = x.proof ? oneLine(x.proof.hypothesis || 'Proof') : x.s.text
+        const entries = corrupt || !steps ? [] : entriesFor(steps.store, p.n, x.n).filter((e) => e.stepText === words)
         needs.push({
           kind: 'step',
           id: `step:${p.n}.${x.n === 0 ? 'P' : x.n}`,

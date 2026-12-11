@@ -455,3 +455,30 @@ test('the needs reader asks the host first, and falls back to the engine', async
   const broken = ap.createNeedsReader({ exec: async () => ({ ok: false, reason: 'skitterspec spec-env needs exited 1' }), hosts: () => [] })
   assert.deepStrictEqual(await broken({ repo: '/repo', spec: 'feat-alpha' }), { ok: false, why: 'skitterspec spec-env needs exited 1' })
 })
+
+test('a press sent against other words does not mark a rewritten step done (stays open)', () => {
+  const p = project()
+  try {
+    const out = p.out
+    const store = steps.readSteps(out, 'feat-alpha').store
+    store.entries = [{ id: 'old1', phase: 1, step: 1, script: 0, kind: 'done', stepText: 'A step that was rewritten away', at: iso(-1000), appliedAt: null }]
+    steps.writeSteps(out, store)
+    const need = needsMod.readNeeds(p.dir, p.config, p.spec).needs.find((n) => n.id === 'step:1.1')
+    assert.strictEqual(need.done, false)
+    assert.deepStrictEqual(need.entries, [])
+  } finally {
+    p.cleanup()
+  }
+})
+
+test('a press is not swallowed as a repeat of an old press of a rewritten step', () => {
+  const guide = [{ n: 2, title: 'T', steps: [{ n: 1, text: 'New words', scripts: [] }], proof: null }]
+  const store = { version: 1, spec: 'feat-alpha', entries: [{ id: 'old', phase: 2, step: 1, script: 0, kind: 'done', stepText: 'Old words', at: iso(-1000), appliedAt: null }] }
+  const res = steps.addStepEntry(store, guide, { phase: 2, step: 1, kind: 'done' }, { at: iso() })
+  assert.strictEqual(res.ok, true)
+  assert.notStrictEqual(res.repeat, true)
+  assert.strictEqual(res.store.entries.length, 2)
+  // The same step pressed twice is still one press.
+  const again = steps.addStepEntry(res.store, guide, { phase: 2, step: 1, kind: 'done' }, { at: iso() })
+  assert.strictEqual(again.repeat, true)
+})
