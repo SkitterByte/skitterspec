@@ -346,7 +346,12 @@ function toTerminal(matrix, { quiet = 2 } = {}) {
   return lines.join('\n')
 }
 
-/** The code as an SVG: dark modules on a white tile with a 4-module margin. */
+/**
+ * The code as an SVG: dark modules on a white tile with a 4-module margin.
+ * Each shape names its own fill AND stroke: a page's CSS on `svg` (the hub's
+ * icon style strokes in currentColor) is inherited by any shape that leaves
+ * one out, and a stroke one module wide smears the code (bug-hub-qr-blob).
+ */
 function toSvg(matrix, { quiet = 4, title = 'QR code' } = {}) {
   const size = matrix.length + quiet * 2
   let d = ''
@@ -354,7 +359,7 @@ function toSvg(matrix, { quiet = 4, title = 'QR code' } = {}) {
     if (on) d += `M${c + quiet} ${r + quiet}h1v1h-1z`
   }))
   const esc = (s) => String(s).replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[x])
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="${esc(title)}"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="${esc(title)}"><rect width="${size}" height="${size}" fill="#fff" stroke="none"/><path d="${d}" fill="#000" stroke="none"/></svg>`
 }
 
 module.exports = { encode, toTerminal, toSvg, pickVersion, capacity, MAX_VERSION }

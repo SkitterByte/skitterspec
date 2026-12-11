@@ -91,9 +91,20 @@ test('the terminal code reads as a code, light cells filled', () => {
 test('the SVG has a white tile and one dark path', () => {
   const svg = toSvg(encode('http://h/'), { title: 'a "code"' })
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)
-  assert.match(svg, /<rect [^>]*fill="#fff"\/>/)
-  assert.match(svg, /<path d="M[^"]+" fill="#000"\/>/)
+  assert.match(svg, /<rect [^>]*fill="#fff"[^>]*\/>/)
+  assert.match(svg, /<path d="M[^"]+" fill="#000" stroke="none"\/>/)
   assert.match(svg, /aria-label="a &quot;code&quot;"/)
+})
+
+test('the SVG draws no stroke, whatever the page styles svg with', () => {
+  // The hub styles its icons with `.hub svg { fill:none; stroke:currentColor;
+  // stroke-width:1.7 }`. CSS on the <svg> beats its own attributes and is
+  // inherited by its shapes, so a shape that names no stroke drew a pale
+  // outline 1.7 modules wide and the code read as a grey blob
+  // (bug-hub-qr-blob). Each shape must name its own stroke.
+  const svg = toSvg(encode('http://h/'))
+  assert.match(svg, /<rect [^>]*stroke="none"[^>]*\/>/)
+  assert.match(svg, /<path [^>]*stroke="none"[^>]*\/>/)
 })
 
 test('phoneLink prefers tailnet HTTPS, then remote, then network', () => {
