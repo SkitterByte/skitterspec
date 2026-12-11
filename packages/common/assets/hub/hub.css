@@ -162,6 +162,7 @@
 .cd .segs { margin:4px 0 1px }
 .c .cd.quiet { background:none }
 .cd.quiet .nn { color:var(--muted) }
+.cd.stale { opacity:.55; filter:grayscale(1) }
 .kb .cd .ss { white-space:normal }
 .secs { display:flex;flex-direction:column }
 .secs details:first-child summary { border-top:0 }

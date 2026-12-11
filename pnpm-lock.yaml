@@ -254,6 +254,12 @@ importers:
         specifier: workspace:*
         version: link:../sync-core
 
+  packages/relay:
+    dependencies:
+      '@skitterbyte/skitterspec-common':
+        specifier: workspace:*
+        version: link:../common
+
   packages/skitterspec:
     dependencies:
       prompts:

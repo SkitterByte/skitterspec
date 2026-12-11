@@ -251,7 +251,9 @@ const shellWord = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace
 function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
   const say = turnCard(r)
   const type = say.type
-  const cls = ['cd', HOT.has(type) ? 'hot' : '', type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : ''].filter(Boolean).join(' ')
+  // `stale`: a relay's row from a machine past its heartbeats
+  // (feat-hosted-hub-relay-reach-the), greyed and kept. A local row has none.
+  const cls = ['cd', HOT.has(type) ? 'hot' : '', type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : '', r.stale ? 'stale' : ''].filter(Boolean).join(' ')
   const word = type ? `<b>${esc(TYPE_WORD[type])}</b>` : ''
   const inner =
     `<span class="ci">${svg(type ? type : iconFor(r))}</span><span class="nn">${sessHtml(r.agent)}${esc(r.spec)}</span>` +

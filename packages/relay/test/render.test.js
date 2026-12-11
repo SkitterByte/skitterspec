@@ -1,0 +1,123 @@
+'use strict'
+
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { renderHubPage } = require('@skitterbyte/skitterspec-common/src/hub/page.js')
+const { HUB_KEY, startRelay, modelWith, putSnapshot } = require('./helpers.js')
+const { renderRelayPage, mergeModels } = require('../src/render.js')
+
+const page = (base, { key = HUB_KEY, query = '' } = {}) =>
+  fetch(`${base}/${query}`, { headers: key ? { authorization: `Bearer ${key}` } : {} })
+
+const ROWS = [
+  { spec: 'feat-alpha-review', group: 'needsYou', sentence: 'Phase 2 waits on your verdict' },
+  { spec: 'feat-beta-running', group: 'running', sentence: 'Building phase 1' },
+]
+const NOW = new Date('2026-12-11T12:00:00Z')
+const snap = (id, label, model) => ({ model, machine: { id, label }, receivedAt: NOW.toISOString() })
+
+test('the relay page shows the rows a local renderHubPage of the same model shows', async (t) => {
+  const { base } = await startRelay(t)
+  const model = modelWith(ROWS)
+  await putSnapshot(base, 'mac-1', { model, machine: { id: 'mac-1', label: 'Laptop' } })
+  const res = await page(base)
+  assert.equal(res.status, 200)
+  const relayHtml = await res.text()
+  const localHtml = renderHubPage(model, { now: NOW })
+  for (const r of ROWS) {
+    assert.ok(localHtml.includes(r.spec) && localHtml.includes(r.sentence))
+    assert.ok(relayHtml.includes(r.spec), `relay page lacks ${r.spec}`)
+    assert.ok(relayHtml.includes(r.sentence), `relay page lacks "${r.sentence}"`)
+  }
+  assert.doesNotMatch(relayHtml, /cannot tell/)
+  // No event stream on the relay: the page re-reads itself instead.
+  assert.doesNotMatch(relayHtml, /_events/)
+  assert.match(relayHtml, /http-equiv="refresh"/)
+})
+
+test('the stylesheet is served at the href the page links', async (t) => {
+  const { base } = await startRelay(t)
+  await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
+  const html = await (await page(base)).text()
+  const href = html.match(/<link rel="stylesheet" href="\.([^"]+)"/)[1].replace(/&amp;/g, '&')
+  const css = await fetch(`${base}${href}`)
+  assert.equal(css.status, 200)
+  assert.match(await css.text(), /\.cd\.stale/)
+})
+
+test('without the hub key the page carries no row text', async (t) => {
+  const { base } = await startRelay(t)
+  await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
+  const res = await page(base, { key: null })
+  assert.equal(res.status, 401)
+  const html = await res.text()
+  for (const r of ROWS) {
+    assert.ok(!html.includes(r.spec))
+    assert.ok(!html.includes(r.sentence))
+  }
+})
+
+test('past two missed heartbeats the machine is cannot-tell, its rows kept and greyed', async (t) => {
+  const { base, clock } = await startRelay(t)
+  await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
+  clock.at = new Date(clock.at.getTime() + 61_000)
+  const html = await (await page(base)).text()
+  assert.match(html, /last seen 2026-12-11 12:00 UTC — cannot tell/i)
+  for (const r of ROWS) assert.ok(html.includes(r.spec), `stale page dropped ${r.spec}`)
+  assert.match(html, /class="cd[^"]*\bstale\b/)
+})
+
+test('inside two heartbeats the machine is current and nothing is greyed', async (t) => {
+  const { base, clock } = await startRelay(t)
+  await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
+  clock.at = new Date(clock.at.getTime() + 59_000)
+  const html = await (await page(base)).text()
+  assert.doesNotMatch(html, /cannot tell/)
+  assert.doesNotMatch(html, /class="cd[^"]*\bstale\b/)
+})
+
+test('an empty store says no machine has connected, not that nothing is in flight', async (t) => {
+  const { base } = await startRelay(t)
+  const html = await (await page(base)).text()
+  assert.match(html, /No machine has connected/)
+  assert.doesNotMatch(html, /Nothing needs you|No spec is in flight/)
+})
+
+test('two machines are grouped by label; one machine keeps its project names', () => {
+  const one = mergeModels([snap('m1', 'Laptop', modelWith(ROWS))], { now: NOW })
+  assert.deepEqual(one.projects.map((p) => p.name), ['alpha'])
+  const two = mergeModels([snap('m2', 'Studio', modelWith([ROWS[0]])), snap('m1', 'Laptop', modelWith([ROWS[1]]))], { now: NOW })
+  assert.deepEqual(two.projects.map((p) => p.name), ['Laptop · alpha', 'Studio · alpha'])
+  assert.equal(two.groups.needsYou[0].project, 'Studio · alpha')
+})
+
+test('a local row carries no stale class', () => {
+  const html = renderHubPage(modelWith(ROWS), { now: NOW })
+  assert.doesNotMatch(html, /class="cd[^"]*\bstale\b/)
+})
+
+test('the relay draws no row as served and links to no project server', () => {
+  const model = modelWith(ROWS)
+  model.groups.needsYou[0].served = true
+  model.groups.needsYou[0].url = 'http://127.0.0.1:7760/tok/feat-alpha-review'
+  const merged = mergeModels([snap('m1', 'Laptop', model)], { now: NOW })
+  assert.equal(merged.groups.needsYou[0].served, false)
+  assert.equal(merged.groups.needsYou[0].url, null)
+  const html = renderRelayPage({ snapshots: [snap('m1', 'Laptop', model)], now: NOW })
+  assert.doesNotMatch(html, /127\.0\.0\.1:7760/)
+  assert.doesNotMatch(html, /<iframe/)
+})
+
+test('a stored file the relay cannot read is a cannot-tell state, never silence', () => {
+  const empty = renderRelayPage({ snapshots: [], unreadable: [{ id: 'mac-9', reason: 'mac-9.json does not parse' }], now: NOW })
+  assert.match(empty, /cannot read: mac-9\.json does not parse/)
+  const withOne = renderRelayPage({ snapshots: [snap('m1', 'Laptop', modelWith(ROWS))], unreadable: [{ id: 'mac-9', reason: 'mac-9.json does not parse' }], now: NOW })
+  assert.match(withOne, /mac-9\.json does not parse/i)
+})
+
+test('a machine whose board could not be read says so, and is not counted as empty', () => {
+  const bad = { readAt: NOW.toISOString(), ok: false, reason: 'the board timed out', groups: {}, projects: [], cannotTell: [] }
+  const html = renderRelayPage({ snapshots: [snap('m1', 'Laptop', bad)], now: NOW })
+  assert.match(html, /could not be read/)
+  assert.match(html, /Laptop: the board timed out/)
+})

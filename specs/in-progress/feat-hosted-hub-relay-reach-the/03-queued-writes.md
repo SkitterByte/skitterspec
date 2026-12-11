@@ -16,4 +16,6 @@ github_issue_id: "#555"
 - [ ] Hub client long-polls `GET /api/machines/<id>/writes?wait=25`. It delivers each write through `createVerdictSender` / `createAnswerSender` and posts the project server's outcome (`received`, `spent`, refused stale, or the server down) to `/api/writes/<id>/outcome`.
 - [ ] Relay shows each write's outcome on its row. A write is removed from the queue only once an outcome is recorded; delivery is at-least-once, and `passId` makes it idempotent.
 - [ ] Tests: `packages/common/test/hub-relay-queue.test.js` (a write sent while the hub is down is delivered on reconnect and claimed by `--claim-since`; the same write delivered twice returns `spent`/existing code and mints none; a pass whose head moved is refused and shown as refused; an unpaired browser gets 403 on `/w/...`; an expired or reused pairing code is refused).
+- [ ] The relay page's 30 s self-refresh (phase 1, standing in for the event stream it lacks) must not wipe a half-typed answer: drop the meta refresh on any page holding a form, or refresh only the row list.
+- [ ] The relay's item panel inherits the local hub's "pair this device: run `skitterspec host pair`" line, which names the hosted-agents pairing, not the relay's. Say the relay's own pairing there, or nothing.
 - [ ] `pnpm build` and `pnpm test` green.

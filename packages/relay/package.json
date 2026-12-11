@@ -1,0 +1,31 @@
+{
+  "name": "@skitterbyte/skitterspec-relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A self-hosted relay for the skitterspec hub: holds the snapshots a hub pushes out and renders them for a paired browser anywhere. Never reads a repo.",
+  "license": "MIT",
+  "author": "Reuben Greaves",
+  "type": "commonjs",
+  "main": "src/server.js",
+  "bin": {
+    "skitterspec-relay": "bin/relay.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "dependencies": {
+    "@skitterbyte/skitterspec-common": "workspace:*"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkitterByte/skitterspec.git",
+    "directory": "packages/relay"
+  }
+}
