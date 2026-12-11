@@ -154,7 +154,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Relay server: snapshot ingest, render, staleness | ✅ | [01-relay-server.md](01-relay-server.md) |
-| 2 | Hub client: opt-in filter, push and heartbeat | ⬜ | [02-hub-client.md](02-hub-client.md) |
+| 2 | Hub client: opt-in filter, push and heartbeat | ✅ | [02-hub-client.md](02-hub-client.md) |
 | 3 | Pairing and queued verdicts and answers | ⬜ | [03-queued-writes.md](03-queued-writes.md) |
 | 4 | Container, docs and the phone check | ⬜ | [04-ship-and-prove.md](04-ship-and-prove.md) |
 
@@ -166,3 +166,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-10 — Spec created from #487 (labelled `idea`). Grilled: package in this repo, rows plus verdicts and answers only, hub secret plus paired browsers, push plus long-poll, per-project opt-in, label-queue-refuse staleness, member of epic-hub-agents, runs auto, phone check last.
 - 2026-12-11 — Phase 1: the branch was rebased onto main before building (it forked from a commit older than both waited-on specs' landings). `cardHtml` gains one additive `stale` class, styled in `hub.css`, so a relay's silent machine greys its rows; a local row never carries it. A silent machine is shown through the page's existing cannot-tell state (`model.cannotTell`), not a new one. The relay page drops the hub's live script (no event stream on the relay) and re-reads itself every 30 s; two follow-on tasks added to phase 3 (the refresh vs a half-typed answer, and the inherited `host pair` line).
+- 2026-12-11 — Phase 2: `relay.url` / `relay.secretEnv` live in their own `~/.skitterspec/hub/relay.json`, not the hub's `settings.json`, which `hub rotate` rewrites whole. What is sent is a whitelist of the fields the page draws: no `repo`, `worktree`, start command, drive address (it carries the hub token), session id or plan limits. The hub's event fan-out only listened while a browser was open, so it gains `retain()` and an active relay client holds it, pushing on the same changes; each heartbeat reads the board as an open hub page would. `hub relay status` reports the daemon's own status file, never this shell's environment.

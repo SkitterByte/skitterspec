@@ -838,10 +838,11 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     if (!ideaReads.has(repo)) ideaReads.set(repo, cached(() => exec(['idea', 'list', '--json'], { cwd: repo }), { ttlMs: 5 * 60_000, stale: true }))
     return ideaReads.get(repo).get()
   }
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false } = {}) => {
-    // The QR panel, on this machine's own screen only (feat-hub-address).
-    const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
-    const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
+  // The model every place is drawn from, with what each request joins to it.
+  // Split out of `render` so the relay client (feat-hosted-hub-relay-reach-the)
+  // sends exactly what the page draws, never a second reading of it.
+  const modelFor = async ({ host = '127.0.0.1', paired = false, token = null, read = null } = {}) => {
+    const b = read || (await board.get())
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
     // The heartbeats are read on every request, never cached: they are a
@@ -880,6 +881,13 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
       // first delivery), while a later render is a new press.
       if (r.verdicts && r.verdicts.length) r.pressId = `hub-${require('node:crypto').randomBytes(8).toString('hex')}`
     }
+    return model
+  }
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false } = {}) => {
+    // The QR panel, on this machine's own screen only (feat-hub-address).
+    const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
+    const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
+    const model = await modelFor({ host, paired, token, read: b })
     if (view === 'project' && project) {
       const p = model.projects.find((x) => x.name === project)
       const repo = p && p.rows.map((r) => r.repo).find(Boolean)
@@ -897,6 +905,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     }
     return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired, started, phone })
   }
+  // What the relay client sends: the model as a loopback reader would see it.
+  render.model = () => modelFor()
   render.warm = () => {
     board.warm()
     day.warm()
@@ -1115,7 +1125,19 @@ if (require.main === module) {
   // The event fan-out holds no stream until a browser connects, so a quiet
   // (test) hub gets one too: with no host running, it sends nothing.
   const events = require('./events.js').createEventHub({ onEvent: (type) => render.hostChanged && render.hostChanged(type) })
-  if (render.hostChanged) render.onBoard = () => events.notify('board', { at: new Date().toISOString() })
+  // The relay (feat-hosted-hub-relay-reach-the): outbound only, started when
+  // relay.json names a URL and its secret's variable is set. It pushes on the
+  // same board change the browsers hear about, and on its own heartbeat.
+  const relay = quiet || !render.model
+    ? { client: null }
+    : require('./relay-client.js').startRelayClient({ stateDir, getModel: render.model, log: (line) => process.stderr.write(`hub: ${line}\n`) })
+  if (relay.client) events.retain()
+  if (render.hostChanged) {
+    render.onBoard = () => {
+      events.notify('board', { at: new Date().toISOString() })
+      if (relay.client) relay.client.changed()
+    }
+  }
   const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events })
   // The tailnet door (decision 10): the same hub, on loopback only, for
   // `tailscale serve` to proxy to. Everything on it is another device.
@@ -1138,6 +1160,7 @@ if (require.main === module) {
     (err) => process.stderr.write(`hub: the tailnet door on 127.0.0.1:${read.settings.tailnetPort} is not open (${err.message})\n`),
   )
   const shutdown = () => {
+    if (relay.client) relay.client.stop()
     events.close()
     tailnetDoor.close()
     server.close(() => process.exit(0))

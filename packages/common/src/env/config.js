@@ -385,7 +385,9 @@ const DEFAULT_CONFIG = Object.freeze({
   // `usageWarnAt` (feat-hub-context-usage): the % of the plan's 5-hour or
   // 7-day limit at which a spec page starts showing that window. The hub's
   // own page shows both always. An integer 1–100; anything else keeps 80.
-  hub: Object.freeze({ usageWarnAt: 80 }),
+  // `relay` (feat-hosted-hub-relay-reach-the): send this project's hub rows to
+  // the machine's self-hosted relay. Only a literal `true` opts in.
+  hub: Object.freeze({ usageWarnAt: 80, relay: false }),
   // Live overlay (`spec-env live`). `migrations` is a list of globs marking
   // migration files; a branch that changes any of them is treated as stateful and
   // `live take` refuses it (code-only v1). Default: none (nothing is stateful).
@@ -984,6 +986,7 @@ function mergeConfig(base, parsed) {
   if (isObject(parsed.hub)) {
     const n = parsed.hub.usageWarnAt
     if (Number.isInteger(n) && n >= 1 && n <= 100) base.hub.usageWarnAt = n
+    if (parsed.hub.relay === true) base.hub.relay = true
   }
 
   if (isObject(parsed.update) && typeof parsed.update.detect === 'boolean') base.update.detect = parsed.update.detect

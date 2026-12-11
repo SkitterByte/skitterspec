@@ -125,6 +125,14 @@ function writeSetting(name, raw, { unset = false } = {}, ctx) {
     return { ok: true, name, value: unset ? null : value, scope: 'you', file: r.file, changed: true }
   }
 
+  if (entry.store === 'relay') {
+    const { writeRelayKey } = require('../hub/relay-config.js')
+    const dir = ctx.hubDir || require('../hub/server.js').hubStateDir()
+    const r = writeRelayKey(dir, entry.field, unset ? null : value)
+    if (!r.ok) return refuse(name, r.reason)
+    return { ok: true, name, value: unset ? null : value, scope: 'you', file: r.file, changed: true }
+  }
+
   if (entry.write) return entry.write(unset ? undefined : value, ctx)
   return refuse(name, `${name} cannot be changed here`)
 }

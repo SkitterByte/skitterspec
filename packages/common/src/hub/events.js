@@ -213,6 +213,26 @@ function createEventHub({ discover = () => listHosts(), connect = connectHost, r
     })
   }
 
+  /**
+   * Hold the streams open with no browser connected: the relay client
+   * (feat-hosted-hub-relay-reach-the) pushes on the same changes a browser
+   * hears about, and is a listener whether or not anyone is at the hub page.
+   * A sink, not a browser: it is written to and drops what it gets.
+   */
+  function retain() {
+    const sink = { write: () => true, end: () => {} }
+    clients.add(sink)
+    if (clients.size === 1) {
+      scan()
+      rescan = setInterval(scan, rescanMs)
+      rescan.unref()
+    }
+    return () => {
+      clients.delete(sink)
+      if (!clients.size) stopAll()
+    }
+  }
+
   /** An event of the hub's own (`board`: a fresh board read is in), to every browser. */
   function notify(type, payload = {}) {
     broadcast(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`)
@@ -224,7 +244,7 @@ function createEventHub({ discover = () => listHosts(), connect = connectHost, r
     stopAll()
   }
 
-  return { attach, close, notify, scan, clients, subs }
+  return { attach, retain, close, notify, scan, clients, subs }
 }
 
 module.exports = { listHosts, hostRoot, sseParser, connectHost, createEventHub }

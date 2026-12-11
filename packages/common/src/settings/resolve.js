@@ -19,6 +19,9 @@ const { DEFAULT_CONFIG } = require('../env/config.js')
 const { ENTRIES } = require('./registry.js')
 const { isSecretKey, looksLikeSecret } = require('./secrets.js')
 
+/** The hub's state dir, where relay.json lives; a test passes `ctx.hubDir`. */
+const relayDir = (ctx) => ctx.hubDir || require('../hub/server.js').hubStateDir()
+
 function get(obj, keys) {
   let node = obj
   for (const k of keys) {
@@ -79,6 +82,15 @@ function resolveEntry(entry, ctx) {
     const cur = readLocal(ctx.primaryDir, ctx.config)
     if (!cur.ok) return { value: null, source: 'cannot tell', why: 'local.json is not readable' }
     return cur.data.ide ? { value: cur.data.ide, source: 'this machine' } : { value: null, source: 'unset' }
+  }
+  if (entry.store === 'relay') {
+    const { readRelayConfig } = require('../hub/relay-config.js')
+    const cur = readRelayConfig(relayDir(ctx))
+    if (cur.corrupt) return { value: null, source: 'cannot tell', why: 'relay.json is not readable' }
+    if (entry.field === 'secretEnv' && (!cur.config || !cur.config.secretEnvSet)) return { value: require('../hub/relay-config.js').DEFAULT_SECRET_ENV, source: 'default' }
+    if (!cur.config) return { value: null, source: 'unset' }
+    const v = cur.config[entry.field]
+    return v ? { value: v, source: 'this machine' } : { value: null, source: 'unset' }
   }
   if (entry.resolve) return entry.resolve(ctx)
   return { value: null, source: 'cannot tell', why: 'no reader for this setting' }

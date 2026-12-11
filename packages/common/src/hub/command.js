@@ -22,7 +22,8 @@ const { hubStateDir, readHubSettings, ensureHubSettings, rotateHubToken, hubTier
 const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
   'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n' +
-  '       skitterspec hub tailnet <on|off|status> [--https-port <n>]   (a person runs this; it changes Tailscale)\n'
+  '       skitterspec hub tailnet <on|off|status> [--https-port <n>]   (a person runs this; it changes Tailscale)\n' +
+  '       skitterspec hub relay status [--json]\n'
 
 function procFor(stateDir, env = {}) {
   return {
@@ -88,6 +89,7 @@ async function startHub(stateDir, settings, procEnv = {}) {
 async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {}, resolveNames = null, resolveServe = null, tailscale = null } = {}) {
   const { sub, extra, flags } = parseArgs(args)
   const say = (s) => out.write(s)
+  if (sub === 'relay') return relayCommand(extra[0] || null, flags, { say, env, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (sub === 'tailnet') return tailnetCommand(extra[0] || null, flags, { say, env, tailscale, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {
     say(USAGE)
@@ -305,4 +307,61 @@ async function tailnetCommand(verb, flags, { say, tailscale, stateDir }) {
   return 1
 }
 
-module.exports = { hubCommand, tailnetCommand, parseArgs, USAGE }
+/**
+ * `hub relay status` (feat-hosted-hub-relay-reach-the): what this machine is
+ * set to send, and what the running hub last managed to. Reads only.
+ *
+ * THE SECRET'S VALUE IS NEVER PRINTED. The variable is named, and whether it
+ * is set is said only for the hub's own last start (its status file): this
+ * shell's environment is not the daemon's, so reading it here would answer a
+ * different question.
+ */
+function relayCommand(verb, flags, { say, stateDir }) {
+  if (verb !== 'status') {
+    say(USAGE)
+    return verb ? 1 : 0
+  }
+  const { readRelayConfig } = require('./relay-config.js')
+  const { readRelayStatus } = require('./relay-client.js')
+  const read = readRelayConfig(stateDir)
+  const st = readRelayStatus(stateDir)
+  const running = Boolean(runningPid(stateDir))
+  const s = st.status || {}
+  const view = {
+    configured: Boolean(read.config && read.config.url),
+    url: read.config ? read.config.url : null,
+    secretEnv: read.config ? read.config.secretEnv : null,
+    file: read.file,
+    corrupt: read.corrupt ? read.why : null,
+    hubRunning: running,
+    state: st.present ? (st.status ? s.state || null : null) : null,
+    lastPushAt: s.lastPushAt || null,
+    lastError: s.lastError || null,
+    projects: Array.isArray(s.projects) ? s.projects : [],
+    statusUnreadable: st.present && !st.status ? st.why : null,
+  }
+  if (flags.json) {
+    say(`${JSON.stringify(view, null, 2)}\n`)
+    return read.corrupt ? 1 : 0
+  }
+  if (read.corrupt) {
+    say(`skitterspec hub relay: ${read.file} cannot be read (${read.why})\n`)
+    return 1
+  }
+  if (!view.configured) {
+    say(`skitterspec hub relay: not configured — set relay.url with /spec-settings (writes ${read.file})\n`)
+    return 0
+  }
+  const lines = [`skitterspec hub relay: ${view.url}`, `  secret:    from $${view.secretEnv} (its value is never shown)`]
+  if (!running) lines.push('  hub:       not running — skitterspec hub start')
+  if (view.statusUnreadable) lines.push(`  state:     cannot tell (${view.statusUnreadable})`)
+  else if (!view.state) lines.push('  state:     cannot tell — the hub has not reported since it was configured; restart it to pick the relay up')
+  else lines.push(`  state:     ${view.state}`)
+  lines.push(`  last push: ${view.lastPushAt || 'never'}`)
+  if (view.lastError) lines.push(`  error:     ${view.lastError}`)
+  lines.push(`  projects:  ${view.projects.length ? view.projects.join(', ') : view.state === 'ok' ? 'none opted in (hub.relay: true in a project\'s env.config.json)' : 'cannot tell'}`)
+  say(`${lines.join('\n')}\n`)
+  return 0
+}
+
+module.exports = { hubCommand, tailnetCommand, relayCommand, parseArgs, USAGE }
