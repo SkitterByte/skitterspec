@@ -164,3 +164,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-09 — Follow-up surfaced: the hub's own question form (specs with
   no turn) gives no sign a tap was taken, and a repeat tap's refusal hides
   the success. Being specced on its own.
+- 2026-12-11 — Completed; all phases done, tests green. Deferred as
+  follow-ups: a design pass on the turn in the hub on a phone, and a
+  posted turn reading as needing you while the tree is dirty.
