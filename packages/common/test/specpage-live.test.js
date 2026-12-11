@@ -50,6 +50,12 @@ class Node {
   hasAttribute(k) {
     return k in this.attrs
   }
+  removeAttribute(k) {
+    delete this.attrs[k]
+  }
+  get attributes() {
+    return Object.entries(this.attrs).map(([name, value]) => ({ name, value }))
+  }
   set className(v) {
     this.attrs.class = v
   }
@@ -111,6 +117,7 @@ function matcher(sel) {
   let m
   if ((m = /^\[([\w-]+)="([^"]*)"\]$/.exec(sel))) return (n) => n.getAttribute(m[1]) === m[2]
   if ((m = /^\[([\w-]+)\]$/.exec(sel))) return (n) => n.hasAttribute(m[1])
+  if ((m = /^\.([\w-]+)$/.exec(sel))) return (n) => (n.getAttribute('class') || '').split(' ').includes(m[1])
   return (n) => n.tagName === sel.toUpperCase()
 }
 
@@ -252,6 +259,111 @@ test('the hub asks for each section as a fragment, with the page query', async (
   await flush()
   assert.deepStrictEqual(r.fetched, ['./_fragment/main?view=agents'])
   assert.strictEqual(body.querySelector('[data-live="main"]').getAttribute('x'), '1')
+})
+
+// bug-hub-fold-collapses: a fold the reader opened (or closed) is theirs.
+// The server draws Now's In progress closed; an event used to swap the
+// whole section back to that, and since the opened fold never matched the
+// fresh copy, every event redrew the page.
+const fold = (key, open, ...rows) => el('details', { 'data-fold': key, ...(open ? { open: '' } : {}) }, el('summary', {}), ...rows)
+
+test('a fold the reader opened stays open, and an unchanged section is not redrawn', async () => {
+  const opened = fold('inProgress', true, el('a', { href: '?row=1' }))
+  const main = el('main', { 'data-live': 'main' }, opened)
+  const script = el('script', { 'data-events': './_events', 'data-fragment': './_fragment/' })
+  const fresh = el('main', { 'data-live': 'main' }, fold('inProgress', false, el('a', { href: '?row=1' })))
+  const r = run({ body: el('body', {}, main), script, href: 'http://h/tok/', pages: { './_fragment/main': el('body', {}, fresh) } })
+  r.streams[0].handlers.roster()
+  await flush()
+  await flush()
+  assert.strictEqual(r.document.body.querySelector('[data-live="main"]'), main, 'nothing changed but the fold, so nothing is swapped')
+  assert.ok(opened.hasAttribute('open'))
+})
+
+test('a section that did change is swapped, keeping each fold as the reader left it', async () => {
+  const main = el('main', { 'data-live': 'main' }, fold('inProgress', true), fold('needsYou', false))
+  const script = el('script', { 'data-events': './_events', 'data-fragment': './_fragment/' })
+  const fresh = el('main', { 'data-live': 'main' }, fold('inProgress', false, el('a', { href: '?row=2' })), fold('needsYou', true), fold('parked', false))
+  const r = run({ body: el('body', {}, main), script, href: 'http://h/tok/', pages: { './_fragment/main': el('body', {}, fresh) } })
+  r.streams[0].handlers.specs()
+  await flush()
+  await flush()
+  const now = r.document.body.querySelector('[data-live="main"]')
+  assert.notStrictEqual(now, main)
+  const open = Object.fromEntries(now.querySelectorAll('details').map((d) => [d.getAttribute('data-fold'), d.hasAttribute('open')]))
+  assert.deepStrictEqual(open, { inProgress: true, needsYou: false, parked: false }, 'a fold new to the page keeps the server\'s state')
+  assert.ok(now.querySelector('a'), 'the new row arrived')
+})
+
+test('a framed page is not reloaded when only the list beside it changed', async () => {
+  const frame = el('iframe', { class: 'pv', src: './p/feat-x/', 'data-fit': '', style: 'height:2400px' })
+  const row = el('a', { href: '?row=1', class: 'r' })
+  const item = el('section', { class: 'rd', id: 'item' }, el('h2'), frame)
+  const main = el('main', { 'data-live': 'main', class: 'app open' }, el('div', { class: 'nl' }, row), item)
+  const script = el('script', { 'data-events': './_events', 'data-fragment': './_fragment/' })
+  const fresh = el('main', { 'data-live': 'main', class: 'app open' }, el('div', { class: 'nl' }, row.clone(), el('a', { href: '?row=2', class: 'r' })), el('section', { class: 'rd', id: 'item' }, el('h2', { x: '1' }), el('iframe', { class: 'pv', src: './p/feat-x/', 'data-fit': '' })))
+  const r = run({ body: el('body', {}, main), script, href: 'http://h/tok/', pages: { './_fragment/main': el('body', {}, fresh) } })
+  r.streams[0].handlers.roster()
+  await flush()
+  await flush()
+  assert.strictEqual(r.document.body.querySelector('iframe'), frame, 'the same frame, never reloaded')
+  assert.strictEqual(frame.getAttribute('style'), 'height:2400px', 'with the height it was fitted to')
+  assert.strictEqual(r.document.body.querySelectorAll('a').length, 2, 'the new row arrived')
+  assert.strictEqual(r.document.body.querySelector('h2').getAttribute('x'), '1', 'and the heading beside the frame updated')
+})
+
+test('a frame showing another page is replaced', async () => {
+  const frame = el('iframe', { src: './p/feat-x/' })
+  const main = el('main', { 'data-live': 'main' }, el('section', {}, frame))
+  const fresh = el('main', { 'data-live': 'main' }, el('section', {}, el('iframe', { src: './p/feat-y/' })))
+  const r = run({ body: el('body', {}, main), script: el('script', { 'data-events': './_events', 'data-fragment': './_fragment/' }), href: 'http://h/tok/', pages: { './_fragment/main': el('body', {}, fresh) } })
+  r.streams[0].handlers.roster()
+  await flush()
+  await flush()
+  assert.strictEqual(r.document.body.querySelector('iframe').getAttribute('src'), './p/feat-y/')
+})
+
+test('a frame swapped in after the page loaded is still fitted to its page', () => {
+  const { FIT_JS } = require('../src/hub/page.js')
+  let onLoad = null
+  const document = { addEventListener: (t, f, capture) => t === 'load' && capture && (onLoad = f), querySelectorAll: () => [] }
+  vm.runInNewContext(FIT_JS, { document, window: {} })
+  const frame = el('iframe', { 'data-fit': '' })
+  frame.style = {}
+  frame.offsetHeight = 300
+  frame.contentDocument = { documentElement: { scrollHeight: 2400 }, body: {} }
+  onLoad({ target: frame })
+  assert.strictEqual(frame.style.height, '2400px')
+})
+
+test('the in-flight poll keeps the reader\'s folds, and reads the list afresh each time', async () => {
+  const { POLL_JS } = require('../src/hub/page.js')
+  const opened = fold('inProgress', true)
+  const list = el('div', { class: 'nl' }, opened)
+  const body = el('body', {}, el('main', { 'data-live': 'main' }, list))
+  const document = documentOf(body)
+  document.importNode = (n) => n.clone()
+  const fresh = el('body', { 'data-inflight': '' }, el('div', { class: 'nl' }, fold('inProgress', false), el('a', { href: '?row=3' })))
+  let tick = null
+  const fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve('page') })
+  class DOMParser {
+    parseFromString() {
+      return documentOf(fresh.clone())
+    }
+  }
+  vm.runInNewContext(POLL_JS, { document, window: { fetch, DOMParser }, location: { href: 'http://h/tok/' }, fetch, DOMParser, setInterval: (f) => ((tick = f), 1), clearInterval: () => {} })
+  tick()
+  await flush()
+  await flush()
+  const now = body.querySelector('.nl')
+  assert.notStrictEqual(now, list, 'the list changed, so it is swapped')
+  assert.ok(now.querySelector('details').hasAttribute('open'), 'the opened fold stays open')
+  const again = el('div', { class: 'nl' }, fold('inProgress', true))
+  now.parentNode.replaceChild(again, now)
+  tick()
+  await flush()
+  await flush()
+  assert.notStrictEqual(body.querySelector('.nl'), again, 'a list the live client replaced is still the one updated')
 })
 
 // ── the pages ──────────────────────────────────────────────────────────────

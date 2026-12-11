@@ -15,6 +15,11 @@
  *   `data-live-merge="<attr>"` instead gains the children it lacks, matched
  *   by that attribute and put before its `[data-live-anchor]`: a new question
  *   arrives beside the half-typed answer to the last one.
+ * - A FOLD IS THE READER'S. Each `<details>` keeps the open or closed state
+ *   the reader left it in (matched by `data-fold`, else its summary's text
+ *   without numbers), and is carried onto the fresh copy before the two are
+ *   compared, so a fold opened by hand neither collapses nor makes every
+ *   event redraw the section (bug-hub-fold-collapses).
  * - A STALE VIEW IS LABELLED. When the stream drops, a banner says
  *   "Reconnecting" and when the page last heard anything, and the sections
  *   are re-read every 10s until the stream is back. Without script the page
@@ -72,9 +77,51 @@ const LIVE_JS = `(function () {
     var label = fresh.querySelector('[data-live-anchor]')
     if (label && anchor.querySelector('button') && label.querySelector('button')) anchor.querySelector('button').textContent = label.querySelector('button').textContent
   }
+  function foldKey(d) {
+    var k = d.getAttribute('data-fold')
+    if (k) return k
+    var s = d.querySelector('summary')
+    return s ? 'summary:' + (s.textContent || '').replace(/\\d+/g, '').trim() : null
+  }
+  function keepFolds(cur, fresh) {
+    var mine = {}, have = cur.querySelectorAll('details')
+    for (var i = 0; i < have.length; i++) { var k = foldKey(have[i]); if (k) mine[k] = have[i].hasAttribute('open') }
+    var got = fresh.querySelectorAll('details')
+    for (var j = 0; j < got.length; j++) {
+      var key = foldKey(got[j])
+      if (!key || !(key in mine)) continue
+      if (mine[key]) got[j].setAttribute('open', '')
+      else got[j].removeAttribute('open')
+    }
+  }
   function swap(cur, fresh) {
-    if (!fresh || cur.outerHTML === fresh.outerHTML) return
+    if (!fresh) return
+    keepFolds(cur, fresh)
+    if (cur.outerHTML === fresh.outerHTML) return
     if (busy(cur)) return merge(cur, fresh)
+    patch(cur, fresh)
+  }
+  function syncAttrs(cur, fresh) {
+    var i, a = fresh.attributes, b = cur.attributes, gone = []
+    for (i = 0; i < a.length; i++) if (cur.getAttribute(a[i].name) !== a[i].value) cur.setAttribute(a[i].name, a[i].value)
+    for (i = 0; i < b.length; i++) if (!fresh.hasAttribute(b[i].name)) gone.push(b[i].name)
+    for (i = 0; i < gone.length; i++) cur.removeAttribute(gone[i])
+  }
+  // A frame is never redrawn for nothing: a new one reloads, flashes, and
+  // loses the height the page fitted it to. So a section holding a frame is
+  // patched child by child, and a frame still showing the same address is
+  // left exactly as it is. WHAT THIS MISSES: text sitting directly in an
+  // element beside a frame, with no element of its own, is not compared.
+  function patch(cur, fresh) {
+    if (cur.outerHTML === fresh.outerHTML) return
+    if (cur.tagName === 'IFRAME' && fresh.tagName === 'IFRAME' && cur.getAttribute('src') === fresh.getAttribute('src')) return
+    var mine = cur.children, theirs = fresh.children
+    if (cur.tagName === fresh.tagName && cur.querySelector('iframe') && mine.length === theirs.length) {
+      var pairs = []
+      for (var i = 0; i < mine.length; i++) pairs.push([mine[i], theirs[i]])
+      for (var j = 0; j < pairs.length; j++) patch(pairs[j][0], pairs[j][1])
+      return syncAttrs(cur, fresh)
+    }
     cur.parentNode.replaceChild(document.importNode(fresh, true), cur)
   }
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html') }

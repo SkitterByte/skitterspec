@@ -290,7 +290,7 @@ const HEADING = Object.freeze({ needsYou: 'Needs you', running: 'Running', inPro
 function foldHtml(key, rows, { open = true, card = (r) => cardHtml(r, { href: cardHref(r) }) } = {}) {
   if (!rows.length) return ''
   return (
-    `<details${open ? ' open' : ''}><summary><span class="dot ${DOT[key]}" style="width:8px;height:8px"></span>${esc(HEADING[key])}<span class="mu">${rows.length}</span>${svg('fold')}</summary>` +
+    `<details data-fold="${esc(key)}"${open ? ' open' : ''}><summary><span class="dot ${DOT[key]}" style="width:8px;height:8px"></span>${esc(HEADING[key])}<span class="mu">${rows.length}</span>${svg('fold')}</summary>` +
     `<div class="stack g8">${rows.map(card).join('')}</div></details>`
   )
 }
@@ -496,8 +496,12 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
  * and its document can be read. WHAT WOULD FOOL THIS: a page the browser
  * will not let us read (a cross-origin redirect). Then nothing is changed
  * and the frame keeps its own scroll, which is how it was before.
+ * It listens on the document, not on each frame, and Now always carries it:
+ * a frame the live client swaps in later is fitted too. A frame it missed
+ * sits at its CSS height with scrolling off, so its foot cannot be reached
+ * (bug-hub-fold-collapses).
  */
-const FIT_JS = `document.querySelectorAll('iframe[data-fit]').forEach(function(f){function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}f.addEventListener('load',function(){try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}})})`
+const FIT_JS = `document.addEventListener('load',function(e){var f=e.target;if(!f||f.tagName!=='IFRAME'||!f.hasAttribute('data-fit'))return;function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}},true)`
 
 const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
 
@@ -1033,16 +1037,29 @@ function answersInFlight(model) {
  * address every few seconds and swap in Now's list where it changed, leaving
  * the opened item, and anything typed into it, alone. It stops once the list
  * it read has nothing in flight. Dependency-free; with script off the page
- * is as current as its last load, as before.
+ * is as current as its last load, as before. Each fold keeps the state the
+ * reader left it in, and the list is found afresh on every read, since the
+ * live client may have replaced it (bug-hub-fold-collapses).
  */
 const POLL_JS = `(function () {
-  var list = document.querySelector('.nl'); if (!list || !window.fetch || !window.DOMParser) return
+  if (!document.querySelector('.nl') || !window.fetch || !window.DOMParser) return
+  function foldKey(d) {
+    var k = d.getAttribute('data-fold')
+    if (k) return k
+    var s = d.querySelector('summary')
+    return s ? 'summary:' + (s.textContent || '').replace(/\\d+/g, '').trim() : null
+  }
   var timer = setInterval(function () {
     fetch(location.href, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null }).then(function (html) {
       if (!html) return
       var doc = new DOMParser().parseFromString(html, 'text/html')
-      var fresh = doc.querySelector('.nl')
-      if (fresh && fresh.innerHTML !== list.innerHTML) list.innerHTML = fresh.innerHTML
+      var list = document.querySelector('.nl'), fresh = doc.querySelector('.nl')
+      if (list && fresh) {
+        var mine = {}, have = list.querySelectorAll('details'), got = fresh.querySelectorAll('details'), i, k
+        for (i = 0; i < have.length; i++) { k = foldKey(have[i]); if (k) mine[k] = have[i].hasAttribute('open') }
+        for (i = 0; i < got.length; i++) { k = foldKey(got[i]); if (k && k in mine) { if (mine[k]) got[i].setAttribute('open', ''); else got[i].removeAttribute('open') } }
+        if (fresh.outerHTML !== list.outerHTML) list.parentNode.replaceChild(document.importNode(fresh, true), list)
+      }
       if (!doc.body.hasAttribute('data-inflight')) clearInterval(timer)
     }, function () {})
   }, 5000)
@@ -1096,7 +1113,7 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine, phone })}${shape.body}</main>
-${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}${place === 'now' && answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
+${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${place === 'now' || shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}${place === 'now' && answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
 ${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
 </html>
@@ -1107,6 +1124,7 @@ module.exports = {
   phoneHtml,
   turnCard,
   answersInFlight,
+  POLL_JS,
   FIT_JS,
   ideasHtml,
   limitsHtml,

@@ -105,6 +105,6 @@ test('Now lists In progress below Running, folded', () => {
     agents: [],
   }
   const html = renderHubPage(model, { now: NOW })
-  assert.match(html, /<details open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
-  assert.match(html, /<details><summary><span class="dot "[^>]*><\/span>In progress<span class="mu">1<\/span>/)
+  assert.match(html, /<details data-fold="[^"]+" open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
+  assert.match(html, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>In progress<span class="mu">1<\/span>/)
 })

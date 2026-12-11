@@ -204,8 +204,8 @@ test('every value is escaped', () => {
 
 test('the four places are links in a sidebar and a bottom bar, with no script but Copy\'s and the live client', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
-  const { COPY_JS } = require('../src/hub/page.js')
-  assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS], 'one script, and it is Copy\'s')
+  const { COPY_JS, FIT_JS } = require('../src/hub/page.js')
+  assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS, FIT_JS], 'Copy\'s, and the frame fitter Now always carries (bug-hub-fold-collapses)')
   const parked = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW })
   assert.deepStrictEqual(parked.match(/<script[^>]*>/gi), ['<script data-events="./_events" data-fragment="./_fragment/">'], 'a page with no command carries only the live client')
   assert.match(html, /<body class="hub c">/)
@@ -225,8 +225,8 @@ test('the four places are links in a sidebar and a bottom bar, with no script bu
 test('Now: Needs you then Running, each a group that folds without script', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
   const list = /<div class="nl"[^>]*>(.*?)<section class="rd"/s.exec(html)[1]
-  assert.match(list, /<details open><summary><span class="dot needs"[^>]*><\/span>Needs you<span class="mu">2<\/span>/)
-  assert.match(list, /<details open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
+  assert.match(list, /<details data-fold="[^"]+" open><summary><span class="dot needs"[^>]*><\/span>Needs you<span class="mu">2<\/span>/)
+  assert.match(list, /<details data-fold="[^"]+" open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
   assert.ok(list.indexOf('Needs you') < list.indexOf('Running'))
   assert.doesNotMatch(list, /feat-parked|feat-backlog|bug-fixed/, 'Now lists only what needs you and what is running')
   assert.match(list, /<span class="ss"><b>Review<\/b>Phase 1 of 3 is built and waits for your verdict\.<\/span>/)
@@ -357,8 +357,8 @@ test('a project\'s board: six columns on a wide screen, groups that fold on a ph
   assert.deepStrictEqual(heads, [['Backlog', 1], ['Parked', 1], ['In progress', 0], ['Running', 0], ['Needs you', 1], ['Done today', 1]])
   assert.doesNotMatch(wide, /feat-due|feat-build/, 'only this project\'s rows')
   const narrow = /<div class="secs only-narrow"[^>]*>(.*)<\/div><\/section>/s.exec(html)[1]
-  assert.match(narrow, /<details open><summary>.*Needs you/s)
-  assert.match(narrow, /<details><summary><span class="dot "[^>]*><\/span>Backlog/, 'the backlog stays closed')
+  assert.match(narrow, /<details data-fold="[^"]+" open><summary>.*Needs you/s)
+  assert.match(narrow, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>Backlog/, 'the backlog stays closed')
   assert.match(html, /<title>\(2\) alpha<\/title>/)
 })
 
