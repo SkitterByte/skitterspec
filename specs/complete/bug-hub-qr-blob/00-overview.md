@@ -59,3 +59,4 @@ Red:
 
 - 2026-12-11 — Bug reproduced; failing test added (red).
 - 2026-12-11 — Fixed: the QR's shapes name `stroke="none"`; test green.
+- 2026-12-11 — Completed; fix done, tests green.
