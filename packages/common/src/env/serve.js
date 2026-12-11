@@ -644,6 +644,16 @@ function receiveStep(spec, dir, body) {
  * read gets wrong. Never fatal: anything it cannot read draws nothing, and
  * the page is the page it always was.
  */
+/**
+ * The name the reader used to reach this server, from the Host header, so a
+ * link to the hub points at the same door. Anything that is not a plain host
+ * name or IPv4 address is loopback: the value ends up inside a URL.
+ */
+function requestHost(req) {
+  const raw = String((req.headers && req.headers.host) || '').replace(/:\d+$/, '')
+  return /^[A-Za-z0-9.-]{1,253}$/.test(raw) ? raw : '127.0.0.1'
+}
+
 function specUsageFor(config, spec, now = new Date()) {
   try {
     const { hubStateDir } = require('../hub/server.js')
@@ -659,12 +669,65 @@ function specUsageFor(config, spec, now = new Date()) {
 }
 
 /**
+ * The agent on a spec, for its page's agent line (feat-agent-feed): the
+ * freshest session that is not gone and is bound to this spec in this
+ * project, or stands in its worktree. `{ name }`, null for none, or
+ * undefined where nothing can be said.
+ *
+ * WHAT WOULD FOOL THIS: a session with no name yet (the first beat before
+ * it is numbered) has no page to link to, so it is passed over. A spec whose
+ * only session is unnamed reads "No agent" for those few seconds, never a
+ * link that goes nowhere.
+ */
+function specAgentFor(dir, spec, { stateDir, now = new Date() } = {}) {
+  const { readBeats, agentOf, within } = require('../hub/agents.js')
+  const read = readBeats(stateDir)
+  if (!read.ok) return undefined
+  const same = (a, b) => typeof a === 'string' && typeof b === 'string' && path.resolve(a) === path.resolve(b)
+  // "No agent" is said only for a project whose sessions beat at all
+  // (`.claude/rules/negative-checks.md` rule 1): a project that does not run
+  // agent mode has no heartbeats, and that absence says nothing.
+  const beating = read.beats.some((b) => same(b.repo, dir) || within(b.cwd, dir) || (spec.worktreePath && within(b.cwd, spec.worktreePath)))
+  if (!beating) return undefined
+  const hits = read.beats
+    .map((b) => ({ b, a: agentOf(b, now) }))
+    .filter(({ b, a }) => a && a.state !== 'gone' && a.name)
+    .filter(({ b, a }) => (b.spec === spec.folder && (!b.repo || same(b.repo, dir))) || (spec.worktreePath && within(a.cwd, spec.worktreePath)))
+    .sort((x, y) => x.a.ageMs - y.a.ageMs)
+  return hits.length ? { name: hits[0].a.name } : null
+}
+
+/**
+ * The agent line's HTML: the agent, and the address of its page on the hub,
+ * at the same host the reader used. Never fatal: anything it cannot read
+ * draws nothing, and the page is the page it always was.
+ */
+function specAgentLinkFor(dir, config, spec, { host = null } = {}) {
+  try {
+    const { hubStateDir, readHubSettings } = require('../hub/server.js')
+    const { projectName } = require('./project.js')
+    const { agentLinkHtml } = require('./specpage.js')
+    const stateDir = hubStateDir()
+    const agent = specAgentFor(dir, spec, { stateDir })
+    let href = null
+    const hub = readHubSettings(stateDir)
+    if (agent && hub.settings && host) {
+      const project = projectName(config) || path.basename(dir)
+      href = `http://${host}:${hub.settings.port}/${hub.settings.token}/agent/${encodeURIComponent(project)}/${encodeURIComponent(agent.name)}`
+    }
+    return agentLinkHtml(agent, href)
+  } catch {
+    return ''
+  }
+}
+
+/**
  * The spec page for one request: the tab asked for, or the first that needs
  * the reader (feat-spec-page-questions). Review is the diff page with the tab
  * strip on top; the other tabs are their own small pages. Every response sets
  * the cookie "Since you were here" counts from, after reading the old one.
  */
-function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, doc = null, cookie = '', error = null } = {}) {
+function specPageFor(dir, config, spec, { branch = false, tab = null, step = null, doc = null, cookie = '', error = null, host = null } = {}) {
   if (!spec) return null
   const ask = require('./ask.js')
   const page = require('./specpage.js')
@@ -680,7 +743,7 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   const now = new Date()
   const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
 
-  const usage = specUsageFor(config, spec, now)
+  const usage = specAgentLinkFor(dir, config, spec, { host }) + specUsageFor(config, spec, now)
   if (chosen === 'review') {
     const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: page.reviewTabsHtml({ openQuestions, openSteps }) + usage })
     return r && r.html ? { ...r, cookie: seen } : r
@@ -1363,7 +1426,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     try {
       if (route.kind === 'index') return send(200, renderIndex(resolveEntries(), { token, epics: resolveEpics(), project }))
-      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, doc: route.doc || null, error: recall(route.err), cookie: req.headers.cookie || '' })
+      const out = render(route.spec, { branch: route.branch, tab: route.tab, step: route.step || null, doc: route.doc || null, error: recall(route.err), cookie: req.headers.cookie || '', host: requestHost(req) })
       if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
       if (out.error) return send(409, out.error, 'text/plain; charset=utf-8')
       return send(200, out.html, undefined, out.cookie ? { 'set-cookie': out.cookie } : {})
@@ -1702,6 +1765,9 @@ module.exports = {
   receivePass,
   receiveAnswer,
   answersFromForm,
+  specAgentFor,
+  specAgentLinkFor,
+  requestHost,
   specPageFor,
   receiveStep,
   turnRefusal,

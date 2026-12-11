@@ -27,6 +27,7 @@
 
 const { esc, sinceWords, commandHtml, resumeLine } = require('./page.js')
 const { ageWords } = require('./agents.js')
+const { liveScript } = require('../live.js')
 
 const STATE_WORD = Object.freeze({ working: 'Working', waiting: 'Waiting', gone: 'Gone' })
 const STATE_CHIP = Object.freeze({ working: 'run', waiting: 'needs', gone: '' })
@@ -152,7 +153,7 @@ function needsHtml(needs, { action, diffHref, passId, now }) {
       const body =
         n.kind === 'question' ? questionNeedHtml(n, action) : n.kind === 'review' ? reviewNeedHtml(n, { action, diffHref, passId }) : stepNeedHtml(n, action)
       const head = n.kind === 'question' ? '' : `<div class="line">${SINCE(n, now)}</div>`
-      return `<section class="need stack g16" data-live="need:${esc(n.id)}" data-need="${esc(n.kind)}">${head}${body}</section>`
+      return `<section class="need stack g16" data-live="need:${esc(n.id)}" data-need="${esc(n.kind)}" data-need-id="${esc(n.id)}">${head}${body}</section>`
     })
     .join('')
 }
@@ -255,7 +256,12 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     if (needs && needs.ok && needs.unreadable && needs.unreadable.length) {
       body.push(`<p class="state fail">Cannot tell: the ${esc(needs.unreadable.join(', '))} could not be read, so what they hold is not shown.</p>`)
     }
-    parts.push(`<main class="stack g16 pad" data-live="agent-body">${body.join('')}</main>`)
+    // LIVE (phase 2): the live client re-reads this page on every event and
+    // swaps each \`data-live\` section that changed. The body is one section,
+    // so a switch between working, needs and gone arrives whole; while a box
+    // in it is being typed in, it is left alone and a new need is added
+    // before the anchor instead (\`data-live-merge\`), never over the typing.
+    parts.push(`<main class="stack g16 pad" data-live="agent-body" data-live-merge="data-need-id">${body.join('')}<span data-live-anchor></span></main>`)
   }
   const title = agent ? `${agent.name}${agent.spec ? ` · ${agent.spec}` : ''}` : name
   return `<!doctype html>
@@ -270,6 +276,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
 <p class="small pad"><a href="${esc(hubHref)}?view=agents">← Agents</a></p>
 ${parts.join('\n')}
 <script>${AGENT_COPY_JS}</script>
+${liveScript({ events: `${hubHref}_events` })}
 </body>
 </html>
 `

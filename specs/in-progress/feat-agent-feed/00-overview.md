@@ -111,7 +111,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Agent page: header, working, needs inline | ✅ | [01-agent-page.md](01-agent-page.md) |
-| 2 | Cross links and live wiring | ⬜ | [02-links-and-live.md](02-links-and-live.md) |
+| 2 | Cross links and live wiring | 🔄 | [02-links-and-live.md](02-links-and-live.md) |
 
 ## Open questions
 
@@ -136,3 +136,31 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   forwards each as JSON to the project's answer, step or verdict route and
   shows the project's own answer. A direct post through `/p/` would have
   redirected to the spec page's tabs and lost the error text.
+- 2026-12-11 — The spec page's agent line links to the hub by its full
+  address (the reader's host, the hub's port and token), since the spec page
+  is served by the project's own server and cannot reach the hub relatively.
+  It says nothing in a project whose sessions write no heartbeat.
+- 2026-12-11 — Agent mode turned on for skitterspec in this spec
+  (`session.title: "agent"`, heartbeat hooks registered by `update`): no
+  project on this machine wrote heartbeats, so no session had an agent page
+  and the manual check could not run. Decided by the operator.
+- 2026-12-11 — Manual steps rewritten as one action each, with every command
+  in a script block. The first version named no command or address, and its
+  two-line `Result:` was cut to its first line on the Steps tab.
+- 2026-12-11 — Follow-up surfaced: a `Result:` line wrapped over two lines
+  is cut to its first line on the Steps tab; not in scope here.
+- 2026-12-11 — Follow-up surfaced: the project host kept running from the
+  `hub-live-updates` worktree after it was removed, so its engine calls
+  could not run; not in scope here.
+- 2026-12-11 — The manual steps need agent mode on main: the title hook
+  numbers a session from the primary checkout's config, so a worktree-only
+  `session.title: "agent"` beats with no name. Phase 2 is landed before its
+  steps run. The bind step uses the worktree's CLI: `skitterspec` on PATH
+  is the vm-bridge shim, which has no `agent` verb.
+- 2026-12-11 — Manual steps gained pairing (a press from the tailnet needs a
+  paired device) and a foreground wait that Claude Code allows in place of
+  `sleep 60`, which it blocks.
+- 2026-12-11 — The spec page's Steps and Spec tabs get the same Copy
+  fallback as the agent page: shown on every tier, a selection and
+  `execCommand('copy')` where the clipboard is withheld. Raised on this
+  spec's own Steps tab over the tailnet.

@@ -478,15 +478,36 @@ function stepsPane(guide, store, { action, focus = null, error = null, corrupt =
 const COPY_SCRIPT = `<script>
 (function () {
   var clip = navigator.clipboard && window.isSecureContext
-  if (clip) {
-    document.querySelectorAll('[data-copy]').forEach(function (b) {
-      b.hidden = false
-      b.addEventListener('click', function () {
-        var pre = b.closest('.ex-h').nextElementSibling
-        navigator.clipboard.writeText(pre ? pre.textContent : '').then(function () { b.textContent = 'Copied' }, function () { b.textContent = 'Copy failed' })
-      })
-    })
+  // COPY ON EVERY TIER (feat-agent-feed): plain http on the LAN or the
+  // tailnet withholds navigator.clipboard, so a selection and
+  // execCommand('copy') is the common path. A copy that fails leaves the
+  // script selected and says so; it never says Copied.
+  function select(pre) {
+    var range = document.createRange(); range.selectNodeContents(pre)
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range)
   }
+  function legacy(text) {
+    var t = document.createElement('textarea')
+    t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'
+    document.body.appendChild(t); t.select()
+    var ok = false
+    try { ok = document.execCommand('copy') } catch (e) { ok = false }
+    document.body.removeChild(t)
+    return ok
+  }
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.hidden = false
+    var label = b.textContent
+    b.addEventListener('click', function () {
+      var pre = b.closest('.ex-h').nextElementSibling
+      if (!pre) return
+      var text = pre.textContent
+      var said = function (word) { b.textContent = word; setTimeout(function () { b.textContent = label }, 2500) }
+      var fallback = function () { if (legacy(text)) said('Copied'); else { select(pre); said('Copy failed \\u2014 selected, copy it by hand') } }
+      if (clip) navigator.clipboard.writeText(text).then(function () { said('Copied') }, fallback)
+      else fallback()
+    })
+  })
   if (clip && navigator.clipboard.readText) {
     document.querySelectorAll('[data-paste]').forEach(function (b) {
       b.hidden = false
@@ -785,6 +806,24 @@ function specCss() {
 }
 
 /**
+ * The spec page's agent line (feat-agent-feed decision 4): "Agent: SKS 2 →"
+ * linking to the agent's page on the hub, or "No agent". `agent` is
+ * `{ name }`, null for no agent on the spec, or undefined where nothing can
+ * be said (no heartbeats read), which draws nothing at all. Without an `href`
+ * (the hub's settings could not be read) the name is drawn without a link.
+ * Pure.
+ */
+function agentLinkHtml(agent, href = null) {
+  if (agent === undefined) return ''
+  const body = !agent
+    ? '<span class="small muted">No agent</span>'
+    : href
+      ? `<a class="small" href="${esc(href)}" data-agent-link>Agent: ${esc(agent.name)} \u2192</a>`
+      : `<span class="small">Agent: ${esc(agent.name)}</span>`
+  return `<p class="spec-agent" data-live="spec-agent" style="padding:4px 16px;margin:0">${body}</p>`
+}
+
+/**
  * A whole tab page: Questions, Summary or History. Pure but for the stylesheet,
  * which is read once.
  */
@@ -843,6 +882,7 @@ module.exports = {
   // The renderers the agent page reuses (feat-agent-feed), so a question
   // and a step read there exactly as they do on this page's tabs.
   openQuestionHtml,
+  agentLinkHtml,
   stepScreen,
   proofScreen,
   problemForm,
