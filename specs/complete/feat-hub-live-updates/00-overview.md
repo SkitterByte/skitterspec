@@ -113,3 +113,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   it is not swapped. On the hub that section is the whole `main`.
 - 2026-12-11 — Phase 2's phone check moved from the hub's Agents view to the spec page. Agent mode is off in this project (`session.title` is `true`), so no session writes a heartbeat and the Agents view has nothing to update. The spec page uses the same live client.
 - 2026-12-11 — `spec-env review serve` always starts the repo's installed daemon (`node_modules/@skitterbyte/skitterspec`), not the code it was run from, so the phone check runs the branch's `serve.js` directly. It writes the server's pid to the usual pidfile, so `serve --stop` still stops it.
+- 2026-12-11 — Completed; all phases done, tests green.
