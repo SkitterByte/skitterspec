@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spec thread: verdict with the changes open</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#121316}
+a{color:#7fb0ff}a:hover{color:#a9c9ff}
+button{font:inherit;cursor:pointer}
+textarea{font:inherit}
+textarea::placeholder{color:#969bab}
+</style>
+</helmet>
+<div style="min-height: 960px; display: flex; flex-wrap: wrap; background: #121316; color: #e4e6ea; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 20px">
+
+  <nav aria-label="Places" style="flex: 0 0 200px; box-sizing: border-box; background: #1a1c21; border-right: 1px solid #2a2c34; padding: 16px 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 2px; font-size: 13px">
+      <a href="Main.dc.html" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; background: #23262d; color: #e4e6ea; text-decoration: none; font-weight: 600"><span>Now</span><span style="color: #ffb27a">4</span></a>
+      <a href="#" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>Today</span><span></span></a>
+      <a href="#" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>Parked</span><span style="color: #f0cf6b">2 due</span></a>
+      <a href="#" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>Agents</span><span style="color: #969bab">3</span></a>
+      <div style="padding: 18px 10px 6px; color: #969bab; font-size: 12px">Projects</div>
+      <a href="#" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>ereqs</span><span style="color: #ffb27a">2</span></a>
+      <a href="#" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>skitterspec</span><span style="color: #ffb27a">2</span></a>
+      <a href="#" style="display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>skitterload</span><span style="color: #969bab">1</span></a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px; padding: 0 10px; font-size: 12px; line-height: 18px; color: #969bab">
+      <span>Usage · 5h 2% · 7d 48%</span>
+      <a href="#" style="color: #969bab">Open on your phone</a>
+    </div>
+  </nav>
+
+  <main style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; min-height: 960px; border-right: 1px solid #2a2c34">
+    <header style="padding: 20px 24px 16px; border-bottom: 1px solid #2a2c34; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #a3aabd; background: #23262d; padding: 0 6px; border-radius: 4px">skitterspec</span>
+          <h1 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">feat-agent-inbox</h1>
+        </div>
+        <div style="font-size: 13px; color: #969bab">Phase 3 of 3 built · <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px">SKS 1</span> · waiting on you now</div>
+      </div>
+      <button type="button" aria-label="More: about this spec, start or pair an agent" style="width: 32px; height: 32px; flex: none; border-radius: 6px; background: none; border: 1px solid #2a2c34; color: #969bab; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"></circle><circle cx="8" cy="8" r="1.3"></circle><circle cx="12.5" cy="8" r="1.3"></circle></svg></button>
+    </header>
+
+    <div style="flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <button type="button" style="display: flex; align-items: center; gap: 8px; padding: 0; background: none; border: 0; color: #969bab; font-size: 13px; text-align: left">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6fd08c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"></path></svg>
+        Phases 1 and 2 committed · 5 earlier turns <span style="color: #7fb0ff">Show</span>
+      </button>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #969bab">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6fd08c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"></path></svg>
+        <span>Spec the double-press bug now? <span style="color: #e4e6ea">Spec it now</span></span>
+      </div>
+
+      <article style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #969bab"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #e4e6ea; background: #23262d; padding: 0 6px; border-radius: 4px">SKS 1</span>14:21</div>
+        <p style="margin: 0">Done: <a href="#">bug-live-swap-inflight-press</a> is its own spec now, in Backlog. Nothing in this spec changes, so phase 3 is ready as it was.</p>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px">
+          <h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">Your verdict on phase 3</h2>
+          <p style="margin: 0; color: #c3c7d1">The changes are open on the right. Commit &amp; continue also completes the spec, as every phase is done.</p>
+        </div>
+      </article>
+    </div>
+
+    <form style="margin: 0 24px 24px; border: 1px solid #7b8395; border-radius: 8px; background: #1a1c21; display: flex; flex-direction: column">
+      <label for="verdict" style="padding: 10px 12px 0; font-size: 12px; line-height: 18px; color: #969bab">Reply to <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">SKS 1</span></label>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px">
+        <sc-for list="{{ options }}" as="opt" hint-placeholder-count="3">
+          <button type="button" aria-pressed="{{ opt.pressed }}" onClick="{{ opt.pick }}" style="{{ opt.style }}">{{ opt.label }}</button>
+        </sc-for>
+      </div>
+      <textarea id="verdict" rows="2" placeholder="{{ placeholder }}" style="background: transparent; border: 0; outline: none; color: #e4e6ea; padding: 8px 12px; resize: none; font-size: 14px"></textarea>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-top: 1px solid #2a2c34">
+        <a href="Main.dc.html" aria-pressed="true" style="display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; border: 1px solid #7fb0ff; background: #1a2640; color: #7fb0ff; text-decoration: none; font-size: 13px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 2.5v6M2 5.5h6M8 12.5h6"></path></svg>
+          10 files <span style="color: #85dba0">+308</span> <span style="color: #ffa39b">−21</span>
+        </a>
+        <a href="Main.dc.html" style="padding: 6px 14px; border-radius: 6px; background: #7fb0ff; color: #0a1a33; font-weight: 600; font-size: 13px; text-decoration: none">{{ sendLabel }}</a>
+      </div>
+    </form>
+  </main>
+
+  <aside aria-label="Changes" style="flex: 1.5 1 640px; min-width: 0; display: flex; flex-direction: column; background: #121316">
+    <div style="padding: 20px 24px 14px; border-bottom: 1px solid #2a2c34; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">Changes</h2>
+        <div style="font-size: 13px; color: #969bab"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px">feat/agent-inbox</span> · uncommitted · 10 files <span style="color: #85dba0">+308</span> <span style="color: #ffa39b">−21</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <div role="tablist" aria-label="Which changes" style="display: flex; border: 1px solid #2a2c34; border-radius: 6px; overflow: hidden; font-size: 13px">
+          <button type="button" role="tab" aria-selected="true" style="padding: 5px 10px; border: 0; background: #1a2640; color: #7fb0ff">Phase 3</button>
+          <button type="button" role="tab" aria-selected="false" style="padding: 5px 10px; border: 0; border-left: 1px solid #2a2c34; background: none; color: #e4e6ea">Whole spec</button>
+        </div>
+        <a href="Main.dc.html" aria-label="Close changes" style="width: 32px; height: 32px; border-radius: 6px; border: 1px solid #2a2c34; color: #969bab; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg></a>
+      </div>
+    </div>
+
+    <button type="button" style="display: flex; align-items: center; gap: 8px; margin: 12px 24px 0; padding: 8px 12px; border: 1px solid #2a2c34; border-radius: 8px; background: #1a1c21; color: #e4e6ea; font-size: 13px; text-align: left">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6fd08c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"></path></svg>
+      Checks passed <span style="color: #969bab">· pnpm build &amp;&amp; pnpm test · 6103 passed, 2 skipped · docs verified</span>
+    </button>
+
+    <div style="flex: 1; display: flex; gap: 0; padding: 12px 24px 24px; min-height: 0">
+      <nav aria-label="Files" style="flex: 0 0 236px; display: flex; flex-direction: column; gap: 1px; font-size: 13px; padding-right: 12px; border-right: 1px solid #2a2c34">
+        <div style="font-size: 12px; color: #969bab; padding: 4px 8px">docs</div>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>hub.html</span><span style="font-size: 12px"><span style="color: #85dba0">+4</span> <span style="color: #ffa39b">−2</span></span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>reference.html</span><span style="font-size: 12px"><span style="color: #85dba0">+4</span> <span style="color: #ffa39b">−1</span></span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>runbook.html</span><span style="font-size: 12px"><span style="color: #85dba0">+2</span> <span style="color: #ffa39b">−2</span></span></a>
+        <div style="font-size: 12px; color: #969bab; padding: 10px 8px 4px">packages/common/src</div>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>host/server.js</span><span style="font-size: 12px"><span style="color: #85dba0">+63</span> <span style="color: #ffa39b">−4</span></span></a>
+        <a href="#" aria-current="true" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; background: #1a2640; color: #e4e6ea; text-decoration: none; font-weight: 600"><span>hub/agentpage.js</span><span style="font-size: 12px; font-weight: 400"><span style="color: #85dba0">+34</span> <span style="color: #ffa39b">−1</span></span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>hub/server.js</span><span style="font-size: 12px"><span style="color: #85dba0">+9</span> <span style="color: #ffa39b">−2</span></span></a>
+        <div style="font-size: 12px; color: #969bab; padding: 10px 8px 4px">packages/common/test</div>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px; color: #e4e6ea; text-decoration: none"><span>host-inbox.test.js</span><span style="font-size: 12px"><span style="color: #85dba0">+169</span></span></a>
+        <button type="button" style="margin-top: 10px; padding: 4px 8px; background: none; border: 0; color: #969bab; font-size: 12px; text-align: left">3 spec bookkeeping files</button>
+      </nav>
+
+      <section aria-label="hub/agentpage.js" style="flex: 1; min-width: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px">
+          <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">packages/common/src/hub/agentpage.js</span>
+          <span style="color: #969bab; font-size: 12px">1 of 7 · <kbd style="font-family: inherit">j</kbd>/<kbd style="font-family: inherit">k</kbd> next file</span>
+        </div>
+        <div style="border: 1px solid #2a2c34; border-radius: 8px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 20px">
+          <div style="padding: 4px 12px; background: #1a1c21; color: #969bab; font-size: 12px; border-bottom: 1px solid #2a2c34">@@ -88,7 +88,40 @@ function agentPage(agent, devices)</div>
+          <div style="display: flex; white-space: pre; color: #c3c7d1"><span style="flex: 0 0 72px; color: #6b7183; padding-left: 12px">88  88</span><span>   html += renderTurn(agent.turn);</span></div>
+          <div style="display: flex; white-space: pre; background: #3c1c1b"><span style="flex: 0 0 72px; color: #ffa39b; padding-left: 12px">89    </span><span>-  html += '&lt;/main&gt;' + bar;</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    89</span><span>+  html += '&lt;/main&gt;' + bar;</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    90</span><span>+  // Outside the live body: a swap never takes a half-typed message.</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    91</span><span>+  if (devices.paired) html += messagesBox(agent.id, agent.queue);</span></div>
+          <div style="display: flex; white-space: pre; color: #c3c7d1"><span style="flex: 0 0 72px; color: #6b7183; padding-left: 12px">90  92</span><span>   return html;</span></div>
+          <div style="display: flex; white-space: pre; color: #c3c7d1"><span style="flex: 0 0 72px; color: #6b7183; padding-left: 12px">91  93</span><span> }</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    94</span><span>+</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    95</span><span>+function messagesBox(id, queue) {</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    96</span><span>+  const rows = queue.map((m) =&gt; row(esc(m.text), m.state));</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    97</span><span>+  return section('Messages', form(id) + list(rows));</span></div>
+          <div style="display: flex; white-space: pre; background: #14301d"><span style="flex: 0 0 72px; color: #85dba0; padding-left: 12px">    98</span><span>+}</span></div>
+          <div style="padding: 4px 12px; background: #1a1c21; color: #969bab; font-size: 12px; border-top: 1px solid #2a2c34">24 more lines</div>
+        </div>
+        <p style="margin: 0; font-size: 12px; line-height: 18px; color: #969bab">The changes button stays in the reply box on every turn, so a diff is never a step you wait for.</p>
+      </section>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { picked: 'Commit & continue' }; }
+  renderVals() {
+    const base = 'display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 6px; font-size: 13px; ';
+    const on = base + 'background: #1a2640; border: 1px solid #7fb0ff; color: #7fb0ff; font-weight: 600';
+    const off = base + 'background: none; border: 1px solid #7b8395; color: #e4e6ea';
+    const options = ['Commit', 'Commit & continue', 'Request changes'].map((label) => ({
+      label,
+      pressed: this.state.picked === label ? 'true' : 'false',
+      style: this.state.picked === label ? on : off,
+      pick: () => this.setState({ picked: this.state.picked === label ? null : label })
+    }));
+    const p = this.state.picked;
+    return {
+      options,
+      sendLabel: p ? 'Send “' + p + '”' : 'Send',
+      placeholder: p === 'Request changes' ? 'What should change?' : 'Add a note, or type any reply…'
+    };
+  }
+}
+</script>
+</body>
+</html>

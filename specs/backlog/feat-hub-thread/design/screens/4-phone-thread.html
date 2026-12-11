@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spec thread on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#121316}
+a{color:#7fb0ff}a:hover{color:#a9c9ff}
+button{font:inherit;cursor:pointer}
+textarea{font:inherit}
+textarea::placeholder{color:#969bab}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #121316; color: #e4e6ea; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 21px; overflow: hidden">
+  <header style="display: flex; align-items: center; gap: 4px; padding: 12px 8px 12px 4px; border-bottom: 1px solid #2a2c34">
+    <a href="#" aria-label="Back to Now" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; color: #e4e6ea"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"></path></svg></a>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <h1 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">feat-agent-inbox</h1>
+      <span style="font-size: 13px; line-height: 18px; color: #969bab">skitterspec · <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px">SKS 1</span> · waiting on you</span>
+    </div>
+    <button type="button" aria-label="More" style="width: 44px; height: 44px; flex: none; background: none; border: 0; color: #969bab; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"></circle><circle cx="8" cy="8" r="1.3"></circle><circle cx="12.5" cy="8" r="1.3"></circle></svg></button>
+  </header>
+
+  <div style="flex: 1; min-height: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #969bab">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6fd08c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"></path></svg>
+      Phases 1 and 2 committed · 5 turns
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #969bab">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6fd08c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"></path></svg>
+      <span>Spec the double-press bug? <span style="color: #e4e6ea">Spec it now</span></span>
+    </div>
+    <article style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #969bab"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #e4e6ea; background: #23262d; padding: 0 6px; border-radius: 4px">SKS 1</span>14:21</div>
+      <p style="margin: 0">Done: <a href="#">bug-live-swap-inflight-press</a> is its own spec now, in Backlog. Phase 3 is ready as it was.</p>
+      <h2 style="margin: 6px 0 0; font-size: 16px; line-height: 22px; font-weight: 600">Your verdict on phase 3</h2>
+      <p style="margin: 0; color: #c3c7d1">6103 tests passed. The changes are one press away below.</p>
+    </article>
+  </div>
+
+  <form style="margin: 0 12px 12px; border: 1px solid #7b8395; border-radius: 12px; background: #1a1c21; display: flex; flex-direction: column">
+    <label for="ph-reply" style="padding: 10px 14px 0; font-size: 12px; line-height: 18px; color: #969bab">Reply to <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">SKS 1</span></label>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px">
+      <sc-for list="{{ options }}" as="opt" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{ opt.pressed }}" onClick="{{ opt.pick }}" style="{{ opt.style }}">{{ opt.label }}</button>
+      </sc-for>
+    </div>
+    <textarea id="ph-reply" rows="1" placeholder="Add a note…" style="background: transparent; border: 0; outline: none; color: #e4e6ea; padding: 10px 14px; resize: none; font-size: 16px; line-height: 22px"></textarea>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-top: 1px solid #2a2c34">
+      <a href="#" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; border: 1px solid #2a2c34; color: #e4e6ea; text-decoration: none; font-size: 14px">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 2.5v6M2 5.5h6M8 12.5h6"></path></svg>
+        10 files <span style="color: #85dba0">+308</span> <span style="color: #ffa39b">−21</span>
+      </a>
+      <button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; background: #7fb0ff; border: 0; color: #0a1a33; font-weight: 600; font-size: 15px">Send</button>
+    </div>
+  </form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { picked: 'Commit & continue' }; }
+  renderVals() {
+    const base = 'display: flex; align-items: center; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; font-size: 15px; ';
+    const on = base + 'background: #1a2640; border: 1px solid #7fb0ff; color: #7fb0ff; font-weight: 600';
+    const off = base + 'background: none; border: 1px solid #7b8395; color: #e4e6ea';
+    const options = ['Commit', 'Commit & continue', 'Request changes'].map((label) => ({
+      label,
+      pressed: this.state.picked === label ? 'true' : 'false',
+      style: this.state.picked === label ? on : off,
+      pick: () => this.setState({ picked: this.state.picked === label ? null : label })
+    }));
+    return { options };
+  }
+}
+</script>
+</body>
+</html>

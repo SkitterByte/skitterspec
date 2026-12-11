@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spec thread on a phone: a step</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#121316}
+a{color:#7fb0ff}a:hover{color:#a9c9ff}
+button{font:inherit;cursor:pointer}
+textarea{font:inherit}
+textarea::placeholder{color:#969bab}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #121316; color: #e4e6ea; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 21px; overflow: hidden">
+  <header style="display: flex; align-items: center; gap: 4px; padding: 12px 8px 12px 4px; border-bottom: 1px solid #2a2c34">
+    <a href="#" aria-label="Back to Now" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; color: #e4e6ea"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"></path></svg></a>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <h1 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">feat-hosted-hub-relay-reach-the</h1>
+      <span style="font-size: 13px; line-height: 18px; color: #969bab">skitterspec · <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px">SKS 1</span> · on the phone</span>
+    </div>
+    <button type="button" aria-label="More" style="width: 44px; height: 44px; flex: none; background: none; border: 0; color: #969bab; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"></circle><circle cx="8" cy="8" r="1.3"></circle><circle cx="12.5" cy="8" r="1.3"></circle></svg></button>
+  </header>
+
+  <div style="flex: 1; min-height: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+    <button type="button" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; background: none; border: 0; color: #969bab; font-size: 13px; text-align: left">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#6fd08c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"></path></svg>
+      <span>Desk steps done · one failed, SKS 1 fixed it <span style="color: #7fb0ff">Show</span></span>
+    </button>
+
+    <section aria-label="Step: rows match" style="border: 1px solid #3a5a8c; border-radius: 12px; background: #1a1c21; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; line-height: 18px; color: #969bab">Step · on the phone</span>
+      <h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">Check this repo's rows match the local hub, and that no other project appears</h2>
+      <p style="margin: 0; color: #c3c7d1">You're on the relay now, so this page is what the phone sees.</p>
+    </section>
+
+    <p style="margin: 0; display: flex; gap: 8px; font-size: 13px; color: #969bab"><span style="color: #c3c7d1">Next</span>Commit a waiting spec from its row — may change</p>
+  </div>
+
+  <form style="margin: 0 12px 12px; border: 1px solid #7b8395; border-radius: 12px; background: #1a1c21; display: flex; flex-direction: column">
+    <label for="ph-step" style="padding: 10px 14px 0; font-size: 12px; line-height: 18px; color: #969bab">How did it go?</label>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px">
+      <sc-for list="{{ options }}" as="opt" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{ opt.pressed }}" onClick="{{ opt.pick }}" style="{{ opt.style }}">{{ opt.label }}</button>
+      </sc-for>
+    </div>
+    <textarea id="ph-step" rows="1" placeholder="{{ placeholder }}" style="background: transparent; border: 0; outline: none; color: #e4e6ea; padding: 10px 14px; resize: none; font-size: 16px; line-height: 22px"></textarea>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-top: 1px solid #2a2c34">
+      <button type="button" style="height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; border: 1px solid #2a2c34; background: none; color: #e4e6ea; font-size: 14px">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.5"></rect><circle cx="8" cy="8" r="2.2"></circle></svg>
+        Screenshot
+      </button>
+      <button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; background: #7fb0ff; border: 0; color: #0a1a33; font-weight: 600; font-size: 15px">Send</button>
+    </div>
+  </form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { picked: 'They match' }; }
+  renderVals() {
+    const base = 'display: flex; align-items: center; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; font-size: 15px; ';
+    const on = base + 'background: #1a2640; border: 1px solid #7fb0ff; color: #7fb0ff; font-weight: 600';
+    const off = base + 'background: none; border: 1px solid #7b8395; color: #e4e6ea';
+    const options = ['They match', 'Something’s off', 'Skip'].map((label) => ({
+      label,
+      pressed: this.state.picked === label ? 'true' : 'false',
+      style: this.state.picked === label ? on : off,
+      pick: () => this.setState({ picked: this.state.picked === label ? null : label })
+    }));
+    const p = this.state.picked;
+    return {
+      options,
+      placeholder: p === 'Something’s off' ? 'What’s different? A screenshot helps' : 'Add a note…'
+    };
+  }
+}
+</script>
+</body>
+</html>
