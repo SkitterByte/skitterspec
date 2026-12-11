@@ -197,3 +197,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   runs the primary checkout's copy, can take the worktree-copy fix and phase
   3's last step can run; spec stays In Progress. Only the hub page's
   `verified:` stamp conflicted, after feat-hub-address landed.
+- 2026-12-11 — Completed; all phases done, tests green. Deferred as
+  follow-ups: the agent page should offer only the turn's current item; the
+  Steps tab matches presses by number alone; a two-line `Result:` is cut;
+  `spec-env manual` drops a step's `text` block.
