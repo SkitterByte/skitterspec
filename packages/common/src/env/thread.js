@@ -75,6 +75,10 @@ function shapeEntry(entry) {
     note: text(entry.note, MAX_NOTE),
     via: entry.via === 'tab' ? 'tab' : 'page',
     code: text(entry.code == null ? null : String(entry.code), 64),
+    // A message queued to an agent's inbox (phase 2): the session it went to,
+    // which is where its delivery mark is read.
+    queued: Boolean(entry.queued),
+    session: text(entry.session, 200),
   }
 }
 
@@ -149,4 +153,48 @@ function foldThread(entries) {
   return { earlier, recent: list.slice(last), earlierTurns: earlier.filter((e) => e.kind === 'turn').length }
 }
 
-module.exports = { THREAD_SUFFIX, MAX_NOTE, MAX_LINES, threadPath, shapeEntry, appendThread, readThread, foldThread }
+// ── receipts (phase 2) ───────────────────────────────────────────────────────
+//
+// EVERY SENT MESSAGE GETS A RECEIPT, AND EVERY WORD OF IT IS DERIVED (decision
+// 4). Sent is the reply's own time. Picked up is when the store that holds the
+// answer says it was claimed: a question's `claimedAt`, a step entry's, the
+// verdict decision carrying the pass's code, a wait that woke on the code, an
+// inbox message's delivery mark. Replying is picked up with the agent still on
+// it. Replied is a newer turn from the agent in the log.
+//
+// WHAT COULD MAKE A RECEIPT LIE: a store that cannot be read gives no pick-up
+// time, so the receipt stays at Sent and, after two minutes, says so. That
+// errs toward "not picked up", which costs the reader a look in the tab; it
+// never claims an answer was read when nobody can tell
+// (`.claude/rules/negative-checks.md` rule 4).
+
+const STALL_MS = 2 * 60 * 1000
+
+/**
+ * Where one reply has got to. Pure.
+ *
+ * @param reply  a `reply` line
+ * @param ctx    `{ picked: Map<code, at>, entries, agent, now }`: `entries` is
+ *               the whole thread (a later turn means replied), `agent` the
+ *               bound agent or null/undefined.
+ * @returns {{ state, sentAt, pickedAt, stallAt }} where state is `replied`,
+ *          `replying`, `picked-up`, `queued`, `waiting` or `stalled`.
+ */
+function receiptOf(reply, { picked = new Map(), entries = [], agent = undefined, now = Date.now() } = {}) {
+  const sentAt = reply.at
+  const stallAt = new Date(Date.parse(sentAt) + STALL_MS).toISOString()
+  const base = { sentAt, pickedAt: null, stallAt }
+  if ((entries || []).some((e) => e && e.kind === 'turn' && String(e.at) > String(sentAt))) return { ...base, state: 'replied' }
+  const at = reply.code ? picked.get(String(reply.code)) : undefined
+  if (at) {
+    const pickedAt = at === 'unknown' ? null : at
+    // A gone agent picked it up and stopped: the receipt says picked up, and
+    // never that it is still replying.
+    const gone = agent && agent.state === 'gone'
+    return { ...base, pickedAt, state: gone ? 'picked-up' : 'replying' }
+  }
+  if (Number.isFinite(Date.parse(sentAt)) && now - Date.parse(sentAt) >= STALL_MS) return { ...base, state: 'stalled' }
+  return { ...base, state: reply.queued ? 'queued' : 'waiting' }
+}
+
+module.exports = { THREAD_SUFFIX, MAX_NOTE, MAX_LINES, STALL_MS, threadPath, shapeEntry, appendThread, readThread, foldThread, receiptOf }

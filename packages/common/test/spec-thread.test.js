@@ -177,24 +177,25 @@ test('the page: the reply box sits outside the live region, with its script; no 
 
 const status = (state, extra = {}) => ({ state, item: { id: 'i0', type: 'question', title: 'Item <0>' }, sentAt: iso(-50000), ...extra })
 
-test('waiting: the receipt box, a poll, and no reply box while the agent has it', () => {
+test('waiting: the honest box, no chips, and the box takes a queued message instead', () => {
   const t = fakeTurn(['current', 'later'])
   const { body, foot } = page.threadPane(t, { status: status('sent'), spec: 'feat-x', questions: oneQuestion(), guide: [] })
-  assert.match(body, /<section class="wt" role="status" data-poll="feat-x\/turn" data-sig="3\|sent">/)
-  assert.match(body, /Waiting for SKS 1/)
-  assert.strictEqual(foot, '')
-  const stuck = page.threadPane(t, { status: status('not-picked-up', { because: 'no-wait' }), unread: turn.unreadWords({ name: 'SKS 1', state: 'waiting' }, 'feat-x'), spec: 'feat-x' })
-  assert.match(stuck.body, /<section class="wt amb"/)
-  assert.match(stuck.body, /<pre class="sc">\/spec-resume feat-x<\/pre>/)
+  assert.match(body, /<section class="whn"><p>SKS 1 has your answer\. It replies here, and this page updates itself\./)
+  assert.doesNotMatch(body, /data-poll=|data-refresh|class="trk"|class="wt/, 'no three-panel box, no Refresh, no poll')
+  assert.doesNotMatch(body, /class="ask"/, 'the item is with the agent')
+  assert.match(foot, /<input type="hidden" name="queue" value="1"><label class="rb-l small" for="rb-note">Message SKS 1 — or ask it something<\/label>/)
+  assert.doesNotMatch(foot, /opt-chip|name="item"/)
+  assert.match(foot, /<button class="btn send" type="submit" data-send data-word="Queue">Queue<\/button>/)
+  assert.strictEqual(sends(foot), 1)
 })
 
-test('nothing is waiting: the thread says so and names the next spec that needs you', () => {
+test('nothing is waiting: the thread says so, names the next spec, and the box still takes a message', () => {
   const t = fakeTurn(['done', 'done'], { reply: { text: 'Committed phase 5.', changed: false, at: iso() } })
   const { body, foot } = page.threadPane(t, { nextUp: { spec: 'feat-batch', type: 'question', title: 'Keep <rows>?' } })
   assert.match(body, /Committed phase 5\./)
   assert.match(body, /Nothing is waiting on you\. SKS 1 is carrying on with the work\./)
   assert.match(body, /<a href="feat-batch">Next for you: feat-batch — Keep &lt;rows&gt;\?<\/a>/)
-  assert.strictEqual(foot, '')
+  assert.match(foot, /name="queue" value="1"/, 'the reply box never closes')
 })
 
 // ── served ───────────────────────────────────────────────────────────────────
@@ -285,8 +286,10 @@ test('served: a question answered through the reply box lands in its store and i
     assert.deepStrictEqual([log[0].chip, log[0].note, log[0].item.id], ['Spec it now', 'yes <now>', q.id])
     const after = await (await fetch(s.base + 'feat-alpha')).text()
     assert.match(after, /<article class="msg you"><div class="bub"><strong>Spec it now<\/strong><div class="note"><p>yes &lt;now&gt;<\/p>/)
-    assert.match(after, /<section class="wt/, 'the answer is with the agent')
-    assert.doesNotMatch(after, /data-reply>/, 'no reply box while the agent has it')
+    assert.match(after, /<section class="whn">/, 'the answer is with the agent')
+    assert.match(after, /class="rcpt small" role="status" aria-live="polite">.*Sent .*Waiting for SKS 1 to pick it up|class="rcpt small" role="status" aria-live="polite">.*Sent .*Waiting for Agent to pick it up/)
+    assert.doesNotMatch(after, /class="opt-chip"/, 'no chips while the agent has it')
+    assert.match(after, /name="queue" value="1"/)
   } finally {
     await s.close()
     cleanup(dir)
@@ -401,7 +404,7 @@ test('stays silent: no turn and a corrupt turn open the page as today; a finishe
     assert.strictEqual(nextUpFor(dir, ['feat-alpha', 'feat-beta'], 'feat-alpha').spec, 'feat-beta')
     const over = await (await fetch(s.base + 'feat-alpha')).text()
     assert.match(over, /Nothing is waiting on you/)
-    assert.doesNotMatch(over, /data-reply|data-poll=/, 'nothing to answer, nothing to poll')
+    assert.doesNotMatch(over, /class="opt-chip"|data-poll=/, 'nothing to answer, nothing to poll')
   } finally {
     await s.close()
     cleanup(dir)

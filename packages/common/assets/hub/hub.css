@@ -397,4 +397,16 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
   .rbox .rb-t { font-size:16px }
   .rbox .send { min-height:44px }
 }
+/* Receipts, the stall and the honest wait (feat-hub-thread phase 2). */
+.rcpt .ok { color:var(--done) }
+.rcpt .spin { display:inline-block;color:var(--accent);animation:sp 1.4s linear infinite }
+@keyframes sp { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .rcpt .spin { animation:none } }
+.stall { border:1px solid var(--wait);background:var(--wait-tint);color:var(--wait-ink);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;max-width:720px;align-self:flex-end }
+.stall h2 { font-size:15px;font-weight:600;display:flex;gap:8px;align-items:center }
+.stall h2 svg { width:16px;height:16px }
+.stall .ex { background:var(--ground);color:var(--ink) }
+.whn { border:1px dashed var(--edge);border-radius:8px;padding:10px 14px;font-size:14px;color:var(--muted);max-width:720px }
+.tko { font-style:italic }
+.rbox.q .rb-l { color:var(--ink) }
 /* ── end Your turn ── */

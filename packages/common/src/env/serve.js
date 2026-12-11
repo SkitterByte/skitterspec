@@ -596,6 +596,40 @@ function verdictSetFor(dir, config, spec) {
   }
 }
 
+/**
+ * When each reply was picked up, by its code (feat-hub-thread decision 4):
+ * a question answer's `claimedAt`, a step entry's, the verdict decision that
+ * carries a pass's code, a wait that woke on a code, an inbox message's
+ * delivery mark. A store that will not read adds nothing, so its replies stay
+ * at Sent: never "read" on a guess. Never throws.
+ */
+function pickedFor(out, spec, { stateDir = null, sessions = [] } = {}) {
+  const picked = new Map()
+  const put = (code, at) => {
+    if (code !== null && code !== undefined && at) picked.set(String(code), at)
+  }
+  try {
+    const q = require('./ask.js').readQuestions(out, spec.folder)
+    if (!q.corrupt) for (const x of q.store.questions || []) if (x.answer) put(x.answer.code, x.answer.claimedAt)
+  } catch {}
+  try {
+    const st = require('./steps.js').readSteps(out, spec.folder)
+    if (!st.corrupt) for (const e of st.store.entries || []) put(e.id, e.claimedAt)
+  } catch {}
+  try {
+    const n = readNotes(out, spec.folder)
+    if (!n.corrupt) for (const d of n.notes.decisions || []) if (d) put(d.code, d.at)
+  } catch {}
+  try {
+    for (const [code, at] of require('./turn.js').readWaits(out).woke) if (!picked.has(code)) put(code, at || 'unknown')
+  } catch {}
+  try {
+    const { listMessages } = require('../hub/inbox.js')
+    for (const session of new Set(sessions.filter(Boolean))) for (const m of listMessages(stateDir, session)) put(m.id, m.deliveredAt)
+  } catch {}
+  return picked
+}
+
 const REPLY_PASS_ID = /^[A-Za-z0-9._:-]{1,120}$/
 
 /**
@@ -619,6 +653,10 @@ function receiveReply(dir, config, spec, body) {
   const cur = read.store ? t.currentItem(read.store) : null
   const b = body && typeof body === 'object' ? body : {}
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  // A QUEUED MESSAGE (phase 2): the box while the agent has your answer, or
+  // has nothing to ask. It goes to the bound agent's inbox, read after its
+  // current reply; it never answers an item.
+  if (b.queue === '1' || b.queue === true) return queueToAgent(dir, config, spec, str(b.note))
   if (!cur) return { error: 'nothing here is waiting on an answer now, so nothing was sent' }
   const asked = str(b.item)
   if (asked && asked !== cur.id) return { error: `the page was out of date: “${cur.title}” is the one waiting now, so nothing was sent` }
@@ -647,6 +685,31 @@ function receiveReply(dir, config, spec, body) {
     return receivePass(dir, config, spec, blob)
   }
   return { error: `this ${cur.type} is answered on its own card for now, so nothing was sent` }
+}
+
+/**
+ * A message for the agent bound to a spec, queued to its inbox
+ * (feat-agent-inbox) and logged in the thread. Refused, with the reason, when
+ * no live agent is bound: a message nobody will read is not "sent". Never
+ * throws.
+ */
+function queueToAgent(dir, config, spec, note) {
+  if (!note) return { error: 'type a message, then queue it' }
+  if (note.length > 4000) return { error: 'the message is longer than 4000 characters' }
+  let stateDir
+  try {
+    stateDir = require('../hub/server.js').hubStateDir()
+  } catch {
+    return { error: 'the hub’s state cannot be read, so the message was not queued' }
+  }
+  const agent = agentOnSpec(dir, spec)
+  if (agent === undefined) return { error: 'skitterspec cannot tell which agent is on this spec, so the message was not queued' }
+  if (!agent || agent.state === 'gone' || !agent.session) return { error: 'no agent is open on this spec, so the message was not queued; start one with /spec-resume ' + spec.folder }
+  const q = require('../hub/inbox.js').queueMessage(stateDir, { session: agent.session, text: note, from: 'page', name: agent.name || null, project: projectName(config) || null })
+  if (!q.ok) return { error: `${q.why}, so the message was not queued` }
+  const out = reviewOutPath(dir, spec.folder, null)
+  require('./thread.js').appendThread(out, { kind: 'reply', at: q.message.at, item: null, note: q.message.text, code: q.message.id, queued: true, session: agent.session, via: 'page' })
+  return { code: q.message.id, state: 'queued' }
 }
 
 /**
@@ -839,10 +902,18 @@ function specAgentLinkFor(dir, config, spec, { host = null } = {}) {
  */
 function agentOnSpec(dir, spec) {
   try {
-    const { readBeats, joinAgents } = require('../hub/agents.js')
+    const { readBeats, joinAgents, proofFor } = require('../hub/agents.js')
     const { hubStateDir } = require('../hub/server.js')
+    const stateDir = hubStateDir()
     const row = { repo: dir, worktree: spec.worktreePath || null, spec: spec.folder }
-    joinAgents({ groups: { one: [row] } }, readBeats(hubStateDir()), new Date())
+    // A session is named at start, before a beat carries the name: the record
+    // has it, as the inbox's own lookup reads it.
+    const names = new Map()
+    try {
+      const rec = require('./agents.js').readAgents(stateDir)
+      if (rec.ok) for (const [sid, e] of Object.entries(rec.sessions)) if (e && typeof e.code === 'string' && Number.isInteger(e.number)) names.set(sid, `${e.code} ${e.number}`)
+    } catch {}
+    joinAgents({ groups: { one: [row] } }, readBeats(stateDir), new Date(), { proof: proofFor(stateDir), names })
     return row.agent
   } catch {
     return undefined
@@ -934,12 +1005,14 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
     const rep = readReport(out, spec.folder)
     // THE NAME THE THREAD SHOWS (decision 5): the agent bound to the spec
     // now, else the name the turn was posted under.
-    let agentName = null
+    const agent = agentOnSpec(dir, spec)
+    const agentName = agent && agent.name ? agent.name : null
+    const log = require('./thread.js').readThread(out)
+    let stateDir = null
     try {
-      const { hubStateDir } = require('../hub/server.js')
-      const a = specAgentFor(dir, spec, { stateDir: hubStateDir() })
-      agentName = a && a.name ? a.name : null
+      stateDir = require('../hub/server.js').hubStateDir()
     } catch {}
+    const picked = pickedFor(out, spec, { stateDir, sessions: log.entries.filter((e) => e.kind === 'reply' && e.queued).map((e) => e.session) })
     const at = page.turnPlace(turn)
     const t = page.threadPane(turn, {
       questions: qs.corrupt ? null : qs.store.questions,
@@ -953,8 +1026,10 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
       spec: spec.folder,
       status: ts.status,
       unread: ts.unread,
-      thread: require('./thread.js').readThread(out),
+      thread: log,
       agentName,
+      agent,
+      picked,
       verdictSet: at && at.item.type === 'review' ? verdictSetFor(dir, config, spec) : null,
       report: rep.corrupt ? null : latestReport(rep.report),
       // One id per drawn reply box, so a retried Send is the same press.
@@ -1551,7 +1626,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         let body
         if (form) {
           const q = new URLSearchParams(read.body)
-          body = { item: q.get('item'), chip: q.get('chip'), note: q.get('note'), passId: q.get('passId') }
+          body = { item: q.get('item'), chip: q.get('chip'), note: q.get('note'), passId: q.get('passId'), queue: q.get('queue') }
         } else {
           try {
             body = JSON.parse(read.body)
@@ -2109,6 +2184,7 @@ module.exports = {
   receivePass,
   receiveAnswer,
   receiveReply,
+  pickedFor,
   answersFromForm,
   specAgentFor,
   specAgentLinkFor,

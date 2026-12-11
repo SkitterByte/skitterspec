@@ -873,40 +873,6 @@ function forWords(ms) {
 
 const WARN = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 1.5 13.5h13z"/><line x1="8" y1="6.5" x2="8" y2="9.5"/><line x1="8" y1="11.7" x2="8" y2="11.8"/></svg>'
 
-/**
- * WaitingForAgent (`TWait`), or NotPickedUp (`TNotPicked`) in amber. Every
- * word of state is the engine's (decision 6): the stage from `turnStatus`,
- * the reason and the resume command from `unreadWords`. Pure.
- */
-function waitingHtml(turn, status, { spec, unread = null, now = Date.now() } = {}) {
-  const by = turn.by || 'the agent'
-  const amber = status.state === 'not-picked-up'
-  const picked = status.state === 'picked-up' || status.state === 'replying'
-  const stage = (cls, name, sub, attrs = '') => `<li class="${cls}">${name}<span${attrs}>${sub}</span></li>`
-  const track =
-    '<ol class="trk">' +
-    stage('dn', 'Sent', esc(when(status.sentAt))) +
-    stage(picked ? 'dn' : '', 'Picked up', picked ? esc(when(status.since)) : amber ? 'not yet' : '') +
-    (status.state === 'replying'
-      ? stage('on', 'Replying', `for ${forWords(now - Date.parse(status.since))}`, ` data-since="${esc(status.since)}"`)
-      : stage('', 'Replying', '')) +
-    '</ol>'
-  const parts = [track]
-  if (amber) {
-    const u = unread || { text: 'Your answer is saved. Skitterspec cannot tell whether an agent is open on it.', resume: `/spec-resume ${spec}` }
-    parts.push(`<p>${esc(u.text)}</p>`)
-    // No agent at all: the same command starts one, from a new session.
-    const cmd = u.resume || (u.because === 'no-agent' ? `/spec-resume ${spec}` : null)
-    if (cmd) parts.push(`<section class="ex">${copyBlock(cmd, u.resume ? 'in its tab' : 'in a new session in this project')}</section>`)
-  } else {
-    parts.push(`<p class="muted">You answered “${esc(status.item.title)}”. The next item opens when ${esc(by)} replies, and it may change because of your answer.</p>`)
-  }
-  parts.push('<p><a class="btn" href="?tab=turn" data-refresh>Refresh</a></p>')
-  const head = amber ? `${WARN}Sent, but not picked up` : `<span class="live"></span>Waiting for ${esc(by)}`
-  const sig = `${turn.turn || ''}|${status.state}`
-  return `<section class="wt${amber ? ' amb' : ''}" role="status" data-poll="${esc(encodeURIComponent(spec))}/turn" data-sig="${esc(sig)}"><h2>${head}</h2>${parts.join('')}</section>`
-}
-
 // Every form in the current item comes back to the turn, not to the tab it
 // was drawn for: the server reads `back=turn` and redirects there.
 const backToTurn = (html) => html.replace(/(<form\b[^>]*>)/g, '$1<input type="hidden" name="back" value="turn">')
@@ -1025,12 +991,65 @@ function agentTurnHtml(e, name, { report = null } = {}) {
   return `<article class="msg ag">${agentTag(e.by || name, e.at)}${parts.join('')}</article>`
 }
 
-/** One reply of yours: the chip in bold, then your note. Pure. */
-function yourReplyHtml(e) {
+const SPIN = '<span class="spin" aria-hidden="true">◌</span>'
+const OK = '<span class="ok" aria-hidden="true">✓</span>'
+
+/**
+ * A reply's receipt, one line (rule 4): Sent, then Picked up, then replying
+ * with the time it has been at it. Once the agent has replied it folds to the
+ * time alone. The elapsed count is the page script's to tick. Pure.
+ */
+function receiptHtml(r, name) {
+  const sent = `${OK} Sent ${esc(shortWhen(r.sentAt))}`
+  const since = (at) => `<span data-since="${esc(at)}">${esc(forWords(Date.now() - Date.parse(at)))}</span>`
+  let line
+  if (r.state === 'replied') return `<div class="rcpt small muted">Sent ${esc(shortWhen(r.sentAt))}</div>`
+  if (r.state === 'replying') line = `${sent} · ${OK} Picked up${r.pickedAt ? ` ${esc(shortWhen(r.pickedAt))}` : ''} · ${SPIN} ${esc(name)} replying${r.pickedAt ? ` · ${since(r.pickedAt)}` : ''}`
+  else if (r.state === 'picked-up') line = `${sent} · ${OK} Picked up${r.pickedAt ? ` ${esc(shortWhen(r.pickedAt))}` : ''}`
+  else if (r.state === 'queued') line = `${sent} · Queued, not interrupting · ${since(r.sentAt)}`
+  else line = `${sent} · ${SPIN} Waiting for ${esc(name)} to pick it up · ${since(r.sentAt)}`
+  return `<div class="rcpt small" role="status" aria-live="polite">${line}</div>`
+}
+
+/** One reply of yours: the chip in bold, then your note, then its receipt. Pure. */
+function yourReplyHtml(e, receipt = null, name = 'Agent') {
   const chip = e.chip ? `<strong>${esc(e.chip)}</strong>` : ''
   const note = e.note ? `<div class="note">${paragraphs(e.note)}</div>` : ''
-  const about = e.item && e.item.title ? `<span class="small muted">${esc(e.item.title)}</span>` : ''
-  return `<article class="msg you"><div class="bub">${chip}${note}</div><div class="rcpt small muted">${about ? `${about} · ` : ''}Sent ${esc(shortWhen(e.at))}</div></article>`
+  const r = receipt ? receiptHtml(receipt, name) : `<div class="rcpt small muted">Sent ${esc(shortWhen(e.at))}</div>`
+  return `<article class="msg you"><div class="bub">${chip}${note}</div>${r}</article>`
+}
+
+/**
+ * THE STALL IS SAID, NEVER SILENT (rule 5). Drawn for the newest reply not
+ * picked up, hidden until two minutes after it was sent; the page script shows
+ * it when the time comes, and a render after that draws it shown. It says the
+ * answer is kept and gives the command for the agent's own tab: `/spec-reviewed`
+ * hands over a verdict, `/spec-resume <spec>` an answer or a step. A queued
+ * message needs no command: the inbox delivers it when the agent next runs.
+ * Pure.
+ */
+function stallHtml(reply, receipt, { name, spec, agent, now = Date.now() } = {}) {
+  const due = receipt.state === 'stalled' || Date.parse(receipt.stallAt) <= now
+  const parts = [`<h2>${WARN}Not picked up after 2m</h2>`]
+  if (reply.queued) {
+    parts.push(`<p>${esc(name)} may have stopped. Your message is kept, and is delivered when ${esc(name)} next runs or wakes.</p>`)
+  } else if (agent === null || (agent && agent.state === 'gone')) {
+    parts.push(`<p>No agent is open on this spec. Your answer is kept. To hand it over, start one in a new terminal tab in this project:</p>`)
+    parts.push(`<section class="ex">${copyBlock(`/spec-resume ${spec}`, 'in a new tab')}</section>`)
+  } else {
+    const cmd = reply.item && reply.item.type === 'review' ? '/spec-reviewed' : `/spec-resume ${spec}`
+    parts.push(`<p>${esc(name)} may have stopped. Your answer is kept. To hand it over, type this in terminal tab ${esc(name)}:</p>`)
+    parts.push(`<section class="ex">${copyBlock(cmd, `in ${name}`)}</section>`)
+  }
+  return `<section class="stall" role="status" data-stall-at="${esc(receipt.stallAt)}"${due ? '' : ' hidden'}>${parts.join('')}</section>`
+}
+
+/** The honest state while the agent has your answer (the dashed box). Pure. */
+function whatNextHtml(name, { queued = false } = {}) {
+  const said = queued
+    ? `${esc(name)} gets your message after what it is doing now. It does not interrupt.`
+    : `${esc(name)} has your answer. It replies here, and this page updates itself.`
+  return `<section class="whn"><p>${said} You can leave this page; the spec goes back to Needs you when it is your turn again.</p></section>`
 }
 
 /** An earlier entry as one line, for the fold. Pure. */
@@ -1101,21 +1120,28 @@ const repliesHere = (item) => item.type === 'question' || item.type === 'review'
  * The page's script turns the chips into toggles, names the chip on Send,
  * and sends on ⌘⏎. Pure.
  */
-function replyBoxHtml(item, data) {
+function replyBoxHtml(item, data, { queue = false } = {}) {
   const name = agentNameOf(data)
-  const chips = chipsFor(item, data)
+  const chips = queue || !item ? [] : chipsFor(item, data)
   const chipHtml = chips
     .map((c) => `<button class="opt-chip" type="submit" name="chip" value="${esc(c.value)}" aria-pressed="false"${c.placeholder ? ` data-ph="${esc(c.placeholder)}"` : ''}>${esc(c.label)}</button>`)
     .join('')
-  const passId = data.passId ? `<input type="hidden" name="passId" value="${esc(data.passId)}">` : ''
+  const passId = data.passId && !queue ? `<input type="hidden" name="passId" value="${esc(data.passId)}">` : ''
+  // THE BOX NEVER CLOSES (rule 7). While the agent has your answer, or there
+  // is nothing to answer, it takes a message for the agent's inbox instead:
+  // queued for after its current reply, never interrupting it.
+  const head = queue
+    ? `<input type="hidden" name="queue" value="1"><label class="rb-l small" for="rb-note">Message ${esc(name)} — or ask it something</label>`
+    : `<input type="hidden" name="item" value="${esc(item.id)}">${passId}<input type="hidden" name="chip" value="" data-chip disabled><label class="rb-l small" for="rb-note">Reply to ${esc(name)}</label>`
+  const ph = queue ? `Message ${name}…` : 'Add a note, or type any reply…'
   return (
-    `<form class="rbox" method="post" action="${esc(data.replyAction || 'reply')}" data-reply>` +
-    `<input type="hidden" name="item" value="${esc(item.id)}">${passId}<input type="hidden" name="chip" value="" data-chip disabled>` +
-    `<label class="rb-l small" for="rb-note">Reply to ${esc(name)}</label>` +
+    `<form class="rbox${queue ? ' q' : ''}" method="post" action="${esc(data.replyAction || 'reply')}" data-reply>` +
+    head +
     (chipHtml ? `<div class="chips" role="group" aria-label="Options">${chipHtml}</div>` : '') +
-    `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="4000" placeholder="Add a note, or type any reply…" data-ph0="Add a note, or type any reply…"></textarea>` +
-    `<div class="rb-f"><span class="small muted push" data-kbd hidden>⌘⏎ sends</span><button class="btn pri send" type="submit" data-send>Send</button></div>` +
-    '</form>'
+    `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="4000" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
+    `<div class="rb-f"><span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
+    (queue ? '<button class="btn send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
+    '</div></form>'
   )
 }
 
@@ -1128,15 +1154,17 @@ function replyBoxHtml(item, data) {
  * outside the live-swapped region so a half-typed note survives a swap.
  */
 function threadPane(turn, data = {}) {
+  const { foldThread, receiptOf } = require('./thread.js')
   const name = agentNameOf(data, turn)
   const at = turnPlace(turn)
   const status = data.status || null
   const waiting = Boolean(at) && inFlight(status)
+  const now = data.now || Date.now()
   const parts = []
   if (data.error) parts.push(`<p class="state fail" role="alert">${esc(data.error)}</p>`)
   const log = data.thread || { entries: [], unreadable: 0, skipped: 0 }
   const entries = threadEntries(turn, log)
-  const { earlier, recent, earlierTurns } = require('./thread.js').foldThread(entries)
+  const { earlier, recent, earlierTurns } = foldThread(entries)
   // FINISHED THINGS FOLD (rule 9): earlier turns, and this turn's done items.
   const done = turn.items.filter((i) => i.state === 'done')
   if (earlier.length || log.skipped) {
@@ -1146,28 +1174,42 @@ function threadPane(turn, data = {}) {
     parts.push(`<details class="fold"><summary>${TICK}<span>${esc(bits.join(' · ') || 'Earlier')}</span><span class="show">Show</span></summary><div class="stack">${earlier.map((e) => foldedLineHtml(e, name)).join('')}</div></details>`)
   }
   if (log.unreadable) parts.push(`<p class="small muted">${log.unreadable === 1 ? '1 entry' : `${log.unreadable} entries`} of this thread could not be read.</p>`)
-  const lastTurnAt = recent.length && recent[0].kind === 'turn' ? recent[0] : null
-  // The report belongs to the latest turn when it was written for it: after
-  // the turn before it was posted.
+  const lastTurn = recent.length && recent[0].kind === 'turn' ? recent[0] : null
+  // ONE NAME, AND A TAKEOVER SAID (decision 5): the agent bound now, and one
+  // line when it is not the session that posted the turn.
+  if (lastTurn && lastTurn.by && data.agentName && lastTurn.by !== data.agentName) {
+    parts.push(`<p class="small muted tko">${esc(data.agentName)} picked this up from ${esc(lastTurn.by)}.</p>`)
+  }
   const prevAt = earlier.filter((e) => e.kind === 'turn').map((e) => e.at).pop() || ''
   const report = data.report && String(data.report.at || '') > String(prevAt) ? data.report : null
+  const rctx = { picked: data.picked || new Map(), entries, agent: data.agent, now }
+  let pending = null
   for (const e of recent) {
-    if (e.kind === 'turn') parts.push(agentTurnHtml(e, name, { report: e === lastTurnAt ? report : null }))
-    else parts.push(yourReplyHtml(e))
+    if (e.kind === 'turn') {
+      parts.push(agentTurnHtml(e, name, { report: e === lastTurn ? report : null }))
+      continue
+    }
+    const r = receiptOf(e, rctx)
+    if (r.state !== 'replied' && r.state !== 'replying' && r.state !== 'picked-up') pending = { e, r }
+    parts.push(yourReplyHtml(e, r, name))
   }
+  // The newest reply nobody has picked up is the one a stall is about.
+  if (pending) parts.push(stallHtml(pending.e, pending.r, { name, spec: data.spec, agent: data.agent, now }))
   if (done.length) parts.push(`<div class="dn-list">${done.map(doneItemHtml).join('')}</div>`)
+  const queueBox = () => replyBoxHtml(null, { ...data, agentName: name }, { queue: true })
   if (!at) {
     parts.push(`<p class="muted">Nothing is waiting on you. ${esc(name)} is carrying on with the work.</p>`)
     if (data.nextUp) parts.push(`<p class="small"><a href="${esc(encodeURIComponent(data.nextUp.spec))}">Next for you: ${esc(data.nextUp.spec)} — ${esc(data.nextUp.title)}</a></p>`)
-    return { body: parts.join(''), foot: '' }
+    return { body: parts.join(''), foot: queueBox() }
   }
   if (data.stepsCorrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
-  if (waiting) parts.push(waitingHtml(turn, status, { ...data, agentName: name }))
-  else parts.push(threadItemHtml(at.item, { ...data, agentName: name }))
+  const queuedLast = Boolean(pending && pending.e.queued)
+  if (waiting || queuedLast) parts.push(whatNextHtml(name, { queued: queuedLast && !waiting }))
+  if (!waiting) parts.push(threadItemHtml(at.item, { ...data, agentName: name }))
   // ONLY NOW AND NEXT (rule 6): one line, the agent's, and nothing at all
   // when it gave none.
   if (turn.next) parts.push(`<p class="nxt"><b>Next</b><span>${esc(turn.next)}</span></p>`)
-  const foot = !waiting && repliesHere(at.item) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
+  const foot = waiting ? queueBox() : repliesHere(at.item) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
   return { body: parts.join(''), foot }
 }
 
@@ -1177,32 +1219,6 @@ function turnPane(turn, data = {}) {
   return t.body + t.foot
 }
 
-// THE ONLY SCRIPT THE TURN ADDS (decision 5), and only while an answer is in
-// flight: poll the served turn every few seconds and reload when its number
-// or the stage changes, and count the Replying time up. Dependency-free; with
-// script off, or a poll that fails, the Refresh link does the same by hand.
-const TURN_SCRIPT = `<script>
-(function () {
-  var box = document.querySelector('[data-poll]')
-  if (!box || !window.fetch) return
-  var refresh = box.querySelector('[data-refresh]')
-  if (refresh) refresh.hidden = true
-  var since = box.querySelector('[data-since]')
-  if (since) setInterval(function () {
-    var s = Math.max(0, Math.round((Date.now() - Date.parse(since.getAttribute('data-since'))) / 1000))
-    since.textContent = 'for ' + (s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h')
-  }, 1000)
-  var sig = box.getAttribute('data-sig')
-  setInterval(function () {
-    fetch(box.getAttribute('data-poll'), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null }).then(function (j) {
-      if (!j) { if (refresh) refresh.hidden = false; return }
-      var now = (j.turn ? j.turn.turn : '') + '|' + (j.status ? j.status.state : '')
-      if (now !== sig) location.reload()
-    }, function () { if (refresh) refresh.hidden = false })
-  }, 3000)
-})()
-</script>`
-
 // THE REPLY BOX'S SCRIPT (feat-hub-thread). None of it is needed: with script
 // off a chip is a submit button. With it, a chip toggles (single-select, a
 // second press turns it off), Send names what it sends, is off with nothing
@@ -1211,7 +1227,7 @@ const REPLY_SCRIPT = `<script>
 (function () {
   var f = document.querySelector('form[data-reply]')
   if (!f) return
-  var hidden = f.querySelector('[data-chip]')
+  var hidden = f.querySelector('[data-chip]') || document.createElement('input')
   var send = f.querySelector('[data-send]')
   var box = f.querySelector('textarea')
   var kbd = f.querySelector('[data-kbd]')
@@ -1223,7 +1239,7 @@ const REPLY_SCRIPT = `<script>
     chips.forEach(function (c) { c.setAttribute('aria-pressed', c === picked ? 'true' : 'false') })
     hidden.value = picked ? picked.value : ''
     var label = picked ? picked.textContent : ''
-    send.textContent = label ? 'Send \u201c' + label + '\u201d' : 'Send'
+    send.textContent = label ? 'Send \u201c' + label + '\u201d' : (send.getAttribute('data-word') || 'Send')
     send.disabled = !picked && !box.value.trim()
     box.placeholder = (picked && picked.getAttribute('data-ph')) || box.getAttribute('data-ph0')
   }
@@ -1238,6 +1254,26 @@ const REPLY_SCRIPT = `<script>
   })
   f.addEventListener('submit', function () { send.disabled = true })
   draw()
+})()
+</script>`
+
+// THE RECEIPT'S CLOCK (rule 4): every second, count each `data-since` up and
+// show a stall box whose time has come. Over the document, so whatever a live
+// swap brings in is counted too. With script off the server's render says
+// the same, as of the last load.
+const THREAD_SCRIPT = `<script>
+(function () {
+  function words(s) { return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h' }
+  setInterval(function () {
+    var now = Date.now()
+    document.querySelectorAll('[data-since]').forEach(function (el) {
+      var t = Date.parse(el.getAttribute('data-since'))
+      if (isFinite(t)) el.textContent = words(Math.max(0, Math.round((now - t) / 1000)))
+    })
+    document.querySelectorAll('[data-stall-at][hidden]').forEach(function (el) {
+      if (Date.parse(el.getAttribute('data-stall-at')) <= now) el.hidden = false
+    })
+  }, 1000)
 })()
 </script>`
 
@@ -1353,7 +1389,7 @@ ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 ${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}>
 ${lead}${body}
-</main>${foot ? `\n<div class="rfoot">${foot}</div>` : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' && /data-poll=/.test(body) ? '\n' + TURN_SCRIPT : ''}
+</main>${foot ? `\n<div class="rfoot">${foot}</div>` : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' ? '\n' + THREAD_SCRIPT : ''}
 ${liveScript({ spec })}
 </body>
 </html>
