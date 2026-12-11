@@ -7,6 +7,8 @@
  *   agent bind <spec>       this session works <spec> in this project
  *   agent unbind            this session works no spec
  *   agent status [--json]   what this session is bound to
+ *   agent name [--json]     give this session its agent name now (SKS 3), so
+ *                           the hub can show it before its first prompt
  *
  * The session is `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every
  * command it runs, or `--session <id>`. With neither there is no session to
@@ -19,7 +21,7 @@
 
 const { bind, unbind, readBinding } = require('./env/binding.js')
 
-const USAGE = 'Usage: skitterspec agent <bind <spec>|unbind|status> [--session <id>] [--json]\n'
+const USAGE = 'Usage: skitterspec agent <bind <spec>|unbind|status|name [--dir <dir>]> [--session <id>] [--json]\n'
 const SPEC_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 function parse(args) {
@@ -29,6 +31,7 @@ function parse(args) {
     const a = args[i]
     if (a === '--json') flags.json = true
     else if (a === '--session') flags.session = args[++i]
+    else if (a === '--dir') flags.dir = args[++i]
     else if (a.startsWith('--session=')) flags.session = a.slice('--session='.length)
     else positional.push(a)
   }
@@ -39,7 +42,7 @@ function parse(args) {
  * Run the command. Returns the exit code. Everything outside is injected:
  * `project` (the primary checkout), `stateDir` (the hub's), `env` and `out`.
  */
-function agentCommand(args, { project, stateDir, env = process.env, out = (s) => process.stdout.write(s), now = new Date(), alive, startOf } = {}) {
+function agentCommand(args, { project, stateDir, env = process.env, out = (s) => process.stdout.write(s), now = new Date(), alive, startOf, nameFor = () => null } = {}) {
   const { positional, flags } = parse(args)
   const action = positional[0]
   const session = flags.session || env.CLAUDE_CODE_SESSION_ID || null
@@ -72,6 +75,19 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
       return 0
     }
     say(r, r.spec ? `agent: released ${r.spec}.\n` : 'agent: bound to no spec.\n')
+    return 0
+  }
+
+  if (action === 'name') {
+    // Never an error: no session, agent mode off, or a record another session
+    // holds locked all leave the session unnamed until its next prompt names it.
+    let name = null
+    try {
+      name = session ? nameFor(session, flags.dir || null) : null
+    } catch {
+      name = null
+    }
+    say({ session, name }, name ? `agent: ${name}.\n` : 'agent: no name given now; the next prompt names it.\n')
     return 0
   }
 

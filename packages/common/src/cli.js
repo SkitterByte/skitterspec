@@ -680,7 +680,8 @@ Usage:
   skitterspec agent <cmd>     This session's spec, for the hub. bind <spec> says
                               this session works it (refused while another
                               running session holds it), unbind releases it,
-                              status shows it (--session, --json).
+                              status shows it, name gives the session its
+                              agent name now (--session, --json).
   skitterspec idea <cmd>      Ideas not specced yet, where the team can see them:
                               in the tracker when the provider holds ideas, else
                               specs/ideas.md landed on the base branch (never
@@ -10794,7 +10795,17 @@ async function run(argv) {
     // the primary checkout, so a worktree and its checkout bind as one.
     const project = primaryAnchor(process.cwd(), gitReader(process.cwd())).dir
     const { hubStateDir } = require('./hub/server.js')
-    process.exitCode = require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir() })
+    // The name a session goes by (feat-agent-names-at-start): handed out by
+    // the same rule the title hook uses, only where agent mode is on.
+    // `--dir` is the session's own folder, as `spec-env title --dir` takes:
+    // agent mode is read from that tree's config, which in a spec's worktree
+    // is the worktree's, not the primary checkout's.
+    const nameFor = (session, dir = null) => {
+      const at = dir ? path.resolve(dir) : project
+      const { config } = loadEnvConfig(at)
+      return config && config.session && config.session.title === 'agent' ? agentForTitle(at, config, { session }) : null
+    }
+    process.exitCode = require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir(), nameFor })
     return
   }
 

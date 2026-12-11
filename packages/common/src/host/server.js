@@ -420,6 +420,12 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   async function refresh() {
     if (refreshing) return refreshing
     refreshing = (async () => {
+      // Yield first. With no spec to ask about, nothing below awaits, so the
+      // body (its `finally` included) would run before `refreshing` is
+      // assigned, and the settled promise would then stay set for good:
+      // every later refresh would return the first read. Measured
+      // 2026-12-11: a host listed no agents for six minutes after its start.
+      await null
       try {
         const first = readRosterImpl({ hubDir: hubState, project: cfg.project, now: now() })
         if (!first.ok) {

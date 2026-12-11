@@ -38,6 +38,7 @@ const path = require('node:path')
 
 const { readBeats } = require('../hub/agents.js')
 const { readBindings, pidAlive } = require('../env/binding.js')
+const { readAgents } = require('../env/agents.js')
 const beatHook = require('../../assets/hooks/agent-beat.cjs')
 
 // A gone agent stays on the list this long, so a tab that closed is seen to
@@ -96,7 +97,22 @@ function proven(beat, { local, alive = pidAlive, startOf = () => null }) {
  * `beats` and `bindings` as read, `needs` a map of spec → need, `machineId`
  * this machine's.
  */
-function rosterOf({ beats, bindings = [], project, machineId = null, needs = new Map(), now = new Date(), alive = pidAlive, startOf = () => null, platform = process.platform }) {
+/**
+ * The names the record holds, session → `SKS 3` (feat-agent-names-at-start).
+ * A session is named at start, before any beat carries the name. An
+ * unreadable record is no names: the id is shown, never a wrong name.
+ */
+function namesOf(hubDir, { read = readAgents } = {}) {
+  const out = new Map()
+  const r = read(hubDir)
+  if (!r || !r.ok) return out
+  for (const [session, e] of Object.entries(r.sessions || {})) {
+    if (e && typeof e.code === 'string' && Number.isInteger(e.number)) out.set(session, `${e.code} ${e.number}`)
+  }
+  return out
+}
+
+function rosterOf({ beats, bindings = [], project, machineId = null, needs = new Map(), names = new Map(), now = new Date(), alive = pidAlive, startOf = () => null, platform = process.platform }) {
   const bound = new Map(bindings.map((b) => [b.session, b]))
   const out = []
   for (const beat of beats) {
@@ -124,7 +140,7 @@ function rosterOf({ beats, bindings = [], project, machineId = null, needs = new
     if (state === 'cannot-tell' && age > UNKNOWN_LIST_MS) continue
     out.push({
       session: beat.session,
-      name: typeof beat.name === 'string' ? beat.name : null,
+      name: typeof beat.name === 'string' && beat.name ? beat.name : names.get(beat.session) || null,
       state,
       spec,
       need,
@@ -182,6 +198,7 @@ function readRoster({ hubDir, project, needs = new Map(), now = new Date(), aliv
     project,
     machineId: machineIdOf(hubDir),
     needs,
+    names: namesOf(hubDir),
     now,
     alive,
     startOf: startOf || startReader(),
@@ -189,4 +206,4 @@ function readRoster({ hubDir, project, needs = new Map(), now = new Date(), aliv
   return { ok: true, agents }
 }
 
-module.exports = { GONE_LIST_MS, UNKNOWN_LIST_MS, machineIdOf, startReader, proven, rosterOf, groupOf, specIndexOf, readRoster }
+module.exports = { GONE_LIST_MS, UNKNOWN_LIST_MS, namesOf, machineIdOf, startReader, proven, rosterOf, groupOf, specIndexOf, readRoster }

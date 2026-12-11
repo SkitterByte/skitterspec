@@ -82,7 +82,7 @@ function machineFrom(m) {
  * One beat as the page shows it, or null when it is not shown (ended, a
  * state this version does not know, or gone for over a week). Pure.
  */
-function agentOf(beat, now = new Date(), { proof = () => 'unknown' } = {}) {
+function agentOf(beat, now = new Date(), { proof = () => 'unknown', names = null } = {}) {
   if (!beat || beat.state === 'ended') return null
   if (beat.state !== 'working' && beat.state !== 'waiting') return null
   const at = Date.parse(beat.at)
@@ -98,7 +98,8 @@ function agentOf(beat, now = new Date(), { proof = () => 'unknown' } = {}) {
   if (state === 'gone' && age > (proven === 'no' ? PROVEN_GONE_LIST_MS : GONE_LIST_MS)) return null
   return {
     session: beat.session,
-    name: typeof beat.name === 'string' && beat.name ? beat.name : null,
+    // A session is named at start, before a beat carries it: the record has it.
+    name: typeof beat.name === 'string' && beat.name ? beat.name : (names && names.get(beat.session)) || null,
     project: typeof beat.project === 'string' ? beat.project : null,
     cwd: typeof beat.cwd === 'string' && beat.cwd ? beat.cwd : null,
     state,
@@ -174,7 +175,7 @@ function withUnread(rows, model) {
   return model
 }
 
-function joinAgents(model, beatsRead, now = new Date(), { proof = () => 'unknown' } = {}) {
+function joinAgents(model, beatsRead, now = new Date(), { proof = () => 'unknown', names = null } = {}) {
   model.agents = []
   model.agentsUnreadable = null
   const rows = Object.values(model.groups || {}).flat()
@@ -194,7 +195,7 @@ function joinAgents(model, beatsRead, now = new Date(), { proof = () => 'unknown
     for (const r of rows) if (r.repo && (within(cwd, r.repo) || (r.worktree && within(cwd, r.worktree)))) beating.add(r.repo)
   }
   for (const r of rows) if (r.repo && beating.has(r.repo)) r.agent = null
-  const agents = beatsRead.beats.map((b) => agentOf(b, now, { proof })).filter(Boolean)
+  const agents = beatsRead.beats.map((b) => agentOf(b, now, { proof, names })).filter(Boolean)
   for (const a of agents) {
     // Its binding first: the row of that spec in its own checkout. Then the
     // deepest worktree, so a worktree inside another names its own.

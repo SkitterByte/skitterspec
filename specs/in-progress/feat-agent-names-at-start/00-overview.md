@@ -41,8 +41,9 @@ to give a spec to.
 - The tab title still changes at the first prompt, as today (proven by the
   existing `session-title` tests, unchanged).
 - A session start never waits on the engine: the hook returns at once and
-  the name lands in the background (proven by `agent-names-start.test.js`
-  timing the hook under 500ms with a slow fake engine).
+  the name lands in the background (proven by `agent-names-start.test.js`,
+  where the hook returns in under 900ms against a fake engine that takes a
+  full second, and the engine's call lands after it).
 
 ## Decisions
 
@@ -64,9 +65,9 @@ to give a spec to.
 ## Solution overview
 
 On `SessionStart` (startup or resume), `agent-beat.cjs` spawns
-`skitterspec spec-env title --dir <cwd> --session <id> --json` detached,
-with output ignored, through the same engine lookup the session-title hook
-uses. `host/roster.js` and `hub/agents.js` read `<hub state>/agents.json`
+`skitterspec agent name --session <id>` detached, through the same engine
+lookup the session-title hook uses. `agent name` calls the same allocation
+as the title command and nothing else. `host/roster.js` and `hub/agents.js` read `<hub state>/agents.json`
 once per read and use `code number` for any beat whose `name` is null.
 
 ## Impact
@@ -83,7 +84,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Name at start, read back by the roster and hub | ⬜ | [01-name-at-start.md](01-name-at-start.md) |
+| 1 | Name at start, read back by the roster and hub | ✅ | [01-name-at-start.md](01-name-at-start.md) |
 
 ## Open questions
 
@@ -92,3 +93,17 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-10 — Spec created, a follow-up of `feat-agent-liveness` phase 3.
+- 2026-12-10 — Phase 1: the hook runs a new `skitterspec agent name`, not
+  `spec-env title`. The title command records the title it hands out, and
+  one handed out at start, where Claude Code applies none, could leave the
+  first prompt thinking the tab was already titled. The timing criterion
+  reads under 900ms, not 500ms: the hook's own node start and process lookup
+  take most of that on a cold start.
+- 2026-12-11 — Phase 1: the second manual run found the host's roster frozen
+  at its first read (`refresh()` cleared its in-flight marker before setting
+  it whenever nothing awaited). A `feat-agent-liveness` bug, fixed here
+  because this phase's check runs through it; `host-specs.test.js` holds
+  the regression test.
+- 2026-12-10 — The first manual run named nobody: `agent name` read agent
+  mode from the primary checkout, not the session's tree. It now takes
+  `--dir`, which the hook passes, as `spec-env title --dir` does.

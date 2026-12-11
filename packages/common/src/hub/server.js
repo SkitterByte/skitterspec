@@ -599,7 +599,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     // folder of small files, and an age is the one thing a stale read gets
     // wrong (feat-agent-names).
     const { readBeats, joinAgents, proofFor, splitRunning } = require('./agents.js')
-    joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date(), { proof: proofFor(stateDir) })
+    const names = stateDir ? require('../host/roster.js').namesOf(stateDir) : null
+    joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date(), { proof: proofFor(stateDir), names })
     // Context and the plan's limits (feat-hub-context-usage), read each
     // request for the same reason: an age is what a stale read gets wrong.
     const { readUsage, joinUsage } = require('./usage.js')

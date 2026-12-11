@@ -186,3 +186,22 @@ test('host agents and host specs answer with no host running, and say so', async
     fs.rmSync(hub, { recursive: true, force: true })
   }
 })
+
+test('every refresh reads again, also when no agent holds a spec and nothing awaits', async () => {
+  // Measured 2026-12-11: the first refresh's promise stayed set as "in
+  // flight", so a host listed what it read at its start for good.
+  let reads = 0
+  const h = hostAt({
+    readRosterImpl: () => (reads++, { ok: true, agents: [] }),
+    scanFoldersImpl: () => [],
+    scanBranchesImpl: () => [],
+  })
+  try {
+    await h.host.refresh()
+    await h.host.refresh()
+    await h.host.refresh()
+    assert.strictEqual(reads, 3)
+  } finally {
+    h.cleanup()
+  }
+})

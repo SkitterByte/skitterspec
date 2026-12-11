@@ -63,6 +63,13 @@
  * (`Edit hub/page.js`), at most one write a second, so the hub can show
  * activity. A Bash call shows its description, never its command line.
  *
+ * NAMED AT START (feat-agent-names-at-start): on a SessionStart that opens or
+ * resumes a session, the hook starts `skitterspec agent name` detached, which
+ * hands out the session's name (`SKS 3`) by the title hook's own rule. The
+ * beat written now has no name yet; the hub reads it from `agents.json`. The
+ * tab title still arrives at the first prompt, the only event Claude Code
+ * takes a title from. A start never waits on the engine.
+ *
  * WHICH SPEC: `skitterspec agent bind` writes `<hub state dir>/bindings/
  * <session>.json`, and every beat carries its `spec`. A binding is the
  * session's word, not the folder it stands in.
@@ -382,6 +389,33 @@ function lookupFor(stateDir, session, { platform = process.platform, from = proc
   }
 }
 
+/** Should this payload ask for the session's name? A start or a resume. Pure. */
+function wantsName(payload) {
+  if (!payload || payload.hook_event_name !== 'SessionStart') return false
+  const src = payload.source
+  return src === undefined || src === 'startup' || src === 'resume'
+}
+
+/**
+ * Start `skitterspec agent name` for this session, detached, through the same
+ * engine lookup the session-title hook uses. Never throws, never waits.
+ */
+function startNaming(payload, { spawnImpl = spawn, engineFor = null } = {}) {
+  try {
+    const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd()
+    const lookup = engineFor || require(path.join(__dirname, 'session-title.cjs')).engineCommand
+    const engine = lookup(cwd)
+    // `--dir`: agent mode is read from the session's own tree, as the title
+    // hook's `--dir` does. Measured 2026-12-10: without it a worktree with
+    // agent mode on, in a project whose checkout has it off, named nobody.
+    const child = spawnImpl(engine.file, [...engine.args, 'agent', 'name', '--session', payload.session_id, '--dir', cwd], { cwd, detached: true, stdio: 'ignore', windowsHide: true })
+    if (child && typeof child.unref === 'function') child.unref()
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Start the detached Windows helper. Never throws, never waits. */
 function startHelper(stateDir, session, from) {
   try {
@@ -530,6 +564,7 @@ function main() {
   } catch {
     // A state dir that cannot be written is a hub with nothing to show.
   }
+  if (wantsName(payload) && !beat.name) startNaming(payload)
   done()
 }
 
@@ -569,6 +604,8 @@ module.exports = {
   lookupFor,
   procMain,
   repoOf,
+  wantsName,
+  startNaming,
   bindingOf,
   beatFor,
   writeBeat,
