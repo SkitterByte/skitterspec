@@ -68,3 +68,4 @@ refresh as the same node.
 - 2026-12-11 — Bug reproduced; failing test added (red). Surfaced while
   reviewing `feat-agent-inbox` phase 2 from the hub.
 - 2026-12-11 — Fixed: `busy()` treats a press in flight as in use; test green.
+- 2026-12-11 — Completed; fix in, failing test green, suite green.
