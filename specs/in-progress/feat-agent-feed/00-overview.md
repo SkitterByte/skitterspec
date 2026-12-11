@@ -112,6 +112,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Agent page: header, working, needs inline | ✅ | [01-agent-page.md](01-agent-page.md) |
 | 2 | Cross links and live wiring | ✅ | [02-links-and-live.md](02-links-and-live.md) |
+| 3 | Agent page: feedback, cards, verdict bar | ⬜ | [03-page-polish.md](03-page-polish.md) |
 
 ## Open questions
 
@@ -176,3 +177,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   was sent against: rewriting the steps under four unapplied presses made
   every new step read as done, with no buttons. Follow-up surfaced: the
   spec page's Steps tab matches presses by number alone, the same way.
+- 2026-12-11 — Phase 3 added from the phone check of phase 2: no feedback
+  after a press, needs not drawn as cards, a Result box on Done-only steps,
+  and a verdict easy to miss next to the review page's bar. Decided by the
+  operator to fix here rather than in a follow-up spec.
