@@ -209,6 +209,23 @@ test('a section nobody is typing in is swapped whole', async () => {
   assert.strictEqual(now.querySelector('b') !== null, true)
 })
 
+// bug-live-swap-inflight-press: a press gives its button up (disabled), so
+// nothing holds the focus, and the event the press itself raises used to swap
+// in a fresh bar with live buttons while the press was still in flight.
+test('a section with a press in flight is not swapped back to live buttons', async () => {
+  const press = new Node('button', { disabled: '' }, [], { textContent: 'Sending…', type: 'submit' })
+  const form = el('form', { 'data-sending': '', 'data-sent': '1' }, press)
+  const body = el('main', { 'data-live': 'agent-body', 'data-live-merge': 'data-need-id' }, el('div', { class: 'vbar sending' }, form), el('span', { 'data-live-anchor': '' }))
+  const fresh = el('main', { 'data-live': 'agent-body', 'data-live-merge': 'data-need-id' }, el('div', { class: 'vbar' }, el('form', { 'data-sending': '' }, new Node('button', {}, [], { textContent: 'Commit', type: 'submit' }))), el('span', { 'data-live-anchor': '' }))
+  const r = run({ body: el('body', {}, body), script: el('script', { 'data-spec': 'feat-x' }), pages: { 'http://h/tok/feat-x?tab=questions': el('body', {}, fresh) } })
+  r.streams[0].handlers.change()
+  await flush()
+  await flush()
+  const now = r.document.body.querySelector('[data-live="agent-body"]')
+  assert.strictEqual(now, body, 'the section with the press in flight is the same node')
+  assert.strictEqual(now.querySelector('[data-sent]'), form, 'its form still says it was sent')
+})
+
 test('a dropped stream shows the banner and polls every 10s, until it is back', async () => {
   const body = el('body', {}, el('main', { 'data-live': 'main' }))
   const r = run({ body, script: el('script', { 'data-spec': 'feat-x' }), pages: { 'http://h/tok/feat-x?tab=questions': el('body', {}, el('main', { 'data-live': 'main' })) } })

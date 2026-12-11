@@ -9,8 +9,9 @@
  *   With a `data-fragment` base it asks for each section on its own
  *   (`<base><key>?<query>`, the hub); without one it reads the page itself
  *   and takes the sections from it (the spec page).
- * - NOTHING THE READER TYPED IS REPLACED. A section holding the focus, or a
- *   field changed from what the page drew, is left as it is. One marked
+ * - NOTHING THE READER TYPED IS REPLACED. A section holding the focus, a
+ *   field changed from what the page drew, or a form whose press is still in
+ *   flight (`data-sent`), is left as it is. One marked
  *   `data-live-merge="<attr>"` instead gains the children it lacks, matched
  *   by that attribute and put before its `[data-live-anchor]`: a new question
  *   arrives beside the half-typed answer to the last one.
@@ -47,6 +48,10 @@ const LIVE_JS = `(function () {
     return f.value !== f.defaultValue
   }
   function busy(el) {
+    // A press in flight (a form marked data-sent) has disabled its buttons,
+    // so nothing in it holds the focus; swapping it would hand back live
+    // buttons before the press lands, and they can be pressed again.
+    if (el.querySelectorAll('[data-sent]').length) return true
     var a = document.activeElement
     if (a && a !== document.body && el.contains(a) && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(a.tagName)) return true
     var fs = el.querySelectorAll('input, textarea, select')
