@@ -2,9 +2,9 @@
 github_issue_id: "#499"
 ---
 
-# Phase 3 — The phone, and the hub card 🔄
+# Phase 3 — The phone, and the hub card ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** the turn works on a phone, and the hub's card and links lead to the
 current item; proven by `spec-page.test.js` and `hub-page.test.js`.

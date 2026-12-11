@@ -103,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The turn view and About, on a desktop | ✅ | [01-turn-view.md](01-turn-view.md) |
 | 2 | Waiting, not picked up, plan changed, done | ✅ | [02-states.md](02-states.md) |
-| 3 | The phone, and the hub card | 🔄 | [03-phone-and-hub.md](03-phone-and-hub.md) |
+| 3 | The phone, and the hub card | ✅ | [03-phone-and-hub.md](03-phone-and-hub.md) |
 
 ## Open questions
 
