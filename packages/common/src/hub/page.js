@@ -115,7 +115,10 @@ const COPY_JS = `(function () {
     document.body.removeChild(t)
     return ok
   }
-  document.querySelectorAll('[data-copy]').forEach(function (b) {
+  // Wired at load and again for whatever a live swap brings in, since the
+  // fresh markup draws its buttons hidden (bug-live-swap-hides-copy).
+  function wire(root) {
+  root.querySelectorAll('[data-copy]').forEach(function (b) {
     b.hidden = false
     b.addEventListener('click', function () {
       var pre = b.closest('.sx').querySelector('pre')
@@ -126,6 +129,9 @@ const COPY_JS = `(function () {
       else fallback()
     })
   })
+  }
+  wire(document)
+  document.addEventListener('live:swap', function (e) { if (e.detail && e.detail.querySelectorAll) wire(e.detail) })
 })()`
 
 /**
@@ -1113,7 +1119,7 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine, phone })}${shape.body}</main>
-${barHtml(model, barPlace)}${shape.body.includes('data-copy') ? `\n<script>${COPY_JS}</script>` : ''}${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${place === 'now' || shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}${place === 'now' && answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
+${barHtml(model, barPlace)}\n<script>${COPY_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${place === 'now' || shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}${place === 'now' && answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
 ${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
 </html>

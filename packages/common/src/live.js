@@ -20,6 +20,11 @@
  *   without numbers), and is carried onto the fresh copy before the two are
  *   compared, so a fold opened by hand neither collapses nor makes every
  *   event redraw the section (bug-hub-fold-collapses).
+ * - WHAT A SWAP BRINGS IN IS ANNOUNCED. Each node put on the page (a section
+ *   replaced, or a child merged in) is sent to `document` as a `live:swap`
+ *   event with the node as its `detail`, so a page's own script can wire what
+ *   it wired at load: Copy buttons drawn hidden, drafts, blanks
+ *   (bug-live-swap-hides-copy).
  * - A STALE VIEW IS LABELLED. When the stream drops, a banner says
  *   "Reconnecting" and when the page last heard anything, and the sections
  *   are re-read every 10s until the stream is back. Without script the page
@@ -63,6 +68,9 @@ const LIVE_JS = `(function () {
     for (var i = 0; i < fs.length; i++) if (fieldChanged(fs[i])) return true
     return false
   }
+  function swapped(n) {
+    try { document.dispatchEvent(new CustomEvent('live:swap', { detail: n })) } catch (e) {}
+  }
   function merge(cur, fresh) {
     var attr = cur.getAttribute('data-live-merge')
     var anchor = cur.querySelector('[data-live-anchor]')
@@ -72,7 +80,7 @@ const LIVE_JS = `(function () {
       var id = got[i].getAttribute(attr)
       var have = cur.querySelectorAll('[' + attr + ']'), dup = false
       for (var j = 0; j < have.length; j++) if (have[j].getAttribute(attr) === id) dup = true
-      if (!dup) anchor.parentNode.insertBefore(document.importNode(got[i], true), anchor)
+      if (!dup) swapped(anchor.parentNode.insertBefore(document.importNode(got[i], true), anchor))
     }
     var label = fresh.querySelector('[data-live-anchor]')
     if (label && anchor.querySelector('button') && label.querySelector('button')) anchor.querySelector('button').textContent = label.querySelector('button').textContent
@@ -122,7 +130,9 @@ const LIVE_JS = `(function () {
       for (var j = 0; j < pairs.length; j++) patch(pairs[j][0], pairs[j][1])
       return syncAttrs(cur, fresh)
     }
-    cur.parentNode.replaceChild(document.importNode(fresh, true), cur)
+    var next = document.importNode(fresh, true)
+    cur.parentNode.replaceChild(next, cur)
+    swapped(next)
   }
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html') }
   function get(url) { return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null }) }

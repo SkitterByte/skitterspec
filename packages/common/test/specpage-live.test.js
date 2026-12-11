@@ -85,6 +85,18 @@ class Node {
   get firstChild() {
     return this.children[0] || null
   }
+  // `hidden` reflects its attribute, as in a browser, so markup drawn with
+  // `hidden` reads as hidden after a clone.
+  get hidden() {
+    return this.hasAttribute('hidden')
+  }
+  set hidden(v) {
+    if (v) this.attrs.hidden = ''
+    else delete this.attrs.hidden
+  }
+  addEventListener(type, f) {
+    ;(this.listeners = this.listeners || []).push({ type, f })
+  }
   contains(n) {
     for (let x = n; x; x = x.parentNode) if (x === this) return true
     return false
@@ -132,8 +144,21 @@ function documentOf(body) {
 }
 
 /** Runs the client in a sandbox. `pages` maps a fetched URL to the body it answers with. */
-function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions' }) {
+function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions', also = [] }) {
   const document = documentOf(body)
+  // Enough of an event target for a page's own script to hear the client.
+  const heard = []
+  document.addEventListener = (type, f) => heard.push({ type, f })
+  document.dispatchEvent = (ev) => {
+    for (const h of heard) if (h.type === ev.type) h.f(ev)
+    return true
+  }
+  class CustomEvent {
+    constructor(type, init = {}) {
+      this.type = type
+      this.detail = init.detail
+    }
+  }
   document.currentScript = script
   document.activeElement = body
   document.createElement = (tag) => el(tag)
@@ -164,14 +189,16 @@ function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions' }
   }
   const url = new URL(href)
   const location = { href, pathname: url.pathname, search: url.search }
-  const window = { fetch, DOMParser, EventSource }
-  vm.runInNewContext(LIVE_JS, {
+  const window = { fetch, DOMParser, EventSource, CustomEvent, isSecureContext: false }
+  const ctx = vm.createContext({
     document,
     window,
     location,
     fetch,
     DOMParser,
     EventSource,
+    CustomEvent,
+    navigator: {},
     encodeURIComponent,
     Date,
     Array,
@@ -179,6 +206,9 @@ function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions' }
     setInterval: (f, ms) => (timers.push({ f, ms }), timers.length),
     clearInterval: (id) => (timers[id - 1] = null),
   })
+  // A page's own scripts run first, as they sit above the client's tag.
+  for (const s of also) vm.runInContext(s, ctx)
+  vm.runInContext(LIVE_JS, ctx)
   return { document, timers, streams, fetched }
 }
 
@@ -231,6 +261,40 @@ test('a section with a press in flight is not swapped back to live buttons', asy
   const now = r.document.body.querySelector('[data-live="agent-body"]')
   assert.strictEqual(now, body, 'the section with the press in flight is the same node')
   assert.strictEqual(now.querySelector('[data-sent]'), form, 'its form still says it was sent')
+})
+
+// bug-live-swap-hides-copy (#564): a page draws its Copy buttons hidden and
+// its own script reveals them, once, at load. A live swap brings fresh
+// markup whose buttons are hidden again, so each page's script must reveal
+// and wire what a swap brings in.
+const copyBlock = (text) => el('div', { class: 'sx' }, el('div', { class: 'ex-h' }, new Node('button', { 'data-copy': '', hidden: '', type: 'button' }, [], { textContent: 'Copy' })), new Node('pre', {}, [], { textContent: text }))
+const swapsCopy = async (also) => {
+  const main = el('main', { 'data-live': 'main' }, copyBlock('one'))
+  const fresh = el('main', { 'data-live': 'main' }, copyBlock('one'), copyBlock('two'))
+  const r = run({ body: el('body', {}, main), script: el('script', { 'data-spec': 'feat-x' }), also, pages: { 'http://h/tok/feat-x?tab=questions': el('body', {}, fresh) } })
+  assert.strictEqual(main.querySelector('[data-copy]').hidden, false, 'the page script reveals its Copy button at load')
+  r.streams[0].handlers.change()
+  await flush()
+  await flush()
+  const now = r.document.body.querySelector('[data-live="main"]')
+  assert.notStrictEqual(now, main, 'the section was swapped')
+  return now.querySelectorAll('[data-copy]')
+}
+
+test('the spec page reveals and wires the Copy buttons a live swap brings in', async () => {
+  const script = page.COPY_SCRIPT.replace(/^<script>|<\/script>$/g, '')
+  const buttons = await swapsCopy([script])
+  assert.strictEqual(buttons.length, 2)
+  for (const b of buttons) {
+    assert.strictEqual(b.hidden, false, 'a swapped-in Copy button is shown')
+    assert.ok((b.listeners || []).some((l) => l.type === 'click'), 'and pressing it copies')
+  }
+})
+
+test('the hub reveals the Copy buttons a live swap brings in', async () => {
+  const buttons = await swapsCopy([require('../src/hub/page.js').COPY_JS])
+  assert.strictEqual(buttons.length, 2)
+  for (const b of buttons) assert.strictEqual(b.hidden, false, 'a swapped-in Copy button is shown')
 })
 
 test('a dropped stream shows the banner and polls every 10s, until it is back', async () => {

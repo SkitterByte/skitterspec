@@ -195,7 +195,9 @@ test('spec page: Copy is shown without a secure context, and falls back to a sel
   // before it (feat-turn-page phase 3).
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((t) => t.includes('data-copy')) || ''
   // Shown on every tier: unhiding is no longer behind the clipboard check.
-  assert.match(script, /document\.querySelectorAll\('\[data-copy\]'\)\.forEach\(function \(b\) \{\n    b\.hidden = false/)
+  // At load and after every live swap (bug-live-swap-hides-copy).
+  assert.match(script, /root\.querySelectorAll\('\[data-copy\]'\)\.forEach\(function \(b\) \{\n    b\.hidden = false/)
+  assert.match(script, /wire\(document\)/)
   assert.match(script, /execCommand\('copy'\)/)
   assert.match(script, /select\(pre\); said\('Copy failed/)
 })

@@ -503,7 +503,10 @@ const COPY_SCRIPT = `<script>
     document.body.removeChild(t)
     return ok
   }
-  document.querySelectorAll('[data-copy]').forEach(function (b) {
+  // Wired at load and again for whatever a live swap brings in, since the
+  // fresh markup draws its buttons hidden (bug-live-swap-hides-copy).
+  function wire(root) {
+  root.querySelectorAll('[data-copy]').forEach(function (b) {
     b.hidden = false
     var label = b.textContent
     b.addEventListener('click', function () {
@@ -517,7 +520,7 @@ const COPY_SCRIPT = `<script>
     })
   })
   if (clip && navigator.clipboard.readText) {
-    document.querySelectorAll('[data-paste]').forEach(function (b) {
+    root.querySelectorAll('[data-paste]').forEach(function (b) {
       b.hidden = false
       b.addEventListener('click', function () {
         var box = b.closest('form').querySelector('textarea')
@@ -527,7 +530,7 @@ const COPY_SCRIPT = `<script>
   }
   var store = null
   try { store = window.localStorage } catch (e) {}
-  document.querySelectorAll('textarea[data-draft]').forEach(function (box) {
+  root.querySelectorAll('textarea[data-draft]').forEach(function (box) {
     if (!store) return
     var key = 'skitterspec:draft:' + box.getAttribute('data-draft')
     var note = box.closest('form').querySelector('[data-draft-note]')
@@ -545,7 +548,7 @@ const COPY_SCRIPT = `<script>
     })
     box.closest('form').addEventListener('submit', function () { store.removeItem(key) })
   })
-  document.querySelectorAll('form[data-message]').forEach(function (f) {
+  root.querySelectorAll('form[data-message]').forEach(function (f) {
     var inputs = f.querySelectorAll('[data-blank]')
     var gated = f.querySelectorAll('[data-needs-blanks]')
     var count = f.querySelector('[data-blank-count]')
@@ -564,6 +567,9 @@ const COPY_SCRIPT = `<script>
     inputs.forEach(function (i) { i.addEventListener('input', fill) })
     fill()
   })
+  }
+  wire(document)
+  document.addEventListener('live:swap', function (e) { if (e.detail && e.detail.querySelectorAll) wire(e.detail) })
 })()
 </script>`
 
@@ -1225,6 +1231,7 @@ function sinceFrom(cookieHeader, spec, now = Date.now()) {
 const seenCookieName = (spec) => `seen_${String(spec).replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 module.exports = {
+  COPY_SCRIPT,
   // The renderers the agent page reuses (feat-agent-feed), so a question
   // and a step read there exactly as they do on this page's tabs.
   openQuestionHtml,

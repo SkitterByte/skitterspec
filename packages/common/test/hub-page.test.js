@@ -207,7 +207,9 @@ test('the four places are links in a sidebar and a bottom bar, with no script bu
   const { COPY_JS, FIT_JS } = require('../src/hub/page.js')
   assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS, FIT_JS], 'Copy\'s, and the frame fitter Now always carries (bug-hub-fold-collapses)')
   const parked = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW })
-  assert.deepStrictEqual(parked.match(/<script[^>]*>/gi), ['<script data-events="./_events" data-fragment="./_fragment/">'], 'a page with no command carries only the live client')
+  // Copy's rides every page, since a live swap can bring a command onto a
+  // page drawn without one (bug-live-swap-hides-copy).
+  assert.deepStrictEqual(parked.match(/<script[^>]*>/gi), ['<script>', '<script data-events="./_events" data-fragment="./_fragment/">'], 'a page with no command carries Copy\'s and the live client')
   assert.match(html, /<body class="hub c">/)
   const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
   assert.match(sb, /<a class="v on" href="\.\/" aria-current="page">Now<span class="o">2<\/span><\/a>/)
