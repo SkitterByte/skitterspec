@@ -82,7 +82,7 @@ back to it for every new browser.
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [The grant, and the server honouring it](01-grant.md) | ⬜ |
+| 1 | [The grant, and the server honouring it](01-grant.md) | ✅ |
 | 2 | [Links carry it, a verdict ends it](02-links.md) | ⬜ |
 
 ## Impact

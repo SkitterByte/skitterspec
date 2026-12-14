@@ -49,6 +49,7 @@ const { primaryAnchor, attachProject, projectName, repoRootOf, prefixOf, fromRep
 const { specDocsIn, classifyDirtyTree, dirtyPaths, treeReader } = require('./classify.js')
 const { liveStateFor } = require('./live.js')
 const { preferRemoteBase } = require('./host.js')
+const { redeemGrant, grantAllows, grantCookie, PARAM: grantParam } = require('./grant.js')
 const { ROUTE: TADA_ROUTE, renderServedTada } = require('../tada/serve.js')
 const {
   rawGitReader,
@@ -1293,7 +1294,7 @@ function streamChanges(req, res, spec, watch) {
   return true
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1320,6 +1321,32 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     const route = routeFor(req.url, { token })
     if (route.kind === 'notfound') return send(404, 'not found', 'text/plain; charset=utf-8')
 
+    // A LINK THAT PAIRS THE BROWSER OPENING IT (feat-review-link-pairs). The
+    // links a session prints carry `?pair=<code>`. A good code sets a cookie
+    // that admits this browser's writes to THIS spec; the redirect then takes
+    // the code out of the address bar and the history. A bad code gets the
+    // same redirect and no cookie, so the page still opens to read and the
+    // route says nothing about which specs have a grant.
+    if (req.method === 'GET' && route.kind === 'spec' && route.spec) {
+      const [pathPart, queryPart] = String(req.url || '').split('?')
+      const query = new URLSearchParams(queryPart || '')
+      if (query.has(grantParam)) {
+        const code = query.get(grantParam)
+        query.delete(grantParam)
+        let granted = null
+        try {
+          granted = grant ? grant.redeem(route.spec, code) : null
+        } catch {
+          granted = null
+        }
+        const rest = query.toString()
+        return send(303, '', 'text/plain; charset=utf-8', {
+          location: pathPart + (rest ? `?${rest}` : ''),
+          ...(granted ? { 'set-cookie': grantCookie(route.spec, granted) } : {}),
+        })
+      }
+    }
+
     // WRITES FROM ANOTHER DEVICE NEED IT PAIRED (feat-hub-followups phase 3).
     // The token still admits every read; an answer, a verdict, a step or the
     // run-mode toggle sent from off this machine also needs the hub's device
@@ -1328,7 +1355,19 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     // script shows in place.
     if (req.method === 'POST') {
       const w = require('../host/pairing.js').writeAllowed({ address: addressOf(req), cookie: req.headers.cookie }, pairsDir)
-      if (!w.ok) {
+      // ...OR GRANTED BY THE LINK IT OPENED, for this spec's verdict, answer
+      // or step and nothing else. The run-mode toggle is not on the list: it
+      // changes how a run behaves, which is more than answering a review.
+      const grantable = Boolean(route.spec) && (route.kind === 'spec' || route.kind === 'answer' || route.kind === 'step')
+      let granted = false
+      if (!w.ok && grantable && grant) {
+        try {
+          granted = grant.allows(route.spec, req.headers.cookie) === true
+        } catch {
+          granted = false
+        }
+      }
+      if (!w.ok && !granted) {
         const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
         if (form && route.kind === 'answer' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(w.why)}` })
         return send(403, w.why, 'text/plain; charset=utf-8')
@@ -1794,6 +1833,23 @@ function serverHooks(dir, config) {
         }
       }
       return specPageFor(dir, config, one, { ...opts, others })
+    },
+    // THE LINK'S GRANT (feat-review-link-pairs), read per request like every
+    // other sidecar. A spec this server cannot resolve has none, and
+    // `review.pairByLink: false` turns the whole thing off.
+    grant: {
+      redeem: (folder, code) => {
+        if (config.review && config.review.pairByLink === false) return null
+        const one = resolveOne(folder)
+        if (!one) return null
+        const r = redeemGrant(reviewOutPath(dir, one.folder, null), one.folder, code)
+        return r.ok ? r.token : null
+      },
+      allows: (folder, cookie) => {
+        if (config.review && config.review.pairByLink === false) return false
+        const one = resolveOne(folder)
+        return one ? grantAllows(reviewOutPath(dir, one.folder, null), one.folder, cookie) : false
+      },
     },
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
