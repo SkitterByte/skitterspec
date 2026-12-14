@@ -52,6 +52,8 @@ run safe to leave. Reviewed against the code on 2026-12-11:
 - One command builds a toy spec end to end with a real session and reports
   each state it passed through, with stall and kill drills (proven by
   `feat-run-canary`).
+- An auto run stops only for what a person alone can do, and asks for it
+  once, at its end (proven by `feat-run-self-checks`).
 - Every answer goes through one reply box with a live receipt (proven by
   `feat-hub-thread`), and the hub, review servers and relay come up with one
   command (proven by `feat-one-command-up`).
@@ -87,13 +89,14 @@ run safe to leave. Reviewed against the code on 2026-12-11:
 
 | # | Spec | Waits on |
 |---|------|----------|
-| 1 | `feat-run-stall-watchdog`: a run that stops early becomes a need | none |
-| 2 | `feat-needs-push`: Web Push from the relay when a need appears | none |
-| 3 | `feat-auto-review-gate`: an independent reviewer gates each auto phase | none |
-| 4 | `feat-hub-thread`: the spec page as one thread with one reply box | none |
-| 5 | `feat-hub-run-controls`: pause, stop and resume from the reply box | `feat-hub-thread phase 2` |
-| 6 | `feat-one-command-up`: one command brings everything up | none |
-| 7 | `feat-run-canary`: a real end-to-end run with stall and kill drills | `feat-run-stall-watchdog` |
+| 1 | `feat-run-self-checks`: runs check their own work; a person's steps are asked once, at the end | none |
+| 2 | `feat-run-stall-watchdog`: a run that stops early becomes a need | none |
+| 3 | `feat-run-canary`: a real end-to-end run with stall and kill drills | `feat-run-self-checks phase 3`, `feat-run-stall-watchdog` |
+| 4 | `feat-auto-review-gate`: an independent reviewer gates each auto phase | none |
+| 5 | `feat-needs-push`: Web Push from the relay when a need appears | none |
+| 6 | `feat-hub-thread`: the spec page as one thread with one reply box | none |
+| 7 | `feat-hub-run-controls`: pause, stop and resume from the reply box | `feat-hub-thread phase 2` |
+| 8 | `feat-one-command-up`: one command brings everything up | none |
 
 Its progress is its members'. This epic has no phases of its own.
 
@@ -107,3 +110,10 @@ Its progress is its members'. This epic has no phases of its own.
   Web Push through the relay; a blocking finding is fixed and re-reviewed up
   to the fix limit, then stops the run; a stalled hosted run is resumed once,
   then asked about; new members run auto and pause at the end.
+- 2026-12-14 — Reordered after a second review. Every stop on record (4 of
+  4) was "stopped at its manual steps", and most of those steps were commands
+  an agent could run. `feat-run-self-checks` is added as member 1. The canary
+  moves to 3 and takes over the watchdog's live drill, which had been a
+  manual step. The review gate is 4 and push is 5: push matters less once a
+  run stops less. The hub members (6 to 8) and `epic-hub-agents` are paused
+  until members 1 to 4 are complete. Decision 3's order is replaced by this.
