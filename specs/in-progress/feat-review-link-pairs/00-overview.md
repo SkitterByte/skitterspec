@@ -83,7 +83,7 @@ back to it for every new browser.
 | # | Phase | Status |
 |---|-------|--------|
 | 1 | [The grant, and the server honouring it](01-grant.md) | ✅ |
-| 2 | [Links carry it, a verdict ends it](02-links.md) | ⬜ |
+| 2 | [Links carry it, a verdict ends it](02-links.md) | ✅ |
 
 ## Impact
 
@@ -103,3 +103,8 @@ None.
 
 - 2026-12-14 — Specced from the operator's phone report; design chosen by
   the operator (link pairs it, scoped to one spec, until answered).
+- 2026-12-14 — Auto run built phases 1 and 2 and ended on pause; no
+  compactions. The running review server must be restarted once this lands,
+  since the one in place predates the `?pair=` route.
+- 2026-12-14 — The README and `env.config.json.example` list the new key
+  too: the suite requires every `review.*` key in both.

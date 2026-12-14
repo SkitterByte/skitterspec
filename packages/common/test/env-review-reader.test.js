@@ -616,7 +616,9 @@ test('the alternates are real alternatives to the offered link', async () => {
     const served = JSON.parse(review(dir, '--json')).served
     assert.strictEqual(also.length, served.alternates.length, 'text and --json agree')
     for (const url of also) {
-      assert.match(url, /\/feat-alpha$/, 'every alternate reaches the same spec')
+      // Each link that leaves the machine ends in this spec's pairing code
+      // (feat-review-link-pairs); the address before it is what is compared.
+      assert.match(url, /\/feat-alpha\?pair=[0-9a-f]{32}$/, 'every alternate reaches the same spec')
       assert.ok(url.includes(served.token), 'and carries the same token')
       assert.notStrictEqual(url, open[1], 'an alternate that repeats the offer is not one')
     }

@@ -314,6 +314,7 @@ const {
   grantPermit,
   permitHonoured,
 } = require('./env/review.js')
+const { handedTiers, revokeGrant } = require('./env/grant.js')
 const {
   ENDINGS,
   parseRunHeader,
@@ -7177,7 +7178,7 @@ function reshowStack(dir, config, spec, out) {
   const up = readRunningReviewServer(dir, cfg)
   const served = up ? reviewServedUrls(up, offerableLanAddresses(), spec.folder) : null
   const reader = resolveReader(cfg, process.env, process.platform)
-  const tiers = reviewTierStack({ served, fileUrl: reviewFileUrl(out), config: cfg, reader })
+  const tiers = handedTiers(cfg, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config: cfg, reader }), out, spec.folder)
   let live = null
   try {
     const primaryState = assertPrimaryOnMain(cfg, gitReader(dir))
@@ -8550,6 +8551,12 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       // A corrupt gate is left exactly as it is. It already reads as
       // cannot-tell everywhere, so it refuses nothing — there is no obligation
       // to clear, and writing over it would lose the log it holds.
+
+      // THE REVIEW WAS ANSWERED, so the link that let a browser answer it is
+      // spent (feat-review-link-pairs). Outside the gate's branch on purpose:
+      // a project with `review.required: false` never arms, and its links
+      // must end too. The next render mints a new one.
+      revokeGrant(out)
     }
   }
 
@@ -8848,7 +8855,9 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
 
   // ONE STACK for both outputs, so `--json` and the text cannot disagree about
   // which tiers exist — or which one is hidden.
-  const stackTiers = reviewTierStack({ served, fileUrl: reviewFileUrl(out), config, reader })
+  // The network links carry this spec's pairing code (feat-review-link-pairs).
+  // Only here, on what is printed: the page's own payload was built above.
+  const stackTiers = handedTiers(config, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config, reader }), out, spec.folder)
 
   if (flags.json) {
     process.stdout.write(

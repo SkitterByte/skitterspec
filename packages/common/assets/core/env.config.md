@@ -722,6 +722,14 @@ through to a documented conservative default; see the field notes below.
   //                    `remote` now names the tailnet address on
   //                    `allowNetwork`'s switch (feat-tailnet-remote-tier).
   //
+  // `pairByLink` — a write from another device needs that device paired, and
+  // pairing is per BROWSER. With this on (the default), the `network` and
+  // `remote` links a render prints carry a code: the browser that opens one
+  // may send that ONE spec's verdict, answers and step results, until a
+  // committing verdict is claimed or 72 hours pass. It never drives the hub
+  // or switches a run's mode. Anyone the link is forwarded to gets the same,
+  // so `false` leaves `skitterspec host pair` at the machine as the only way.
+  //
   // `local`, `network` and `remote` are three doors into ONE ROOM — the page
   // POSTs to `location.pathname`, so each reaches the same server and the same
   // waiting verdict, and one wait covers them all.

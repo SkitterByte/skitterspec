@@ -341,6 +341,10 @@ const DEFAULT_CONFIG = Object.freeze({
     servePort: 'auto',
     serve: 'always',
     allowNetwork: true,
+    // A printed review link pairs the browser that opens it, for that spec's
+    // page only (feat-review-link-pairs). `false` leaves pairing at the
+    // machine (`skitterspec host pair`) as the only way.
+    pairByLink: true,
     commitWith: '/commit',
     required: true,
     // SUPERSEDED by `project.name`, and still read beneath it so a config that
@@ -956,6 +960,7 @@ function mergeConfig(base, parsed) {
     // Same shape as the two above: a non-boolean leaves the default standing, so
     // a typo cannot quietly widen a bind.
     assign(base.review, parsed.review, 'allowNetwork', 'boolean')
+    assign(base.review, parsed.review, 'pairByLink', 'boolean')
     // An entry that is neither shape is DROPPED rather than refused, like every
     // other value here — but unlike the scalars above there is no default for it
     // to fall through to, so a dropped entry is a reviewer that silently never

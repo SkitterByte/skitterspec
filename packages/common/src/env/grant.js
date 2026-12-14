@@ -166,4 +166,25 @@ function tiersWithCode(tiers, code) {
   })
 }
 
-module.exports = { GRANT_TTL_MS, PARAM, grantPath, cookieName, readGrant, ensureGrant, redeemGrant, grantAllows, revokeGrant, grantCookie, tokenFromCookie, withCode, tiersWithCode }
+/**
+ * The stack a session PRINTS: the tiers, with this spec's code on the links
+ * that leave the machine. Nothing is minted when no such link exists (a
+ * loopback or `file://` render) or the project turned it off
+ * (`review.pairByLink: false`). A store that cannot be written prints the
+ * plain links: the page still opens, and pairing at the machine still works.
+ *
+ * NEVER FOR THE PAGE'S OWN PAYLOAD. A reader holding the plain link could
+ * read the code off the page and pair themselves, which would make every
+ * read link a write link.
+ */
+function handedTiers(config, tiers, outPath, spec, now = Date.now()) {
+  if (config && config.review && config.review.pairByLink === false) return tiers
+  if (!tiers.some((t) => (t.tier === 'network' || t.tier === 'remote') && t.url)) return tiers
+  try {
+    return tiersWithCode(tiers, ensureGrant(outPath, spec, now).code)
+  } catch {
+    return tiers
+  }
+}
+
+module.exports = { handedTiers, GRANT_TTL_MS, PARAM, grantPath, cookieName, readGrant, ensureGrant, redeemGrant, grantAllows, revokeGrant, grantCookie, tokenFromCookie, withCode, tiersWithCode }
