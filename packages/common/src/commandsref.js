@@ -108,7 +108,8 @@ function safeRead(file) {
 // tailnet` changes this machine's Tailscale config (feat-hub-address,
 // decision 7), which is outside the repo.
 // `relay secret` reads a credential from the terminal (feat-one-command-up).
-const PERSON_ONLY_CLI = ['skitterspec hub tailnet', 'skitterspec relay secret']
+// `relay up` and `relay down` change Tailscale, as `hub tailnet` does.
+const PERSON_ONLY_CLI = ['skitterspec hub tailnet', 'skitterspec relay secret', 'skitterspec relay up', 'skitterspec relay down']
 
 function cliEntries(help, exec) {
   const out = []

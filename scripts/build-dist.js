@@ -222,6 +222,22 @@ function guardNoWorkspaceRequires(dir) {
 // a release build. A test passes a throwaway directory instead: `node --test`
 // runs files concurrently, and rebuilding the real tree deletes files another
 // test file is reading at that moment.
+/**
+ * The hub relay, shipped inside every distribution (feat-one-command-up), so
+ * `skitterspec relay up --local` can build its image from the installed
+ * package. Under `src/relay/`, which every distribution's `files` already
+ * covers and `BUILT_DIRS` already cleans; its requires on the common package
+ * are rewritten to the flattened `src/` like a provider's are.
+ */
+function shipRelay(out) {
+  const relay = path.join(PKGS, 'relay')
+  const srcRoot = path.join(out, 'src')
+  const dst = path.join(srcRoot, 'relay')
+  copyTree(path.join(relay, 'src'), path.join(dst, 'src'), srcRoot)
+  copyTree(path.join(relay, 'bin'), path.join(dst, 'bin'), srcRoot)
+  copyFile(path.join(relay, 'Dockerfile.dist'), path.join(dst, 'Dockerfile'))
+}
+
 function buildBase(out = path.join(PKGS, 'skitterspec')) {
   const common = path.join(PKGS, 'common')
   for (const d of BUILT_DIRS) rmDir(path.join(out, d))
@@ -232,6 +248,7 @@ function buildBase(out = path.join(PKGS, 'skitterspec')) {
   // bin + src: common is already self-contained (only `prompts` + relative requires).
   copyTree(path.join(common, 'src'), path.join(out, 'src'))
   copyTree(path.join(common, 'bin'), path.join(out, 'bin'))
+  shipRelay(out)
 
   copyMigrationGuide(out)
   writeStamp(path.join(out, 'src'))
@@ -283,6 +300,7 @@ function buildProvider(providerName, distName, out = path.join(PKGS, distName)) 
   copyTree(path.join(provider, 'src'), path.join(srcRoot, 'vendor', providerName), srcRoot)
   // bin: the superset entry point (delegates to the vendored base CLI + adapter).
   copyTree(path.join(provider, 'bin'), path.join(out, 'bin'), srcRoot)
+  shipRelay(out)
 
   copyMigrationGuide(out)
   writeStamp(srcRoot)

@@ -1,0 +1,30 @@
+# The hub relay, as shipped inside an installed skitterspec
+# (feat-one-command-up). `skitterspec relay up --local` builds it with the
+# installed package as its context:
+#
+#   docker build -f src/relay/Dockerfile -t skitterspec-relay <package root>
+#
+# Same image as packages/relay/Dockerfile (the repo build): one volume, an
+# unprivileged user, nothing installed, and NO SECRET BAKED IN. The relay
+# reads it at start from the variable RELAY_SECRET_ENV names, passed with -e.
+
+FROM node:24-slim
+
+WORKDIR /app
+
+COPY package.json /app/package.json
+COPY src /app/src
+COPY assets/hub /app/assets/hub
+
+ENV NODE_ENV=production \
+    PORT=7792 \
+    RELAY_DATA=/data
+
+RUN mkdir -p /data && chown node:node /data
+
+USER node
+
+VOLUME ["/data"]
+EXPOSE 7792
+
+CMD ["node", "/app/src/relay/bin/relay.js"]

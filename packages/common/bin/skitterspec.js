@@ -20,6 +20,16 @@ if (!existsSync(join(__dirname, '..', 'src'))) {
   process.exit(1)
 }
 
+// A shell left standing in a folder that was deleted (a torn-down worktree) has
+// no working directory, and every process.cwd() below would throw a raw uv_cwd
+// stack. Say what happened and what to do instead.
+try {
+  process.cwd()
+} catch {
+  console.error('skitterspec: this shell is standing in a folder that no longer exists (a removed worktree?) — cd somewhere that does, then run it again.')
+  process.exit(1)
+}
+
 const { run, PROVIDER_COMMANDS } = require('../src/cli.js')
 
 // The check above asks whether src/ exists, which is inert in a workspace source

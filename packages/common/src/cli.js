@@ -687,6 +687,13 @@ Usage:
   skitterspec down [--all] [--hub]
                               Stop this project's review server (every one with
                               --all); the hub only with --hub or --all.
+  skitterspec relay up --local
+                              Run a relay on this machine: build it from this
+                              skitterspec, run it in Docker, open Tailscale
+                              Funnel on 8443, point the hub at it and print the
+                              phone address. Changes Tailscale, so you run it.
+  skitterspec relay down      Stop the local relay (its pairings are kept),
+                              close Funnel on 8443 and unset relay.url.
   skitterspec relay secret <set|clear|status>
                               The relay's hub secret, stored once on this
                               machine (asked for with echo off) so the hub
@@ -9385,7 +9392,7 @@ function upDeps() {
         // Where the RUNNING hub got it, from its own status; this shell's
         // environment is not the daemon's.
         secretFrom: st.secretFrom || (st.state === 'off' ? 'none' : null),
-        publicUrl: null,
+        publicUrl: read.config.publicUrl || null,
       }
     },
   }
@@ -10971,7 +10978,27 @@ async function run(argv) {
       process.exitCode = await require('./relay-secret.js').relaySecretCommand(rest[1] || null, { secretEnv: (read.config && read.config.secretEnv) || 'SKITTERSPEC_RELAY_SECRET' })
       return
     }
-    process.stdout.write('Usage: skitterspec relay secret <set|clear|status>\n')
+    if (rest[0] === 'up' || rest[0] === 'down') {
+      const stateDir = require('./hub/server.js').hubStateDir()
+      const { readRelayConfig, writeRelayKey } = require('./hub/relay-config.js')
+      const read = readRelayConfig(stateDir)
+      const secretEnv = (read.config && read.config.secretEnv) || 'SKITTERSPEC_RELAY_SECRET'
+      const say = (s) => process.stdout.write(s)
+      const writeKey = (k, v) => writeRelayKey(stateDir, k, v)
+      const tailscale = require('./hub/tailnet.js').findCli()
+      const rc = require('./relaycmd.js')
+      if (rest[0] === 'up' && !rest.includes('--local')) {
+        process.stdout.write('skitterspec relay up: only --local is supported: it runs a relay on this machine. For one hosted elsewhere, set relay.url with /spec-settings.\n')
+        process.exitCode = 1
+        return
+      }
+      process.exitCode =
+        rest[0] === 'up'
+          ? await rc.relayUpLocal({ say, stateDir, tailscale, writeKey, resolveSecret: () => require('./relay-secret.js').resolveSecret(secretEnv) })
+          : await rc.relayDown({ say, tailscale, writeKey })
+      return
+    }
+    process.stdout.write('Usage: skitterspec relay <secret <set|clear|status> | up --local | down>\n')
     process.exitCode = rest[0] ? 1 : 0
     return
   }

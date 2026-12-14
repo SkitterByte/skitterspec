@@ -283,7 +283,7 @@ test('the settings write and read relay.json through the registry', (t) => {
   assert.equal(writeSetting('relay.url', 'http://relay.example.com', {}, ctx).ok, false)
   assert.equal(writeSetting('relay.url', 'https://relay.example.com', {}, ctx).ok, true)
   assert.equal(writeSetting('relay.secretEnv', 'MY_RELAY_VAR', {}, ctx).ok, true)
-  assert.deepEqual(readRelayConfig(dir).config, { url: 'https://relay.example.com', secretEnv: 'MY_RELAY_VAR', secretEnvSet: true })
+  assert.deepEqual(readRelayConfig(dir).config, { url: 'https://relay.example.com', secretEnv: 'MY_RELAY_VAR', secretEnvSet: true, publicUrl: null })
   assert.deepEqual(resolveEntry(findEntry('relay.url'), ctx), { value: 'https://relay.example.com', source: 'this machine' })
   assert.equal(writeSetting('relay.url', null, { unset: true }, ctx).ok, true)
   assert.equal(readRelayConfig(dir).config.url, null)

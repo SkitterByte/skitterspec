@@ -45,7 +45,9 @@ function readRelayConfig(stateDir, { fsImpl = fs } = {}) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { present: true, corrupt: true, config: null, file, why: 'not an object' }
   const url = typeof v.url === 'string' && v.url ? v.url : null
   const secretEnv = typeof v.secretEnv === 'string' && ENV_NAME.test(v.secretEnv) ? v.secretEnv : DEFAULT_SECRET_ENV
-  return { present: true, corrupt: false, config: { url, secretEnv, secretEnvSet: typeof v.secretEnv === 'string' }, file }
+  // `publicUrl`: the phone's address of a relay `relay up --local` runs here.
+  const publicUrl = typeof v.publicUrl === 'string' && v.publicUrl ? v.publicUrl : null
+  return { present: true, corrupt: false, config: { url, secretEnv, secretEnvSet: typeof v.secretEnv === 'string', publicUrl }, file }
 }
 
 /** Is `raw` a relay address the client will send to? https, or http to loopback only. */
