@@ -368,6 +368,15 @@ tracker shows the open ones on the ticket (`.claude/rules/spec-format.md`).
 A phase without the section, as every spec written before it has, falls back
 to **judgment**: there is no `(manual)` tag to look for among the tasks.
 
+**In an autonomous run this section does not apply**: the phase is committed
+with its steps left open and the run carries on
+(`autonomous.md`, *Each phase*). What follows is the supervised path.
+
+**Ask first whether the run could do the step itself.** A CLI call, an HTTP
+request, or starting and stopping something the run started is a
+`## Self-checks` entry, not a manual step. Move it, give it an `Expect:`, and
+run it. A step that stays here carries a `- Why a person:` line.
+
 Build the tasks before the first manual one as usual, to green.
 Then **stop at it**.
 

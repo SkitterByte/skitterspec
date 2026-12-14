@@ -71,6 +71,30 @@ places it differs:
    committed this phase and no verdict did. Reviewer findings are recorded on
    the snapshot and never acted on.
 
+**A phase with steps only a person can do does not stop the run.** Build its tasks to
+green, run its self-checks, snapshot and commit as above, and record it with
+the steps left open:
+
+```
+skitterspec spec-env run phase <spec> <n> --commit <sha> --steps-open
+```
+
+Mark the phase `✅`, with the status line `**Status:** Done · steps open`: its
+code is built and its steps are owed. That status is what the engine reads, so
+write it exactly. The boxes under `## Manual steps` stay open, and the board
+shows the spec as `steps open`, never as finished. When the last one is
+ticked, the status becomes `Done`.
+List none of them now. `SKILL.md` §3 *Manual steps* does not apply inside an
+auto run, with one exception: a step that says `- Blocks: phase N` stops the
+run before phase N is built (the stop table below). Ask
+`run status --json` before each phase and read `blocking`.
+
+**First ask whether the step is a person's at all.** A step whose script the
+run could execute itself is a self-check that was written in the wrong
+section: move it to `## Self-checks`, give it an `Expect:`, run it, and record
+the move in the Changelog. `skitterspec spec-env manual <spec> --lint` lists
+the steps with no `Why a person:` line, which is where to look.
+
 Then go straight on to the next phase. Say nothing between phases beyond a
 failure as it happens. The report is the block at the end.
 
@@ -84,7 +108,7 @@ when the tests stay red:
 | Tests red after `maxFixAttempts` fix attempts | §3, after each try |
 | A self-check still `FAIL` after `maxFixAttempts` fix attempts | §3 *Self-checks*: `spec-env selfcheck` exits 1 |
 | A `Blocked on:` line, or an unmet epic `Waits on:` | §3's `resume` and `epic check` |
-| The phase has steps only a person can do | §3 *Manual steps* |
+| An open manual step says `Blocks: phase N`, and N is the phase about to be built | `run status --json`, its `blocking` list |
 | The phase has a `## Proof` whose `Passed` box is not ticked | §3 *Proof* |
 | A decision the spec left open, with more than one defensible answer | while building |
 
@@ -111,6 +135,15 @@ Never step past a stop condition to keep the run going. A run that guesses is
 worse than one that waits.
 
 ## The ending — after the last phase
+
+**Deferred steps are listed once, here.** `run status --json` carries
+`deferred`: every open manual step, with its phase. When it is not empty, the
+run's one report lists them as `.claude/rules/spec-reports.md` says (*Open
+manual steps are rows*), each row prefixed with its phase, and prints
+`skitterspec spec-env manual <spec>` output above the verdict sentence for
+each phase that has scripts. The verdict is `⚠️`, with `Why` saying how many
+steps a person still owes. Nothing else changes: the final page, the gate and
+the wait are as below.
 
 `run status --json` names the ending. Then:
 

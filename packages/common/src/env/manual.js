@@ -173,7 +173,7 @@ function runsIn(block, shell) {
  * could look, which is not "no steps".
  */
 function manualSteps(specDir, { phase = null } = {}) {
-  const { parsePhase, phaseIsDone, phaseIsCancelled } = require('./resolve.js')
+  const { parsePhase, phaseIsDone, phaseIsCancelled, phaseStepsOpen } = require('./resolve.js')
   let names
   try {
     names = fs
@@ -183,6 +183,10 @@ function manualSteps(specDir, { phase = null } = {}) {
   } catch {
     return null
   }
+  // Steps a done phase still owes are deferred ones (feat-run-self-checks):
+  // listed only once no unfinished phase owes any, so a run in progress is
+  // asked for the phase it stopped at first.
+  let deferredAnswer = null
   for (const name of names) {
     const n = Number(name.slice(0, 2))
     if (phase !== null && n !== Number(phase)) continue
@@ -192,7 +196,19 @@ function manualSteps(specDir, { phase = null } = {}) {
     } catch {
       return null
     }
-    if (phase === null && (phaseIsDone(text) || phaseIsCancelled(text))) continue
+    if (phase === null && phaseIsCancelled(text)) continue
+    if (phase === null && phaseIsDone(text)) {
+      if (deferredAnswer === null && phaseStepsOpen(text)) {
+        const owed = parseManualSteps(text.split('\n'))
+          .map((s, i) => ({ n: i + 1, ...s, code: s.code.filter(isRunnable) }))
+          .filter((s) => !s.done)
+        if (owed.length) {
+          const parsedDone = parsePhase(text, name)
+          deferredAnswer = { phase: { n, title: parsedDone ? parsedDone.title : '', file: name, deferred: true }, steps: owed }
+        }
+      }
+      continue
+    }
     // A ```result block is a result written back from the page (phase 5's
     // `spec-env steps --apply`), never a script to run or show as one; a
     // ```text block is a message to send and a `replaced` script is history
@@ -203,7 +219,7 @@ function manualSteps(specDir, { phase = null } = {}) {
     const parsed = parsePhase(text, name)
     return { phase: { n, title: parsed ? parsed.title : '', file: name }, steps: open }
   }
-  return { phase: null, steps: [] }
+  return deferredAnswer || { phase: null, steps: [] }
 }
 
 // --- the printed list ----------------------------------------------------------
@@ -600,7 +616,7 @@ function stepsForRow(r) {
 // `spec-env steps --apply`: it is never a script, and is kept beside the
 // script it answers.
 
-const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result|Waiting on):(?:\*\*)?[ \t]*(.*)$/i
+const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result|Waiting on|Why a person|Blocks):(?:\*\*)?[ \t]*(.*)$/i
 
 // A message to send, its blanks written `{{Name}}` (decision 17, `PStepMessage`).
 const BLANK_RE = /\{\{\s*([^{}]+?)\s*\}\}/g
@@ -629,6 +645,8 @@ function guideSteps(lines) {
     let where = null
     let stepResult = null
     let waitingOn = null
+    let whyPerson = null
+    let blocks = null
     const messages = []
     const written = []
     for (let i = b.end; i < stop; ) {
@@ -662,6 +680,13 @@ function guideSteps(lines) {
         const val = collapse(text) || null
         if (key === 'where' && where === null) where = val
         if (key === 'waiting on' && waitingOn === null) waitingOn = val
+        if (key === 'why a person' && whyPerson === null) whyPerson = val
+        // `Blocks: phase 3` names the phase that cannot be built until this
+        // step is done. Anything else ("nothing", prose) blocks nothing.
+        if (key === 'blocks' && blocks === null) {
+          const m = /^phase\s+(\d+)\b/i.exec(val || '')
+          blocks = m ? Number(m[1]) : null
+        }
         if (key === 'result') {
           if (scripts.length) scripts[scripts.length - 1].result = val
           else stepResult = val
@@ -681,6 +706,8 @@ function guideSteps(lines) {
       // The step itself wants a result only where no script can carry one.
       wantsResult: scripts.length ? false : stepResult !== null,
       waitingOn,
+      whyPerson,
+      blocks,
       message: messages[0] || null,
       written,
       desk,
@@ -743,7 +770,7 @@ function openTasks(text) {
  * is not "no steps".
  */
 function guide(specDir) {
-  const { parsePhase, phaseIsDone, phaseIsCancelled } = require('./resolve.js')
+  const { parsePhase, phaseIsDone, phaseIsCancelled, phaseStepsOpen } = require('./resolve.js')
   const { readProof } = require('./phases.js')
   let names
   try {
@@ -762,11 +789,18 @@ function guide(specDir) {
     } catch {
       return null
     }
-    if (phaseIsDone(text) || phaseIsCancelled(text)) continue
+    if (phaseIsCancelled(text)) continue
+    // A DONE PHASE MARKED `steps open` IS KEPT (feat-run-self-checks): an auto
+    // run commits a phase and defers its person-only steps to the run's end,
+    // so "done" no longer means "nothing owed". A done phase without the
+    // marker is skipped, as it always was. Its proof is not re-read:
+    // a done phase's proof was passed, or the phase would not be done.
+    const deferred = phaseIsDone(text)
+    if (deferred && !phaseStepsOpen(text)) continue
     const steps = guideSteps(text.split('\n'))
       .map((s, i) => ({ n: i + 1, ...s }))
       .filter((s) => !s.done)
-    const p = readProof(text)
+    const p = deferred ? null : readProof(text)
     const proof = p && !p.passed ? { ...p, queryFile: p.query ? readQueryFile(specDir, p.query) : null } : null
     if (!steps.length && !proof) continue
     const parsed = parsePhase(text, name)
@@ -774,6 +808,7 @@ function guide(specDir) {
       n: Number(name.slice(0, 2)),
       title: parsed ? parsed.title : '',
       file: name,
+      deferred,
       inProgress: /^#\s.*🔄\s*$/mu.test(text) || /^>.*\*\*Status:\*\*\s*in progress/im.test(text),
       tasksOpen: openTasks(text),
       steps,
@@ -781,6 +816,73 @@ function guide(specDir) {
     })
   }
   return out
+}
+
+/**
+ * Every open manual step the spec still owes, with the reason it needs a
+ * person and the phase it blocks:
+ * `[{ phase, title, done, n, text, whyPerson, blocks, scripts }]`. A cancelled
+ * phase owes nothing, and neither does a done phase unless it is marked
+ * `steps open`. Null when the folder cannot be read.
+ */
+function openSteps(specDir) {
+  const { parsePhase, phaseIsDone, phaseIsCancelled, phaseStepsOpen } = require('./resolve.js')
+  let names
+  try {
+    names = fs
+      .readdirSync(specDir)
+      .filter((n) => /^\d\d-.+\.md$/.test(n) && n !== '00-overview.md')
+      .sort()
+  } catch {
+    return null
+  }
+  const out = []
+  for (const name of names) {
+    let text
+    try {
+      text = fs.readFileSync(path.join(specDir, name), 'utf8')
+    } catch {
+      return null
+    }
+    if (phaseIsCancelled(text)) continue
+    if (phaseIsDone(text) && !phaseStepsOpen(text)) continue
+    const parsed = parsePhase(text, name)
+    guideSteps(text.split('\n')).forEach((s, i) => {
+      if (s.done) return
+      out.push({ phase: Number(name.slice(0, 2)), title: parsed ? parsed.title : '', done: phaseIsDone(text), n: i + 1, text: s.text, whyPerson: s.whyPerson, blocks: s.blocks, scripts: s.scripts.filter((x) => !x.replaced).map((x) => ({ lang: x.lang, body: x.body })) })
+    })
+  }
+  return out
+}
+
+// A script that signals by name can hit a process the step never started.
+const GLOBAL_KILL_RE = /(^|[\s;&|(])(pkill|killall)(\s|$)/m
+
+/**
+ * What a reader of the spec should look at again, never a refusal: open steps
+ * with no `Why a person:` line, and open steps whose script kills by name.
+ * Pure over `openSteps`' answer.
+ *
+ * WHAT WOULD FOOL THIS: a reason is any text at all. "because" passes. The
+ * line exists so a reviewer has something to argue with, not as proof.
+ */
+function lintSteps(steps) {
+  const open = steps || []
+  return {
+    unjustified: open.filter((s) => !s.whyPerson),
+    globalKill: open.filter((s) => s.scripts.some((x) => GLOBAL_KILL_RE.test(x.body))),
+  }
+}
+
+function formatLint(spec, steps) {
+  if (steps === null) return `manual --lint: ${spec} — its phase files could not be read, so nothing was checked`
+  const { unjustified, globalKill } = lintSteps(steps)
+  if (!steps.length) return `manual --lint: ${spec} — no open manual steps`
+  if (!unjustified.length && !globalKill.length) return `manual --lint: ${spec} — ${steps.length} open step(s), each says why it needs a person`
+  const lines = [`manual --lint: ${spec} — ${steps.length} open step(s), ${unjustified.length} with no "Why a person:" line (advisory)`]
+  for (const s of unjustified) lines.push(`  phase ${s.phase} step ${s.n}: ${s.text}`, '    could the run do this itself? if so it is a self-check; if not, say why')
+  for (const s of globalKill) lines.push(`  phase ${s.phase} step ${s.n}: ${s.text}`, '    its script uses pkill or killall, which can hit a process it never started')
+  return lines.join('\n')
 }
 
 /** How many steps (a proof counting as one) the guide holds. Pure. */
@@ -804,6 +906,9 @@ module.exports = {
   guideSteps,
   guideCount,
   guideNeedsReader,
+  openSteps,
+  lintSteps,
+  formatLint,
   readQueryFile,
   openTasks,
   labelOf,

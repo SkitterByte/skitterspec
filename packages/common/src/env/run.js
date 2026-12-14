@@ -293,11 +293,12 @@ function currentPhase(record) {
   return done.length ? Math.max(...done) + 1 : record.startPhase || 1
 }
 
-function recordPhase(record, { n, commit = null, snapshot = null, at }) {
+function recordPhase(record, { n, commit = null, snapshot = null, stepsOpen = false, at }) {
   const num = Number(n)
   if (!Number.isInteger(num) || num < 1) return { record, ok: false, reason: `phase ${n} is not a phase number` }
   const phases = (record.phases || []).filter((p) => p.n !== num)
-  phases.push({ n: num, commit: commit || null, snapshot: snapshot || null, at })
+  // `stepsOpen`: committed with person-only steps deferred to the run's end.
+  phases.push({ n: num, commit: commit || null, snapshot: snapshot || null, ...(stepsOpen ? { stepsOpen: true } : {}), at })
   phases.sort((a, b) => a.n - b.n)
   return { record: { ...record, phases }, ok: true }
 }

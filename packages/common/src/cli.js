@@ -5866,12 +5866,19 @@ function specEnvRun(dir, config, positional, flags = {}) {
   }
 
   if (action === 'status') {
+    // DEFERRED STEPS (feat-run-self-checks): every open manual step, and the
+    // ones that hold the phase about to be built (`Blocks: phase N`). Null
+    // when the phase files cannot be read: cannot-tell, which blocks nothing.
+    const deferred = spec.path ? require('./env/manual.js').openSteps(spec.path) : null
+    const upNext = read.record ? currentPhase(read.record) : null
+    const blocking = (deferred || []).filter((s) => s.blocks !== null && s.blocks === upNext)
     say(
-      { ok: true, spec: spec.folder, record: read.record, compactions: compactionSummary(read.record) || null },
+      { ok: true, spec: spec.folder, record: read.record, compactions: compactionSummary(read.record) || null, deferred, blocking },
       read.record
         ? `spec-env run: ${spec.folder} — ${read.record.active ? 'active' : 'ended'} · ${read.record.mode} · then ${read.record.then}\n` +
             `  phases:   ${(read.record.phases || []).map((p) => `${p.n}${p.commit ? `@${String(p.commit).slice(0, 7)}` : ''}`).join(', ') || 'none yet'}\n` +
             `  stops:    ${(read.record.stops || []).length}` +
+            (deferred && deferred.length ? `\n  steps:    ${deferred.length} open, deferred to the run's end` + (blocking.length ? ` · ${blocking.length} block phase ${upNext}` : '') : '') +
             (compactionSummary(read.record) ? `\n  context:  ${compactionSummary(read.record)}` : '')
         : `spec-env run: ${spec.folder} — no run recorded`,
     )
@@ -5890,7 +5897,7 @@ function specEnvRun(dir, config, positional, flags = {}) {
   let record = active
   if (action === 'phase') {
     const n = numeric || flags.phase
-    const result = recordPhase(record, { n: Number(n), commit: flags.commit, at })
+    const result = recordPhase(record, { n: Number(n), commit: flags.commit, stepsOpen: Boolean(flags.stepsOpen), at })
     if (!result.ok) {
       process.exitCode = 1
       say({ ok: false, spec: spec.folder, reason: result.reason }, `spec-env run phase: ${result.reason}`)
@@ -6651,6 +6658,14 @@ function specEnvManual(dir, config, specArg, flags = {}) {
   const spec = resolveSpecWithWorktree(dir, config, specArg)
   const { manualSteps, formatManual, scriptFor, runAllCommands } = require('./env/manual.js')
   if (flags.results !== undefined) return specEnvManualResults(dir, spec, flags)
+  // `--lint`: steps with no reason a person is needed. Advisory, exit 0 always.
+  if (flags.lint) {
+    const { openSteps, lintSteps, formatLint } = require('./env/manual.js')
+    const steps = spec.path ? openSteps(spec.path) : null
+    if (flags.json) process.stdout.write(JSON.stringify({ spec: spec.folder, steps, ...(steps ? lintSteps(steps) : { unjustified: null, globalKill: null }) }, null, 2) + '\n')
+    else process.stdout.write(formatLint(spec.folder, steps) + '\n')
+    return
+  }
   const found = spec.path ? manualSteps(spec.path, { phase: flags.phase ?? null }) : null
   // Nobody could read the phase files: that is not "no steps".
   if (found === null) {
@@ -10632,6 +10647,7 @@ async function specEnv(rest) {
     else if (args[i] === '--phase') flags.phase = args[++i]
     else if (args[i] === '--script') flags.script = args[++i]
     else if (args[i] === '--lint') flags.lint = true
+    else if (args[i] === '--steps-open') flags.stepsOpen = true
     else if (args[i] === '--rerun') flags.rerun = true
     else if (args[i] === '--results') flags.results = args[++i] ?? ''
     else if (args[i] === '--apply') flags.applySteps = true

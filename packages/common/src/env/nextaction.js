@@ -170,6 +170,13 @@ function nextAction(a) {
   // naming the command would send the operator to a refusal.
   if (!a.phases.length) return { verb: 'idle', state: 'no phase files', command: null, link: null, why: null }
   if (done === phases.length) {
+    // EVERY PHASE BUILT IS NOT FINISHED while a person's step is open: an auto
+    // run commits a phase and defers those steps to its end
+    // (feat-run-self-checks). An unread count is not a count, so it falls
+    // through to `complete`, which verifies the phases itself.
+    if (a.stepsOpen > 0) {
+      return { verb: 'steps', state: `${done} of ${phases.length} ✅ · ${plural(a.stepsOpen, 'step')} open`, command: null, link: null, why: 'do the steps on its page' }
+    }
     return { verb: 'complete', state: `${done} of ${phases.length} ✅ · clean`, command: '/spec-complete', link: null, why: null }
   }
 
@@ -406,6 +413,10 @@ function readNextInputs({ folder, bucket, worktree, outPath, required, git, stat
     phases: copy && copy.phases ? copy.phases.map((p) => ({ n: p.n, done: phaseIsDone(p.text), cancelled: phaseIsCancelled(p.text) })) : null,
     blocker: readBlocker(copy, today),
     running: runIsActive(stateDir, folder),
+    // Person-only steps a built phase deferred: open boxes in a phase marked
+    // `Done · steps open` (feat-run-self-checks). Null when the phases could
+    // not be read.
+    stepsOpen: copy && copy.phases ? copy.phases.filter((p) => !phaseIsCancelled(p.text) && require('./resolve.js').phaseStepsOpen(p.text)).reduce((n, p) => n + require('./manual.js').parseManualSteps(p.text.split('\n')).filter((x) => !x.done).length, 0) : null,
     gate,
     passes,
     questions,

@@ -225,6 +225,25 @@ for, and after a ` — ` what to press when it has happened:
   ```
 ````
 
+**Each step says why it needs a person**, in a `Why a person:` bullet: eyes on
+a real device, a secret, a guard, a judgement. A step with none is listed by
+`skitterspec spec-env manual <spec> --lint`, which only reports. A step the
+run could do itself belongs under `## Self-checks`.
+
+**An auto run does not stop at a manual step.** It commits the phase, sets its
+status to `Done · steps open`, leaves the step's box open, and lists every
+open step once at the run's end. A
+`Blocks: phase N` bullet is the exception: the run stops before building
+phase N until that step is ticked. Write it only where phase N cannot be
+built without it.
+
+````
+- [ ] Confirm the banner reads correctly on a phone
+  - Where: the hub, on your phone
+  - Why a person: only a person can judge how it reads on a real screen
+  - Blocks: phase 4
+````
+
 A script that turned out wrong is kept and marked `replaced` after its
 language (` ```sh replaced `), with the new script under it. Neither a
 message nor a replaced script is run by the run-all script, and a replaced

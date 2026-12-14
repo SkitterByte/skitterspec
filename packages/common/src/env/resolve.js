@@ -333,6 +333,18 @@ function phaseIsDone(text) {
  * the status line wins, else the heading's ➖. A cancelled phase is settled —
  * nothing is left to build in it — but it is not done.
  */
+/**
+ * A done phase whose person-only steps were deferred (feat-run-self-checks):
+ * its status line reads `Done · steps open`. THE MARKER IS THE ONLY SIGNAL. A
+ * done phase with unticked boxes and no marker is an older spec whose steps
+ * were done and never ticked, and listing those would ask for work that is
+ * finished (`.claude/rules/negative-checks.md` rule 1).
+ */
+function phaseStepsOpen(text) {
+  const status = /^>.*\*\*Status:\*\*\s*(.+)$/m.exec(text)
+  return Boolean(status) && /^done\b.*\bsteps open\b/i.test(status[1].trim())
+}
+
 function phaseIsCancelled(text) {
   const status = /^>.*\*\*Status:\*\*\s*(.+)$/m.exec(text)
   if (status) return /^cancel+ed\b/i.test(status[1].trim())
@@ -946,6 +958,7 @@ module.exports = {
   findSpecFolder,
   readPhases,
   phaseIsDone,
+  phaseStepsOpen,
   phaseIsCancelled,
   phaseIsStarted,
   parsePhase,

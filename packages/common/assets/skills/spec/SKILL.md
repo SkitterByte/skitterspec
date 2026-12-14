@@ -450,6 +450,8 @@ order). Each phase file uses this template:
 
 - [ ] <a step only a person can do — omit the section when there are none>
   - Where: <where it is done: Prod database, Azure portal › Logs, any terminal>
+  - Why a person: <what the run cannot do: eyes on a device, a secret, a guard, a judgement>
+  - Blocks: <phase N — only when a later phase cannot be built until this is done. Omit otherwise>
 
   ```sql
   <its script, when it has one: sql, kql, sh, …>
@@ -499,6 +501,12 @@ provider puts it on the phase's ticket and its parent, so the people who look
 at tickets see the script as a copyable block. An **Issue** spec's steps all go
 there. Leave out the section when a phase has no such step. The format is in
 `.claude/rules/spec-format.md`.
+
+**Every manual step says why it needs a person.** Write `- Why a person:`
+under it. If you cannot name a reason, the run can do it, and it belongs under
+`## Self-checks`. An auto run does not stop at a manual step: it commits the
+phase and lists every open step once, at the run's end. Write `- Blocks: phase
+N` only where phase N truly cannot be built until the step is done.
 
 **Ask each step for where, what and the expected result.** Write a `- Where:`
 bullet when it is not obvious, and a `- Result:` bullet under each script whose output
