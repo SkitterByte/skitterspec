@@ -13,7 +13,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/595"
 > **Area:** packages/common/src/ (new canary.js, cli.js), packages/common/src/host/ (server.js, command.js), packages/common/src/hub/ (data.js, page.js), packages/common/assets/canary/ (the toy project), scripts/release.js, docs/reference.html, docs/hub.html
 > **Run:** auto
 > **Epic:** epic-unattended-runs
-> **Waits on:** feat-run-stall-watchdog
+> **Waits on:** feat-run-self-checks phase 3, feat-run-stall-watchdog
 > **Docs:** reference, hub
 
 ## Summary
@@ -93,3 +93,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-11 — Spec created.
+- 2026-12-14 — Now waits on `feat-run-self-checks phase 3` too: the drills
+  run on its sandbox host, never the operator's. The watchdog's live drill
+  (stall twice, then resume) is this spec's to run, not a manual step.
