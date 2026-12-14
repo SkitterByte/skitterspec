@@ -84,7 +84,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Review server keeps its link; engines named | ✅ | [01-kept-tokens.md](01-kept-tokens.md) |
 | 2 | `skitterspec up`, `down`, `restart` | ✅ | [02-up-down-restart.md](02-up-down-restart.md) |
 | 3 | Relay secret stored once | ✅ | [03-relay-secret.md](03-relay-secret.md) |
-| 4 | `relay up --local`, shipped, and the real run | 🔄 | [04-relay-local.md](04-relay-local.md) |
+| 4 | `relay up --local`, shipped, and the real run | ✅ | [04-relay-local.md](04-relay-local.md) |
 
 ## Open questions
 
@@ -98,3 +98,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-11 — Phase 3: the secret is kept in its own owner-only file in skitterspec's config folder, not in the provider credentials store Decision 6 named: that store's code (provider-kit) ships only with the tracker distributions, and the folder is already the one the secret guard shields. The guard gains one rule refusing the relay secret's storing and clearing verbs to Claude, and the repo's installed copy of the hook was synced. Tests that start the relay client inject an empty store, so they never read the person's real secret.
 - 2026-12-11 — Phase 4: the relay ships under every distribution's `src/relay/` (already covered by each `files` list), with a Dockerfile for the installed layout; the image was built and run from the built distribution. `relay up --local` and `relay down` are person-only, since they change Tailscale. The container runs with `--restart unless-stopped`. The manual steps run after `/spec-land`, with the primary checkout's engine, so no daemon is left on this worktree's code. The auto run stops here for them.
 - 2026-12-14 — Landed phases 1–4 onto main so phase 4's manual steps run on the primary checkout's engine; spec stays In Progress.
+- 2026-12-14 — Completed; all phases done, tests green.

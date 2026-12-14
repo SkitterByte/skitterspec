@@ -2,7 +2,7 @@
 github_issue_id: "#579"
 ---
 
-# Phase 4 — `relay up --local`, shipped, and the real run 🔄
+# Phase 4 — `relay up --local`, shipped, and the real run ✅
 
 > Spec: [00-overview.md](00-overview.md)
 
