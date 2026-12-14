@@ -22,6 +22,7 @@ const http = require('node:http')
 const path = require('node:path')
 const crypto = require('node:crypto')
 
+const { stalledOf } = require('../env/needs.js')
 const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt, SPEC_NAME } = require('./verbs.js')
 const { runSession } = require('./session.js')
 const bridge = require('./bridge.js')
@@ -131,6 +132,9 @@ function stallReason(rec) {
 // The fixed prompt the host resumes a stalled run with (decision 3). No page
 // text and nothing a person typed reaches the session through it.
 const STALL_PROMPT = '/spec-next\n\nThis run stopped early, with phases still to build and nothing asked of the operator. Carry on from the spec files and git log.'
+
+// The states a hub Resume continues in the same session.
+const RESUMABLE = new Set(['interrupted', 'stalled', 'failed'])
 
 const WAIT_ARGS = {
   review: (t, since) => ['spec-env', 'review', 'wait', t, '--since', since],
@@ -434,7 +438,9 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     if (!place.ok) return { status: 404, body: { error: place.why } }
     // A fresh verb is a fresh session: `resume` of a spec carries the old id
     // only when its last session was interrupted mid-turn.
-    const carry = cur && cur.state === 'interrupted' && p.verb === 'resume' ? cur.sessionId || null : null
+    // A stalled or failed one is the same session picked up again
+    // (feat-run-stall-watchdog): its Resume continues it, not a fresh one.
+    const carry = cur && RESUMABLE.has(cur.state) && p.verb === 'resume' ? cur.sessionId || null : null
     sessions.set(p.target, { target: p.target, verb: p.verb, cwd: place.cwd, worktree: place.worktree, sessionId: carry, state: 'queued', startedAt: now().toISOString() })
     save()
     enqueue({ target: p.target, verb: p.verb, prompt: promptFor(p.verb, p.target), resume: carry })
@@ -480,7 +486,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   const needsCache = new Map() // spec -> { at, need }
   let refreshing = null
 
-  async function needOf(spec) {
+  async function needOf(spec, holders = []) {
     const hit = needsCache.get(spec)
     if (hit && now().getTime() - hit.at < NEEDS_TTL_MS) return hit.need
     const [gate, turn, questions] = await Promise.all([
@@ -488,7 +494,14 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       json(['spec-env', 'turn', 'show', spec, '--json']),
       json(['spec-env', 'ask', spec, '--json']),
     ])
-    const need = owedFrom({ gate, turn, questions })
+    let need = owedFrom({ gate, turn, questions })
+    // Nothing owed is not nothing needed: the run may have stopped early
+    // (feat-run-stall-watchdog phase 2). The same rule the pages read.
+    if (!need) {
+      const status = await json(['spec-env', 'run', 'status', spec, '--json'])
+      const stalled = stalledOf({ hosted: sessions.get(spec) || null, run: status && status.ok ? status.record : null, agents: holders, owed: false })
+      if (stalled) need = { kind: 'stalled', since: stalled.since }
+    }
     needsCache.set(spec, { at: now().getTime(), need })
     return need
   }
@@ -535,10 +548,13 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
         if (!first.ok) {
           agentsCache = { ...agentsCache, ok: false, why: first.why }
         } else {
-          const specs = [...new Set(first.agents.filter((a) => a.spec && a.state !== 'gone' && a.state !== 'cannot-tell').map((a) => a.spec))]
+          // A hosted session that stalled or failed has no live agent to
+          // name its spec, so the host names it itself.
+          const held = [...sessions.values()].filter((x) => x.state === 'stalled' || x.state === 'failed').map((x) => x.target)
+          const specs = [...new Set([...first.agents.filter((a) => a.spec && a.state !== 'gone' && a.state !== 'cannot-tell').map((a) => a.spec), ...held])]
           const needs = new Map()
           for (const spec of specs) {
-            const need = await needOf(spec)
+            const need = await needOf(spec, first.agents.filter((a) => a.spec === spec))
             if (need) needs.set(spec, need)
           }
           const second = needs.size ? readRosterImpl({ hubDir: hubState, project: cfg.project, now: now(), needs }) : first

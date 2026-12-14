@@ -204,3 +204,35 @@ test('stays silent: no run record, and an unreadable one, both end as before', a
     }
   }
 })
+
+// ---- phase 2: Resume from the hub ----------------------------------------------
+
+test('a hub resume of a stalled session continues the same session', async () => {
+  const f = fixture({ engine: { run: ACTIVE } })
+  try {
+    await firstTurn(f)
+    f.runs[1].end()
+    await tick()
+    assert.strictEqual(f.host.list()[0].state, 'stalled')
+    const r = await f.host.start('feat-x', 'resume')
+    assert.strictEqual(r.status, 202)
+    assert.strictEqual(f.runs.length, 3)
+    assert.strictEqual(f.runs[2].resume, 's-1')
+    assert.strictEqual(f.host.list()[0].stall, undefined, 'a fresh record: the next stall gets its own resume')
+  } finally {
+    f.cleanup()
+  }
+})
+
+test('a fresh verb on a stalled session is a fresh session', async () => {
+  const f = fixture({ engine: { run: ACTIVE } })
+  try {
+    await firstTurn(f)
+    f.runs[1].end()
+    await tick()
+    await f.host.start('feat-x', 'next')
+    assert.strictEqual(f.runs[2].resume, null)
+  } finally {
+    f.cleanup()
+  }
+})

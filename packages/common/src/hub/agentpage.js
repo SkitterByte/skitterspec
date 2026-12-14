@@ -170,6 +170,7 @@ function cardHead(n, now) {
   let kind
   let title
   if (n.kind === 'question') [kind, title] = ['Question', '']
+  else if (n.kind === 'stalled') [kind, title] = ['Stopped early', n.failed ? 'It could not start' : 'Its run has phases left']
   else if (n.kind === 'review') [kind, title] = ['Review', `Phase ${n.phase ?? '?'} \u00b7 ${countsOf(n.totals)}`]
   else if (n.proof) [kind, title] = ['Proof', `Phase ${n.phase.n}`]
   else [kind, title] = [n.done ? 'Done' : 'Step', `Phase ${n.phase.n}, step ${n.step.n}`]
@@ -177,11 +178,31 @@ function cardHead(n, now) {
   return `<div class="need-h"><span class="chip ${chip}">${esc(kind)}</span>${title ? `<span class="small">${esc(title)}</span>` : ''}${SINCE(n, now).replace('class="small muted"', 'class="small muted push"')}</div>`
 }
 
+/**
+ * A run that stopped early (feat-run-stall-watchdog): why, and Resume. A
+ * hosted session is resumed by its host (`_drive`, the fixed `resume` verb);
+ * a CLI tab is sent `/spec-next` through its inbox, which its `agent wait`
+ * wakes on. Both need a paired device, as every write into a session does.
+ * The reason quotes a session's own error text, so it is escaped. Pure.
+ */
+function stalledNeedHtml(n, { resume = null } = {}) {
+  const why = `<p class="msg-text">${esc(n.reason || 'The run stopped with phases left.')}</p>`
+  if (n.resuming) return `${why}<p class="muted small">The host is resuming it once on its own. If it stops again, Resume appears here.</p>`
+  if (!resume || !resume.paired) {
+    return `${why}<p class="muted small">To resume it from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>`
+  }
+  const fields = n.source === 'tab' ? { text: '/spec-next' } : { target: resume.spec, verb: 'resume' }
+  const action = n.source === 'tab' ? resume.messageAction : resume.driveAction
+  if (!action) return why
+  const inputs = Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')
+  return `${why}<form method="post" action="${esc(action)}" data-sending>${inputs}<button class="btn pri" type="submit">Resume</button></form>`
+}
+
 /** Every open need, oldest first, each its own card and live section. Pure. */
-function needsHtml(needs, { action, diffHref, passId, now }) {
+function needsHtml(needs, { action, diffHref, passId, now, resume = null }) {
   return needs
     .map((n) => {
-      const body = n.kind === 'question' ? questionNeedHtml(n, action) : n.kind === 'review' ? reviewNeedHtml(n, { diffHref }) : stepNeedHtml(n, action)
+      const body = n.kind === 'stalled' ? stalledNeedHtml(n, { resume }) : n.kind === 'question' ? questionNeedHtml(n, action) : n.kind === 'review' ? reviewNeedHtml(n, { diffHref }) : stepNeedHtml(n, action)
       // A question's own renderer already says what it is and when.
       const head = n.kind === 'question' ? '' : cardHead(n, now)
       return `<section class="need card stack g16${n.done ? ' folded' : ''}" data-live="need:${esc(n.id)}" data-need="${esc(n.kind)}" data-need-id="${esc(n.id)}">${head}${body}</section>`
@@ -356,7 +377,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     } else if (needs && needs.needs.length) {
       const n = needs.needs.length
       body.push(`<h2 class="t-head" data-live="needs-count">${n === 1 ? 'It needs one thing from you' : `It needs ${n} things from you, oldest first`}</h2>`)
-      body.push(needsHtml(needs.needs, { action, diffHref, passId, now }))
+      body.push(needsHtml(needs.needs, { action, diffHref, passId, now, resume: { paired, spec: agent.spec, messageAction, driveAction: `${hubHref}_drive/${encodeURIComponent(project)}` } }))
       const review = needs.needs.find((n) => n.kind === 'review')
       if (review) body.push(verdictBarHtml(review, { action, passId }))
     } else {
@@ -551,6 +572,7 @@ module.exports = {
   requestFor,
   createNeedSender,
   createNeedsReader,
+  stalledNeedHtml,
   phaseOf,
   hostGet,
 }

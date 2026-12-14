@@ -1174,7 +1174,18 @@ function inFlightRows(from) {
     })
     // The open questions ride on the row too, so the board and the hub list
     // the same ones (feat-spec-page-questions).
-    const next = nextAction({ spec: r.spec, ...inputs })
+    // Why its run stopped early, or null (feat-run-stall-watchdog). Whether
+    // anything is owed is `nextAction`'s own precedence, so it is not asked
+    // here; any read that fails is no stall.
+    let stalled = null
+    try {
+      const needs = require('./env/needs.js')
+      const found = needs.stalledOf({ ...needs.readStall(dir, config, { folder: r.spec }), owed: false })
+      stalled = found ? found.reason : null
+    } catch {
+      stalled = null
+    }
+    const next = nextAction({ spec: r.spec, ...inputs, stalled })
     // What a hub row may press for it (feat-hub-verdicts), and the phase the
     // press is given against, so a stale one is caught by the project.
     const verdicts = hubVerdicts(next, inputs)

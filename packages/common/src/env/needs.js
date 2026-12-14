@@ -16,7 +16,11 @@
  * rule 4). A spec whose phase files cannot be read is reported the same way.
  */
 
-const KINDS = Object.freeze(['question', 'review', 'step'])
+const KINDS = Object.freeze(['question', 'review', 'step', 'stalled'])
+// How long a tab bound to a spec may sit idle, its run still active and
+// nothing owed, before that is called a stall (feat-run-stall-watchdog).
+const STALL_IDLE_MS = 2 * 60 * 1000
+const HOSTED_BUSY = new Set(['working', 'queued', 'waiting'])
 const oneLine = (t) => String(t ?? '').replace(/\s+/g, ' ').trim()
 
 /**
@@ -36,6 +40,48 @@ function stepsSince(turn) {
 }
 
 /**
+ * Has this spec's run stopped early (feat-run-stall-watchdog)? The need, or
+ * null. Pure.
+ *
+ *   hosted  the host's record of this spec's session, or null
+ *   run     the run record (`readRun(...).record`), or null
+ *   agents  the roster's entries holding this spec
+ *   owed    whether anything else is waiting on the person
+ *
+ * A HOSTED SESSION IS THE HOST'S WORD. `stalled` is what `afterTurn` recorded
+ * once its one resume was spent (or is on its way); `failed` is a session
+ * that could not start. Both are needs whatever else is owed.
+ *
+ * A CLI TAB IS NEVER RESUMED BY ANYONE BUT ITS PERSON (decision 4), so its
+ * stall is a positive read of three things together: the run record is
+ * active and has not handed back, nothing is owed, and a proven-live agent
+ * bound to the spec has been idle for `STALL_IDLE_MS`.
+ *
+ * WHAT WOULD FOOL THIS: an agent whose process cannot be proven
+ * (`cannot-tell`), an unreadable run record and a spec with no record all
+ * read as no stall. A second tab working the same spec also reads as no
+ * stall: somebody is on it.
+ */
+function stalledOf({ hosted = null, run = null, agents = [], owed = false }) {
+  if (hosted && hosted.state === 'stalled') {
+    return { source: 'hosted', since: (hosted.stall && hosted.stall.at) || null, reason: oneLine((hosted.stall && hosted.stall.reason) || 'the turn ended with phases left'), resuming: Boolean(hosted.stall && hosted.stall.resumed && !hosted.endedAt) }
+  }
+  if (hosted && hosted.state === 'failed') {
+    return { source: 'hosted', since: hosted.endedAt || null, reason: oneLine(hosted.error || 'the session could not start'), failed: true }
+  }
+  if (hosted && HOSTED_BUSY.has(hosted.state)) return null
+  if (owed) return null
+  if (!run || run.active !== true) return null
+  const { handedBack } = require('./run.js')
+  if (handedBack(run)) return null
+  const holders = (agents || []).filter((a) => a && a.state !== 'gone')
+  if (holders.some((a) => a.state === 'working' || a.state === 'needs-you')) return null
+  const idle = holders.find((a) => a.state === 'idle' && Number.isFinite(a.ageMs) && a.ageMs >= STALL_IDLE_MS)
+  if (!idle) return null
+  return { source: 'tab', since: idle.at || null, reason: 'the session went idle with phases left', session: idle.session, name: idle.name || null }
+}
+
+/**
  * The needs, oldest first. Pure over what was read:
  *
  *   questions  `{ store, corrupt }` from `ask.readQuestions`
@@ -48,7 +94,7 @@ function stepsSince(turn) {
  * Each need has a stable `id` (`q:<id>`, `review`, `step:<phase>.<step>`) so a
  * page can keep one need's fragment while another is answered.
  */
-function needsOf({ spec, questions = null, gate = null, record = null, guide = null, steps = null, turn = null }) {
+function needsOf({ spec, questions = null, gate = null, record = null, guide = null, steps = null, turn = null, stall = null }) {
   const { entriesFor } = require('./steps.js')
   const needs = []
   const unreadable = []
@@ -104,6 +150,13 @@ function needsOf({ spec, questions = null, gate = null, record = null, guide = n
     }
   }
 
+  // `stall` is `{ hosted, run, agents }`, read by the caller. Whether
+  // anything else is owed is known only here, so the rule is applied here.
+  if (stall) {
+    const stalled = stalledOf({ ...stall, owed: needs.some((n) => !n.done) })
+    if (stalled) needs.push({ kind: 'stalled', id: 'stalled', ...stalled })
+  }
+
   // Oldest first; a need with no time goes last, in the order it was read,
   // so the steps of one phase keep their numbering.
   const order = needs.map((n, i) => ({ n, i }))
@@ -151,7 +204,7 @@ function currentPhase(specDir) {
  * Read a resolved spec's needs from disk. `dir` is the primary checkout,
  * `spec` as `resolveSpecWithWorktree` gives it, `config` the env config.
  */
-function readNeeds(dir, config, spec) {
+function readNeeds(dir, config, spec, { stall = undefined } = {}) {
   const review = require('./review.js')
   const ask = require('./ask.js')
   const stepsMod = require('./steps.js')
@@ -169,8 +222,47 @@ function readNeeds(dir, config, spec) {
     guide: spec.path ? manual.guide(spec.path) : null,
     steps: stepsMod.readSteps(out, spec.folder),
     turn: t.corrupt ? null : t.store,
+    stall: stall === undefined ? readStall(dir, config, spec) : stall,
   })
   return { ...result, phase: spec.path ? currentPhase(spec.path) : null }
+}
+
+/**
+ * What `stalledOf` reads, from disk: the host's record of the spec's session,
+ * the run record, and the agents holding the spec. The roster costs a process
+ * lookup, so it is read only when the run is active. Every read that fails
+ * contributes nothing (rule 4): null is "no stall", never "stalled".
+ */
+function readStall(dir, config, spec) {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  let hosted = null
+  try {
+    const { hostStateDir } = require('../host/command.js')
+    const rec = JSON.parse(fs.readFileSync(path.join(hostStateDir(dir), 'sessions.json'), 'utf8'))
+    hosted = rec && typeof rec === 'object' && rec[spec.folder] && typeof rec[spec.folder] === 'object' ? rec[spec.folder] : null
+  } catch {
+    hosted = null
+  }
+  let run = null
+  try {
+    const { readRun } = require('./run.js')
+    const label = (config && config.registry && path.posix.dirname(config.registry)) || '.spec-env'
+    const read = readRun(path.join(dir, label), spec.folder)
+    run = read.corrupt ? null : read.record
+  } catch {
+    run = null
+  }
+  let agents = []
+  if (run && run.active === true) {
+    try {
+      const roster = require('../host/roster.js').readRoster({ hubDir: require('../hub/server.js').hubStateDir(), project: dir })
+      agents = roster.ok ? roster.agents.filter((a) => a.spec === spec.folder) : []
+    } catch {
+      agents = []
+    }
+  }
+  return { hosted, run, agents }
 }
 
 /** The text a terminal reads. Pure. */
@@ -180,6 +272,7 @@ function formatNeeds(result) {
   else lines.push(`${result.spec} — ${result.needs.length} waiting on you, oldest first`)
   for (const n of result.needs) {
     if (n.kind === 'question') lines.push(`  question  ${n.question.id}  ${n.question.text}`)
+    else if (n.kind === 'stalled') lines.push(`  stopped early  ${n.reason}${n.source === 'tab' ? `  (${n.name || n.session})` : ''}`)
     else if (n.kind === 'review') lines.push(`  review    phase ${n.phase ?? '?'}${n.totals ? `  ${n.totals.files} files, +${n.totals.additions} −${n.totals.deletions}` : ''}`)
     else lines.push(`  step      ${n.id.slice(5)}  ${n.proof ? n.proof.hypothesis || 'Proof' : n.step.text}${n.done ? '  (marked done)' : ''}`)
   }
@@ -187,4 +280,4 @@ function formatNeeds(result) {
   return lines.join('\n')
 }
 
-module.exports = { KINDS, needsOf, readNeeds, formatNeeds, stepsOwed, stepsSince, currentPhase }
+module.exports = { KINDS, STALL_IDLE_MS, stalledOf, readStall, needsOf, readNeeds, formatNeeds, stepsOwed, stepsSince, currentPhase }

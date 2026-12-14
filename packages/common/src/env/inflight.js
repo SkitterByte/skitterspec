@@ -123,7 +123,7 @@ const GROUPS = Object.freeze([
   { key: 'backlog', heading: 'Backlog' },
 ])
 
-const NEEDS_YOU = new Set(['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'cannot-tell'])
+const NEEDS_YOU = new Set(['claim', 'verdict', 'complete', 'next', 'ask', 'due', 'idle', 'cannot-tell', 'stalled'])
 const RUNNING = new Set(['building', 'reading'])
 const PARKED = new Set(['held', 'parked'])
 const BACKLOG = new Set(['start', 'blocked'])
@@ -242,6 +242,8 @@ function sentenceOf(row) {
       return 'Reading your answer.'
     case 'unread':
       return 'Answer not picked up.'
+    case 'stalled':
+      return ending(`Its run stopped early: ${n.why || 'no reason recorded'}`)
     case 'building':
       return n.why === 'autonomous run in progress' ? `${phase} is being built by an autonomous run.` : `${phase} is being built.`
     case 'held':

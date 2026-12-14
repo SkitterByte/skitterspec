@@ -580,7 +580,10 @@ function verbsFor(r) {
 function hostedHtml(r) {
   const h = r.hosted || null
   const state = h ? HOSTED_WORD[h.state] || h.state : null
-  const line = h ? `<p class="mu">Hosted session${h.sessionId ? ` <span class="mono">${esc(h.sessionId.slice(0, 8))}</span>` : ''}: ${esc(state)}${h.wait ? ` (${esc(h.wait.kind)})` : ''}.</p>` : ''
+  // A run that stopped early says why (feat-run-stall-watchdog): the host's
+  // one-line reason, or a failed start's error. Escaped: it quotes a session.
+  const early = h && (h.state === 'stalled' || h.state === 'failed') ? String((h.stall && h.stall.reason) || h.error || '').slice(0, 200) : ''
+  const line = h ? `<p class="mu">Hosted session${h.sessionId ? ` <span class="mono">${esc(h.sessionId.slice(0, 8))}</span>` : ''}: ${esc(state)}${h.wait ? ` (${esc(h.wait.kind)})` : ''}${early ? ` \u2014 ${esc(early)}` : ''}.</p>` : ''
   // A relay's row (feat-hosted-hub-relay-reach-the): no session can be driven
   // from there, so it says the session's state and nothing about pairing.
   if (r.relayed) return h ? `<div class="sec">${line}</div>` : ''
@@ -593,7 +596,9 @@ function hostedHtml(r) {
     `<form method="post" action="${esc(r.drive.action)}" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${cls}" type="submit">${esc(label)}</button></form>`
   const buttons = h && BUSY.has(h.state)
     ? form({ target: r.spec, stop: '1' }, 'Stop', 'b gh')
-    : verbsFor(r).map((v, i) => form({ target: r.spec, verb: v }, VERB_WORD[v], i === 0 ? 'b pri' : 'b')).join(' ')
+    : early || (h && h.state === 'stalled')
+      ? form({ target: r.spec, verb: 'resume' }, 'Resume', 'b pri')
+      : verbsFor(r).map((v, i) => form({ target: r.spec, verb: v }, VERB_WORD[v], i === 0 ? 'b pri' : 'b')).join(' ')
   if (!line && !buttons) return ''
   return `<section class="sec"><h3 style="font-weight:500">Hosted agent</h3>${line}<div class="ac" style="gap:8px;flex-wrap:wrap">${buttons}</div></section>`
 }

@@ -69,6 +69,7 @@ function backlogAction(spec, { waits = [], freeLanes = null, clashWith = [] }) {
  *                 Absent (undefined) is a caller that does not read blockers,
  *                 and is treated as none
  *   - `running`   an autonomous run is active and not stopped
+ *   - `stalled`   why its run stopped early, or null (`needs.stalledOf`)
  *   - `waits`     its start waits, resolved — a backlog member's only
  *   - `freeLanes` the epic's free lanes, or null with no cap
  *   - `clashWith` in-flight members whose `Area:` meets this one's
@@ -150,6 +151,15 @@ function nextAction(a) {
   if (a.gate === 'unreadable') return tell(progress, 'the review gate is not readable')
   if (a.gate === 'armed') {
     return { verb: 'verdict', state: `${progress} · page waits`, command: null, link: null, why: 'press a verdict on its page' }
+  }
+
+  // A RUN THAT STOPPED EARLY (feat-run-stall-watchdog). Read before `dirty`
+  // and `running`: a run that died mid-phase leaves a dirty tree and an
+  // active record, which is exactly what "building" looks like from here.
+  // `stalled` is the reason, from `needs.stalledOf`; a caller that does not
+  // read it passes nothing, and nothing changes.
+  if (typeof a.stalled === 'string' && a.stalled) {
+    return { verb: 'stalled', state: `${progress} · stopped early`, command: `/spec-resume ${spec}`, link: null, why: a.stalled }
   }
 
   // DIRTY WITH NO PHASE ENDED IS NOT "COMMIT". The engine cannot tell an agent

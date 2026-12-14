@@ -158,7 +158,10 @@ function writeRun(stateDir, spec, record) {
  */
 function openRun(record, resolved, { spec, at, startPhase = null }) {
   if (record && record.active) {
-    return { ...record, mode: resolved.mode, then: resolved.then, maxFixAttempts: resolved.maxFixAttempts }
+    // `resumedAt` is when the run was last picked up again: a stop recorded
+    // before it is history, one recorded after it is where the run stands
+    // (`handedBack`, feat-run-stall-watchdog).
+    return { ...record, mode: resolved.mode, then: resolved.then, maxFixAttempts: resolved.maxFixAttempts, resumedAt: at }
   }
   const start = Number(startPhase)
   return {
@@ -308,6 +311,22 @@ function recordStop(record, { reason, at }) {
   return { ...record, stops }
 }
 
+/**
+ * Did the run hand back on purpose, and is it still there? True when its last
+ * stop (`run stop`: a blocker, red tests, an open decision) is newer than the
+ * last time it was picked up. Pure.
+ *
+ * WHAT WOULD FOOL THIS: a record from before `resumedAt` existed has none, so
+ * any stop it ever recorded reads as standing. That calls an old stalled run
+ * "stopped on purpose": a stall missed, never a healthy run accused.
+ */
+function handedBack(record) {
+  const stops = record && Array.isArray(record.stops) ? record.stops : []
+  if (!stops.length) return false
+  const last = String(stops[stops.length - 1].at || '')
+  return last >= String(record.resumedAt || record.startedAt || '')
+}
+
 function recordCompaction(record, { at }) {
   const compactions = (record.compactions || []).concat({ phase: currentPhase(record), at })
   return { ...record, compactions }
@@ -330,6 +349,7 @@ function compactionSummary(record) {
 }
 
 module.exports = {
+  handedBack,
   MODES,
   ENDINGS,
   SWITCH_VIA,

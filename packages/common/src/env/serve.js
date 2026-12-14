@@ -1083,7 +1083,7 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   const tabHref = doc ? (t) => `../../${encodeURIComponent(spec.folder)}?tab=${t}` : null
   const strip = turn ? page.turnTabsHtml(chosen, turn, tabHref ? { hrefFor: tabHref } : {}) : null
 
-  const usage = specAgentLinkFor(dir, config, spec, { host }) + specUsageFor(config, spec, now)
+  const usage = stalledNoticeFor(dir, config, spec) + specAgentLinkFor(dir, config, spec, { host }) + specUsageFor(config, spec, now)
   if (chosen === 'review') {
     const r = renderSpecPage(dir, config, spec, { branch, tabsHtml: (strip || page.reviewTabsHtml({ openQuestions, openSteps })) + usage })
     return r && r.html ? { ...r, cookie: seen } : r
@@ -1227,6 +1227,30 @@ function recordedButtons(dir, spec) {
   } catch {
     return null
   }
+}
+
+/**
+ * The spec page's line for a run that stopped early (feat-run-stall-watchdog):
+ * why, and where Resume is. The page itself resumes nothing: a write into a
+ * session goes through the hub, which checks the device is paired. Any read
+ * that fails draws nothing. The reason quotes a session, so it is escaped.
+ */
+function stalledNoticeFor(dir, config, spec) {
+  let n = null
+  try {
+    const needs = require('./needs.js')
+    n = needs.readNeeds(dir, config, spec).needs.find((x) => x.kind === 'stalled') || null
+  } catch {
+    n = null
+  }
+  if (!n) return ''
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const where = n.resuming
+    ? 'The host is resuming it once on its own.'
+    : n.source === 'tab'
+      ? `Resume it from ${esc(n.name || 'its agent')}'s page on the hub, or type /spec-next in its tab.`
+      : 'Resume it from its row on the hub.'
+  return `<p class="state fail" data-live="stalled" role="status"><strong>Stopped early.</strong> ${esc(n.reason)}. ${where}</p>`
 }
 
 function renderSpecPage(dir, config, spec, { branch = false, tabsHtml = '' } = {}) {
@@ -2299,6 +2323,7 @@ function serverHooks(dir, config) {
 }
 
 module.exports = {
+  stalledNoticeFor,
   nextUpFor,
   mintToken,
   readBody,

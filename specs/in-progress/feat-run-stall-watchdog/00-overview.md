@@ -79,7 +79,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The host tells a stall from an ending, and resumes once | ✅ | [01-detect-and-resume.md](01-detect-and-resume.md) |
-| 2 | The stalled need, on every page, with Resume | ⬜ | [02-stalled-need.md](02-stalled-need.md) |
+| 2 | The stalled need, on every page, with Resume | 🔄 | [02-stalled-need.md](02-stalled-need.md) |
 
 ## Open questions
 
@@ -93,3 +93,14 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   recorded during the turn (a blocker, an epic wait) is not a stall.
   `status --board` reads no hosted sessions, so its line moves to phase 2,
   where the need reaches it.
+- 2026-12-11 — Phase 2: the spec page shows a notice saying where Resume is,
+  not a button. A write into a session goes through the hub, which checks
+  the device is paired, and `feat-hub-thread` is rewriting that pane's forms.
+  The run record gains `resumedAt`, so a stop recorded before the run was
+  picked up again is not read as standing. The board files a stalled run as
+  a Look, ahead of "building". The manual step's kill takes the newest
+  hosted session only, so other projects' sessions are left alone.
+- 2026-12-14 — Phase 2: the manual step became six. A kill run on its own
+  matched nothing: no hosted session was working, and the running host had
+  been started before this spec, so it would have resumed nothing either.
+  The steps now restart the host on this branch and start a run first.
