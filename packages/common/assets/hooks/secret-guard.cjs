@@ -123,7 +123,17 @@ function judgeBash(command, ctx) {
   // anything that changes a setting does not.
   const settings = /\bskitterspec(?:\.js)?\s+settings\b([^;&|\n]*)/.exec(cmd)
   if (settings) {
-    const args = settings[1].trim().split(/\s+/).filter(Boolean)
+    // A REDIRECT IS NOT AN ARGUMENT. `2>&1` cuts the match at its `&` and
+    // leaves `2>`, which counted as a second positional and refused the
+    // listing. Dropped: `>f`, `2>f`, `<f`, and a bare `>` with the word after
+    // it. Everything else still counts, so a write beside a redirect is
+    // still a write.
+    const words = settings[1].trim().split(/\s+/).filter(Boolean)
+    const args = []
+    for (let i = 0; i < words.length; i++) {
+      if (/^\d*(>>?|<)$/.test(words[i])) i++
+      else if (!/^\d*(>>?|<)/.test(words[i])) args.push(words[i])
+    }
     const positional = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--dir')
     // `--install` writes the permission list: it widens what Claude may run.
     if (args.includes('--unset') || args.includes('--install') || positional.length >= 2) {

@@ -136,7 +136,7 @@ function claimCommand(hit, { spec, since }) {
  *   { state: 'unusable' }          --since is not a timestamp
  *   { state: 'timeout' }           only when a timeout was asked for
  */
-async function agentWait({ stateDir, session, since, spec = null, project = null, timeoutMs = null, pollMs = POLL_MS, sleep = null, now = () => Date.now(), onHeartbeat = null, heartbeatMs = HEARTBEAT_MS, alive = pidAlive, force = false, pid = process.pid } = {}) {
+async function agentWait({ stateDir, session, since, spec = null, project = null, target = null, timeoutMs = null, pollMs = POLL_MS, sleep = null, now = () => Date.now(), onHeartbeat = null, heartbeatMs = HEARTBEAT_MS, alive = pidAlive, force = false, pid = process.pid } = {}) {
   if (!Number.isFinite(Date.parse(since))) return { state: 'unusable' }
   const lock = takeLock(stateDir, session, { since, pid, alive, force })
   if (!lock.ok) return { state: 'busy', holder: lock.holder }
@@ -152,8 +152,16 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
   let beats = 0
   try {
     for (;;) {
-      const hit = arrivals({ stateDir, session, since, spec, project })[0]
-      if (hit) return { state: 'arrived', ...hit }
+      // WHOSE VERDICTS WAKE IT IS ASKED ON EVERY POLL when the caller gave a
+      // `target`: a session that finishes one spec and starts the next keeps
+      // this one wait, and a verdict for the spec it is on NOW is the one it
+      // owes an answer to. Read once at the start, the wait went on listening
+      // for the spec it had left, and a Complete sat unclaimed for hours.
+      // WHAT WOULD FOOL THIS: a binding that cannot be read answers no spec,
+      // so only a message wakes the wait (the harmless branch).
+      const on = target ? target() || {} : { spec, project }
+      const hit = arrivals({ stateDir, session, since, spec: on.spec || null, project: on.project || null })[0]
+      if (hit) return { state: 'arrived', ...hit, ...(target && hit.kind !== 'message' ? { spec: on.spec } : {}) }
       if (deadline !== null && now() >= deadline) return { state: 'timeout' }
       if (onHeartbeat && heartbeatMs > 0) {
         const due = Math.floor((now() - startedAt) / heartbeatMs)

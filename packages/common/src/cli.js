@@ -8616,6 +8616,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
     gate,
     buttons,
     project: projectName(config),
+    land: config.land && config.land.strategy,
     envelope,
     ...surfaceArgs,
     ...(docs ? { only: docs.owned, treePath: docs.tree } : {}),
@@ -8661,6 +8662,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
         gate,
         buttons,
         project: projectName(config),
+        land: config.land && config.land.strategy,
         envelope,
         ...surfaceArgs,
         fellBack: true,
@@ -10981,6 +10983,14 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       specEnvCode(dir, config, positional[0], flags, invokedFrom)
       break
     default:
+      // AN UNKNOWN VERB IS A FAILURE, said on stderr with a non-zero exit. It
+      // used to print this usage and exit 0, so a mistyped verb in a script
+      // or a self-check (`Expect: exit 0`) read as a pass. Bare `spec-env`
+      // and `spec-env help` asked for the usage, and still exit 0.
+      if (sub && sub !== 'help' && !sub.startsWith('-')) {
+        process.stderr.write(`spec-env: unknown verb "${sub}"\n`)
+        process.exitCode = 1
+      }
       process.stdout.write(
         `Usage: skitterspec spec-env <${SPEC_ENV_VERBS.join('|')}> [spec] [--force] [--also <tag>] [--branch] [--out <file>] [--review <json>] [--report <json>] [--run-reviewers] [--notes <json>] [--verdict <word>] [--resolve <json>] [--outcome <text>] [--claim <code>] [--drop <code>] [--buttons <set>] [--json] [--record-primary] [--assert-primary-clean]\n` +
         '  review serve [--port <n>] [--host <addr>] [--stop] [--status]  serve every diff locally\n' +

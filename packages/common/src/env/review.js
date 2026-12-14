@@ -329,7 +329,7 @@ function readerOffMachine(reader) {
  * `buttons` is the button set the page renders — see `BUTTON_SETS`. It is the
  * caller's declaration about the work, not a reading of the gate.
  */
-function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap = null, now, notes = null, gate = null, fellBack = false, buttons = null, only = null, treePath = null, live = null, tiers = null, project = null, envelope = null }) {
+function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap = null, now, notes = null, gate = null, fellBack = false, buttons = null, only = null, treePath = null, live = null, tiers = null, project = null, envelope = null, land = null }) {
   // WHICH TREE THE SPEC'S OWN DOCUMENTS ARE READ FROM. Every render but one
   // reads the spec's worktree, and for those the two are the same path — so
   // `treePath` left null keeps the existing behaviour exactly. The `docs` mode
@@ -495,6 +495,10 @@ function collectReview({ spec, git, mode = 'working', ref, base = null, baseGap 
     // and a caller that asked for the default by name — renders the payload it
     // rendered before this existed. Opting in is the only thing that shows.
     ...(buttons && buttons !== DEFAULT_BUTTON_SET ? { buttons } : {}),
+    // HOW THIS REPO LANDS, on the final page only: it is what lets that page
+    // leave out `Open PR` in a repo that lands on trunk. Absent everywhere
+    // else, so no other payload gains a key.
+    ...(buttons === 'final' && land ? { land } : {}),
     // WHICH ENGINE DREW THIS PAGE. The render is always current — the git reads
     // happen per request — so a page rendered by a stale process looks entirely
     // right: the counts move, `generatedAt` moves, the diff is correct. Only the

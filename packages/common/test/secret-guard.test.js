@@ -129,6 +129,10 @@ test('Bash: credentials verbs and settings writes are refused', () => {
     'skitterspec settings session.code --unset',
     'skitterspec settings --dir . auto.default auto',
     'skitterspec settings product add svc SVC --specs-dir svc/specs',
+    // A redirect hides nothing: the write beside it is still a write.
+    'skitterspec settings land.strategy pr 2>&1',
+    'skitterspec settings land.strategy > out.txt pr',
+    'skitterspec settings permissions --install 2>&1',
   ]) {
     assert.ok(call(p, 'Bash', { command: c }), c)
   }
@@ -144,6 +148,12 @@ test('STAYS SILENT: ordinary shell work, settings reads, env-ish words', () => {
     'skitterspec settings --json',
     'skitterspec settings --dir . land.strategy',
     'skitterspec settings products',
+    // A redirect is not a second argument (bug-auto-run-rough-edges).
+    'pnpm exec skitterspec settings permissions 2>&1',
+    'skitterspec settings permissions 2>&1 | tail -5',
+    'skitterspec settings land.strategy > /tmp/out.txt',
+    'skitterspec settings land.strategy >/tmp/out.txt 2>/dev/null',
+    'skitterspec settings permissions --json 2> err.log',
     'echo $PATH $HOME $PWD',
     'node -e "console.log(process.env.NODE_ENV)"',
     'cat .env.example',

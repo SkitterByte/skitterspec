@@ -192,6 +192,20 @@ test('--final renders the whole branch under the ending’s buttons, headed by t
   const html = fs.readFileSync(outPath(dir), 'utf8')
   assert.match(html, /"buttons":"final"/)
   assert.match(html, /The whole run/)
+  // The page is told how this repo lands, so it can leave out `Open PR`.
+  assert.match(html, /"land":"ff"/)
+})
+
+test('--final in a repo that lands by PR says so, and Open PR stays', (t) => {
+  const { dir, wt } = scaffold()
+  t.after(() => cleanup(dir))
+  const cfg = path.join(dir, 'specs', '.core', 'env.config.json')
+  fs.writeFileSync(cfg, JSON.stringify({ ...JSON.parse(fs.readFileSync(cfg, 'utf8')), land: { strategy: 'pr' } }))
+  git(dir, 'commit', '-qam', 'land by pr')
+  git(wt, 'add', '-A')
+  git(wt, 'commit', '-qm', 'phase 1')
+  cli(dir, 'spec-env', 'review', 'feat-x', '--final', '--json')
+  assert.match(fs.readFileSync(outPath(dir), 'utf8'), /"land":"pr"/)
 })
 
 test('--final with a contradicting --buttons refuses and renders nothing', (t) => {

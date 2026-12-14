@@ -46,8 +46,8 @@ row:
 
 **An autonomous run reports once**, at its end or its stop, not per phase:
 each phase's rows are already on its snapshot. Ending on `pause`, its banner's
-exits are `Complete` lands it · `Push branch` · `Open PR` · `Request changes`
-works them. Manual steps it deferred are listed there, once, as the rows
+exits are `Complete` lands it · `Push branch` · `Open PR` (PR repos only) ·
+`Request changes` works them. Manual steps it deferred are listed there, once, as the rows
 below, each prefixed with its phase, under `⚠️`.
 
 **Asking implies waiting.** A render that asks the reader for a verdict ends the

@@ -159,8 +159,8 @@ the wait are as below.
 
   It shows the whole branch, under one list of every phase's follow-ups and
   notes, the stops and compactions, with links to each snapshot and the run
-  index. Its buttons are `Complete`, `Push branch`, `Open PR`,
-  `Request changes` and `Discuss`. `/spec-diff` §2a routes them.
+  index. Its buttons are `Complete`, `Push branch`, `Open PR`
+  (only where `land.strategy` is `"pr"`), `Request changes` and `Discuss`. `/spec-diff` §2a routes them.
 - **`push`.** `skitterspec spec-env integrate <spec> --push`, and run what it
   plans. The spec stays in flight.
 - **`pr`.** Hand off to **`/spec-pr`**, whose ready path verifies every

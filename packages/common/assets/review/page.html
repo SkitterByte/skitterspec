@@ -2057,6 +2057,13 @@ __REVIEW_TABS__
     // choice left is what happens to the branch.
     final: ['complete', 'push', 'pr', 'changes', 'discuss'],
   }
+  // `Open PR` IS OFFERED WHERE A PR IS HOW THIS REPO LANDS. The render says
+  // which (`data.land`: "ff" or "pr"). ABSENT KEEPS EVERY EXIT: a page
+  // rendered before the key existed cannot tell, and hiding a button on a
+  // guess would take a real exit away from a PR repo.
+  if (data.land && data.land !== 'pr') {
+    OFFERS.final = OFFERS.final.filter(function (k) { return k !== 'pr' })
+  }
   var OFFERED = OFFERS[data.buttons] || OFFERS.committing
   Object.keys(verdictBtns).forEach(function (key) {
     // A button the markup lacks is skipped, not a crash: an older or trimmed

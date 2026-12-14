@@ -178,9 +178,18 @@ async function agentWaitCommand({ flags, session, stateDir, project, out, say, a
   }
   // The spec whose verdicts and answers wake it: named, else the one this
   // session bound itself to. None is fine: then only a message wakes it.
-  const bound = require('./env/binding.js').readBinding(stateDir, session)
-  const spec = flags.spec || (bound && bound.spec) || null
+  // A NAMED spec is fixed for the whole wait. A bound one is re-read on every
+  // poll, so the wait follows the session when it moves to another spec.
+  const readBinding = () => require('./env/binding.js').readBinding(stateDir, session)
+  const bound = readBinding()
+  let spec = flags.spec || (bound && bound.spec) || null
   const where = flags.spec ? project : (bound && bound.project) || project
+  const target = flags.spec
+    ? null
+    : () => {
+        const b = readBinding()
+        return b ? { spec: b.spec, project: b.project || project } : { spec: null, project: null }
+      }
   if (!flags.json) out(`agent wait: waiting for a message${spec ? `, a verdict or an answer for ${spec}` : ''} since ${flags.since}\n`)
   const run = waitImpl || agentWait
   const r = await run({
@@ -189,11 +198,14 @@ async function agentWaitCommand({ flags, session, stateDir, project, out, say, a
     since: flags.since,
     spec,
     project: spec ? where : null,
+    target,
     timeoutMs,
     force: Boolean(flags.force),
     ...(alive ? { alive } : {}),
     onHeartbeat: flags.json ? null : ({ elapsedMs }) => process.stderr.write(`agent wait: still waiting (${Math.round(elapsedMs / 60000)}m), window since ${flags.since}\n`),
   })
+  // What arrived names its own spec when the wait followed the binding.
+  if (r.state === 'arrived' && r.spec) spec = r.spec
   if (flags.json) {
     out(JSON.stringify({ session, spec, since: flags.since, ...r }, null, 2) + '\n')
     return r.state === 'arrived' ? 0 : 1
