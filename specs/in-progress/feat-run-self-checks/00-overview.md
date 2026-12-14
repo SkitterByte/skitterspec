@@ -165,3 +165,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `.claude/settings.local.json`, which is personal and uncommitted, not the
   shared `settings.json`. And each rule stops at a verb: a bare
   `skitterspec` prefix would also have allowed lifting a guard.
+- 2026-12-14 — Auto run: phases 1 to 4 built and committed, ending on pause.
+  One manual step is open (phase 4: install the permission list).
