@@ -22,7 +22,7 @@ These run after the code has landed on `main` (`/spec-land`), with the primary
 checkout's engine: it outlives this worktree, and the installed skitterspec has
 none of this until a release. Each script names that engine as `S`.
 
-- [ ] Store the relay secret once (the same one the relay you ran earlier used, so a phone paired to it stays paired)
+- [x] Store the relay secret once (the same one the relay you ran earlier used, so a phone paired to it stays paired)
   - Where: your own terminal, outside Claude
 
   ```sh
@@ -30,7 +30,7 @@ none of this until a release. Each script names that engine as `S`.
   node "$S" relay secret set
   ```
 
-- [ ] From cold, bring everything up with two commands
+- [x] From cold, bring everything up with two commands
   - Where: any terminal in this repo
 
   ```sh
@@ -39,7 +39,7 @@ none of this until a release. Each script names that engine as `S`.
   ```
 
   - Result: the hub, the review server and the relay are running, each with its engine named (the primary checkout, not a worktree), the relay pushing with its secret from the store, and a public relay address with a QR code
-- [ ] Restart everything and confirm the spec page link you had open still opens
+- [x] Restart everything and confirm the spec page link you had open still opens
   - Where: any terminal, then the browser
 
   ```sh
@@ -47,7 +47,7 @@ none of this until a release. Each script names that engine as `S`.
   ```
 
   - Result: the same addresses as before, and the open page still loads
-- [ ] On the phone with Wi-Fi off, open the relay address `up` printed and confirm this repo's rows show
+- [x] On the phone with Wi-Fi off, open the relay address `up` printed and confirm this repo's rows show
 - [x] Tear down the local relay and confirm the hub stops pushing
   - Where: any terminal
 
