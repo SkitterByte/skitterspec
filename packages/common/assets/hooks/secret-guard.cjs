@@ -125,7 +125,8 @@ function judgeBash(command, ctx) {
   if (settings) {
     const args = settings[1].trim().split(/\s+/).filter(Boolean)
     const positional = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--dir')
-    if (args.includes('--unset') || positional.length >= 2) {
+    // `--install` writes the permission list: it widens what Claude may run.
+    if (args.includes('--unset') || args.includes('--install') || positional.length >= 2) {
       return 'changing a setting is the person\'s to do — they type /spec-settings. Claude may list or show settings, never set them'
     }
   }

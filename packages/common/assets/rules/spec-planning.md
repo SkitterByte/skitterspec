@@ -57,7 +57,7 @@ are **slash commands that only a person can run**:
   **Claude must never be able to lift a guard aimed at Claude.**
 - `/spec-settings` lists and changes settings, guards among them. Claude may
   run the listing (`skitterspec settings`) to answer a question, and never
-  sets one.
+  sets one, nor installs its `permissions` list.
 
 **When the update-check hook says a newer skitterspec is installed**, act on it
 as it says, once. A **local** install (nothing committed) is updated on the

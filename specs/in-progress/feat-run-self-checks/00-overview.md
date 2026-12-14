@@ -54,9 +54,13 @@ nothing, so routine commands prompt.
 - A sandbox host starts from a worktree on its own state dir and port, and
   `sandbox kill` ends only a process the sandbox started (proven by
   `sandbox.test.js`, "never signals a pid it did not record")
-- With the permission list installed, a hosted auto run on the sandbox host
-  records no permission need (proven by phase 4's self-check, which reads the
-  sandbox's needs)
+- The permission list covers the engine's repeatable verbs, the project's
+  test and build commands and pathspec commits, and never a push, a guard
+  lift, a settings change, credentials, landing or teardown (proven by
+  `permissions.test.js`, "each of these stays out of the list, by name")
+- Claude cannot install the list (proven by `permissions.test.js`, "the
+  secret guard refuses the install from Claude" and "install refuses when no
+  person is at the terminal")
 
 ## Decisions
 
@@ -128,7 +132,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Self-checks the run executes and records | ✅ | [01-self-checks.md](01-self-checks.md) |
 | 2 | Manual steps justified, and deferred to the run's end | ✅ | [02-deferred-steps.md](02-deferred-steps.md) |
 | 3 | A sandbox host for live drills | ✅ | [03-sandbox.md](03-sandbox.md) |
-| 4 | A permission list a person installs once | ⬜ | [04-permissions.md](04-permissions.md) |
+| 4 | A permission list a person installs once | ✅ | [04-permissions.md](04-permissions.md) |
 
 ## Open questions
 
@@ -153,3 +157,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   code and not a copy. The host now records each session's pid and start
   time. A session kill is proven with fakes and a real host kill; a kill of
   a real hosted session is `feat-run-canary`'s drill.
+- 2026-12-14 — Phase 4: three changes from the spec as written. A hosted
+  session already runs commands inside its worktree without asking
+  (`host/policy.js`), so the list is for CLI tabs, and the criterion about a
+  hosted run's permission needs is replaced by two about what the list holds
+  and who may install it. The list goes in the primary checkout's
+  `.claude/settings.local.json`, which is personal and uncommitted, not the
+  shared `settings.json`. And each rule stops at a verb: a bare
+  `skitterspec` prefix would also have allowed lifting a guard.

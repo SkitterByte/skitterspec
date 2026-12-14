@@ -129,8 +129,14 @@ function parseArgs(argv) {
 
 /** Returns the exit code. */
 function settingsCommand(argv, { out = process.stdout, cwd = process.cwd(), entries } = {}) {
-  const { flags, positional } = parseArgs(argv)
+  const { flags, positional } = parseArgs(argv.filter((a) => a !== '--install'))
   const ctx = context(path.resolve(flags.dir || cwd), entries || allEntries())
+  // The routine-command list for Claude Code's own permissions
+  // (feat-run-self-checks): not a setting of this project's config, so it
+  // answers before the entries are consulted.
+  if (positional[0] === 'permissions' && positional.length === 1) {
+    return require('./permissions.js').permissionsCommand(argv, { out, project: ctx.primaryDir || ctx.treeDir })
+  }
   const [name, ...rest] = positional
   const value = rest.length ? rest.join(' ') : undefined
   const say = (obj, text) => out.write(flags.json ? JSON.stringify(obj, null, 2) + '\n' : text)
