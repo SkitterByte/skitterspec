@@ -116,9 +116,9 @@ function fenceAt(lines, i) {
  * the same answers as sync-core's `parseManualSteps`.
  */
 // The section's top-level checkboxes, one per step, and where the section ends.
-function sectionOpeners(lines) {
+function sectionOpeners(lines, sectionRe = SECTION_RE) {
   const inFence = fenceMask(lines)
-  const start = lines.findIndex((l, i) => !inFence[i] && SECTION_RE.test(l))
+  const start = lines.findIndex((l, i) => !inFence[i] && sectionRe.test(l))
   if (start === -1) return { inFence, openers: [], end: start }
   let end = start + 1
   while (end < lines.length && (inFence[end] || !SECTION_END_RE.test(lines[end]))) end++

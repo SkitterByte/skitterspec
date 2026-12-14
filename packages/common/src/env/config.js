@@ -362,7 +362,8 @@ const DEFAULT_CONFIG = Object.freeze({
   // pr IS the push consent for runs that take it. `maxFixAttempts` bounds the
   // tries at a red phase before the run stops. An unrecognised value falls back
   // to its default — never to "auto": a typo must not make a run unattended.
-  auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3 }),
+  // `selfCheckTimeoutMs` bounds one `## Self-checks` script (feat-run-self-checks).
+  auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000 }),
   // HOSTED SESSIONS (feat-hub-hosted-agents). `skitterspec host` runs the
   // person's own `claude` CLI, one session per spec. `maxSessions` caps the
   // sessions working at once (phase 3); `permissions` widens or narrows the
@@ -995,6 +996,8 @@ function mergeConfig(base, parsed) {
     if (['pause', 'push', 'pr'].includes(parsed.auto.then)) base.auto.then = parsed.auto.then
     const n = parsed.auto.maxFixAttempts
     if (Number.isInteger(n) && n >= 0) base.auto.maxFixAttempts = n
+    const t = parsed.auto.selfCheckTimeoutMs
+    if (Number.isInteger(t) && t > 0) base.auto.selfCheckTimeoutMs = t
   }
 
   if (isObject(parsed.spec) && Array.isArray(parsed.spec.companionPaths)) {

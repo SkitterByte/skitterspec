@@ -46,6 +46,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'review',
   'stage',
   'checks',
+  'selfcheck',
   'manual',
   'steps',
   'ask',
@@ -563,6 +564,8 @@ Usage:
                                                   documents and everything else
                                 checks [spec]     run complete.checks in the spec's worktree
                                                   (advisory — always exits 0)
+                                selfcheck [spec]  run the phase's ## Self-checks and record them
+                                                  (--phase <n>; --all re-runs ticked ones; a fail exits 1)
                                 manual [spec]     the open manual steps, commands verbatim
                                 needs [spec]      what it waits on from you: questions, a review, steps
                                                   (--results <file|->: tick the steps the pasted output marks ok)
@@ -6589,6 +6592,57 @@ function specEnvChecks(dir, config, specArg, flags = {}) {
   process.stdout.write(formatChecks(spec.folder, results) + '\n')
 }
 
+// `spec-env selfcheck [spec] [--phase n]` — run the phase's `## Self-checks`
+// from the spec's worktree, record each one's output beside its reviews, and
+// tick the ones that passed (feat-run-self-checks). A `fail` exits 1, which is
+// what stops an auto run; `cannot-tell` never does.
+function specEnvSelfcheck(dir, config, specArg, flags = {}) {
+  const spec = resolveSpecWithWorktree(dir, config, specArg)
+  const sc = require('./env/selfcheck.js')
+  let n = flags.phase === undefined ? null : Number(flags.phase)
+  if (n === null && spec.path) {
+    // No phase named: the first one that is not done, as `/spec-next` reads it.
+    const { parsePhase, phaseIsDone, phaseIsCancelled } = require('./env/resolve.js')
+    try {
+      for (const name of fs.readdirSync(spec.path).filter((x) => /^\d\d-.+\.md$/.test(x) && x !== '00-overview.md').sort()) {
+        const text = fs.readFileSync(path.join(spec.path, name), 'utf8')
+        if (phaseIsDone(text) || phaseIsCancelled(text) || !parsePhase(text, name)) continue
+        n = Number(name.slice(0, 2))
+        break
+      }
+    } catch {
+      n = null
+    }
+  }
+  if (!Number.isInteger(n) || n < 1) {
+    process.stderr.write(`spec-env selfcheck: ${spec.folder} — no phase to check; name one with --phase <n>.\n`)
+    process.exitCode = flags.phase === undefined ? 0 : 1
+    return
+  }
+  const found = spec.path ? sc.readSelfChecks(spec.path, n) : null
+  // Nobody could read the phase file: that is not "no checks", and not a fail.
+  if (found === null) {
+    process.stderr.write(`spec-env selfcheck: ${spec.folder} — phase ${n}'s file could not be read, so nothing was run.\n`)
+    return
+  }
+  const t = Number(config.auto && config.auto.selfCheckTimeoutMs)
+  const results = sc.runSelfChecks(found.checks, {
+    // The spec's own tree where it has one; in checkout mode that is here.
+    cwd: [spec.projectPath, spec.worktreePath].find((p) => p && fs.existsSync(p)) || dir,
+    timeoutMs: Number.isInteger(t) && t > 0 ? t : sc.DEFAULT_TIMEOUT_MS,
+    all: Boolean(flags.rerun),
+  })
+  let record = null
+  if (results.length) {
+    record = sc.writeRecord(reviewsDirFor(repoRootOf(dir, config), config), spec.folder, n, results, new Date().toISOString())
+    sc.tickPassed(found.file, results)
+  }
+  const tally = sc.tally(results)
+  if (flags.json) process.stdout.write(JSON.stringify({ spec: spec.folder, phase: n, ...tally, record, checks: results }, null, 2) + '\n')
+  else process.stdout.write(sc.formatSelfChecks(spec.folder, n, results) + '\n')
+  if (tally.fail) process.exitCode = 1
+}
+
 // `spec-env manual [spec]` — the open manual steps of the phase that owes them,
 // each with its commands verbatim (feat-manual-steps-inline). `--script sh|ps`
 // prints one script that runs them in order instead. The report, the review page
@@ -8648,7 +8702,11 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       } else if (stored.corrupt) {
         process.stdout.write(`spec-env review: ${reviewReportPath(out)} is not readable JSON — move it aside; report not recorded\n`)
       } else {
-        writeReport(out, recordReport(stored.report, { phase: flags.phase, title: valid.title, rows: valid.rows, at: now }))
+        // The run's own live checks ride the phase's report, so the page and
+        // the snapshot both show them. Absent when the phase recorded none.
+        const selfRow = flags.phase ? require('./env/selfcheck.js').summaryFor(path.dirname(out), spec.folder, flags.phase) : null
+        const rows = selfRow && !valid.rows.some((r) => r.field === 'Self-checks') ? validateReport([...valid.rows.flatMap((r) => [{ field: r.field, value: r.value }, ...r.more.map((v) => ({ field: '', value: v }))]), { field: 'Self-checks', value: selfRow }]).rows : valid.rows
+        writeReport(out, recordReport(stored.report, { phase: flags.phase, title: valid.title, rows, at: now }))
       }
     }
   }
@@ -10573,6 +10631,8 @@ async function specEnv(rest) {
     else if (args[i] === '--allow-migrations') flags.allowMigrations = true
     else if (args[i] === '--phase') flags.phase = args[++i]
     else if (args[i] === '--script') flags.script = args[++i]
+    else if (args[i] === '--lint') flags.lint = true
+    else if (args[i] === '--rerun') flags.rerun = true
     else if (args[i] === '--results') flags.results = args[++i] ?? ''
     else if (args[i] === '--apply') flags.applySteps = true
     else if (args[i] === '--on') flags.on = args[++i] ?? ''
@@ -10808,6 +10868,9 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
       break
     case 'checks':
       specEnvChecks(dir, config, positional[0], flags)
+      break
+    case 'selfcheck':
+      specEnvSelfcheck(dir, config, positional[0], flags)
       break
     case 'manual':
       specEnvManual(dir, config, positional[0], flags)

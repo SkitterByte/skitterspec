@@ -82,6 +82,7 @@ when the tests stay red:
 | Condition | Where it is seen |
 |-----------|------------------|
 | Tests red after `maxFixAttempts` fix attempts | §3, after each try |
+| A self-check still `FAIL` after `maxFixAttempts` fix attempts | §3 *Self-checks*: `spec-env selfcheck` exits 1 |
 | A `Blocked on:` line, or an unmet epic `Waits on:` | §3's `resume` and `epic check` |
 | The phase has steps only a person can do | §3 *Manual steps* |
 | The phase has a `## Proof` whose `Passed` box is not ticked | §3 *Proof* |

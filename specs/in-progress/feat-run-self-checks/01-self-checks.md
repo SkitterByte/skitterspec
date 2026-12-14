@@ -2,16 +2,16 @@
 github_issue_id: "#604"
 ---
 
-# Phase 1 — Self-checks the run executes and records ⬜
+# Phase 1 — Self-checks the run executes and records ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** a phase can carry live checks that the run executes itself, with the
 output on record and a red check stopping the run.
 
 ## Tasks
 
-- [ ] Add `env/selfcheck.js`: parse `## Self-checks` (checkbox, fenced script,
+- [x] Add `env/selfcheck.js`: parse `## Self-checks` (checkbox, fenced script,
       `- Expect:`), run each from the worktree with a timeout, and return
       `pass`, `fail` or `cannot-tell` with output and exit code
 - [ ] Support three `Expect:` forms: `exit 0`, `prints <text>`,
@@ -30,13 +30,13 @@ output on record and a red check stopping the run.
 
 ## Self-checks
 
-- [ ] The verb runs on this phase and records a result
+- [x] The verb runs on this phase and records a result
 
   ```sh
   node packages/common/bin/skitterspec.js spec-env selfcheck feat-run-self-checks --phase 2 --json
   ```
 
-  - Expect: exit 0
+  - Expect: json phase = 2
 
 ## Notes
 

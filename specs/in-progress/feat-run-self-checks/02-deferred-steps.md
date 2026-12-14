@@ -36,4 +36,4 @@ an agent could do is flagged where it is written.
   node packages/common/bin/skitterspec.js spec-env manual feat-run-self-checks --lint
   ```
 
-  - Expect: exit 0
+  - Expect: prints manual --lint:

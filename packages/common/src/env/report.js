@@ -36,6 +36,7 @@ const FIELD_ORDER = Object.freeze([
   'Cause',
   'Built',
   'Tests',
+  'Self-checks',
   'Notes',
   'Landed',
   'Worktree',

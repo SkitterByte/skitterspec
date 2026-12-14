@@ -125,7 +125,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Self-checks the run executes and records | ⬜ | [01-self-checks.md](01-self-checks.md) |
+| 1 | Self-checks the run executes and records | ✅ | [01-self-checks.md](01-self-checks.md) |
 | 2 | Manual steps justified, and deferred to the run's end | ⬜ | [02-deferred-steps.md](02-deferred-steps.md) |
 | 3 | A sandbox host for live drills | ⬜ | [03-sandbox.md](03-sandbox.md) |
 | 4 | A permission list a person installs once | ⬜ | [04-permissions.md](04-permissions.md) |
@@ -140,3 +140,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the operator's direction was "only ask for commands you can't execute",
   with live evaluations, guarded scripts and permissions. The decisions above
   are recommendations recorded for the page to argue with.
+- 2026-12-14 — Phase 1: the first run of the verb passed phase 3's checks
+  before phase 3 existed, because an unknown `spec-env` verb exits 0. Every
+  check in this spec now expects something the real verb prints. `exit 0`
+  alone proves little; `spec-format.md` says so.

@@ -436,6 +436,16 @@ order). Each phase file uses this template:
       test commands (see `.claude/rules/spec-planning.md`) — green before the
       phase is done.
 
+## Self-checks
+
+- [ ] <a live check the run does itself — omit the section when there are none>
+
+  ```sh
+  <one shell script, run from the worktree>
+  ```
+
+  - Expect: <`prints <text>`, `json <path> = <value>` or `exit <n>`>
+
 ## Manual steps
 
 - [ ] <a step only a person can do — omit the section when there are none>
@@ -466,6 +476,15 @@ section when nothing is proven after a deploy>
 
 <Phase-specific decisions, gotchas, or context. Delete if empty.>
 ````
+
+**A live check the run can do itself goes under `## Self-checks`.** Before
+writing any manual step, ask whether the run could do it: a CLI call, an HTTP
+request, starting or stopping something it started. If it could, it is a
+self-check: one `sh` script and an `- Expect:` line. `/spec-next` runs it with
+`skitterspec spec-env selfcheck`, and a failing one is red like a failing
+test. Prefer `prints` or `json` to `exit 0`: a command that does not exist yet
+can still exit 0. Never write `pkill` or `killall` in one; the engine will not
+run it.
 
 **A check made after a deploy goes under `## Proof`.** `/spec-next` runs the
 command, writes `Actual` and saves the output under `evidence/`; only a person

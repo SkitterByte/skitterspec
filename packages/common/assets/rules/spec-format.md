@@ -134,6 +134,39 @@ Each spec has one of seven kinds, recorded twice: in the header
 are the tracker's: write none of them, and add `> **Tracker:** <url>` instead.
 Lines that already exist stay as history.
 
+## Self-checks
+
+Live checks **the run does itself** go in a phase file's `## Self-checks`
+section: a CLI call, an HTTP request, a process it started and can stop. Each
+is a checkbox with one `sh` script and an `Expect:` line:
+
+````
+## Self-checks
+
+- [ ] The listing names the new verb
+
+  ```sh
+  skitterspec spec-env --help
+  ```
+
+  - Expect: prints selfcheck [spec]
+````
+
+- `Expect:` takes `prints <text>` (the output contains it), `json <path> =
+  <value>` (stdout is JSON and the dotted path equals it) or `exit <n>`.
+  Anything else is `cannot tell`, which is reported and stops nothing.
+- `skitterspec spec-env selfcheck <spec> --phase <n>` runs them, records the
+  output and ticks the ones that pass. A `FAIL` exits 1 and is red, like a
+  failing test. Nobody ticks one by hand.
+- Prefer `prints` or `json` to `exit 0`. A verb that does not exist yet can
+  exit 0, so `exit 0` alone proves little.
+- A script never uses `pkill` or `killall`. They signal by name and can hit a
+  process the run never started; the engine reports such a check as `cannot
+  tell` and does not run it.
+
+**The test is one question: could the run do this itself?** If yes, it is a self-check. `## Manual steps` is for
+what needs a person.
+
 ## Manual steps
 
 Steps only a person can do, such as SQL on Prod, a KQL query, a shell command

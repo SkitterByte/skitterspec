@@ -330,6 +330,32 @@ Then build it, following the project rules in `.claude/rules/*.md` and `CLAUDE.m
 - Never hardcode dates in tests; never run destructive commands against a real
   database — use the project's test database only.
 
+### Self-checks — run them yourself, after the tests
+
+A phase's `## Self-checks` section holds live checks that **this run**
+executes: a script and what it should print. Once the tests are green, run:
+
+```
+skitterspec spec-env selfcheck <spec> --phase <n>
+```
+
+It runs each open check from the worktree, records the output beside the
+phase's reviews, ticks the ones that passed, and puts a `Self-checks` row on
+the phase's report.
+
+- **A `FAIL` is red.** Treat it exactly as a failing test: fix the code, run
+  the tests and the verb again, and do not declare the phase done while one
+  fails. Never tick a self-check by hand, and never weaken its `Expect:` to
+  get it through. If the expectation itself is wrong, fix it and say so in
+  the spec's Changelog.
+- **`cannot tell` is not red.** Relay it in `Notes` and carry on. It means the
+  check has no script, a script this shell does not run, or an `Expect:` the
+  engine cannot read.
+- **Never hand a self-check to the reader.** It is in this section because
+  the run can do it. A check that turns out to need a person is moved to
+  `## Manual steps` with its `Why a person:` line, and the move is recorded
+  in the Changelog.
+
 ### Manual steps — list them, end the turn, ask when they come back
 
 Some tasks are a person's to do: every task in an **Issue** spec, and any task

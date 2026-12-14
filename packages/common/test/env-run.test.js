@@ -72,13 +72,13 @@ test('contradictory or unknown flags refuse rather than guess', () => {
   assert.match(resolveRun({ flags: { then: 'merge' } }).reason, /not an ending/)
 })
 
-test('config: auto merges its three keys and drops bad values to the default', () => {
+test('config: auto merges its keys and drops bad values to the default', () => {
   const base = defaultConfig()
-  assert.deepStrictEqual(base.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3 })
-  const good = mergeConfig(defaultConfig(), { auto: { default: 'auto', then: 'pr', maxFixAttempts: 5 } })
-  assert.deepStrictEqual(good.auto, { default: 'auto', then: 'pr', maxFixAttempts: 5 })
-  const bad = mergeConfig(defaultConfig(), { auto: { default: 'Auto', then: 'merge', maxFixAttempts: -1 } })
-  assert.deepStrictEqual(bad.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3 })
+  assert.deepStrictEqual(base.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000 })
+  const good = mergeConfig(defaultConfig(), { auto: { default: 'auto', then: 'pr', maxFixAttempts: 5, selfCheckTimeoutMs: 9000 } })
+  assert.deepStrictEqual(good.auto, { default: 'auto', then: 'pr', maxFixAttempts: 5, selfCheckTimeoutMs: 9000 })
+  const bad = mergeConfig(defaultConfig(), { auto: { default: 'Auto', then: 'merge', maxFixAttempts: -1, selfCheckTimeoutMs: 0 } })
+  assert.deepStrictEqual(bad.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000 })
 })
 
 test('the record: open, phases, stop, compaction, end', () => {

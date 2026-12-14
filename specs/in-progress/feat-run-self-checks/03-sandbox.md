@@ -34,7 +34,7 @@ without touching the operator's own.
   node packages/common/bin/skitterspec.js spec-env sandbox up feat-run-self-checks && node packages/common/bin/skitterspec.js spec-env sandbox status feat-run-self-checks --json && node packages/common/bin/skitterspec.js spec-env sandbox down feat-run-self-checks
   ```
 
-  - Expect: exit 0
+  - Expect: prints sandbox: down
 
 - [ ] The operator's own host is still running afterwards
 
@@ -42,7 +42,7 @@ without touching the operator's own.
   node packages/common/bin/skitterspec.js host status
   ```
 
-  - Expect: prints running
+  - Expect: prints skitterspec host: running
 
 ## Notes
 

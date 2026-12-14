@@ -40,9 +40,6 @@ list that allows them is one a person chose to install.
 - [ ] Install the permission list
   - Where: any terminal, in `/Users/reubengreaves/code/skitterspec`
   - Why a person: it lifts a guard aimed at Claude, so Claude never runs it
-  - Blocks: nothing. The self-check above reads `cannot tell` until it is done
-
-  The phase prints the exact command when it is built, since the verb's name
-  is settled there.
+  - Blocks: nothing. The phase writes the exact command here when it is built
 
   - Result: `installed N entries`
