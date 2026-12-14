@@ -167,3 +167,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `skitterspec` prefix would also have allowed lifting a guard.
 - 2026-12-14 — Auto run: phases 1 to 4 built and committed, ending on pause.
   One manual step is open (phase 4: install the permission list).
+- 2026-12-14 — Completed on the operator's Complete; all phases done, tests
+  green. One step is deferred to the operator: installing the permission
+  list (phase 4), whose command now runs from the primary checkout.

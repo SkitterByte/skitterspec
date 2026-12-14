@@ -53,12 +53,7 @@ list that allows them is one a person chose to install.
   - Blocks: nothing
 
   ```sh
-  cd /Users/reubengreaves/code/skitterspec && node /Users/reubengreaves/code/skitterspec-wt/run-self-checks/packages/common/bin/skitterspec.js settings permissions --install
+  cd /Users/reubengreaves/code/skitterspec && pnpm exec skitterspec settings permissions --install
   ```
 
   - Result: `installed 98 entries`, or fewer if some were already allowed
-
-## Notes
-
-Once this spec lands, the command is `pnpm exec skitterspec settings
-permissions --install` from the primary checkout.
