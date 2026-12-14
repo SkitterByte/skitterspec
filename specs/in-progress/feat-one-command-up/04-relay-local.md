@@ -48,7 +48,7 @@ none of this until a release. Each script names that engine as `S`.
 
   - Result: the same addresses as before, and the open page still loads
 - [ ] On the phone with Wi-Fi off, open the relay address `up` printed and confirm this repo's rows show
-- [ ] Tear down the local relay and confirm the hub stops pushing
+- [x] Tear down the local relay and confirm the hub stops pushing
   - Where: any terminal
 
   ```sh

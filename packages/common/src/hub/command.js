@@ -353,7 +353,7 @@ function relayCommand(verb, flags, { say, stateDir, env = process.env, fetchImpl
     return 1
   }
   if (!view.configured) {
-    say(`skitterspec hub relay: not configured — set relay.url with /spec-settings (writes ${read.file})\n`)
+    say(`skitterspec hub relay: not configured — skitterspec relay up --local runs one here, or set relay.url with /spec-settings (writes ${read.file})\n`)
     return 0
   }
   const from = s.secretFrom === 'env' ? `$${view.secretEnv}` : s.secretFrom === 'store' ? 'the stored secret (skitterspec relay secret)' : `$${view.secretEnv} or the stored secret`
@@ -385,7 +385,7 @@ async function relayPair({ say, stateDir, env, fetchImpl, readStored = undefined
     return 1
   }
   if (!read.config || !read.config.url) {
-    say(`skitterspec hub relay: not configured — set relay.url with /spec-settings (writes ${read.file})\n`)
+    say(`skitterspec hub relay: not configured — skitterspec relay up --local runs one here, or set relay.url with /spec-settings (writes ${read.file})\n`)
     return 1
   }
   const found = require('../relay-secret.js').resolveSecret(read.config.secretEnv, { env, ...(readStored ? { read: readStored } : {}) })
