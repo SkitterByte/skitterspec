@@ -127,7 +127,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Self-checks the run executes and records | ✅ | [01-self-checks.md](01-self-checks.md) |
 | 2 | Manual steps justified, and deferred to the run's end | ✅ | [02-deferred-steps.md](02-deferred-steps.md) |
-| 3 | A sandbox host for live drills | ⬜ | [03-sandbox.md](03-sandbox.md) |
+| 3 | A sandbox host for live drills | ✅ | [03-sandbox.md](03-sandbox.md) |
 | 4 | A permission list a person installs once | ⬜ | [04-permissions.md](04-permissions.md) |
 
 ## Open questions
@@ -148,3 +148,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   status line, and only that marker makes a done phase's open steps count.
   Reading every done phase's unticked boxes broke four existing tests, and
   rightly: older specs have steps that were done and never ticked.
+- 2026-12-14 — Phase 3: the sandbox reuses `skitterspec host` with its own
+  `--state-dir` and a `hubDir` in its `host.json`, so it is the real host
+  code and not a copy. The host now records each session's pid and start
+  time. A session kill is proven with fakes and a real host kill; a kill of
+  a real hosted session is `feat-run-canary`'s drill.

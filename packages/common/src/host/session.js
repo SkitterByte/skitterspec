@@ -110,6 +110,9 @@ function runSession({ claude = 'claude', cwd, prompt, resume = null, stateDir, s
       log.end(() => resolve({ sessionId, code }))
     })
   })
+  // The CLI's own pid, so a sandbox can signal exactly this process and no
+  // other (feat-run-self-checks).
+  done.pid = child.pid
   // Stop from the hub: end the CLI; the promise still resolves when it exits.
   done.stop = () => {
     ending = true

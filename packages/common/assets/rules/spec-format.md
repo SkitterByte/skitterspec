@@ -163,6 +163,11 @@ is a checkbox with one `sh` script and an `Expect:` line:
 - A script never uses `pkill` or `killall`. They signal by name and can hit a
   process the run never started; the engine reports such a check as `cannot
   tell` and does not run it.
+- A check that starts, kills or restarts a host does it in a sandbox:
+  `skitterspec spec-env sandbox up <spec>` starts one with its own state, hub
+  and port, `sandbox kill <spec> <session|host>` signals only a process the
+  sandbox started, and `sandbox down <spec>` removes it. The operator's own
+  host is never the subject of a check.
 
 **The test is one question: could the run do this itself?** If yes, it is a self-check. `## Manual steps` is for
 what needs a person.

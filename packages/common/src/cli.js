@@ -47,6 +47,7 @@ const SPEC_ENV_VERBS = Object.freeze([
   'stage',
   'checks',
   'selfcheck',
+  'sandbox',
   'manual',
   'steps',
   'ask',
@@ -566,6 +567,11 @@ Usage:
                                                   (advisory — always exits 0)
                                 selfcheck [spec]  run the phase's ## Self-checks and record them
                                                   (--phase <n>; --all re-runs ticked ones; a fail exits 1)
+                                sandbox <up|status|down> <spec>
+                                                  a host of its own for live drills: its own state,
+                                                  hub and port; the operator's host is not touched
+                                                  (run <spec> <target> <verb>; kill <spec> <session|host>
+                                                  signals only a process the sandbox started)
                                 manual [spec]     the open manual steps, commands verbatim
                                 needs [spec]      what it waits on from you: questions, a review, steps
                                                   (--results <file|->: tick the steps the pasted output marks ok)
@@ -3293,6 +3299,12 @@ function specEnvDown(dir, config, specArg, flags) {
     )
     return
   }
+
+  // A sandbox host started from this worktree would outlive it, running code
+  // that is about to be deleted (feat-run-self-checks). Best-effort and quiet
+  // when there is none.
+  const swept = require('./env/sandbox.js').sweep(path.join(repoRootOf(dir, config), stateDirLabel(config)), spec.folder)
+  if (swept.was) process.stdout.write(`  sandbox:   ${swept.stopped ? 'its host stopped, ' : ''}state removed\n`)
 
   // Free the slot (the engine's only write on down) — only if one was held; a
   // worktree-only teardown never touches the registry.
@@ -10885,6 +10897,22 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
     case 'checks':
       specEnvChecks(dir, config, positional[0], flags)
       break
+    case 'sandbox': {
+      // A host of its own for live drills (feat-run-self-checks): started
+      // from the code running this command, never the operator's host.
+      const sandbox = require('./env/sandbox.js')
+      const root = repoRootOf(dir, config)
+      process.exitCode = await sandbox.sandboxCommand(positional[0], {
+        spec: positional[1],
+        stateRoot: path.join(root, stateDirLabel(config)),
+        project: root,
+        target: positional[2] || null,
+        verb: positional[3] || null,
+        json: Boolean(flags.json),
+        io: sandbox.realIo({ project: root, engine: process.argv[1], config }),
+      })
+      break
+    }
     case 'selfcheck':
       specEnvSelfcheck(dir, config, positional[0], flags)
       break

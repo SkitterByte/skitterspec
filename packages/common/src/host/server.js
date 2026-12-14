@@ -235,6 +235,9 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       },
     })
     live.set(t, promise)
+    // Which process this turn is, and when it started: a pid alone is reused
+    // by the OS, so the pair is what a sandbox kill checks before it signals.
+    if (Number.isInteger(promise.pid)) set(t, { pid: promise.pid, pidStart: require('../env/sandbox.js').procStart(promise.pid) })
     promise.then(async (r) => {
       live.delete(t)
       if (r.error) set(t, { state: 'failed', error: r.error, endedAt: now().toISOString() })

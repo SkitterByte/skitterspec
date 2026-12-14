@@ -178,6 +178,8 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
       permissions: (config.host && config.host.permissions) || {},
       maxSessions: (config.host && config.host.maxSessions) || 3,
       ...(prev.pairs ? { pairs: prev.pairs } : {}),
+      // A sandbox host keeps its own roster and inbox (feat-run-self-checks).
+      ...(hubDir ? { hubDir: path.resolve(hubDir) } : {}),
     }
     fs.writeFileSync(path.join(stateDir, 'host.json'), JSON.stringify(hostCfg, null, 2), { mode: 0o600 })
     const res = startProcess(proc, { cwd: stateDir, rootDir: stateDir })
@@ -309,4 +311,4 @@ function pairCommand(sub, rest, { say, flags, env, addresses, isTailnet, hubDir 
   return 0
 }
 
-module.exports = { hostCommand, hostStateDir, agentLine, computeHere, USAGE }
+module.exports = { hostCommand, hostStateDir, agentLine, computeHere, USAGE, _call: call, _readHost: readHost, _runningPid: runningPid }
