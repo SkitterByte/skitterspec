@@ -122,3 +122,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   self-checks pass. The phone step stays open.
 - 2026-12-15 — Auto run ended (pause): phase 2 built, commit `ff537b82`.
   Compacted once, during phase 2. One phone step deferred.
+- 2026-12-15 — Completed; all phases done, tests green (6385 passed).
+  Deferred: phase 2's phone step (press Resume on a real "Stopped early"
+  card), which needs a real run to stop early. Docs check: added the
+  stopped-early line to review.html, re-read index.html.
