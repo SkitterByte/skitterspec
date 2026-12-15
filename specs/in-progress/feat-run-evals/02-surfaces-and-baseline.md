@@ -29,7 +29,8 @@ later `eval` shows its delta against them.
       arithmetic, a missing baseline (no delta and no error), and a baseline
       file that contains no message text.
 - [ ] Record today's baseline from real sessions and commit it.
-- [ ] Document the `eval` verbs in `docs/reference.html`, then run
+- [ ] Extend the `eval` row in `docs/reference.html` with the surface
+      counts and `eval baseline`, then run
       `node scripts/docs-freshness.js verify reference`.
 - [ ] Run `pnpm test`; green before the phase is done.
 
@@ -38,7 +39,7 @@ later `eval` shows its delta against them.
 - [ ] The scorecard carries all three surface counts
 
   ```sh
-  skitterspec eval sessions --since 2026-12-01 --json | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));const s=r.surfaces||{};console.log(["offHub","doubleVerdict","staleWaiting"].every(k=>Number.isInteger(s[k]))?"surfaces ok":"missing")'
+  node packages/common/bin/skitterspec.js eval sessions --since 2026-12-01 --json | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));const s=r.surfaces||{};console.log(["offHub","doubleVerdict","staleWaiting"].every(k=>Number.isInteger(s[k]))?"surfaces ok":"missing")'
   ```
 
   - Expect: prints `surfaces ok`

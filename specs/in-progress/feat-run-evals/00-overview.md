@@ -131,7 +131,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Read and class the stops in real sessions | ⬜ | [01-score-real-sessions.md](01-score-real-sessions.md) |
+| 1 | Read and class the stops in real sessions | ✅ | [01-score-real-sessions.md](01-score-real-sessions.md) |
 | 2 | Surface checks, scorecard and the committed baseline | ⬜ | [02-surfaces-and-baseline.md](02-surfaces-and-baseline.md) |
 | 3 | Scripted scenarios in the sandbox | ⬜ | [03-scripted-scenarios.md](03-scripted-scenarios.md) |
 
@@ -144,3 +144,14 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-15 — Spec created. Sources, classing, surface checks and output
   were settled in the grill: both sources with real sessions first, every stop
   classed, all three surface checks, and CLI output with a committed baseline.
+- 2026-12-15 — Phase 1: a background wait waking the session (a
+  `<task-notification>`) ends a turn just as a typed prompt does. Without
+  that, a run that took its verdict from the page read as one turn and its
+  stops went uncounted (129 stops became 315 over 2026-12-01 → 15).
+- 2026-12-15 — Phase 1: the `--help` entry and the reference row moved here
+  from phase 2, because the docs-claims tests fail on an undocumented
+  command. Self-checks call `node packages/common/bin/skitterspec.js`, since
+  the `skitterspec` on PATH may be an older build without `eval`.
+- 2026-12-15 — Phase 1: a spec's own page (`Commit & Start`) and a `⚠️` phase
+  match no rule, so they count as `unclassed` (40 and 28 of them in the first
+  read). Whether a spec review is needed is left to a later rule, not guessed.

@@ -660,6 +660,13 @@ Usage:
                               in specs/.core/env.config.json ("" clears),
                               editing only those keys; --categories lists the
                               categories your other projects use (--json).
+  skitterspec eval sessions   How much this project's sessions stopped for you:
+                              every review banner, question, steps wait and
+                              refused permission, classed needed, avoidable or
+                              unclassed by a named rule. --since <when> (today
+                              by default), --until <when>, --json. Reads this
+                              project's transcripts only; prints no message
+                              text. Read-only; exits 0.
   skitterspec tada            What you did in Claude Code: the window's sessions,
                               commits and spec moves across every project,
                               folded into each repo and grouped by spec.
@@ -11256,6 +11263,13 @@ async function run(argv) {
   if (cmd === 'products') {
     const { opts: pOpts } = parse(rest)
     process.exitCode = require('./products.js').productsCommand(path.resolve(pOpts.dir || process.cwd()), { json: Boolean(pOpts.json) })
+    return
+  }
+
+  // HOW MUCH THE WORKFLOW STILL NEEDS A PERSON (feat-run-evals): scored from
+  // this project's own session transcripts. Read-only.
+  if (cmd === 'eval') {
+    process.exitCode = await require('./eval/command.js').evalCommand(rest)
     return
   }
 

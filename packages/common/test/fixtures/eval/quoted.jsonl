@@ -1,0 +1,5 @@
+{"sessionId":"quoted","type":"user","cwd":"/work/app-wt/feat-x","gitBranch":"feat/x","timestamp":"2026-12-10T09:26:00.000Z","message":{"role":"user","content":"placeholder prompt"}}
+{"sessionId":"quoted","type":"assistant","cwd":"/work/app-wt/feat-x","gitBranch":"feat/x","timestamp":"2026-12-10T09:27:00.000Z","message":{"role":"assistant","content":[{"type":"text","text":"## ⏸ Review ready — quoted"}]}}
+{"sessionId":"quoted","type":"assistant","cwd":"/work/app-wt/feat-x","timestamp":"2026-12-10T09:28:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1796894880000","name":"Bash","input":{}}]}}
+{"sessionId":"quoted","type":"user","cwd":"/work/app-wt/feat-x","timestamp":"2026-12-10T09:29:00.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}}
+{"sessionId":"quoted","type":"assistant","cwd":"/work/app-wt/feat-x","gitBranch":"feat/x","timestamp":"2026-12-10T09:30:00.000Z","message":{"role":"assistant","content":[{"type":"text","text":"placeholder finished"}]}}

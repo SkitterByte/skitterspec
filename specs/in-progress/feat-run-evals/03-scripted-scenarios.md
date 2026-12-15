@@ -11,9 +11,8 @@ asked, and on the stub in tests.
 - [ ] Add three scenarios under `eval/scenarios/`:
   - `two-green-phases`: should need no stops under auto;
   - `manual-step`: one step with a real `Why a person:`;
-  - `open-decision`: one question only a person can answer.
-
-  Each scenario names the stops it expects.
+  - `open-decision`: one question only a person can answer;
+  - each scenario names the stops it expects.
 - [ ] Add `skitterspec eval run <scenario> [--claude <path>] [--json]`. It
       starts a `spec-env sandbox` for the scenario, builds the spec there,
       scores the session the run left, and tears the sandbox down.
@@ -29,7 +28,7 @@ asked, and on the stub in tests.
 - [ ] A scenario runs and scores on the stub
 
   ```sh
-  skitterspec eval run two-green-phases --claude scripts/stub-claude.cjs --json | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(r.scenario==="two-green-phases"&&r.stops.avoidable===0?"scenario ok":"bad")'
+  node packages/common/bin/skitterspec.js eval run two-green-phases --claude scripts/stub-claude.cjs --json | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(r.scenario==="two-green-phases"&&r.stops.avoidable===0?"scenario ok":"bad")'
   ```
 
   - Expect: prints `scenario ok`
