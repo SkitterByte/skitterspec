@@ -10,7 +10,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/618"
 > **Author:** Reuben Greaves
 > **Raised:** 2026-12-15
 > **Area:** packages/common/src/cli.js (`specEnvTurn`)
-> **Docs:** none: the thread's receipts are described on review.html and stay true; this makes the closing reply land as described
+> **Docs:** reference
 
 ## Symptom
 
