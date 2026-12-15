@@ -198,6 +198,19 @@ test('nothing is waiting: the thread says so, names the next spec, and the box s
   assert.match(foot, /name="queue" value="1"/, 'the reply box never closes')
 })
 
+test('a turn that asks for nothing is the agent replying: the thread stays, the answered reply folds, the box stays', () => {
+  const t = fakeTurn([], { message: 'Got it: step cards go first.', reply: { text: 'Phase 3 goes ahead.', changed: false } })
+  const entries = [
+    { kind: 'turn', at: iso(-120000), turn: 2, message: 'Which first?', items: [{ id: 'q1', type: 'question', title: 'Receipt check' }] },
+    { kind: 'reply', at: iso(-90000), item: { id: 'q1', type: 'question', title: 'Receipt check' }, chip: 'Step cards', code: '408082', via: 'page' },
+    { kind: 'turn', at: t.posted, turn: 3, message: 'Got it: step cards go first.', items: [] },
+  ]
+  const { body, foot } = page.threadPane(t, { thread: { entries, unreadable: 0, skipped: 0, present: true }, picked: new Map([['408082', iso(-80000)]]) })
+  assert.match(body, /Got it: step cards go first\./)
+  assert.match(body, /1 earlier turn[\s\S]*Step cards/, 'the answered reply folds with the turn it answered')
+  assert.match(foot, /name="queue" value="1"/, 'the box takes a message')
+})
+
 // ── served ───────────────────────────────────────────────────────────────────
 
 function git(cwd, ...args) {

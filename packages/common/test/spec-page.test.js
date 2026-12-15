@@ -331,7 +331,7 @@ test('openTurn: a turn opens when it was read and lists items, finished or not',
   assert.strictEqual(page.openTurn({ present: true, corrupt: true, store: null }), null, 'a turn nobody can read')
   const over = fakeTurn(['done', 'done'])
   assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: over }), over, 'a turn with nothing left opens on TDone')
-  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: fakeTurn([]) }), null, 'a turn with no items')
+  assert.strictEqual(page.openTurn({ present: true, corrupt: false, store: fakeTurn([]) }).items.length, 0, 'a turn that asks for nothing still opens: it is the agent replying')
   assert.strictEqual(page.pickTurnTab(null), 'turn')
   assert.strictEqual(page.pickTurnTab('questions'), 'turn', 'Questions is an item now')
   assert.strictEqual(page.pickTurnTab('steps'), 'turn')

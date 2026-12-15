@@ -167,3 +167,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   bar until phase 5 makes it the changes panel.
 - 2026-12-11 — Phase 2: the stall box hands an answer or step over with
   `/spec-resume <spec>`, since `/spec-reviewed` only claims verdicts.
+- 2026-12-15 — Phase 2 manual check: a turn posted with no items (the
+  agent replying) dropped the page back to the old tabs, hiding the
+  thread. A turn that was read now always opens the thread.

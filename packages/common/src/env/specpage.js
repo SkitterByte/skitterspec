@@ -786,15 +786,16 @@ const ABOUT_LABELS = { summary: 'Summary', spec: 'Spec', history: 'History', rev
 
 /**
  * The turn the page opens on, or null for today's page. Pure. Only a turn
- * that was read and lists at least one item counts: no turn, and a turn that
- * will not parse, are today's page (decision 3), so a reader is never
- * stranded on a turn the engine cannot vouch for. A turn with nothing left
- * opens on "That's everything for now" (phase 2).
+ * that was read counts: no turn, and a turn that will not parse, are today's
+ * page (decision 3), so a reader is never stranded on a turn the engine
+ * cannot vouch for. A turn that asks for nothing still opens: it is the
+ * agent's reply, and the thread with the receipt it settles and the box to
+ * message the agent stay on the page (feat-hub-thread phase 2).
  */
 function openTurn(read) {
   if (!read || read.corrupt || !read.store || !Array.isArray(read.store.items)) return null
   const t = read.store
-  return t.items.some((i) => i && typeof i === 'object') ? t : null
+  return t
 }
 
 // The reader's answer is with the agent: the engine's `turnStatus` says so.
