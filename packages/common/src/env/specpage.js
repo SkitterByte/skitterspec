@@ -1243,7 +1243,7 @@ function replyBoxHtml(item, data, { queue = false, idle = false } = {}) {
     `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="${item && item.type === 'steps' && !queue ? 20000 : 4000}" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
     '<p class="rb-err small" role="alert" data-err hidden></p>' +
     (item && item.type === 'steps' && !queue ? `<input type="hidden" name="image" value="" data-image><p class="rb-shot-on small" data-shot-on hidden><span>Screenshot attached</span><button class="btn quiet" type="button" data-shot-off>Remove</button></p>` : '') +
-    `<div class="rb-f">${changesButtonHtml(data.changes)}${item && item.type === 'steps' && !queue ? `<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image/png,image/jpeg,image/webp" data-shot-file data-attach="${esc((data.replyAction || 'reply').replace(/reply$/, 'attach'))}"></label><button class="btn quiet rb-paste" type="button" data-paste-out hidden>Paste output</button>` : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
+    `<div class="rb-f">${data.noChanges ? '' : changesButtonHtml(data.changes)}${item && item.type === 'steps' && !queue ? `<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image/png,image/jpeg,image/webp" data-shot-file data-attach="${esc((data.replyAction || 'reply').replace(/reply$/, 'attach'))}"></label><button class="btn quiet rb-paste" type="button" data-paste-out hidden>Paste output</button>` : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
     (queue ? '<button class="btn pri send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
     '</div></form>'
   )
@@ -1680,6 +1680,8 @@ function sinceFrom(cookieHeader, spec, now = Date.now()) {
 const seenCookieName = (spec) => `seen_${String(spec).replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 module.exports = {
+  replyBoxHtml,
+  receiptHtml,
   changesButtonHtml,
   stepOf,
   plainStep,

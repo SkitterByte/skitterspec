@@ -590,3 +590,40 @@ test('a receipt sits outside every live section, so the first live read cannot s
   assert.ok(at < html.indexOf('data-live="agent-body"'), 'drawn before the live body')
   assert.doesNotMatch(html.slice(html.lastIndexOf('<', at), at), /data-live/)
 })
+
+// feat-hub-thread phase 8 (decision 9): the agent page answers through the
+// spec's own thread and the one reply box; it keeps no form of its own.
+const markup = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script\b[\s\S]*?<\/script>/g, '')
+test('thread: with the spec served, its needs are answered in the spec\'s thread, never a second form', () => {
+  const p = project()
+  try {
+    const needs = needsMod.readNeeds(p.dir, p.config, p.spec)
+    const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 2', agent: agent({ state: 'waiting' }), needs: { ok: true, ...needs }, action: './SKS%202', threadHref: '../../p/proj/feat-alpha?tab=turn&pair="x"', passId: 'hub-1', paired: true, messageAction: './SKS%202/message' }))
+    assert.match(html, /<iframe class="thread-frame" src="\.\.\/\.\.\/p\/proj\/feat-alpha\?tab=turn&amp;pair=&quot;x&quot;" title="feat-alpha, its thread"/, 'escaped')
+    assert.doesNotMatch(html, /class="vbar"|name="verdict"|>Done<|data-need-id="[^"]+"/, 'no verdict bar, no Done, no need card')
+    const forms = html.match(/<form\b/g) || []
+    assert.strictEqual(forms.length, 1, 'the one box: a message to the agent')
+    assert.match(html, /<form class="rbox q" method="post" action="\.\/SKS%202\/message" data-reply>/)
+    assert.match(html, /data-word="Queue">Queue<\/button>/)
+    assert.doesNotMatch(html, /data-changes/, 'no changes button on the agent page')
+  } finally {
+    p.cleanup()
+  }
+})
+
+test('thread: each message sent here carries its receipt, escaped', () => {
+  const msgs = [
+    { id: 'm1', at: '2026-12-15T10:00:00Z', text: 'skip <the> docs', deliveredAt: '2026-12-15T10:01:00Z' },
+    { id: 'm2', at: '2026-12-15T10:05:00Z', text: 'and this', deliveredAt: null },
+  ]
+  const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent(), needs: { ok: true, needs: [], unreadable: [] }, messages: msgs, paired: true, messageAction: './SKS%201/message' }))
+  assert.match(html, /skip &lt;the&gt; docs/)
+  assert.match(html, /<li class="msg you" data-message-id="m2"><div class="bub"><p class="msg-text">and this<\/p><\/div><div class="rcpt small" role="status" aria-live="polite">.*Queued, not interrupting/)
+  assert.match(html, /<li class="msg you" data-message-id="m1">.*Picked up/)
+})
+
+test('thread: stays silent: an agent with no spec keeps only a message box', () => {
+  const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent({ spec: null }), needs: null, paired: true, messageAction: './SKS%201/message' }))
+  assert.doesNotMatch(html, /thread-frame|class="vbar"/)
+  assert.strictEqual((html.match(/<form\b/g) || []).length, 1)
+})

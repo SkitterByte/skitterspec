@@ -136,8 +136,9 @@ const agent = { name: 'SKS 2', session: SID, state: 'working', at: new Date().to
 
 test('page: a paired device gets the box; an unpaired one is told how to pair', () => {
   const paired = messagesHtml({ agent, paired: true, action: './SKS%202/message' })
-  assert.match(paired, /<form method="post" action="\.\/SKS%202\/message"/)
-  assert.match(paired, /<textarea[^>]*name="text"/)
+  // The thread's own reply box, in queue mode (feat-hub-thread decision 9).
+  assert.match(paired, /<form class="rbox q" method="post" action="\.\/SKS%202\/message" data-reply>/)
+  assert.match(paired, /<textarea[^>]*name="note"/)
   const unpaired = messagesHtml({ agent, paired: false })
   assert.doesNotMatch(unpaired, /<form/)
   assert.match(unpaired, /skitterspec host pair/)
@@ -155,8 +156,9 @@ test('page: each message reads queued until taken, then delivered, newest first'
     ],
   })
   assert.ok(html.indexOf('second') < html.indexOf('first'))
-  assert.match(html, /data-message-id="2".*chip needs">queued/s)
-  assert.match(html, /data-message-id="1".*delivered/s)
+  // Each message carries the thread's receipt: queued, then picked up.
+  assert.match(html, /data-message-id="2".*Queued, not interrupting/s)
+  assert.match(html, /data-message-id="1".*Picked up/s)
   assert.match(html, /first &lt;b&gt;/, 'the text is escaped')
 })
 

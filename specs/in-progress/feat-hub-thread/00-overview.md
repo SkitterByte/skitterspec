@@ -159,7 +159,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 5 | Screenshots as attachments | ✅ | [05-screenshots.md](05-screenshots.md) |
 | 6 | The changes panel beside the thread | ✅ | [06-changes-panel.md](06-changes-panel.md) |
 | 7 | Hub chrome, phone and removals | ✅ | [07-hub-and-phone.md](07-hub-and-phone.md) |
-| 8 | The agent page through the same reply box | ⬜ | [08-agent-page.md](08-agent-page.md) |
+| 8 | The agent page through the same reply box | ✅ | [08-agent-page.md](08-agent-page.md) |
 
 ## Open questions
 
@@ -213,3 +213,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   no phase list. The pair command in the ⋯ menu is `skitterspec host pair`.
   A different single test failed on alternate full runs (grants, live
   frames); each passed alone and on the rerun.
+- 2026-12-15 — Phase 8: the agent page shows its spec's thread in a frame
+  rather than drawing the item itself, so the one renderer is the thread
+  page; its Messages box is the reply box in queue mode, and the message
+  route takes `note` as well as `text`. Without a served spec it keeps its
+  need cards, as before.

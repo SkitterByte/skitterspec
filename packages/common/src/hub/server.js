@@ -547,7 +547,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       const form = new URLSearchParams(body)
       if ([...form.keys()].some((k) => k !== 'text')) return send(400, 'a message is its text only\n', 'text/plain; charset=utf-8')
       try {
-        const out = await with_.message({ project: route.project, name: route.name, text: form.get('text'), from: dev.name })
+        const out = await with_.message({ project: route.project, name: route.name, text: form.get('text') || form.get('note'), from: dev.name })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
         const back = `/${token}/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?message=queued`
         return send(303, '', 'text/plain; charset=utf-8', { Location: back })
@@ -1138,6 +1138,7 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       phase: ap.phaseOf(row, needs),
       specHref,
       diffHref: specPlain ? withCode(`${specPlain}?tab=review`, pairCode) : null,
+      threadHref: specPlain ? withCode(`${specPlain}?tab=turn`, pairCode) : null,
       action: `./${encodeURIComponent(name)}`,
       receipt,
       passId: `hub-${require('node:crypto').randomBytes(8).toString('hex')}`,

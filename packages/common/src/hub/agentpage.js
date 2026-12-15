@@ -269,6 +269,7 @@ const AGENT_CSS = `
 .agent .sending { opacity:.55;pointer-events:none }
 .agent .vbar.sending { opacity:1 }
 .agent .vbar.sending .vbar-b { opacity:.55 }
+.agent .thread-frame { width:100%;height:calc(100vh - 220px);min-height:420px;border:1px solid var(--line);border-radius:10px }
 .agent .vbar { position:sticky;bottom:0;z-index:10;margin:8px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--ground) }
 .agent .vbar-t { display:block;font-size:13px;color:var(--muted);margin-bottom:8px }
 .agent .vbar-b { display:grid;grid-template-columns:1fr 1fr;gap:8px }
@@ -292,25 +293,28 @@ const AGENT_CSS = `
  */
 function messagesHtml({ agent, messages = [], paired = false, action = '', sentMessage = false, now = new Date() }) {
   if (!agent || agent.state === 'gone') return ''
+  const page = require('../env/specpage.js')
+  const name = agent.name || 'this agent'
+  // THE SAME REPLY BOX AS THE THREAD (decision 9), in its queue mode: a
+  // message for the agent's inbox, read after its current reply.
   const box = paired
-    ? `<form method="post" action="${esc(action)}" class="stack g8" data-sending>` +
-      `<label class="small muted" for="agent-message">Message ${esc(agent.name || 'this agent')}. It reads it after its next tool call, or wakes for it when idle.</label>` +
-      `<textarea id="agent-message" name="text" rows="3" maxlength="4000" required placeholder="Skip the docs for now…"></textarea>` +
-      '<div><button class="btn primary" type="submit">Send</button></div></form>'
+    ? page.replyBoxHtml(null, { agentName: name, replyAction: action, noChanges: true }, { queue: true, idle: true })
     : '<p class="muted small">To message this agent from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>'
   const said = sentMessage ? '<p class="state receipt" role="status">Queued. It reads it after its next tool call.</p>' : ''
   const rows = messages
     .slice(-10)
     .reverse()
     .map((m) => {
-      const state = m.deliveredAt ? `<span class="chip">delivered ${esc(sinceWords(m.deliveredAt === 'unknown' ? m.at : m.deliveredAt, now))}</span>` : '<span class="chip needs">queued</span>'
-      return `<li class="stack g4" data-message-id="${esc(m.id)}"><div class="need-h"><span class="small muted">${esc(sinceWords(m.at, now))}${m.from ? ` · ${esc(m.from)}` : ''}</span><span class="push">${state}</span></div><p class="msg-text">${esc(m.text)}</p></li>`
+      // Each message's receipt, as the thread draws one: queued, or picked up.
+      const picked = m.deliveredAt && m.deliveredAt !== 'unknown' ? m.deliveredAt : null
+      const r = page.receiptHtml({ state: m.deliveredAt ? 'picked-up' : 'queued', sentAt: m.at, pickedAt: picked }, name)
+      return `<li class="msg you" data-message-id="${esc(m.id)}"><div class="bub"><p class="msg-text">${esc(m.text)}</p></div>${r}</li>`
     })
   const list = rows.length ? `<ul class="msgs stack g8" data-live="messages">${rows.join('')}</ul>` : '<span data-live="messages"></span>'
   return `<section class="stack g8 msgbox"><h2 class="t-head">Messages</h2>${said}${box}${list}</section>`
 }
 
-function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], paired = false, messageAction = '', sentMessage = false }) {
+function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], paired = false, messageAction = '', sentMessage = false }) {
   const { specCss } = require('../env/specpage.js')
   const parts = []
   if (!agent) {
@@ -342,6 +346,13 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
       )
     } else if (needs && needs.ok === false) {
       body.push(`<section class="state" data-live="needs-unknown"><h2 class="t-head">Cannot tell what it needs</h2><p class="muted">${esc(needs.why)}. This says nothing about whether it is waiting on you.</p></section>`)
+    } else if (needs && needs.needs.length && threadHref) {
+      // ITS SPEC'S THREAD, NOT A SECOND FORM (decision 9): what it needs is
+      // answered in the spec's own thread, through the one reply box, with
+      // its receipts. No Done buttons, no verdict bar here.
+      const n = needs.needs.length
+      body.push(`<h2 class="t-head" data-live="needs-count">${n === 1 ? 'It needs one thing from you' : `It needs ${n} things from you`}</h2>`)
+      body.push(`<iframe class="thread-frame" src="${esc(threadHref)}" title="${esc(agent.spec)}, its thread" data-live="thread"></iframe>`)
     } else if (needs && needs.needs.length) {
       const n = needs.needs.length
       body.push(`<h2 class="t-head" data-live="needs-count">${n === 1 ? 'It needs one thing from you' : `It needs ${n} things from you, oldest first`}</h2>`)
