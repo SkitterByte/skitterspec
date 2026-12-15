@@ -1,6 +1,6 @@
 # Phase 3 — The thread reads as a chat ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Done · steps open
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** the thread reads top to bottom like a conversation that grows: new messages are added below the last one, nothing above them moves or vanishes, and the reply box stays where it is (operator, 2026-12-15: "it doesn't feel like a chat, it feels like random pages reloading").
 
@@ -18,7 +18,7 @@
 
 ## Manual steps
 
-- [ ] Answer a question on the page and read the thread as it grows
+- [x] Answer a question on the page and read the thread as it grows
   - Where: a spec waiting on a question, with its agent running
   - Result: your reply and the agent's next message are added below what was there; nothing above moves or folds, and the reply box stays in place
   - Why a person: whether it reads as a chat is a judgment by eye
