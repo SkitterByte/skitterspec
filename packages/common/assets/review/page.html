@@ -2877,6 +2877,19 @@ __REVIEW_TABS__
           markDecided(verdict, null, null)
           return
         }
+        // THIS PAGE IS OLDER THAN THE VERDICT (bug-review-press-after-verdict).
+        // The review was decided elsewhere, the thread's reply box most often,
+        // and picked up after this page was drawn. Nothing was sent, so this
+        // ends on what happened, with no spinner and no command to run.
+        if (!code && said === 'decided') {
+          sentCmd.hidden = true
+          pickupWait.hidden = true
+          verdictCount.textContent = 'Already decided elsewhere — nothing sent'
+          copyHint.hidden = false
+          copyHint.textContent = 'This review was already decided from another page and picked up. Nothing was sent from here. Reload to see where it stands.'
+          Object.keys(verdictBtns).forEach(function (key) { verdictBtns[key].disabled = true })
+          return
+        }
         // NAME THE COMMAND. Not "claim it with 418207", which instructs a
         // transcription nobody needs to make, and not "tell Claude it is
         // waiting", which describes the arrangement `/spec-reviewed` replaced —

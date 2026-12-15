@@ -297,3 +297,40 @@ test('the page a phase ends on carries its phase and the worktree’s head', asy
     cleanup(dir)
   }
 })
+
+// bug-review-press-after-verdict: a verdict sent from the thread is claimed,
+// the spec lands and is torn down, and a press on the review page rendered
+// BEFORE that verdict still mints a pass. Nobody will ever claim it, so the
+// page spins, then says it is still waiting to be picked up.
+test('receive: a press from a page rendered before the claimed verdict mints nothing', async () => {
+  const { dir, spec } = scaffold()
+  try {
+    const { config } = loadEnvConfig(dir)
+    const rendered = new Date(Date.now() - 60_000).toISOString()
+    // The thread's reply box sends the verdict, and the session claims it.
+    const thread = receivePass(dir, config, spec, blobOf({ verdict: 'commit', passId: 'reply-1-abc' }))
+    await review(dir, '--claim', thread.code)
+    // The review page, rendered a minute before that claim, is pressed now.
+    const late = receivePass(dir, config, spec, blobOf({ generatedAt: rendered, verdict: 'commit', passId: 'page-1' }))
+    assert.deepStrictEqual([late.code, late.state], [null, 'decided'])
+    assert.strictEqual(readPending(outPath(dir), 'feat-alpha').pending.passes.length, 0, 'no pass for nobody to claim')
+  } finally {
+    cleanup(dir)
+  }
+})
+
+test('receive stays open: a page rendered after the last verdict takes a press as ever', async () => {
+  const { dir, spec } = scaffold()
+  try {
+    const { config } = loadEnvConfig(dir)
+    const thread = receivePass(dir, config, spec, blobOf({ verdict: 'commit', passId: 'reply-2-abc' }))
+    await review(dir, '--claim', thread.code)
+    const fresh = receivePass(dir, config, spec, blobOf({ generatedAt: new Date(Date.now() + 1000).toISOString(), verdict: 'commit', passId: 'page-2' }))
+    assert.match(String(fresh.code), /^\d{6}$/)
+    // A render with no timestamp (an older page) cannot be placed: take it.
+    const old = receivePass(dir, config, spec, blobOf({ generatedAt: 'R1', verdict: 'commit', passId: 'page-3' }))
+    assert.match(String(old.code), /^\d{6}$/)
+  } finally {
+    cleanup(dir)
+  }
+})

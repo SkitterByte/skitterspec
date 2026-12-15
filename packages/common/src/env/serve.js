@@ -528,6 +528,24 @@ function receivePass(dir, config, spec, blob) {
     // work and overwriting it is unrecoverable.
     return { error: 'the pending store is not readable JSON — move it aside' }
   }
+  // A PAGE OLDER THAN THE VERDICT (bug-review-press-after-verdict). The
+  // review this page shows was already decided, from another surface (the
+  // thread's reply box) and claimed after this page was rendered. A pass
+  // minted now has nobody to claim it, so it sat waiting for good and the
+  // page spun, then said it was still waiting. Answer what became of the
+  // review instead. Only a render time that parses, and a logged decision at
+  // or after it, count: an older page with no timestamp, or a store that
+  // cannot be read, is taken as ever (`.claude/rules/negative-checks.md`).
+  const renderedAt = blob && typeof blob.generatedAt === 'string' ? Date.parse(blob.generatedAt) : NaN
+  if (!Number.isNaN(renderedAt)) {
+    const stored = readNotes(out, spec.folder)
+    const decisions = !stored.corrupt && Array.isArray(stored.notes.decisions) ? stored.notes.decisions : []
+    const after = decisions.filter((d) => d && Date.parse(d.at) >= renderedAt)
+    if (after.length) {
+      const last = after[after.length - 1]
+      return { code: null, state: 'decided', verdict: last.verdict || null, accepted: parsed.accepted.length, comments: parsed.comments.length }
+    }
+  }
   const added = addPending(read.pending, {
     blob,
     at: new Date().toISOString(),

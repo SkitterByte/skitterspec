@@ -18,7 +18,7 @@ covers:
   - packages/common/src/env/runpage.js
   - packages/common/assets/skills/spec-next/autonomous.md
   - packages/common/assets/hooks/run-compact.cjs
-verified: fa4c551ad865
+verified: ec209bc25934
 -->
 <html lang="en">
 <head>
@@ -865,7 +865,7 @@ verified: fa4c551ad865
       </details>
       <details class="reveal">
         <summary>What if a press arrives twice, or late?</summary>
-        <p class="lede"><b>One press, one code, and only for the work it saw.</b> Every pass the page sends carries a press id, plus the phase and commit the page was rendered against. If the same press is sent again (a retry, or a relay delivering it twice), you get back the code from the first delivery, or <i>already handled</i> once it has been picked up or replaced by a later press. Either way, nothing new is queued. When a pass is claimed after the spec has moved to another phase or commit, it is refused, and the message names both. It stays waiting, so you can re-render the page and answer again, or drop it by its code. A pass from a page rendered before this existed carries none of these and is claimed exactly as before. The same goes for a page read from somewhere other than the spec's own worktree (a spec that is live): it carries no commit, since the base branch moves under it.</p>
+        <p class="lede"><b>One press, one code, and only for the work it saw.</b> Every pass the page sends carries a press id, plus the phase and commit the page was rendered against. If the same press is sent again (a retry, or a relay delivering it twice), you get back the code from the first delivery, or <i>already handled</i> once it has been picked up or replaced by a later press. Either way, nothing new is queued. A press from a page drawn before the review was already decided somewhere else (a verdict sent from the thread and picked up) queues nothing too: the page says it was <i>already decided elsewhere</i> and closes its buttons, so it never sits waiting for an agent that has moved on. A page drawn after that verdict takes a press as usual. When a pass is claimed after the spec has moved to another phase or commit, it is refused, and the message names both. It stays waiting, so you can re-render the page and answer again, or drop it by its code. A pass from a page rendered before this existed carries none of these and is claimed exactly as before. The same goes for a page read from somewhere other than the spec's own worktree (a spec that is live): it carries no commit, since the base branch moves under it.</p>
       </details>
       <details class="reveal">
         <summary>Why does the button say Commit, not Approve?</summary>
