@@ -101,3 +101,4 @@ the fix:
   a branch needs no PR. Only `Open PR` follows the land strategy.
 - 2026-12-14 — Follow-up surfaced: an unpaired browser cannot be paired
   without a terminal. Specced separately as a feature.
+- 2026-12-15 — Completed; all fixes done, tests green (6261 passed, 2 skipped).
