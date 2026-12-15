@@ -86,6 +86,9 @@ test('the stall box: drawn hidden for its time, shown once due, the answer kept,
   const t = fakeTurn(['current'])
   const early = page.threadPane(t, { thread: logOf(turnLine(t), reply()), agent: { name: 'SKS 1', state: 'waiting', session: 's1' }, agentName: 'SKS 1', now: T0 + 40000, spec: 'feat-x' })
   assert.match(early.body, /<section class="stall" role="status" data-stall-at="2026-12-11T16:13:00.000Z" hidden>/)
+  // The box's own display would beat the hidden attribute and show it at 0s.
+  const css = fs.readFileSync(path.join(__dirname, '..', 'assets', 'hub', 'hub.css'), 'utf8')
+  assert.match(css, /\.stall\[hidden\] \{ display:none \}/, 'a hidden stall box stays hidden')
   const late = page.threadPane(t, { thread: logOf(turnLine(t), reply()), agent: { name: 'SKS 1', state: 'waiting', session: 's1' }, agentName: 'SKS 1', now: T0 + 121000, spec: 'feat-x' })
   assert.match(late.body, /<section class="stall" role="status" data-stall-at="[^"]+">/)
   assert.match(late.body, /Not picked up after 2m/)
