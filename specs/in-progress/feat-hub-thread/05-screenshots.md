@@ -2,7 +2,7 @@
 github_issue_id: "#571"
 ---
 
-# Phase 4 — Screenshots as attachments ⬜
+# Phase 5 — Screenshots as attachments ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 

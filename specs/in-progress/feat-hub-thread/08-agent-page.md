@@ -2,7 +2,7 @@
 github_issue_id: "#574"
 ---
 
-# Phase 7 — The agent page through the same reply box ⬜
+# Phase 8 — The agent page through the same reply box ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 

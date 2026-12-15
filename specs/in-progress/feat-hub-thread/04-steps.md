@@ -2,7 +2,7 @@
 github_issue_id: "#570"
 ---
 
-# Phase 3 — Step cards that can fail, with pasted output ⬜
+# Phase 4 — Step cards that can fail, with pasted output ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 

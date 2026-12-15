@@ -2,7 +2,7 @@
 github_issue_id: "#572"
 ---
 
-# Phase 5 — The changes panel beside the thread ⬜
+# Phase 6 — The changes panel beside the thread ⬜
 
 > Spec: [00-overview.md](00-overview.md) · **Status:** Not started
 

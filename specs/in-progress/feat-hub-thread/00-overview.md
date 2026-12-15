@@ -39,8 +39,9 @@ source of truth for the look.
 - A question's options, a step's outcomes and a review's verdicts render as
   chips in the reply box; a chip, a note or both send as one message, and the
   button names what it sends (proven by `spec-thread.test.js`).
-- Earlier turns, answered questions and done steps fold to one line each with
-  Show, read from the spec's thread log (proven by
+- Turns from before the latest finished phase, answered questions and done
+  steps fold to one line each with Show; every turn since stays open and new
+  messages are added below it, read from the spec's thread log (proven by
   `node --test packages/common/test/thread-log.test.js`).
 - After Send the receipt shows Sent within 1s, then Picked up and replying,
   without a reload (proven by `node --test packages/common/test/thread-receipt.test.js`
@@ -110,6 +111,11 @@ source of truth for the look.
 10. **Standalone, not in epic-hub-agents.** `feat-hub-agents-home` rewrites
     the hub list and sidebar; this rewrites the spec pane. Whichever lands
     second rebases over `hub/page.js`.
+11. **The thread grows; it never re-lays out.** Only turns from before the
+    latest finished phase fold. A turn's question sits inside its message,
+    new entries are appended by id and the reply box is pinned. Rejected:
+    folding everything before the latest turn (phase 1), which made every
+    turn read as a new page.
 
 ## Solution overview
 
@@ -148,11 +154,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Thread log, thread render and the reply box for questions and verdicts | ✅ | [01-thread-and-reply.md](01-thread-and-reply.md) |
 | 2 | Receipts, the stall box and queued messages | ✅ | [02-receipts.md](02-receipts.md) |
-| 3 | Step cards that can fail, with pasted output | ⬜ | [03-steps.md](03-steps.md) |
-| 4 | Screenshots as attachments | ⬜ | [04-screenshots.md](04-screenshots.md) |
-| 5 | The changes panel beside the thread | ⬜ | [05-changes-panel.md](05-changes-panel.md) |
-| 6 | Hub chrome, phone and removals | ⬜ | [06-hub-and-phone.md](06-hub-and-phone.md) |
-| 7 | The agent page through the same reply box | ⬜ | [07-agent-page.md](07-agent-page.md) |
+| 3 | The thread reads as a chat | ⬜ | [03-chat-flow.md](03-chat-flow.md) |
+| 4 | Step cards that can fail, with pasted output | ⬜ | [04-steps.md](04-steps.md) |
+| 5 | Screenshots as attachments | ⬜ | [05-screenshots.md](05-screenshots.md) |
+| 6 | The changes panel beside the thread | ⬜ | [06-changes-panel.md](06-changes-panel.md) |
+| 7 | Hub chrome, phone and removals | ⬜ | [07-hub-and-phone.md](07-hub-and-phone.md) |
+| 8 | The agent page through the same reply box | ⬜ | [08-agent-page.md](08-agent-page.md) |
 
 ## Open questions
 
@@ -177,3 +184,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   stark (question and receipt on top, the box far below); phase 6 gained
   a Flow task. Going live needs `pnpm build` before the server serves the
   branch's pages.
+- 2026-12-15 — Decision 11 added and phase 3 inserted (the thread reads as
+  a chat); phases 3–7 became 4–8. Phase 7's Flow task moved into it.
