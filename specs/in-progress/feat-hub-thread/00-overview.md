@@ -147,7 +147,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Thread log, thread render and the reply box for questions and verdicts | ✅ | [01-thread-and-reply.md](01-thread-and-reply.md) |
-| 2 | Receipts, the stall box and queued messages | 🔄 | [02-receipts.md](02-receipts.md) |
+| 2 | Receipts, the stall box and queued messages | ✅ | [02-receipts.md](02-receipts.md) |
 | 3 | Step cards that can fail, with pasted output | ⬜ | [03-steps.md](03-steps.md) |
 | 4 | Screenshots as attachments | ⬜ | [04-screenshots.md](04-screenshots.md) |
 | 5 | The changes panel beside the thread | ⬜ | [05-changes-panel.md](05-changes-panel.md) |
@@ -172,3 +172,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   thread. A turn that was read now always opens the thread.
 - 2026-12-15 — Rebased onto feat-review-link-pairs: a link grant now
   admits the thread's reply too, as it does an answer, verdict or step.
+- 2026-12-15 — Phase 2 checked by eye: Sent, Picked up, replying and the
+  reply moved with no reload. The operator found the move between layouts
+  stark (question and receipt on top, the box far below); phase 6 gained
+  a Flow task. Going live needs `pnpm build` before the server serves the
+  branch's pages.

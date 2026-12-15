@@ -2,9 +2,9 @@
 github_issue_id: "#569"
 ---
 
-# Phase 2 — Receipts, the stall box and queued messages 🔄
+# Phase 2 — Receipts, the stall box and queued messages ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** every sent message shows Sent → Picked up → replying → replied live, a stall is said at 2 min, and the box queues messages while the agent works (screens 2 and 7).
 
@@ -22,7 +22,7 @@ github_issue_id: "#569"
 
 ## Manual steps
 
-- [ ] Send an answer from the page and watch the receipt move without a reload
+- [x] Send an answer from the page and watch the receipt move without a reload
   - Where: a spec waiting on a question, with its agent running
   - Result: Sent within 1s, then Picked up, then replying, then the agent's reply
 
