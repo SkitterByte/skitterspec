@@ -110,3 +110,7 @@ None.
   nothing is minted for them. What the relay sends never carries one.
 - 2026-12-15 — Auto run built both phases and ended on pause, with phase
   2's three phone steps left for the operator.
+- 2026-12-15 — Landed, hub restarted, and the operator confirmed the phone
+  check: a press sent through the hub from the Claude app's browser landed,
+  with no not-paired line.
+- 2026-12-15 — Completed; both phases done, tests green (6303 passed, 2 skipped).

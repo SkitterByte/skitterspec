@@ -40,12 +40,12 @@ it.
 
 ## Manual steps
 
-- [ ] On the phone, open the hub in the Claude app's browser
+- [x] On the phone, open the hub in the Claude app's browser
   - Where: the Claude app on the phone, on the same Wi-Fi as the machine
   - Result: the hub's list of specs shows
-- [ ] Tap a spec that is waiting on an answer
+- [x] Tap a spec that is waiting on an answer
   - Where: the hub page from the step before
   - Result: the spec's page opens inside the hub
-- [ ] Send the answer
+- [x] Send the answer
   - Where: the spec's page from the step before
   - Result: the answer is accepted, and no "This device is not paired" line shows
