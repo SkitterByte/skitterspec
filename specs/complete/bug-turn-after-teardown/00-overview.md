@@ -71,3 +71,4 @@ turn is on disk still takes its closing reply". Run with
 - 2026-12-15 — Fixed: a turn post falls back to a plain name whose turn is on disk; test green, 6392 passed.
 - 2026-12-15 — Found while posting this fix's own turn: a spec with no phase
   files could not post a review item. Fixed in the same pass; 6393 passed.
+- 2026-12-15 — Completed; the fix is in, tests green (6393 passed). Docs check: reference.html now says how turn post treats both cases.
