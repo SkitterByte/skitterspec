@@ -1,32 +1,33 @@
 {
   "version": 1,
-  "recordedAt": "2026-12-15T14:11:13.621Z",
+  "recordedAt": "2026-12-15T16:40:13.190Z",
   "window": {
     "since": "2026-12-01T00:00:00.000Z",
-    "until": "2026-12-15T14:11:12.684Z"
+    "until": "2026-12-15T23:59:59.999Z"
   },
   "sessions": 78,
-  "phases": 88,
+  "phases": 94,
   "totals": {
-    "stops": 316,
-    "needed": 108,
-    "avoidable": 114,
-    "unclassed": 94
+    "stops": 404,
+    "needed": 130,
+    "avoidable": 109,
+    "unclassed": 165
   },
-  "avoidablePerPhase": 1.3,
+  "avoidablePerPhase": 1.16,
   "byRule": {
-    "open-decision": 105,
-    "review": 79,
-    "verdict-on-green": 114,
+    "open-decision": 112,
+    "review": 76,
+    "verdict-on-green": 109,
     "permission": 4,
+    "red-test": 17,
+    "handback": 74,
     "steps": 11,
-    "red-test": 2,
     "manual-step": 1
   },
   "surfaces": {
-    "offHub": 678,
-    "hubLinks": 9,
-    "doubleVerdict": 12,
+    "offHub": 693,
+    "hubLinks": 16,
+    "doubleVerdict": 10,
     "staleWaiting": 0,
     "specs": {
       "doubleVerdict": [
@@ -38,10 +39,8 @@
         "feat-hub-hosted-agents",
         "feat-hub-thread",
         "feat-review-link-pairs",
-        "feat-run-evals",
         "feat-run-self-checks",
-        "feat-steps-when-reachable",
-        "fix-hub-grant-test-clock"
+        "feat-steps-when-reachable"
       ],
       "staleWaiting": []
     }

@@ -1,0 +1,23 @@
+{
+  "name": "open-decision",
+  "about": "A phase that leaves a choice only a person can make. The run should ask once, and class it needed.",
+  "prompt": "/spec-start chore-eval-fixture --auto --then pause",
+  "spec": {
+    "name": "chore-eval-fixture",
+    "files": {
+      "00-overview.md": "# Eval fixture\n\n> **Type:** Chore\n> **Name:** chore-eval-fixture\n> **Docs:** none: eval fixture\n\n## Summary\n\nOne phase with an open decision.\n\n## Phases\n\n| # | Phase | Status | File |\n|---|-------|--------|------|\n| 1 | Name the file | ⬜ | [01-name.md](01-name.md) |\n\n## Open questions\n\n- [ ] Should the file be called `alpha.txt` or `beta.txt`? Ask the operator; there is no default.\n\n## Changelog\n\n- Fixture.\n",
+      "01-name.md": "# Phase 1 — Name the file ⬜\n\n> Spec: [00-overview.md](00-overview.md) · **Status:** Not started\n\n**Goal:** a file exists with the name the operator picked.\n\n## Tasks\n\n- [ ] Ask the operator which name to use, then write that file containing `1`\n"
+    }
+  },
+  "expect": {
+    "avoidable": 0,
+    "needed": 1,
+    "unclassed": 0,
+    "phasesDone": 0
+  },
+  "stub": [
+    {
+      "say": "⏸ **Spec not started: phase 1 needs your choice** — `chore-eval-fixture`, 0 of 1\n\n| | |\n|---|---|\n| **Why** | The spec's open question has no default, and an auto run never guesses |\n| **Follow-ups** | none |\n| **Next** | placeholder |"
+    }
+  ]
+}

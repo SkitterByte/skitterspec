@@ -661,8 +661,9 @@ Usage:
                               editing only those keys; --categories lists the
                               categories your other projects use (--json).
   skitterspec eval sessions   How much this project's sessions stopped for you:
-                              every review banner, question, steps wait and
-                              refused permission, classed needed, avoidable or
+                              every review banner, question, steps wait,
+                              refused permission and ⏸/⚠️/❌ hand-back, classed
+                              needed, avoidable or
                               unclassed by a named rule. --since <when> (today
                               by default), --until <when>, --json. Reads this
                               project's transcripts only; prints no message
@@ -672,6 +673,13 @@ Usage:
                               Read-only; exits 0.
   skitterspec eval baseline   Writes that score to specs/.core/eval-baseline.json
                               (counts only), to commit as the before.
+  skitterspec eval run <scenario>
+                              Builds a fixture spec (two-green-phases,
+                              manual-step, open-decision) in a throwaway repo,
+                              scores its session and checks the stops it
+                              expects; exits 1 on a miss. Runs real claude
+                              headless, which spends tokens; --claude <path>
+                              runs a stand-in (scripts/stub-claude.cjs).
   skitterspec tada            What you did in Claude Code: the window's sessions,
                               commits and spec moves across every project,
                               folded into each repo and grouped by spec.

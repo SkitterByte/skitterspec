@@ -11,6 +11,8 @@
  *                  picker raised part-way through (each picker is one stop)
  *   - `steps`      a `## ⏸ Steps waiting` banner
  *   - `permission` a tool call the person refused at its prompt
+ *   - `handback`   no banner, but its report opens ⏸, ⚠️ or ❌: the work was
+ *                  handed back unfinished (a headless run's only way to stop)
  * A turn that ends on none of them is not a stop: it reported and finished.
  *
  * NO MESSAGE TEXT LEAVES THIS MODULE. A stop carries the signals read off its
@@ -47,6 +49,10 @@ const VERDICT_RE = /^(✅|⚠️|❌|⏸)\s*\*\*/gm
 const WHERE_RE = /\*\*\s*—\s*`?([A-Za-z0-9][A-Za-z0-9._-]*)`?\s*,\s*(?:phase\s*)?(\d+)\s+of\s+(\d+)/
 const RED_RE = /\*\*Tests\*\*\s*\|[^\n]*?\b([1-9]\d*)\s+failed/
 const MANUAL_RE = /\*\*Why\*\*\s*\|[^\n]*manual step/i
+// A hand-back that waits on a choice: its Why row names the question.
+const ASKS_RE = /\*\*Why\*\*\s*\|[^\n]*\b(question|choice|decide|decision)/i
+// A report that hands the work back unfinished, with no banner: ⏸, ⚠️ or ❌.
+const HANDBACK = new Set(['⏸', '⚠️', '❌'])
 const URL_RE = /https?:\/\/[^\s)<>\]`'"|]+/g
 // A review server's spec link: `/<12-hex token>/<spec>`.
 const REVIEW_LINK_RE = /\/[0-9a-f]{12}\/([A-Za-z0-9][A-Za-z0-9._-]*)/
@@ -90,6 +96,9 @@ function readText(text) {
       verdict: verdicts.length ? verdicts[0] : null,
       redTests: RED_RE.test(s),
       manual: MANUAL_RE.test(s),
+      asks: ASKS_RE.test(s),
+      // An auto run's own end: `--then pause` asks for exactly this one stop.
+      paused: /^(?:✅|⚠️)\s*\*\*[^*\n]*\bpaused\b/im.test(s),
       authoring: /Commit & Start/.test(s),
       spec: where ? where[1] : linked ? linked[1] : null,
       phase: where ? Number(where[2]) : null,
@@ -108,12 +117,26 @@ async function readStops(file, { since = new Date(0), until = new Date(8.64e15) 
   let cwd = null
   let branch = null
   let turn = null
+  // The last stop, and whether anyone has typed since. A wait that died and
+  // was re-armed wakes the session, which often reports the same stop again
+  // (2026-12-15: the same open question, twice, eight seconds apart). That is
+  // one stop held longer, not a second one, so a repeat with nothing typed in
+  // between is not counted.
+  let lastSig = null
+  let typedSince = true
 
   const close = () => {
     if (!turn) return
     const last = turn.texts.length ? readText(turn.texts[turn.texts.length - 1]) : null
-    if (last && last.banner) {
-      stops.push({ session: id, at: turn.lastAt, kind: last.banner, cwd: turn.cwd, branch: turn.branch, links: last.links, signals: last.signals })
+    const kind = last ? last.banner || (HANDBACK.has(last.signals.verdict) ? 'handback' : null) : null
+    if (kind) {
+      const g = last.signals
+      const sig = [kind, g.verdict, g.spec, g.phase].join('|')
+      if (typedSince || sig !== lastSig) {
+        stops.push({ session: id, at: turn.lastAt, kind, cwd: turn.cwd, branch: turn.branch, links: last.links, signals: last.signals })
+      }
+      lastSig = sig
+      typedSince = false
     }
     turn = null
   }
@@ -139,6 +162,7 @@ async function readStops(file, { since = new Date(0), until = new Date(8.64e15) 
     if (e.type === 'user') {
       if (typed(content) || woke(content)) {
         close()
+        if (typed(content)) typedSince = true
         if (inWindow) turn = { cwd, branch, texts: [], lastAt: e.timestamp }
         continue
       }

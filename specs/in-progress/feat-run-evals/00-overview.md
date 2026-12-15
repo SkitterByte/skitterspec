@@ -51,7 +51,7 @@ without a number from before.
   that file (proven by `eval-baseline.test.js`, plus a grep in the self-check
   that finds no message text in the file).
 - `skitterspec eval run <scenario>` builds a scripted fixture spec in a
-  sandbox and scores it the same way. With `--claude scripts/stub-claude.cjs`
+  throwaway repo and scores it the same way. With `--claude scripts/stub-claude.cjs`
   it costs nothing (proven by `eval-run.test.js` on the stub, and by a
   phase 3 self-check).
 
@@ -133,7 +133,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Read and class the stops in real sessions | ✅ | [01-score-real-sessions.md](01-score-real-sessions.md) |
 | 2 | Surface checks, scorecard and the committed baseline | ✅ | [02-surfaces-and-baseline.md](02-surfaces-and-baseline.md) |
-| 3 | Scripted scenarios in the sandbox | ⬜ | [03-scripted-scenarios.md](03-scripted-scenarios.md) |
+| 3 | Scripted scenarios in the sandbox | ✅ | [03-scripted-scenarios.md](03-scripted-scenarios.md) |
 
 ## Open questions
 
@@ -164,3 +164,38 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-15 — Phase 2: baseline recorded over 2026-12-01 → 15: 316 stops,
   114 avoidable (1.30 per phase), 678 review-server links against 9 hub
   links, 12 specs offering verdict buttons in two places.
+- 2026-12-15 — Phase 3: a scenario runs in a throwaway git repo in the
+  system temp folder, not a `spec-env sandbox`. The sandbox hosts
+  long-running sessions; a scenario is one headless session, and its own
+  repo isolates it as fully. A real run installs the built distribution
+  into that repo first, since the workspace source refuses to install.
+- 2026-12-15 — Phase 3: the manual step's script now starts with a `cd` into
+  the worktree. The first attempt ran from the primary checkout, where
+  `main` has no `eval`, and all three runs failed with `unknown command`.
+- 2026-12-15 — Phase 3, first real run: two-green-phases "passed" with zero
+  stops because `/spec-start` refused (the fixture had no isolation config)
+  and built nothing; manual-step and open-decision each ended on a ⏸/⚠️
+  report with no banner, which the reader did not count. Three changes:
+  fixtures carry `env.config.json` (checkout mode); a report that opens ⏸,
+  ⚠️ or ❌ with no banner is a `handback` stop; and each scenario also
+  expects a count of phases built, so a refusal cannot pass.
+- 2026-12-15 — Baseline re-recorded over 2026-12-01 → 15 with hand-backs
+  counted: 415 stops (114 avoidable, 130 needed, 171 unclassed), 1.23
+  avoidable per phase, 723 review-server links against 17 hub links, and
+  11 specs offering verdict buttons twice. Nothing has shipped against the
+  first baseline yet, so this is still the before.
+- 2026-12-15 — Phase 3, second real run: all three refused at `/spec-start`.
+  The review server wrote `.spec-env/` into a fixture with no `.gitignore`,
+  and checkout mode will not switch branches over files that are not the
+  spec's. Fixtures now ignore `.spec-env/`, as `/spec-init` wires it. The
+  eval did its job: it failed loudly on a run that built nothing.
+- 2026-12-15 — Phase 3, third real run: two-green-phases built both phases,
+  then sat in `review wait` for ever, since nobody can answer a headless
+  run. `eval run` now ends a session once its transcript has been quiet for
+  3 minutes (30 at most), with everything it started. The page an auto run
+  was told to pause on is a `run-end` stop, needed.
+- 2026-12-15 — Phase 3, fourth real run: two-green-phases and manual-step
+  PASS with their phases built; open-decision counted its question twice,
+  because a failed `agent wait` was re-armed and the report repeated. A
+  repeat of the same stop with nothing typed in between now counts once;
+  the real transcript re-scores to 1 needed. Baseline re-recorded.

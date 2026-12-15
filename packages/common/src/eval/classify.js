@@ -23,7 +23,7 @@ const RULES = [
   {
     name: 'open-decision',
     cls: 'needed',
-    when: (s) => s.kind === 'question',
+    when: (s) => s.kind === 'question' || (s.kind === 'handback' && s.signals.asks),
   },
   {
     name: 'manual-step',
@@ -36,6 +36,13 @@ const RULES = [
     when: (s, steps) => isSteps(s) && Array.isArray(steps) && steps.some((x) => !x.whyPerson),
   },
   {
+    // The run was told to end on a page (`--then pause`), and this is that
+    // page: the one stop an autonomous run is supposed to make.
+    name: 'run-end',
+    cls: 'needed',
+    when: (s) => s.kind === 'review' && s.signals.paused,
+  },
+  {
     name: 'verdict-on-green',
     cls: 'avoidable',
     when: (s) => s.kind === 'review' && s.signals.verdict === '✅' && !s.signals.authoring && !s.signals.manual,
@@ -43,7 +50,7 @@ const RULES = [
 ]
 
 function isSteps(s) {
-  return s.kind === 'steps' || (s.kind === 'review' && s.signals.manual)
+  return s.kind === 'steps' || ((s.kind === 'review' || s.kind === 'handback') && s.signals.manual)
 }
 
 /**

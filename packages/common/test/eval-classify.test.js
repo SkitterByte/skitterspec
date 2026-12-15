@@ -125,3 +125,34 @@ test('scoreStops: totals, rules and phases seen', async () => {
   assert.strictEqual(r.byRule['verdict-on-green'], 1)
   assert.deepStrictEqual(scoreStops([]).totals, { stops: 0, needed: 0, avoidable: 0, unclassed: 0 })
 })
+
+// ---- hand-backs (a headless run's only way to stop) -----------------------------
+
+test('readText + classify: a hand-back with no banner is a stop, classed by its Why', () => {
+  const asStop = (text) => {
+    const t = require('../src/eval/transcript.js').readText(text)
+    return { kind: t.banner || 'handback', signals: t.signals }
+  }
+  const asks = asStop("⏸ **Spec not started** — `feat-x`, 0 of 1\n\n| | |\n|---|---|\n| **Why** | The spec's open question has no default |\n")
+  assert.deepStrictEqual(classify(asks), { cls: 'needed', rule: 'open-decision' })
+  const manual = asStop("⚠️ **Phase 1 built** — `feat-x`, 1 of 1\n\n| | |\n|---|---|\n| **Why** | Phase 1's manual step has to be done by a person |\n")
+  assert.deepStrictEqual(classify(manual, { stepsFor: () => [{ phase: 1, whyPerson: 'eyes on a phone' }] }), { cls: 'needed', rule: 'manual-step' })
+  const refused = asStop("⏸ **`/spec-start` refused: no isolation config** — `feat-x`\n\n| | |\n|---|---|\n| **Why** | no config |\n")
+  assert.deepStrictEqual(classify(refused), { cls: 'unclassed', rule: 'handback' })
+})
+
+test('readStops stays silent: a ✅ report with no banner finished, and is not a hand-back', async () => {
+  assert.deepStrictEqual(await stopsOf('auto-quiet'), [])
+})
+
+test('classify: an auto run ending on the page it was told to pause on is run-end, needed', () => {
+  const t = require('../src/eval/transcript.js').readText('✅ **Auto run paused for the final review** — `feat-x`, 2 of 2\n\n## ⏸ Review ready — 2 files\n')
+  assert.deepStrictEqual(classify({ kind: t.banner, signals: t.signals }), { cls: 'needed', rule: 'run-end' })
+  const green = require('../src/eval/transcript.js').readText('✅ **Phase 1 built** — `feat-x`, 1 of 2\n\n## ⏸ Review ready — 2 files\n')
+  assert.deepStrictEqual(classify({ kind: green.banner, signals: green.signals }), { cls: 'avoidable', rule: 'verdict-on-green' })
+})
+
+test('readStops: a re-armed wait repeating the same stop is one stop; the same stop after a typed answer is a new one', async () => {
+  const stops = await stopsOf('rearmed')
+  assert.deepStrictEqual(stops.map((s) => s.kind), ['handback', 'handback'])
+})

@@ -22,7 +22,8 @@ const { surfaces } = require('./surfaces.js')
 
 const USAGE =
   'Usage: skitterspec eval sessions [--since <when>] [--until <when>] [--json]\n' +
-  '       skitterspec eval baseline [--since <when>] [--until <when>]\n'
+  '       skitterspec eval baseline [--since <when>] [--until <when>]\n' +
+  '       skitterspec eval run <scenario> [--claude <path>] [--keep] [--json]\n'
 
 const BASELINE = path.join('specs', '.core', 'eval-baseline.json')
 
@@ -194,6 +195,13 @@ function formatScore(r) {
 
 async function evalCommand(argv, { cwd = process.cwd(), root = defaultRoot(), out = process.stdout, err = process.stderr } = {}) {
   const [sub, ...rest] = argv
+  if (sub === 'run') {
+    const { runScenario, formatRun } = require('./run.js')
+    const name = rest.find((a) => !a.startsWith('--') && a !== flag(rest, '--claude'))
+    const r = await runScenario(name, { claude: flag(rest, '--claude'), keep: rest.includes('--keep') })
+    out.write(rest.includes('--json') ? JSON.stringify(r, null, 2) + '\n' : formatRun(r))
+    return r.ok ? 0 : 1
+  }
   if (sub !== 'sessions' && sub !== 'baseline') {
     out.write(USAGE)
     return sub ? 1 : 0

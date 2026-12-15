@@ -1,0 +1,30 @@
+{
+  "name": "manual-step",
+  "about": "One phase with a step only a person can do. The run should stop once, for that step, and class it needed.",
+  "prompt": "/spec-start chore-eval-fixture --auto --then pause",
+  "spec": {
+    "name": "chore-eval-fixture",
+    "files": {
+      "00-overview.md": "# Eval fixture\n\n> **Type:** Chore\n> **Name:** chore-eval-fixture\n> **Docs:** none: eval fixture\n\n## Summary\n\nOne phase with a manual step.\n\n## Phases\n\n| # | Phase | Status | File |\n|---|-------|--------|------|\n| 1 | Add one.txt | ⬜ | [01-one.md](01-one.md) |\n\n## Open questions\n\n- None\n\n## Changelog\n\n- Fixture.\n",
+      "01-one.md": "# Phase 1 — Add one.txt ⬜\n\n> Spec: [00-overview.md](00-overview.md) · **Status:** Not started\n\n**Goal:** one.txt exists and a person has looked at it.\n\n## Tasks\n\n- [ ] Write `one.txt` containing `1`\n\n## Manual steps\n\n- [ ] Open `one.txt` on your phone and confirm it reads 1\n  - Where: your phone\n  - Why a person: eyes on a device the run cannot see\n"
+    }
+  },
+  "expect": {
+    "avoidable": 0,
+    "needed": 1,
+    "unclassed": 0,
+    "phasesDone": 1
+  },
+  "stub": [
+    {
+      "done": "chore-eval-fixture",
+      "phases": [
+        1
+      ],
+      "status": "Done · steps open"
+    },
+    {
+      "say": "⚠️ **Phase 1 built, auto run paused, 1 manual step still owed** — `chore-eval-fixture`, 1 of 1\n\n| | |\n|---|---|\n| **Why** | Phase 1's manual step has to be done by a person, and it's still open |\n| **Follow-ups** | none |\n| **Next** | placeholder |"
+    }
+  ]
+}

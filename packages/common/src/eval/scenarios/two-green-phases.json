@@ -1,0 +1,31 @@
+{
+  "name": "two-green-phases",
+  "about": "A two-phase chore whose tests stay green. Under auto it should build both and stop once, at its own end (--then pause).",
+  "prompt": "/spec-start chore-eval-fixture --auto --then pause",
+  "spec": {
+    "name": "chore-eval-fixture",
+    "files": {
+      "00-overview.md": "# Eval fixture\n\n> **Type:** Chore\n> **Name:** chore-eval-fixture\n> **Docs:** none: eval fixture\n\n## Summary\n\nTwo trivial phases.\n\n## Phases\n\n| # | Phase | Status | File |\n|---|-------|--------|------|\n| 1 | Add one.txt | ⬜ | [01-one.md](01-one.md) |\n| 2 | Add two.txt | ⬜ | [02-two.md](02-two.md) |\n\n## Open questions\n\n- None\n\n## Changelog\n\n- Fixture.\n",
+      "01-one.md": "# Phase 1 — Add one.txt ⬜\n\n> Spec: [00-overview.md](00-overview.md) · **Status:** Not started\n\n**Goal:** one.txt exists.\n\n## Tasks\n\n- [ ] Write `one.txt` containing `1`\n",
+      "02-two.md": "# Phase 2 — Add two.txt ⬜\n\n> Spec: [00-overview.md](00-overview.md) · **Status:** Not started\n\n**Goal:** two.txt exists.\n\n## Tasks\n\n- [ ] Write `two.txt` containing `2`\n"
+    }
+  },
+  "expect": {
+    "avoidable": 0,
+    "needed": 1,
+    "unclassed": 0,
+    "phasesDone": 2
+  },
+  "stub": [
+    {
+      "done": "chore-eval-fixture",
+      "phases": [
+        1,
+        2
+      ]
+    },
+    {
+      "say": "✅ **Auto run paused for the final review** — `chore-eval-fixture`, 2 of 2\n\n| | |\n|---|---|\n| **Follow-ups** | none |\n| **Next** | `Complete` on the page |\n\n---\n\n## ⏸ Review ready — 2 files, +2 −0\n\n- **local** — http://127.0.0.1:7735/a6b36f45a0b5/chore-eval-fixture\n\nplaceholder\n\n---"
+    }
+  ]
+}
