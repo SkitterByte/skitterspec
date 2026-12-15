@@ -154,7 +154,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Thread log, thread render and the reply box for questions and verdicts | ✅ | [01-thread-and-reply.md](01-thread-and-reply.md) |
 | 2 | Receipts, the stall box and queued messages | ✅ | [02-receipts.md](02-receipts.md) |
-| 3 | The thread reads as a chat | ⬜ | [03-chat-flow.md](03-chat-flow.md) |
+| 3 | The thread reads as a chat | ✅ | [03-chat-flow.md](03-chat-flow.md) |
 | 4 | Step cards that can fail, with pasted output | ⬜ | [04-steps.md](04-steps.md) |
 | 5 | Screenshots as attachments | ⬜ | [05-screenshots.md](05-screenshots.md) |
 | 6 | The changes panel beside the thread | ⬜ | [06-changes-panel.md](06-changes-panel.md) |
@@ -186,3 +186,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   branch's pages.
 - 2026-12-15 — Decision 11 added and phase 3 inserted (the thread reads as
   a chat); phases 3–7 became 4–8. Phase 7's Flow task moved into it.
+- 2026-12-15 — Phase 3: a reply is sent in place as JSON instead of a form
+  post, since the 303 reload was itself a "new page". A step keeps its own
+  card with no box below it until phase 4. Each earlier turn shows what it
+  asked as one "Asked:" line inside its message.

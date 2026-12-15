@@ -25,6 +25,13 @@
  *   event with the node as its `detail`, so a page's own script can wire what
  *   it wired at load: Copy buttons drawn hidden, drafts, blanks
  *   (bug-live-swap-hides-copy).
+ * - A KEYED SECTION GROWS IN PLACE. One marked `data-live-keyed="<attr>"`,
+ *   whose children all carry that attribute, is patched child by child: a
+ *   child that changed is redrawn where it is, a new one is put in its place
+ *   in the order, and one that is gone is removed. What the reader already
+ *   read never moves (feat-hub-thread decision 11). Each new child is also
+ *   sent as a `live:added` event. A child holding the reader's typing is left
+ *   as it is.
  * - A STALE VIEW IS LABELLED. When the stream drops, a banner says
  *   "Reconnecting" and when the page last heard anything, and the sections
  *   are re-read every 10s until the stream is back. Without script the page
@@ -102,10 +109,46 @@ const LIVE_JS = `(function () {
       else got[j].removeAttribute('open')
     }
   }
+  function added(n) {
+    try { document.dispatchEvent(new CustomEvent('live:added', { detail: n })) } catch (e) {}
+  }
+  function keyedOk(el, attr) {
+    for (var i = 0; i < el.children.length; i++) if (!el.children[i].hasAttribute(attr)) return false
+    return true
+  }
+  function keyed(cur, fresh, attr) {
+    var have = {}, i
+    for (i = 0; i < cur.children.length; i++) have[cur.children[i].getAttribute(attr)] = cur.children[i]
+    var want = {}, prev = null
+    for (i = 0; i < fresh.children.length; i++) {
+      var f = fresh.children[i], k = f.getAttribute(attr), c = have[k]
+      want[k] = true
+      if (c) {
+        if (c.outerHTML !== f.outerHTML && !busy(c)) {
+          var r = document.importNode(f, true)
+          cur.replaceChild(r, c)
+          swapped(r)
+          c = r
+        }
+      } else {
+        c = document.importNode(f, true)
+        cur.insertBefore(c, prev ? prev.nextSibling : cur.firstChild)
+        swapped(c)
+        added(c)
+      }
+      prev = c
+    }
+    var gone = []
+    for (i = 0; i < cur.children.length; i++) if (!want[cur.children[i].getAttribute(attr)]) gone.push(cur.children[i])
+    for (i = 0; i < gone.length; i++) if (!busy(gone[i])) cur.removeChild(gone[i])
+    syncAttrs(cur, fresh)
+  }
   function swap(cur, fresh) {
     if (!fresh) return
     keepFolds(cur, fresh)
     if (cur.outerHTML === fresh.outerHTML) return
+    var attr = cur.getAttribute('data-live-keyed')
+    if (attr && keyedOk(cur, attr) && keyedOk(fresh, attr)) return keyed(cur, fresh, attr)
     if (busy(cur)) return merge(cur, fresh)
     patch(cur, fresh)
   }
@@ -179,6 +222,8 @@ const LIVE_JS = `(function () {
     if (poll) { clearInterval(poll); poll = null; refresh() }
   }
   function heardIt() { heard = Date.now(); later() }
+  // A page's own script asks for a re-read after it has sent something.
+  document.addEventListener('live:refresh', later)
   function open() {
     es = new EventSource(events)
     es.onopen = up

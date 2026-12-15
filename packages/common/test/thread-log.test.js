@@ -90,16 +90,30 @@ test('a long log reads its newest lines and says how many it left out', () => {
   }
 })
 
-test('fold: everything before the latest turn folds, and is counted by turns', () => {
+test('fold: only what a verdict closed folds; every turn since stays open', () => {
+  const T = (n) => ({ kind: 'turn', at: at(n), turn: n })
+  const R = (n) => ({ kind: 'reply', at: at(n), note: `r${n}` })
+  const V = (n) => ({ kind: 'reply', at: at(n), chip: 'Commit', item: { id: 'review-1', type: 'review', title: 'Phase 1' } })
+  const f = thread.foldThread([T(1), R(2), V(3), T(4), R(5), T(6)])
+  assert.strictEqual(f.earlierTurns, 1)
+  assert.deepStrictEqual(f.earlier.map((e) => e.at), [at(1), at(2), at(3)])
+  assert.deepStrictEqual(f.recent.map((e) => e.at), [at(4), at(5), at(6)], 'the turns since the verdict all stay open')
+  const fresh = thread.foldThread([T(1), V(2)])
+  assert.deepStrictEqual(fresh.recent.map((e) => e.at), [at(1), at(2)], 'a verdict not yet answered keeps its turn open')
+  assert.deepStrictEqual(thread.foldThread(null), { earlier: [], recent: [], earlierTurns: 0 })
+})
+
+test('stays silent: a thread with no verdict folds nothing, until it is longer than it keeps', () => {
   const T = (n) => ({ kind: 'turn', at: at(n), turn: n })
   const R = (n) => ({ kind: 'reply', at: at(n), note: `r${n}` })
   const f = thread.foldThread([T(1), R(2), T(3), R(4), T(5), R(6)])
-  assert.strictEqual(f.earlierTurns, 2)
-  assert.deepStrictEqual(f.earlier.map((e) => e.at), [at(1), at(2), at(3), at(4)])
-  assert.deepStrictEqual(f.recent.map((e) => e.at), [at(5), at(6)])
-  assert.deepStrictEqual(thread.foldThread([T(1), R(2)]), { earlier: [], recent: [T(1), R(2)], earlierTurns: 0 }, 'one turn folds nothing')
-  assert.deepStrictEqual(thread.foldThread([R(1)]).recent.length, 1, 'no turn at all: every line shows')
-  assert.deepStrictEqual(thread.foldThread(null), { earlier: [], recent: [], earlierTurns: 0 })
+  assert.strictEqual(f.earlier.length, 0, 'turns and replies alone never fold')
+  assert.strictEqual(f.recent.length, 6)
+  const long = []
+  for (let k = 0; k < 10; k++) long.push(k % 2 ? R(k) : T(k))
+  const cut = thread.foldThread(long, { keep: 4 })
+  assert.deepStrictEqual(cut.recent.map((e) => e.at), [at(6), at(7), at(8), at(9)])
+  assert.strictEqual(cut.earlierTurns, 3)
 })
 
 test('a turn post carries one Next line, bounded, and none when it gives none', () => {

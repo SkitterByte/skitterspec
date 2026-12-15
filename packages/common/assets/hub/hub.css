@@ -384,6 +384,7 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .rbox { border:1px solid var(--edge);border-radius:10px;background:var(--ground);display:flex;flex-direction:column }
 .rbox .rb-l { padding:10px 12px 0;color:var(--muted) }
 .rbox .chips { display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0 }
+.rbox .chips:empty { padding:0 }
 .opt-chip { min-height:32px;padding:5px 12px;border-radius:6px;border:1px solid var(--edge);background:none;color:var(--ink);font:inherit;font-size:13px;cursor:pointer }
 .opt-chip[aria-pressed="true"] { background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600 }
 .rbox .rb-t { border:0;background:none;color:var(--ink);font:inherit;padding:10px 12px;resize:vertical;min-height:48px }
@@ -407,7 +408,13 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .stall h2 { font-size:15px;font-weight:600;display:flex;gap:8px;align-items:center }
 .stall h2 svg { width:16px;height:16px }
 .stall .ex { background:var(--ground);color:var(--ink) }
-.whn { border:1px dashed var(--edge);border-radius:8px;padding:10px 14px;font-size:14px;color:var(--muted);max-width:720px }
 .tko { font-style:italic }
 .rbox.q .rb-l { color:var(--ink) }
+.msg.ag .ask { margin-top:4px;padding-top:10px;border-top:1px solid var(--line) }
+.ask-h.was { font-size:14px;line-height:20px;font-weight:500;color:var(--muted) }
+.ask-h.was::before { content:"Asked: ";color:var(--muted);font-weight:400 }
+.rbox .rb-err { color:var(--fail-ink);padding:0 12px }
+main.thread { padding-bottom:24px }
+.newmsg { position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:5;border:1px solid var(--edge);background:var(--ground);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25) }
+.newmsg[hidden] { display:none }
 /* ── end Your turn ── */

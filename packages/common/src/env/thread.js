@@ -38,6 +38,8 @@ const MAX_LINE = 64 * 1024
 // A log is read whole on every page view; past this the oldest lines are not
 // read, and the page says how many were left out.
 const MAX_LINES = 2000
+// The most entries a thread shows open when no verdict has closed a phase.
+const KEEP_OPEN = 40
 
 function threadPath(outPath) {
   return outPath.replace(/\.html$/, '') + THREAD_SUFFIX
@@ -136,21 +138,37 @@ function readThread(outPath, { fsImpl = fs } = {}) {
 /**
  * Split a thread into what folds and what shows. Pure.
  *
- * Everything before the LATEST turn folds to one line: a finished turn and
- * the replies to it are history. The latest turn and everything after it (the
- * replies to it) show. With no turn at all, every line shows.
+ * THE THREAD GROWS; IT NEVER RE-LAYS OUT (decision 11). Only what a finished
+ * phase closed folds: everything up to and including the latest verdict sent
+ * on a review. Every turn since stays open, so a new message is added below
+ * what the reader has already read instead of folding it away. A thread with
+ * no verdict in it folds nothing, except that past `keep` entries the oldest
+ * fold, so a long run without a review still opens near its end.
+ *
+ * WHAT COULD MAKE THIS FOLD TOO LITTLE: a verdict sent from the tab, not the
+ * page, leaves no reply line, so the phase it closed is not seen as closed.
+ * That errs toward showing more, never toward hiding the turn being read.
  *
  * @returns {{ earlier: object[], recent: object[], earlierTurns: number }}
  */
-function foldThread(entries) {
+function foldThread(entries, { keep = KEEP_OPEN } = {}) {
   const list = Array.isArray(entries) ? entries : []
-  let last = -1
+  let cut = 0
   list.forEach((e, k) => {
-    if (e && e.kind === 'turn') last = k
+    if (e && e.kind === 'reply' && e.item && e.item.type === 'review') cut = k + 1
   })
-  if (last <= 0) return { earlier: [], recent: list.slice(), earlierTurns: 0 }
-  const earlier = list.slice(0, last)
-  return { earlier, recent: list.slice(last), earlierTurns: earlier.filter((e) => e.kind === 'turn').length }
+  // A verdict that is the newest line closes a phase the agent has not yet
+  // answered: keep the turn it answered open until the agent replies.
+  if (cut === list.length) {
+    let t = -1
+    list.forEach((e, k) => {
+      if (e && e.kind === 'turn' && k < cut) t = k
+    })
+    cut = Math.max(0, t)
+  }
+  if (list.length - cut > keep) cut = list.length - keep
+  const earlier = list.slice(0, cut)
+  return { earlier, recent: list.slice(cut), earlierTurns: earlier.filter((e) => e.kind === 'turn').length }
 }
 
 // ── receipts (phase 2) ───────────────────────────────────────────────────────
@@ -197,4 +215,4 @@ function receiptOf(reply, { picked = new Map(), entries = [], agent = undefined,
   return { ...base, state: reply.queued ? 'queued' : 'waiting' }
 }
 
-module.exports = { THREAD_SUFFIX, MAX_NOTE, MAX_LINES, STALL_MS, threadPath, shapeEntry, appendThread, readThread, foldThread, receiptOf }
+module.exports = { THREAD_SUFFIX, MAX_NOTE, MAX_LINES, KEEP_OPEN, STALL_MS, threadPath, shapeEntry, appendThread, readThread, foldThread, receiptOf }

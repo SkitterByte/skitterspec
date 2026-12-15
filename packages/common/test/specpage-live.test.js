@@ -504,3 +504,34 @@ test('the review server streams a spec\'s changes, and the hub passes the stream
     await new Promise((r) => server.close(r))
   }
 })
+
+// feat-hub-thread decision 11: the thread grows; it never re-lays out.
+test('a keyed thread grows in place: read messages stay the same nodes, a new one is added and announced', async () => {
+  const k = (key, text) => new Node('article', { 'data-k': key }, [], { textContent: text })
+  const t1 = k('t-1', 'Which first?')
+  const r1 = k('r-2', 'Sent · waiting')
+  const main = el('main', { 'data-live': 'main', 'data-live-keyed': 'data-k' }, t1, r1)
+  const fresh = el('main', { 'data-live': 'main', 'data-live-keyed': 'data-k' }, k('t-1', 'Which first?'), k('r-2', 'Sent · replied'), k('t-3', 'Got it.'))
+  const added = []
+  const r = run({ body: el('body', {}, main), script: el('script', { 'data-spec': 'feat-x' }), pages: { 'http://h/tok/feat-x?tab=questions': el('body', {}, fresh) } })
+  r.document.addEventListener('live:added', (e) => added.push(e.detail.getAttribute('data-k')))
+  r.streams[0].handlers.change()
+  await flush()
+  await flush()
+  const now = r.document.body.querySelector('[data-live="main"]')
+  assert.strictEqual(now, main, 'the thread itself is never replaced')
+  assert.strictEqual(now.children[0], t1, 'a message already read is the same node')
+  assert.strictEqual(now.children[1].textContent, 'Sent · replied', 'a changed receipt is redrawn where it is')
+  assert.deepStrictEqual(now.children.map((c) => c.getAttribute('data-k')), ['t-1', 'r-2', 't-3'])
+  assert.deepStrictEqual(added, ['t-3'], 'only the new message is announced as added')
+})
+
+test('stays silent: a keyed section with an unkeyed child falls back to the whole swap', async () => {
+  const main = el('main', { 'data-live': 'main', 'data-live-keyed': 'data-k' }, el('p', { 'data-k': 'a' }), el('p', {}))
+  const fresh = el('main', { 'data-live': 'main', 'data-live-keyed': 'data-k' }, el('p', { 'data-k': 'a' }), el('p', { 'data-k': 'b' }))
+  const r = run({ body: el('body', {}, main), script: el('script', { 'data-spec': 'feat-x' }), pages: { 'http://h/tok/feat-x?tab=questions': el('body', {}, fresh) } })
+  r.streams[0].handlers.change()
+  await flush()
+  await flush()
+  assert.notStrictEqual(r.document.body.querySelector('[data-live="main"]'), main, 'swapped whole, as any section is')
+})

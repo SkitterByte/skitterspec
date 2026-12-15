@@ -49,7 +49,9 @@ const sends = (html) => (html.match(/type="submit" data-send/g) || []).length
 test('a question waits: the message, the question once, its options as chips in the one reply box', () => {
   const t = fakeTurn(['current', 'later'])
   const { body, foot } = page.threadPane(t, { questions: oneQuestion(), guide: [], replyAction: 'feat-x/reply', passId: 'reply-abc' })
-  assert.match(body, /<article class="msg ag"><div class="who"><span class="tag mono">SKS 1<\/span>/)
+  assert.match(body, /<article class="msg ag" data-k="t-[^"]+"><div class="who"><span class="tag mono">SKS 1<\/span>/)
+  // The question sits inside the message that asks it (decision 11).
+  assert.match(body, /<article class="msg ag"[^>]*>(?:(?!<\/article>).)*<h2 class="ask-h">Spec the/)
   assert.match(body, /I need &lt;b&gt;you&lt;\/b&gt;\./)
   assert.match(body, /<h2 class="ask-h">Spec the &lt;double-press&gt; bug now\?<\/h2>/)
   assert.match(body, /It isn&#39;t this spec&#39;s to fix\./)
@@ -109,9 +111,9 @@ test('finished things fold: earlier turns to one line with Show, done items to o
   const log = {
     entries: [
       { kind: 'turn', at: iso(-3 * HOUR), turn: 1, by: 'SKS 1', message: 'Phase 1 is <built>.' },
-      { kind: 'reply', at: iso(-2 * HOUR), item: { title: 'Phase 1' }, chip: 'Commit & continue', note: null },
+      { kind: 'reply', at: iso(-2 * HOUR), item: { type: 'review', title: 'Phase 1' }, chip: 'Commit & continue', note: null },
       { kind: 'turn', at: iso(-HOUR), turn: 2, by: 'SKS 1', message: 'Phase 2 is built.' },
-      { kind: 'reply', at: iso(-HOUR / 2), item: { title: 'Phase 2' }, chip: 'Commit', note: 'Looks <fine>' },
+      { kind: 'reply', at: iso(-HOUR / 2), item: { type: 'review', title: 'Phase 2' }, chip: 'Commit', note: 'Looks <fine>' },
       { kind: 'turn', at: t.posted, turn: 3, by: 'SKS 1', message: t.message },
       { kind: 'reply', at: iso(-1000), item: { title: 'Which?' }, chip: 'Spec it now', note: 'yes <please>' },
     ],
@@ -119,11 +121,11 @@ test('finished things fold: earlier turns to one line with Show, done items to o
     skipped: 0,
   }
   const { body } = page.threadPane(t, { questions: oneQuestion(), guide: [], thread: log })
-  assert.match(body, /<details class="fold"><summary>.*<span>2 earlier turns<\/span><span class="show">Show<\/span><\/summary>/)
+  assert.match(body, /<details class="fold" data-k="fold" data-fold="earlier"><summary>.*<span>2 earlier turns<\/span><span class="show">Show<\/span><\/summary>/)
   assert.match(body, /Phase 1 is &lt;built&gt;\./)
   assert.match(body, /Looks &lt;fine&gt;/)
   assert.match(body, /1 entry of this thread could not be read/)
-  assert.match(body, /<article class="msg you"><div class="bub"><strong>Spec it now<\/strong><div class="note"><p>yes &lt;please&gt;<\/p><\/div><\/div>/)
+  assert.match(body, /<article class="msg you" data-k="r-[^"]+"><div class="bub"><strong>Spec it now<\/strong><div class="note"><p>yes &lt;please&gt;<\/p><\/div><\/div>/)
   assert.strictEqual((body.match(/<article class="msg ag"/g) || []).length, 1, 'only the latest turn shows in full')
   assert.match(body, /<div class="dnr">.*<span>Item &lt;0&gt;<\/span><span class="small muted">answer 0 · /)
 })
@@ -132,14 +134,14 @@ test('a turn the log has not got is still shown, and its report rides under the 
   const t = fakeTurn(['current'])
   const report = { at: iso(-30000), rows: [{ field: 'Tests', value: '6103 passed <ok>' }] }
   const { body } = page.threadPane(t, { questions: oneQuestion(), guide: [], thread: { entries: [], unreadable: 0, skipped: 0 }, report })
-  assert.match(body, /<article class="msg ag">.*I need &lt;b&gt;you&lt;\/b&gt;.*<table class="rep"><tbody><tr><th scope="row">Tests<\/th><td>6103 passed &lt;ok&gt;<\/td><\/tr>/)
+  assert.match(body, /<article class="msg ag"[^>]*>.*I need &lt;b&gt;you&lt;\/b&gt;.*<table class="rep"><tbody><tr><th scope="row">Tests<\/th><td>6103 passed &lt;ok&gt;<\/td><\/tr>/)
   const old = page.threadPane(t, { questions: oneQuestion(), guide: [], thread: { entries: [{ kind: 'turn', at: iso(-HOUR), turn: 2, message: 'before' }, { kind: 'turn', at: t.posted, turn: 3, message: t.message }], unreadable: 0, skipped: 0 }, report: { at: iso(-2 * HOUR), rows: [{ field: 'Tests', value: 'stale' }] } })
   assert.doesNotMatch(old.body, /stale/, 'a report older than the turn before it is not this turn\'s')
 })
 
 test('the Next line is the agent\'s one line, and absent when it gave none', () => {
   const html = page.turnPane(fakeTurn(['current'], { next: 'Point the <hub> at the relay' }), { questions: oneQuestion(), guide: [] })
-  assert.match(html, /<p class="nxt"><b>Next<\/b><span>Point the &lt;hub&gt; at the relay<\/span><\/p>/)
+  assert.match(html, /<p class="nxt" data-k="nxt"><b>Next<\/b><span>Point the &lt;hub&gt; at the relay<\/span><\/p>/)
   assert.doesNotMatch(page.turnPane(fakeTurn(['current']), { questions: oneQuestion(), guide: [] }), /class="nxt"/)
 })
 
@@ -160,15 +162,19 @@ test('the strip and the way back: the thread, then About this spec, and no count
   assert.match(page.backToTurnHtml(t), /<div class="back2">Waiting on you: Item &lt;1&gt;<a href="\?tab=turn">Back to the thread<\/a><\/div>/)
 })
 
-test('the page: the reply box sits outside the live region, with its script; no box, no script', () => {
+test('the page: the thread grows by key, the reply box is its own live part with its script; no box, no script', () => {
   const t = page.threadPane(fakeTurn(['current']), { questions: oneQuestion(), guide: [] })
   const full = page.renderTabPage({ spec: 'feat-x', tab: 'turn', body: t.body, foot: t.foot, strip: '<nav></nav>' })
   assert.match(full, /<title>Thread · feat-x<\/title>/)
-  assert.ok(full.indexOf('data-live="main"') < full.indexOf('</main>') && full.indexOf('</main>') < full.indexOf('<div class="rfoot">'), 'the box is after the swapped region')
+  assert.ok(full.indexOf('data-live="main"') < full.indexOf('</main>') && full.indexOf('</main>') < full.indexOf('<div class="rfoot" data-live="foot">'), 'the box is after the thread, a live part of its own')
+  assert.match(full, /<main class="stack g16 pad thread" data-live="main" data-live-keyed="data-k">/, 'the thread is patched by key, never redrawn whole')
+  assert.match(full, /<button class="newmsg" type="button" data-newmsg hidden>New message ↓<\/button>/)
+  assert.match(full, /live:added/, 'a new message is followed, or a pill is shown')
+  assert.match(full, /'content-type': 'application\/json'/, 'a reply is sent in place, not by reloading the page')
   assert.match(full, /form\[data-reply\]/)
   assert.match(full, /e\.metaKey \|\| e\.ctrlKey/, '⌘⏎ sends')
   const none = page.renderTabPage({ spec: 'feat-x', tab: 'turn', body: '<p>x</p>', strip: '<nav></nav>' })
-  assert.doesNotMatch(none, /<div class="rfoot">|form\[data-reply\]/)
+  assert.doesNotMatch(none, /<div class="rfoot"|form\[data-reply\]/)
   const css = page.turnCss()
   assert.match(css, /\.opt-chip\[aria-pressed="true"\] \{ background:var\(--accent-tint\);border-color:var\(--accent\)/)
   assert.match(css, /@media \(max-width: 760px\) \{\n  \.opt-chip \{ min-height:44px/)
@@ -177,28 +183,28 @@ test('the page: the reply box sits outside the live region, with its script; no 
 
 const status = (state, extra = {}) => ({ state, item: { id: 'i0', type: 'question', title: 'Item <0>' }, sentAt: iso(-50000), ...extra })
 
-test('waiting: the honest box, no chips, and the box takes a queued message instead', () => {
+test('waiting: no panel, the question stays in its message, and the box takes a queued message instead', () => {
   const t = fakeTurn(['current', 'later'])
   const { body, foot } = page.threadPane(t, { status: status('sent'), spec: 'feat-x', questions: oneQuestion(), guide: [] })
-  assert.match(body, /<section class="whn"><p>SKS 1 has your answer\. It replies here, and this page updates itself\./)
-  assert.doesNotMatch(body, /data-poll=|data-refresh|class="trk"|class="wt/, 'no three-panel box, no Refresh, no poll')
-  assert.doesNotMatch(body, /class="ask"/, 'the item is with the agent')
-  assert.match(foot, /<input type="hidden" name="queue" value="1"><label class="rb-l small" for="rb-note">Message SKS 1 — or ask it something<\/label>/)
+  assert.doesNotMatch(body, /class="whn"|has your answer|data-poll=|data-refresh|class="trk"|class="wt/, 'status lives in the receipt, never a panel')
+  assert.match(body, /<h2 class="ask-h">Spec the/, 'what was asked stays where it was asked')
+  assert.match(foot, /<input type="hidden" name="queue" value="1"><label class="rb-l small" for="rb-note">SKS 1 is on it · a message waits for it<\/label>/)
   assert.doesNotMatch(foot, /opt-chip|name="item"/)
-  assert.match(foot, /<button class="btn send" type="submit" data-send data-word="Queue">Queue<\/button>/)
+  assert.match(foot, /<div class="chips" role="group" aria-label="Options"><\/div>/, 'the box keeps its shape')
+  assert.match(foot, /<button class="btn pri send" type="submit" data-send data-word="Queue">Queue<\/button>/)
   assert.strictEqual(sends(foot), 1)
 })
 
-test('nothing is waiting: the thread says so, names the next spec, and the box still takes a message', () => {
+test('nothing is waiting: the box says so, the thread names the next spec, and the box still takes a message', () => {
   const t = fakeTurn(['done', 'done'], { reply: { text: 'Committed phase 5.', changed: false, at: iso() } })
   const { body, foot } = page.threadPane(t, { nextUp: { spec: 'feat-batch', type: 'question', title: 'Keep <rows>?' } })
   assert.match(body, /Committed phase 5\./)
-  assert.match(body, /Nothing is waiting on you\. SKS 1 is carrying on with the work\./)
+  assert.match(foot, /Nothing is waiting on you · message SKS 1/)
   assert.match(body, /<a href="feat-batch">Next for you: feat-batch — Keep &lt;rows&gt;\?<\/a>/)
   assert.match(foot, /name="queue" value="1"/, 'the reply box never closes')
 })
 
-test('a turn that asks for nothing is the agent replying: the thread stays, the answered reply folds, the box stays', () => {
+test('a turn that asks for nothing is the agent replying: the conversation stays open, the box stays', () => {
   const t = fakeTurn([], { message: 'Got it: step cards go first.', reply: { text: 'Phase 3 goes ahead.', changed: false } })
   const entries = [
     { kind: 'turn', at: iso(-120000), turn: 2, message: 'Which first?', items: [{ id: 'q1', type: 'question', title: 'Receipt check' }] },
@@ -206,9 +212,31 @@ test('a turn that asks for nothing is the agent replying: the thread stays, the 
     { kind: 'turn', at: t.posted, turn: 3, message: 'Got it: step cards go first.', items: [] },
   ]
   const { body, foot } = page.threadPane(t, { thread: { entries, unreadable: 0, skipped: 0, present: true }, picked: new Map([['408082', iso(-80000)]]) })
-  assert.match(body, /Got it: step cards go first\./)
-  assert.match(body, /1 earlier turn[\s\S]*Step cards/, 'the answered reply folds with the turn it answered')
+  assert.doesNotMatch(body, /class="fold"/, 'nothing folds without a verdict')
+  const order = ['Which first?', 'Receipt check', '<strong>Step cards</strong>', 'Got it: step cards go first.'].map((x) => body.indexOf(x))
+  assert.ok(order.every((k, i) => k > -1 && (i === 0 || k > order[i - 1])), 'message, what it asked, the reply, the next message: in time order')
+  assert.match(body, /<p class="ask-h was">Receipt check<\/p>/, 'an earlier question is a line inside its own message')
   assert.match(foot, /name="queue" value="1"/, 'the box takes a message')
+})
+
+test('every part of the thread carries a key, so a live update adds and never re-lays out', () => {
+  const t = fakeTurn(['current'], { next: 'Phase 4' })
+  const log = { entries: [{ kind: 'turn', at: t.posted, turn: 3, message: t.message }, { kind: 'reply', at: iso(-1000), note: 'hi', queued: true }], unreadable: 1, skipped: 0 }
+  const { body } = page.threadPane(t, { questions: oneQuestion(), guide: [], thread: log, error: 'nope' })
+  const top = body.match(/<(?:article|section|p|details|div)\b[^>]*>/g).filter((tag, k, all) => true)
+  // Each top-level part opens with a data-k; check every top-level opener.
+  const depth0 = []
+  let d = 0
+  for (const m of body.matchAll(/<(\/?)(article|section|p|details|div)\b[^>]*>/g)) {
+    if (m[1]) d--
+    else {
+      if (d === 0) depth0.push(m[0])
+      d++
+    }
+  }
+  assert.ok(depth0.length >= 5, 'error, unreadable, turn, reply, stall, next')
+  for (const tag of depth0) assert.match(tag, /data-k="[^"]+"/, tag)
+  assert.ok(top.length)
 })
 
 // ── served ───────────────────────────────────────────────────────────────────
@@ -283,7 +311,7 @@ test('served: a question answered through the reply box lands in its store and i
     assert.match(html, /<title>Thread · feat-alpha<\/title>/)
     assert.strictEqual(sends(html), 1, 'one Send on the page')
     assert.match(html, /action="feat-alpha\/reply"/)
-    assert.match(html, /<p class="nxt"><b>Next<\/b>/)
+    assert.match(html, /<p class="nxt" data-k="nxt"><b>Next<\/b>/)
     // Asked for by name, Questions is the thread too.
     assert.match(await (await fetch(s.base + 'feat-alpha?tab=questions')).text(), /<title>Thread · feat-alpha<\/title>/)
 
@@ -298,8 +326,14 @@ test('served: a question answered through the reply box lands in its store and i
     assert.strictEqual(log.length, 1, 'one line per reply, not one per store and one per route')
     assert.deepStrictEqual([log[0].chip, log[0].note, log[0].item.id], ['Spec it now', 'yes <now>', q.id])
     const after = await (await fetch(s.base + 'feat-alpha')).text()
-    assert.match(after, /<article class="msg you"><div class="bub"><strong>Spec it now<\/strong><div class="note"><p>yes &lt;now&gt;<\/p>/)
-    assert.match(after, /<section class="whn">/, 'the answer is with the agent')
+    assert.match(after, /<article class="msg you" data-k="r-[^"]+"><div class="bub"><strong>Spec it now<\/strong><div class="note"><p>yes &lt;now&gt;<\/p>/)
+    assert.match(after, /is on it · a message waits for it/, 'the answer is with the agent, and the box says so')
+    // The page sends in place, as JSON: the same reply, and no redirect.
+    const queued = await fetch(s.base + 'feat-alpha/reply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queue: '1', note: 'and one more thing' }) })
+    // No agent runs in this test, so the message is refused in words the box shows.
+    assert.strictEqual(queued.status, 422)
+    assert.match(await queued.text(), /no agent is open on this spec|cannot tell which agent/)
+    assert.strictEqual(queued.headers.get('location'), null, 'never a redirect')
     assert.match(after, /class="rcpt small" role="status" aria-live="polite">.*Sent .*Waiting for SKS 1 to pick it up|class="rcpt small" role="status" aria-live="polite">.*Sent .*Waiting for Agent to pick it up/)
     assert.doesNotMatch(after, /class="opt-chip"/, 'no chips while the agent has it')
     assert.match(after, /name="queue" value="1"/)

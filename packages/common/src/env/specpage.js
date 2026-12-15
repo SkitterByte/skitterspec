@@ -982,14 +982,41 @@ function agentTag(name, at) {
 
 /**
  * One agent turn in the thread: its reply to your last answer, then its
- * message, then (the latest turn only) its report table. Pure.
+ * message, then what it asked (`asked`, already drawn), then (the latest turn
+ * only) its report table. A question sits inside the message that asks it,
+ * never below the replies to it (decision 11). Pure.
  */
-function agentTurnHtml(e, name, { report = null } = {}) {
+function agentTurnHtml(e, name, { report = null, asked = '' } = {}) {
   const parts = []
   if (e.reply && e.reply.text) parts.push(`<div class="prose${e.reply.changed ? ' chg' : ''}">${e.reply.changed ? '<b>The plan changed.</b> ' : ''}${paragraphs(e.reply.text)}</div>`)
   if (e.message) parts.push(`<div class="prose">${paragraphs(e.message)}</div>`)
+  if (asked) parts.push(asked)
   if (report && Array.isArray(report.rows) && report.rows.length) parts.push(reportTable(report))
-  return `<article class="msg ag">${agentTag(e.by || name, e.at)}${parts.join('')}</article>`
+  return `<article class="msg ag" data-k="${esc(entryKey(e))}">${agentTag(e.by || name, e.at)}${parts.join('')}</article>`
+}
+
+/**
+ * A thread entry's key: stable for as long as the entry exists, so a live
+ * update can add what is new and leave what is read where it is. Pure.
+ */
+function entryKey(e) {
+  return `${e.kind === 'turn' ? 't' : 'r'}-${String(e.at || '')}${e.kind === 'turn' && e.turn != null ? `-${e.turn}` : ''}`
+}
+
+/**
+ * What an earlier turn asked, as a heading inside its message: the question's
+ * own words where the store still has them, else the item's title. Pure.
+ */
+function askedBeforeHtml(e, data) {
+  const qs = data.questions || []
+  return (e.items || [])
+    .map((i) => {
+      if (!i) return ''
+      const q = i.type === 'question' ? qs.find((x) => x.id === i.id) : null
+      const words = q ? q.text : i.type === 'review' ? `Your verdict on ${i.title}` : i.title
+      return words ? `<p class="ask-h was">${esc(words)}</p>` : ''
+    })
+    .join('')
 }
 
 const SPIN = '<span class="spin" aria-hidden="true">◌</span>'
@@ -1017,7 +1044,7 @@ function yourReplyHtml(e, receipt = null, name = 'Agent') {
   const chip = e.chip ? `<strong>${esc(e.chip)}</strong>` : ''
   const note = e.note ? `<div class="note">${paragraphs(e.note)}</div>` : ''
   const r = receipt ? receiptHtml(receipt, name) : `<div class="rcpt small muted">Sent ${esc(shortWhen(e.at))}</div>`
-  return `<article class="msg you"><div class="bub">${chip}${note}</div>${r}</article>`
+  return `<article class="msg you" data-k="${esc(entryKey(e))}"><div class="bub">${chip}${note}</div>${r}</article>`
 }
 
 /**
@@ -1042,15 +1069,7 @@ function stallHtml(reply, receipt, { name, spec, agent, now = Date.now() } = {})
     parts.push(`<p>${esc(name)} may have stopped. Your answer is kept. To hand it over, type this in terminal tab ${esc(name)}:</p>`)
     parts.push(`<section class="ex">${copyBlock(cmd, `in ${name}`)}</section>`)
   }
-  return `<section class="stall" role="status" data-stall-at="${esc(receipt.stallAt)}"${due ? '' : ' hidden'}>${parts.join('')}</section>`
-}
-
-/** The honest state while the agent has your answer (the dashed box). Pure. */
-function whatNextHtml(name, { queued = false } = {}) {
-  const said = queued
-    ? `${esc(name)} gets your message after what it is doing now. It does not interrupt.`
-    : `${esc(name)} has your answer. It replies here, and this page updates itself.`
-  return `<section class="whn"><p>${said} You can leave this page; the spec goes back to Needs you when it is your turn again.</p></section>`
+  return `<section class="stall" data-k="stall" role="status" data-stall-at="${esc(receipt.stallAt)}"${due ? '' : ' hidden'}>${parts.join('')}</section>`
 }
 
 /** An earlier entry as one line, for the fold. Pure. */
@@ -1121,27 +1140,30 @@ const repliesHere = (item) => item.type === 'question' || item.type === 'review'
  * The page's script turns the chips into toggles, names the chip on Send,
  * and sends on ⌘⏎. Pure.
  */
-function replyBoxHtml(item, data, { queue = false } = {}) {
+function replyBoxHtml(item, data, { queue = false, idle = false } = {}) {
   const name = agentNameOf(data)
   const chips = queue || !item ? [] : chipsFor(item, data)
   const chipHtml = chips
     .map((c) => `<button class="opt-chip" type="submit" name="chip" value="${esc(c.value)}" aria-pressed="false"${c.placeholder ? ` data-ph="${esc(c.placeholder)}"` : ''}>${esc(c.label)}</button>`)
     .join('')
   const passId = data.passId && !queue ? `<input type="hidden" name="passId" value="${esc(data.passId)}">` : ''
-  // THE BOX NEVER CLOSES (rule 7). While the agent has your answer, or there
-  // is nothing to answer, it takes a message for the agent's inbox instead:
-  // queued for after its current reply, never interrupting it.
+  // THE BOX NEVER CLOSES (rule 7), AND KEEPS ITS SHAPE (decision 11). While
+  // the agent has your answer, or there is nothing to answer, it takes a
+  // message for the agent's inbox instead, queued for after its current
+  // reply. Only its label, its chips and its button's word change.
+  const label = queue ? (idle ? `Nothing is waiting on you · message ${esc(name)}` : `${esc(name)} is on it · a message waits for it`) : `Reply to ${esc(name)}`
   const head = queue
-    ? `<input type="hidden" name="queue" value="1"><label class="rb-l small" for="rb-note">Message ${esc(name)} — or ask it something</label>`
-    : `<input type="hidden" name="item" value="${esc(item.id)}">${passId}<input type="hidden" name="chip" value="" data-chip disabled><label class="rb-l small" for="rb-note">Reply to ${esc(name)}</label>`
+    ? `<input type="hidden" name="queue" value="1"><label class="rb-l small" for="rb-note">${label}</label>`
+    : `<input type="hidden" name="item" value="${esc(item.id)}">${passId}<input type="hidden" name="chip" value="" data-chip disabled><label class="rb-l small" for="rb-note">${label}</label>`
   const ph = queue ? `Message ${name}…` : 'Add a note, or type any reply…'
   return (
     `<form class="rbox${queue ? ' q' : ''}" method="post" action="${esc(data.replyAction || 'reply')}" data-reply>` +
     head +
-    (chipHtml ? `<div class="chips" role="group" aria-label="Options">${chipHtml}</div>` : '') +
+    `<div class="chips" role="group" aria-label="Options">${chipHtml}</div>` +
     `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="4000" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
+    '<p class="rb-err small" role="alert" data-err hidden></p>' +
     `<div class="rb-f"><span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
-    (queue ? '<button class="btn send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
+    (queue ? '<button class="btn pri send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
     '</div></form>'
   )
 }
@@ -1162,55 +1184,70 @@ function threadPane(turn, data = {}) {
   const waiting = Boolean(at) && inFlight(status)
   const now = data.now || Date.now()
   const parts = []
-  if (data.error) parts.push(`<p class="state fail" role="alert">${esc(data.error)}</p>`)
+  // EVERY TOP-LEVEL PART CARRIES A KEY (`data-k`), so a live update adds what
+  // is new, redraws only what changed, and never re-lays out what was read.
+  if (data.error) parts.push(`<p class="state fail" role="alert" data-k="err">${esc(data.error)}</p>`)
   const log = data.thread || { entries: [], unreadable: 0, skipped: 0 }
   const entries = threadEntries(turn, log)
   const { earlier, recent, earlierTurns } = foldThread(entries)
-  // FINISHED THINGS FOLD (rule 9): earlier turns, and this turn's done items.
-  const done = turn.items.filter((i) => i.state === 'done')
   if (earlier.length || log.skipped) {
     const bits = []
     if (earlierTurns) bits.push(earlierTurns === 1 ? '1 earlier turn' : `${earlierTurns} earlier turns`)
+    else if (earlier.length) bits.push(earlier.length === 1 ? '1 earlier message' : `${earlier.length} earlier messages`)
     if (log.skipped) bits.push(`${log.skipped} older ${log.skipped === 1 ? 'entry' : 'entries'} not shown`)
-    parts.push(`<details class="fold"><summary>${TICK}<span>${esc(bits.join(' · ') || 'Earlier')}</span><span class="show">Show</span></summary><div class="stack">${earlier.map((e) => foldedLineHtml(e, name)).join('')}</div></details>`)
+    parts.push(`<details class="fold" data-k="fold" data-fold="earlier"><summary>${TICK}<span>${esc(bits.join(' · ') || 'Earlier')}</span><span class="show">Show</span></summary><div class="stack">${earlier.map((e) => foldedLineHtml(e, name)).join('')}</div></details>`)
   }
-  if (log.unreadable) parts.push(`<p class="small muted">${log.unreadable === 1 ? '1 entry' : `${log.unreadable} entries`} of this thread could not be read.</p>`)
-  const lastTurn = recent.length && recent[0].kind === 'turn' ? recent[0] : null
+  if (log.unreadable) parts.push(`<p class="small muted" data-k="unr">${log.unreadable === 1 ? '1 entry' : `${log.unreadable} entries`} of this thread could not be read.</p>`)
+  // The latest turn is the one `turn.json` holds; its message carries what it
+  // asks, drawn whole, and every earlier turn carries what it asked as a line.
+  let latest = null
+  recent.forEach((e) => {
+    if (e.kind === 'turn') latest = e
+  })
   // ONE NAME, AND A TAKEOVER SAID (decision 5): the agent bound now, and one
   // line when it is not the session that posted the turn.
-  if (lastTurn && lastTurn.by && data.agentName && lastTurn.by !== data.agentName) {
-    parts.push(`<p class="small muted tko">${esc(data.agentName)} picked this up from ${esc(lastTurn.by)}.</p>`)
+  if (latest && latest.by && data.agentName && latest.by !== data.agentName) {
+    parts.push(`<p class="small muted tko" data-k="tko">${esc(data.agentName)} picked this up from ${esc(latest.by)}.</p>`)
   }
-  const prevAt = earlier.filter((e) => e.kind === 'turn').map((e) => e.at).pop() || ''
+  // A report is this turn's only when it is newer than the turn before it.
+  const turnsAt = entries.filter((e) => e.kind === 'turn').map((e) => e.at)
+  const prevAt = turnsAt.length > 1 ? turnsAt[turnsAt.length - 2] : ''
   const report = data.report && String(data.report.at || '') > String(prevAt) ? data.report : null
   const rctx = { picked: data.picked || new Map(), entries, agent: data.agent, now }
+  const done = turn.items.filter((i) => i.state === 'done')
+  const currentAsk = () => {
+    const bits = []
+    // FINISHED THINGS FOLD (rule 9): this turn's done items, one line each.
+    if (done.length) bits.push(`<div class="dn-list">${done.map(doneItemHtml).join('')}</div>`)
+    if (at) bits.push(threadItemHtml(at.item, { ...data, agentName: name }))
+    if (data.stepsCorrupt) bits.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
+    return bits.join('')
+  }
   let pending = null
   for (const e of recent) {
     if (e.kind === 'turn') {
-      parts.push(agentTurnHtml(e, name, { report: e === lastTurn ? report : null }))
+      const isLatest = e === latest
+      parts.push(agentTurnHtml(e, name, { report: isLatest ? report : null, asked: isLatest ? currentAsk() : askedBeforeHtml(e, data) }))
       continue
     }
     const r = receiptOf(e, rctx)
     if (r.state !== 'replied' && r.state !== 'replying' && r.state !== 'picked-up') pending = { e, r }
     parts.push(yourReplyHtml(e, r, name))
   }
-  // The newest reply nobody has picked up is the one a stall is about.
+  // STATUS LIVES IN THE RECEIPT (decision 11). The one panel is the stall,
+  // for the newest reply nobody has picked up, after its two minutes.
   if (pending) parts.push(stallHtml(pending.e, pending.r, { name, spec: data.spec, agent: data.agent, now }))
-  if (done.length) parts.push(`<div class="dn-list">${done.map(doneItemHtml).join('')}</div>`)
-  const queueBox = () => replyBoxHtml(null, { ...data, agentName: name }, { queue: true })
-  if (!at) {
-    parts.push(`<p class="muted">Nothing is waiting on you. ${esc(name)} is carrying on with the work.</p>`)
-    if (data.nextUp) parts.push(`<p class="small"><a href="${esc(encodeURIComponent(data.nextUp.spec))}">Next for you: ${esc(data.nextUp.spec)} — ${esc(data.nextUp.title)}</a></p>`)
-    return { body: parts.join(''), foot: queueBox() }
-  }
-  if (data.stepsCorrupt) parts.push('<p class="state fail">The steps store could not be read, so nothing sent from this page is shown, and nothing can be sent.</p>')
-  const queuedLast = Boolean(pending && pending.e.queued)
-  if (waiting || queuedLast) parts.push(whatNextHtml(name, { queued: queuedLast && !waiting }))
-  if (!waiting) parts.push(threadItemHtml(at.item, { ...data, agentName: name }))
   // ONLY NOW AND NEXT (rule 6): one line, the agent's, and nothing at all
   // when it gave none.
-  if (turn.next) parts.push(`<p class="nxt"><b>Next</b><span>${esc(turn.next)}</span></p>`)
-  const foot = waiting ? queueBox() : repliesHere(at.item) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
+  if (turn.next) parts.push(`<p class="nxt" data-k="nxt"><b>Next</b><span>${esc(turn.next)}</span></p>`)
+  const queueBox = (idle) => replyBoxHtml(null, { ...data, agentName: name }, { queue: true, idle })
+  if (!at) {
+    const next = data.nextUp ? `<p class="small" data-k="nextup"><a href="${esc(encodeURIComponent(data.nextUp.spec))}">Next for you: ${esc(data.nextUp.spec)} — ${esc(data.nextUp.title)}</a></p>` : ''
+    return { body: parts.join('') + next, foot: queueBox(true) }
+  }
+  // A step keeps its own card and form until phase 4 moves it into the box:
+  // one form to answer it, never two.
+  const foot = waiting ? queueBox(false) : repliesHere(at.item) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
   return { body: parts.join(''), foot }
 }
 
@@ -1226,35 +1263,67 @@ function turnPane(turn, data = {}) {
 // to send, the placeholder follows the chip, and Cmd/Ctrl+Enter sends.
 const REPLY_SCRIPT = `<script>
 (function () {
-  var f = document.querySelector('form[data-reply]')
-  if (!f) return
-  var hidden = f.querySelector('[data-chip]') || document.createElement('input')
-  var send = f.querySelector('[data-send]')
-  var box = f.querySelector('textarea')
-  var kbd = f.querySelector('[data-kbd]')
-  var chips = f.querySelectorAll('.opt-chip')
-  var picked = null
-  hidden.disabled = false
-  if (kbd) kbd.hidden = false
-  function draw() {
-    chips.forEach(function (c) { c.setAttribute('aria-pressed', c === picked ? 'true' : 'false') })
-    hidden.value = picked ? picked.value : ''
-    var label = picked ? picked.textContent : ''
-    send.textContent = label ? 'Send \u201c' + label + '\u201d' : (send.getAttribute('data-word') || 'Send')
-    send.disabled = !picked && !box.value.trim()
-    box.placeholder = (picked && picked.getAttribute('data-ph')) || box.getAttribute('data-ph0')
+  function wire(f) {
+    if (!f || f.hasAttribute('data-wired')) return
+    f.setAttribute('data-wired', '')
+    var hidden = f.querySelector('[data-chip]') || document.createElement('input')
+    var send = f.querySelector('[data-send]')
+    var box = f.querySelector('textarea')
+    var kbd = f.querySelector('[data-kbd]')
+    var chips = f.querySelectorAll('.opt-chip')
+    var picked = null
+    hidden.disabled = false
+    if (kbd) kbd.hidden = false
+    function draw() {
+      chips.forEach(function (c) { c.setAttribute('aria-pressed', c === picked ? 'true' : 'false') })
+      hidden.value = picked ? picked.value : ''
+      var label = picked ? picked.textContent : ''
+      send.textContent = label ? 'Send \u201c' + label + '\u201d' : (send.getAttribute('data-word') || 'Send')
+      send.disabled = !picked && !box.value.trim()
+      box.placeholder = (picked && picked.getAttribute('data-ph')) || box.getAttribute('data-ph0')
+    }
+    chips.forEach(function (c) {
+      c.type = 'button'
+      c.removeAttribute('name')
+      c.addEventListener('click', function () { picked = picked === c ? null : c; draw() })
+    })
+    box.addEventListener('input', draw)
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !send.disabled) { e.preventDefault(); f.requestSubmit ? f.requestSubmit(send) : f.submit() }
+    })
+    var err = f.querySelector('[data-err]')
+    function say(t) { if (err) { err.textContent = t || ''; err.hidden = !t } }
+    // SENT IN PLACE, NOT BY RELOADING THE PAGE (decision 11): the reply goes
+    // as JSON, the box empties, and the live stream brings the message into
+    // the thread. A refusal is said in the box, with the text kept. With no
+    // fetch the form posts as it always did.
+    f.addEventListener('submit', function (e) {
+      if (!window.fetch || !window.FormData) { send.disabled = true; return }
+      e.preventDefault()
+      var body = {}
+      new FormData(f).forEach(function (v, k) { body[k] = v })
+      send.disabled = true
+      f.setAttribute('data-sent', '')
+      say('')
+      fetch(f.action, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.ok ? null : r.text() })
+        .then(function (refused) {
+          f.removeAttribute('data-sent')
+          if (refused) say(refused)
+          else { box.value = ''; picked = null }
+          draw()
+          try { document.dispatchEvent(new CustomEvent('live:refresh')) } catch (x) {}
+        })
+        .catch(function () { f.removeAttribute('data-sent'); say('Not sent: this page could not reach the server. Your text is kept.'); draw() })
+    })
+    draw()
   }
-  chips.forEach(function (c) {
-    c.type = 'button'
-    c.removeAttribute('name')
-    c.addEventListener('click', function () { picked = picked === c ? null : c; draw() })
+  wire(document.querySelector('form[data-reply]'))
+  // A live update redraws the box when the item changes; wire the new one.
+  document.addEventListener('live:swap', function (e) {
+    var n = e.detail
+    if (n && n.querySelector) wire(n.matches && n.matches('form[data-reply]') ? n : n.querySelector('form[data-reply]'))
   })
-  box.addEventListener('input', draw)
-  box.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !send.disabled) { e.preventDefault(); f.requestSubmit ? f.requestSubmit(send) : f.submit() }
-  })
-  f.addEventListener('submit', function () { send.disabled = true })
-  draw()
 })()
 </script>`
 
@@ -1275,6 +1344,21 @@ const THREAD_SCRIPT = `<script>
       if (Date.parse(el.getAttribute('data-stall-at')) <= now) el.hidden = false
     })
   }, 1000)
+  // A CHAT OPENS AT ITS NEWEST MESSAGE, and follows the conversation while
+  // the reader is at the bottom. Scrolled up to read, a new message is a pill
+  // to press, never a jump away from what they were reading.
+  var pill = document.querySelector('[data-newmsg]')
+  function nearBottom() { return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160 }
+  var follow = true
+  function last() { var m = document.querySelectorAll('main.thread > [data-k]'); return m[m.length - 1] }
+  function toEnd(smooth) { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }) }
+  if (!location.hash) toEnd(false)
+  window.addEventListener('scroll', function () { follow = nearBottom(); if (follow && pill) pill.hidden = true }, { passive: true })
+  document.addEventListener('live:added', function () {
+    if (follow) toEnd(true)
+    else if (pill) pill.hidden = false
+  })
+  if (pill) pill.addEventListener('click', function () { pill.hidden = true; toEnd(true) })
 })()
 </script>`
 
@@ -1388,9 +1472,9 @@ ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 </header>${usage}
 ${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
-<main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}>
+<main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}${tab === 'turn' ? ' thread' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}${tab === 'turn' ? ' data-live-keyed="data-k"' : ''}>
 ${lead}${body}
-</main>${foot ? `\n<div class="rfoot">${foot}</div>` : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' ? '\n' + THREAD_SCRIPT : ''}
+</main>${foot ? `\n<div class="rfoot" data-live="foot">${foot}</div>` : ''}${tab === 'turn' ? '\n<button class="newmsg" type="button" data-newmsg hidden>New message ↓</button>' : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' ? '\n' + THREAD_SCRIPT : ''}
 ${liveScript({ spec })}
 </body>
 </html>

@@ -85,12 +85,12 @@ test('the receipt line: one line, polite, Sent then Picked up then replying with
 test('the stall box: drawn hidden for its time, shown once due, the answer kept, the command for that tab', () => {
   const t = fakeTurn(['current'])
   const early = page.threadPane(t, { thread: logOf(turnLine(t), reply()), agent: { name: 'SKS 1', state: 'waiting', session: 's1' }, agentName: 'SKS 1', now: T0 + 40000, spec: 'feat-x' })
-  assert.match(early.body, /<section class="stall" role="status" data-stall-at="2026-12-11T16:13:00.000Z" hidden>/)
+  assert.match(early.body, /<section class="stall" data-k="stall" role="status" data-stall-at="2026-12-11T16:13:00.000Z" hidden>/)
   // The box's own display would beat the hidden attribute and show it at 0s.
   const css = fs.readFileSync(path.join(__dirname, '..', 'assets', 'hub', 'hub.css'), 'utf8')
   assert.match(css, /\.stall\[hidden\] \{ display:none \}/, 'a hidden stall box stays hidden')
   const late = page.threadPane(t, { thread: logOf(turnLine(t), reply()), agent: { name: 'SKS 1', state: 'waiting', session: 's1' }, agentName: 'SKS 1', now: T0 + 121000, spec: 'feat-x' })
-  assert.match(late.body, /<section class="stall" role="status" data-stall-at="[^"]+">/)
+  assert.match(late.body, /<section class="stall" data-k="stall" role="status" data-stall-at="[^"]+">/)
   assert.match(late.body, /Not picked up after 2m/)
   assert.match(late.body, /SKS 1 may have stopped\. Your answer is kept\. To hand it over, type this in terminal tab SKS 1:/)
   assert.match(late.body, /<pre class="sc">\/spec-resume feat-x<\/pre>/, 'an answer is handed over by resuming')
@@ -110,14 +110,14 @@ test('a queued message: Queued, not interrupting, and the box goes on taking mes
   const { body, foot } = page.threadPane(t, { thread: logOf(turnLine(t), reply({ queued: true, item: null, chip: null, note: 'use the <helper>' })), agentName: 'SKS 1', now: T0 + 20000, spec: 'feat-x', questions: [] })
   assert.match(body, /<div class="note"><p>use the &lt;helper&gt;<\/p><\/div>/)
   assert.match(body, /Sent (11 Dec )?16:11 UTC · Queued, not interrupting · /)
-  assert.match(body, /SKS 1 gets your message after what it is doing now\. It does not interrupt\./)
+  assert.doesNotMatch(body, /class="whn"|gets your message after/, 'the receipt says Queued; no panel says it again')
   assert.ok(foot.includes('rbox'), 'the reply box never closes')
 })
 
 test('a takeover is said in one line, and the thread names the agent bound now', () => {
   const t = fakeTurn(['current'])
   const { body, foot } = page.threadPane(t, { thread: logOf(turnLine(t)), agentName: 'SKS 4', questions: [], spec: 'feat-x' })
-  assert.match(body, /<p class="small muted tko">SKS 4 picked this up from SKS 1\.<\/p>/)
+  assert.match(body, /<p class="small muted tko" data-k="tko">SKS 4 picked this up from SKS 1\.<\/p>/)
   assert.match(foot, /Reply to SKS 4/)
   assert.doesNotMatch(page.threadPane(t, { thread: logOf(turnLine(t)), agentName: 'SKS 1', questions: [], spec: 'feat-x' }).body, /class="small muted tko"/)
 })
