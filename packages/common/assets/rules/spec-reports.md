@@ -44,11 +44,11 @@ row:
   instead, under the **question banner** of
   `.claude/skills/spec-diff/ask-wait.md`, which comes first when both apply.
 
-**An autonomous run reports once**, at its end or its stop, not per phase:
-each phase's rows are already on its snapshot. Ending on `pause`, its banner's
-exits are `Complete` lands it · `Push branch` · `Open PR` (PR repos only) ·
-`Request changes` works them. Manual steps it deferred are listed there, once, as the rows
-below, each prefixed with its phase, under `⚠️`.
+**An autonomous run reports once**, at its end or stop, not per phase:
+each phase's rows are on its snapshot. Ending on `pause`, its banner's
+exits are `Complete` lands it · `Push branch` · `Open PR` (PR repos) ·
+`Request changes` works them. Deferred manual steps are listed there, once,
+as the rows below, each prefixed with its phase, under `⚠️`.
 
 **Asking implies waiting.** A render that asks the reader for a verdict ends the
 turn waiting for one, under the banner. A run that is not going to wait does not
