@@ -37,7 +37,7 @@ So the only way to know a run died is to look at its terminal.
 - A hosted session whose turn ends with an active run record, phases left and nothing owed is `stalled`, never `ended` (proven by `node --test packages/common/test/host-stall.test.js`).
 - The host resumes that session once with a fixed prompt; a second stall in the same run is not resumed (proven by `host-stall.test.js`).
 - A stalled spec is a need of kind `stalled` on the roster, the agent page and the spec page, carrying the session's last result in one line (proven by `node --test packages/common/test/needs-stalled.test.js`).
-- Resume on that need continues the same session, hosted or CLI tab, and needs a paired device (proven by `needs-stalled.test.js` and phase 2's manual step).
+- Resume on that need continues the same session, hosted or CLI tab, and needs a paired device (proven by `needs-stalled.test.js`, phase 2's self-checks and its phone step).
 - An idle CLI tab bound to a spec with an active run and nothing owed for 2 minutes is the same need (proven by `needs-stalled.test.js` with a fake clock).
 - A run that ended, a session waiting on a verdict, and a supervised spec with no run record raise nothing (proven by stays-silent cases in both test files).
 
@@ -104,3 +104,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   matched nothing: no hosted session was working, and the running host had
   been started before this spec, so it would have resumed nothing either.
   The steps now restart the host on this branch and start a run first.
+- 2026-12-15 — Reviewed vs codebase: every built task holds (stall
+  detection, `stalled` need, agent/hub/spec-page renders, `resumedAt`, both
+  test files). Main moved 41 commits and added `## Self-checks` and
+  `spec-env sandbox`, which forbid `pkill` and the operator's own host in a
+  drill. Phase 2's manual steps 1–4 became sandbox self-checks, steps 5–6 one
+  phone step. New tasks: bring main in (stamp-only conflicts in hub and
+  reference), write and run the self-checks.
