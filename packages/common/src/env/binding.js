@@ -46,6 +46,26 @@ function readJson(file, fsImpl = fs) {
   }
 }
 
+/**
+ * Has the bound spec finished? True only when its folder is found in the
+ * project's `specs/complete/` or `specs/cancelled/` (bug-binding-outlives-
+ * spec): finishing a spec never unbinds the session that built it, so a
+ * binding would otherwise outlive its spec for good.
+ *
+ * A POSITIVE SIGNAL, NEVER AN ABSENCE (`.claude/rules/negative-checks.md`):
+ * a spec found nowhere (on its branch only, or in a product's own specs
+ * folder, which this does not look in) and a project that cannot be read
+ * both keep the binding, as before.
+ */
+function specFinished(b, fsImpl = fs) {
+  for (const bucket of ['complete', 'cancelled']) {
+    try {
+      if (fsImpl.statSync(path.join(b.project, 'specs', bucket, b.spec)).isDirectory()) return true
+    } catch {}
+  }
+  return false
+}
+
 /** Every binding on this machine, skipping files that cannot be read. */
 function readBindings(stateDir, { fsImpl = fs } = {}) {
   let names
@@ -58,7 +78,7 @@ function readBindings(stateDir, { fsImpl = fs } = {}) {
   for (const name of names) {
     if (!name.endsWith('.json')) continue
     const b = readJson(path.join(bindingsDir(stateDir), name), fsImpl)
-    if (b && SAFE_ID(b.session) && typeof b.spec === 'string' && b.spec && typeof b.project === 'string') out.push(b)
+    if (b && SAFE_ID(b.session) && typeof b.spec === 'string' && b.spec && typeof b.project === 'string' && !specFinished(b, fsImpl)) out.push(b)
   }
   return out
 }
@@ -67,7 +87,8 @@ function readBindings(stateDir, { fsImpl = fs } = {}) {
 function readBinding(stateDir, session, { fsImpl = fs } = {}) {
   if (!SAFE_ID(session)) return null
   const b = readJson(bindingPath(stateDir, session), fsImpl)
-  return b && typeof b.spec === 'string' && b.spec ? b : null
+  if (!b || typeof b.spec !== 'string' || !b.spec) return null
+  return typeof b.project === 'string' && specFinished(b, fsImpl) ? null : b
 }
 
 /** Is a pid running? Signal 0 checks without sending; EPERM is alive. */

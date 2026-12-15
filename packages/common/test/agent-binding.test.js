@@ -168,3 +168,43 @@ test('agent command: no session id binds nothing and exits 0; a held spec exits 
     s.cleanup()
   }
 })
+
+// bug-binding-outlives-spec: a binding outlived the spec it named. Completing
+// or cancelling a spec never unbinds, so the session read as working a spec
+// that was finished and torn down, and its wait watched that spec.
+test('a binding to a spec now in complete/ or cancelled/ is no binding', () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-bind-'))
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-proj-'))
+  const S1 = '11111111-aaaa-4bbb-8ccc-000000000001'
+  const S2 = '11111111-aaaa-4bbb-8ccc-000000000002'
+  try {
+    fs.mkdirSync(path.join(project, 'specs', 'in-progress', 'feat-open'), { recursive: true })
+    fs.mkdirSync(path.join(project, 'specs', 'complete', 'feat-done'), { recursive: true })
+    bind(stateDir, { session: S1, project, spec: 'feat-done', alive: () => false })
+    bind(stateDir, { session: S2, project, spec: 'feat-open', alive: () => false })
+    assert.strictEqual(readBinding(stateDir, S1), null, 'a finished spec binds nobody')
+    assert.deepStrictEqual(readBindings(stateDir).map((b) => b.spec), ['feat-open'])
+    fs.mkdirSync(path.join(project, 'specs', 'cancelled'), { recursive: true })
+    fs.renameSync(path.join(project, 'specs', 'in-progress', 'feat-open'), path.join(project, 'specs', 'cancelled', 'feat-open'))
+    assert.strictEqual(readBinding(stateDir, S2), null, 'nor does a cancelled one')
+  } finally {
+    fs.rmSync(stateDir, { recursive: true, force: true })
+    fs.rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('stays silent: a spec in flight, on its branch only, or in a project that cannot be read keeps its binding', () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-bind-'))
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-proj-'))
+  const S1 = '11111111-aaaa-4bbb-8ccc-000000000003'
+  const S2 = '11111111-aaaa-4bbb-8ccc-000000000004'
+  try {
+    bind(stateDir, { session: S1, project, spec: 'feat-branch-only', alive: () => false })
+    bind(stateDir, { session: S2, project: path.join(project, 'gone'), spec: 'feat-done', alive: () => false })
+    assert.strictEqual(readBinding(stateDir, S1).spec, 'feat-branch-only', 'not found is not finished')
+    assert.strictEqual(readBinding(stateDir, S2).spec, 'feat-done', 'a project that cannot be read keeps it')
+  } finally {
+    fs.rmSync(stateDir, { recursive: true, force: true })
+    fs.rmSync(project, { recursive: true, force: true })
+  }
+})
