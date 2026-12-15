@@ -11,7 +11,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/609"
 > **Raised:** 2026-12-14
 > **Tracker:** https://github.com/SkitterByte/skitterspec/issues/609
 > **Area:** `packages/common/src/env/agents.js`
-> **Docs:** none: agent names already read as one per tab; this restores that
+> **Docs:** reference
 
 ## Symptom
 
@@ -46,3 +46,5 @@ _No external surface changes — internal refactor only._
 
 - 2026-12-14 — Bug reproduced; failing test added (red).
 - 2026-12-14 — Fixed: a running process keeps its number however long it idles, and a title no longer takes a number from another running tab; tests green.
+- 2026-12-15 — Docs: reference.html said a session unseen for a day gives its number back; now says only once its process has stopped.
+- 2026-12-15 — Completed; all phases done, tests green.
