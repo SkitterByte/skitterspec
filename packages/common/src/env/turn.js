@@ -460,6 +460,7 @@ function turnSummary(turn, status) {
   const cur = currentItem(turn)
   return {
     turn: turn.turn || null,
+    posted: turn.posted || null,
     current: cur ? { id: cur.id, type: cur.type, title: cur.title } : null,
     more: cur ? turn.items.filter((i) => i.state === 'later').length : 0,
     status: status || null,

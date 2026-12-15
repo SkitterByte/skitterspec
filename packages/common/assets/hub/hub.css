@@ -50,7 +50,15 @@
 .task svg { width:14px;height:14px;stroke-width:2.6 }
 .c { font:14px/20px system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:400 }
 .c h1, .c h2, .c h3 { font-size:inherit;font-weight:600 }
-.app { display:grid;grid-template-columns:200px 360px minmax(0,1fr);flex:1 }
+.app { display:grid;grid-template-columns:200px 392px minmax(0,1fr);flex:1 }
+/* The spec pane of a spec with a thread (feat-hub-thread phase 7). */
+.rh.th .a { display:flex;align-items:center;gap:10px;flex-wrap:wrap }
+.rh.th .about { margin-left:auto }
+.rh.th details.more { position:relative }
+.rh.th details.more > summary { list-style:none;min-width:36px;text-align:center }
+.rh.th details.more > summary::-webkit-details-marker { display:none }
+.rh.th details.more .menu { position:absolute;right:0;top:calc(100% + 6px);z-index:6;width:min(420px,90vw);background:var(--ground);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:14px;box-shadow:0 6px 20px rgba(0,0,0,.25) }
+.cd.amber .ss { color:var(--wait-ink) }
 /* A spec's changes are open beside its thread (feat-hub-thread phase 6): the list makes room. */
 .ch-wide .app { grid-template-columns:200px minmax(0,1fr) }
 .ch-wide .app > :nth-child(2) { display:none }

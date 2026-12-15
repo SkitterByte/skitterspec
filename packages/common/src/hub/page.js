@@ -254,7 +254,7 @@ function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
   const type = say.type
   // `stale`: a relay's row from a machine past its heartbeats
   // (feat-hosted-hub-relay-reach-the), greyed and kept. A local row has none.
-  const cls = ['cd', HOT.has(type) ? 'hot' : '', type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : '', r.stale ? 'stale' : ''].filter(Boolean).join(' ')
+  const cls = ['cd', say.amber ? 'amber' : '', HOT.has(type) ? 'hot' : '', type === 'check' ? 'chk' : '', on ? 'on' : '', r.group === 'done' ? 'quiet' : '', r.stale ? 'stale' : ''].filter(Boolean).join(' ')
   const word = type ? `<b>${esc(TYPE_WORD[type])}</b>` : ''
   const inner =
     `<span class="ci">${svg(type ? type : iconFor(r))}</span><span class="nn">${sessHtml(r.agent)}${esc(r.spec)}</span>` +
@@ -274,11 +274,26 @@ function cardHtml(r, { href = null, on = false, badge = badgeOf(r) } = {}) {
 const TURN_CARD_TYPE = Object.freeze({ question: 'question', steps: 'steps', message: 'steps', wait: 'steps', proof: 'steps', review: 'review' })
 const READING = new Set(['sent', 'picked-up', 'replying'])
 
+/** How long since, as a receipt says it: `19s`, `2m`, `3h`, `2d`. Pure. */
+function shortSince(iso, now = new Date()) {
+  const s = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 1000))
+  if (!Number.isFinite(s)) return ''
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m`
+  if (s < 86400) return `${Math.floor(s / 3600)}h`
+  return `${Math.floor(s / 86400)}d`
+}
+
 function turnCard(r) {
   const t = r.turn
   const st = t && t.status ? t.status.state : null
-  if (st && READING.has(st) && r.group === 'running') return { type: null, sentence: 'Reading your answer', live: true }
-  if (st === 'not-picked-up' && r.group === 'needsYou') return { type: 'look', sentence: 'Answer not picked up', live: false }
+  // THE CARD MIRRORS THE RECEIPT (feat-hub-thread phase 7): who has it and
+  // for how long, as the thread's receipt says it.
+  const who = (r.agent && r.agent.name) || 'Agent'
+  const since = t && t.status ? t.status.since || t.status.sentAt : null
+  const ago = since ? ` · ${shortSince(since)}` : ''
+  if (st && READING.has(st) && r.group === 'running') return { type: null, sentence: st === 'sent' ? `Sent · waiting for ${who}${ago}` : `◌ ${who} replying${ago}`, live: true }
+  if (st === 'not-picked-up' && r.group === 'needsYou') return { type: 'look', sentence: `Not picked up${ago}`, live: false, amber: true }
   if (t && t.current && r.group === 'needsYou' && !st) {
     const more = t.more ? `, then ${t.more} more` : ''
     return { type: TURN_CARD_TYPE[t.current.type] || r.type, sentence: `${t.current.title}${more}`, live: false }
@@ -496,6 +511,33 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   const asked = turnPage ? '' : questionsHtml(r)
   const hosted = hostedHtml(r)
   const said = turnCard(r)
+  // A SPEC WITH A THREAD CARRIES ONLY ITS HEADER AND THE THREAD (phase 7):
+  // project, name, one meta line, About this spec, and a ⋯ menu holding the
+  // ways to start an agent or pair a device. What the item is, and the
+  // answer to it, are the thread's; the hub says neither a second time.
+  if (turnPage) {
+    // The phase line is the engine's own words ("phase 3 of 5"), read as the
+    // card's progress strip reads them; without them it says nothing.
+    const ph = /\bphase (\d+) of (\d+)\b/.exec(r.text || '')
+    const st = r.turn && r.turn.status ? r.turn.status : null
+    const waitAt = r.turn && r.turn.current && !st ? r.turn.posted || null : null
+    const meta = [
+      ph ? `Phase ${esc(ph[1])} of ${esc(ph[2])}` : '',
+      a ? esc(a.name || a.session.slice(0, 8)) : '',
+      waitAt ? `waiting on you ${esc(shortSince(waitAt, now))}` : r.turn && r.turn.current && !st ? 'waiting on you' : '',
+    ].filter(Boolean)
+    const menu =
+      `<details class="more"><summary class="b gh" aria-label="More">⋯</summary><div class="menu">` +
+      (r.start ? `<div class="sec"><h3>Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>` : '') +
+      `<div class="sec"><h3>Pair a device</h3><p class="mu">So a phone can answer without a link: at this machine, run this and open the link it prints on the phone.</p>${commandHtml('skitterspec host pair')}</div>` +
+      '</div></details>'
+    return (
+      `<div class="rh th"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
+      `<div class="a"><span class="tag">${esc(r.project)}</span><h1 class="mono">${esc(r.spec)}</h1>${arrowsHtml(r, needs)}<a class="b gh about" href="${esc(pageSrc(r).replace('?tab=turn', '?tab=summary'))}" target="_self">About this spec</a>${menu}</div>` +
+      `<div class="mu sm13 meta">${meta.join(' · ')}${remoteHtml(a)}</div></div>` +
+      `${gone || answered || hosted || down ? `<div class="bd">${gone}${answered}${hosted}${down}</div>` : ''}${frame}`
+    )
+  }
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +

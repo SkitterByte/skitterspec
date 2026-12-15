@@ -896,8 +896,9 @@ test('an answer in flight: Reading your answer under Running, Answer not picked 
     serverFor: up,
     now: NOW,
   })
-  assert.match(cardHtml(m.groups.running[0]), /<span class="ss"><span class="live" aria-hidden="true"><\/span>Reading your answer<\/span>/)
-  assert.match(cardHtml(m.groups.needsYou[0]), /<span class="ss"><b>Look<\/b>Answer not picked up<\/span>/)
+  // The card mirrors the thread's receipt (feat-hub-thread phase 7).
+  assert.match(cardHtml(m.groups.running[0]), /<span class="ss"><span class="live" aria-hidden="true"><\/span>◌ Agent replying · \d+[smhd]<\/span>/)
+  assert.match(cardHtml(m.groups.needsYou[0]), /<div class="cd amber[^"]*"><span class="ci">.*<span class="ss"><b>Look<\/b>Not picked up · \d+[smhd]<\/span>/)
   assert.strictEqual(answersInFlight(m), true)
 })
 
@@ -917,7 +918,15 @@ test('the opened item and every way to it land on the current item; the poll rid
   const row = quiet.groups.needsYou[0]
   const item = itemHtml(row, quiet.groups.needsYou, NOW)
   assert.match(item, /<iframe class="pv" src="\.\/p\/alpha\/feat-t\?tab=turn"/)
-  assert.match(item, /<div class="mu sm13">Question: Which group\?, then 2 more/)
+  // Only the header and the thread (feat-hub-thread phase 7): what is asked
+  // is the thread's, never said twice; the ways to start or pair are under ⋯.
+  assert.match(item, /<div class="rh th">/)
+  assert.match(item, /<span class="tag">alpha<\/span><h1 class="mono">feat-t<\/h1>/)
+  assert.match(item, />About this spec<\/a>/)
+  assert.match(item, /<details class="more"><summary class="b gh" aria-label="More">⋯<\/summary>/)
+  assert.match(item, /skitterspec host pair/)
+  assert.doesNotMatch(item, /Which group\?/, 'the question is the thread\'s to show')
+  assert.doesNotMatch(item, /class="segs"|Next for you|Go on/, 'no progress strip, no Next banner')
   // The arrows lead to each row's item on Now, which opens its page the same way.
   assert.match(item, /href="\.\/\?row=alpha%2Ffeat-u"/)
   const page = renderHubPage(quiet, { now: NOW })

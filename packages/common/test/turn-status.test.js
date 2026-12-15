@@ -89,7 +89,7 @@ test('status: steps and reviews are read from their own stores', () => {
 
 test('summary: the current item, how many follow, and the status', () => {
   const t = posted([QI, SI, RI])
-  assert.deepStrictEqual(turn.turnSummary(t, null), { turn: 3, current: { id: 'q1', type: 'question', title: 'Which group?' }, more: 2, status: null })
+  assert.deepStrictEqual(turn.turnSummary(t, null), { turn: 3, posted: '2026-12-09T11:59:00.000Z', current: { id: 'q1', type: 'question', title: 'Which group?' }, more: 2, status: null })
   assert.strictEqual(turn.turnSummary(null, null), null)
 })
 

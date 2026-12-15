@@ -158,7 +158,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 4 | Step cards that can fail, with pasted output | ✅ | [04-steps.md](04-steps.md) |
 | 5 | Screenshots as attachments | ✅ | [05-screenshots.md](05-screenshots.md) |
 | 6 | The changes panel beside the thread | ✅ | [06-changes-panel.md](06-changes-panel.md) |
-| 7 | Hub chrome, phone and removals | ⬜ | [07-hub-and-phone.md](07-hub-and-phone.md) |
+| 7 | Hub chrome, phone and removals | ✅ | [07-hub-and-phone.md](07-hub-and-phone.md) |
 | 8 | The agent page through the same reply box | ⬜ | [08-agent-page.md](08-agent-page.md) |
 
 ## Open questions
@@ -208,3 +208,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   (`specSummary`), so a committed phase shows `Changes`. Its tests joined
   `spec-thread.test.js` rather than a new file. Inside the hub's fitted frame
   the panel and the pinned header do not stick; phase 7 reworks that chrome.
+- 2026-12-15 — Phase 7: the hub's header reads its phase from the engine's
+  "phase N of M" words, as the card's strip does, since a hub row carries
+  no phase list. The pair command in the ⋯ menu is `skitterspec host pair`.
+  A different single test failed on alternate full runs (grants, live
+  frames); each passed alone and on the rerun.
