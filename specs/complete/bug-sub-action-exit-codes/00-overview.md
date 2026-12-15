@@ -75,3 +75,4 @@ the fix:
 - 2026-12-15 — Reproduced on three verbs; failing tests added (red). `live`,
   `run` and `review`, which the follow-up named, already exit 1.
 - 2026-12-15 — Fixed; tests green.
+- 2026-12-15 — Completed; fix done, tests green (6286 passed, 2 skipped).
