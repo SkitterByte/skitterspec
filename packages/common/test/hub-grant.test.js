@@ -75,14 +75,16 @@ async function world({ address = REMOTE, pairByLink = true, now = () => Date.now
     project.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
-  return { port, out, seen, pressed, drove, pairsDir, close }
+  return { port, out, seen, pressed, drove, pairsDir, now, close }
 }
 
 const cookieOf = (res) => String((res.headers['set-cookie'] || [])[0] || '').split(';')[0]
 
 /** Open the spec's hub link with its code, as a phone does; the cookie it buys. */
 async function openLink(w, spec) {
-  const { code } = grant.ensureGrant(w.out(spec), spec)
+  // Minted on the world's clock, the one the hub checks with: a grant minted
+  // on the real clock outlives a test clock that started before it.
+  const { code } = grant.ensureGrant(w.out(spec), spec, w.now())
   const res = await call(w.port, `/${HUB}/p/alpha/${spec}?pair=${code}`)
   return { res, code, cookie: cookieOf(res) }
 }
@@ -186,13 +188,15 @@ test('STAYS SILENT: a wrong code redirects with no cookie, and the page still op
 })
 
 test('STAYS SILENT: a lapsed grant and a revoked one admit nothing', async () => {
-  let clock = Date.now()
+  // The clock starts a minute behind the real one, as a slow setup would leave
+  // it: the grant has to lapse by this clock, not by when the test got there.
+  let clock = Date.now() - 60_000
   const w = await world({ now: () => clock })
   try {
     const { cookie } = await openLink(w, 'feat-x')
     clock += grant.GRANT_TTL_MS + 1
     assert.strictEqual((await call(w.port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{}', headers: { cookie } })).status, 403)
-    clock = Date.now()
+    clock -= grant.GRANT_TTL_MS + 1
     assert.strictEqual((await call(w.port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{}', headers: { cookie } })).status, 200)
     grant.revokeGrant(w.out('feat-x'))
     assert.strictEqual((await call(w.port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{}', headers: { cookie } })).status, 403, 'a claimed verdict ended it')
