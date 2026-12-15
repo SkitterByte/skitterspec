@@ -262,3 +262,57 @@ test('cli: a ref to nothing, bad JSON and --changed alone post nothing', async (
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// bug-turn-after-teardown: `/no-spec` lands, then `down` forgets the specless
+// record, and the closing reply has nothing to resolve. The page was left
+// showing the agent "replying" for good.
+test('cli: a torn-down specless branch whose turn is on disk still takes its closing reply', async () => {
+  const dir = scaffold()
+  try {
+    const out = reviewOutPath(dir, 'fix-y', null)
+    fs.mkdirSync(path.dirname(out), { recursive: true })
+    turn.writeTurn(out, { version: 1, spec: 'fix-y', turn: 1, posted: iso(-60000), message: 'Ready for review.', items: [{ id: 'review-1', type: 'review', title: 'fix-y, 1 file', ref: { phases: [1] }, state: 'current' }] })
+    const t = path.join(dir, 't.json')
+    fs.writeFileSync(t, JSON.stringify({ message: 'Ready for review.', items: [{ type: 'review', title: 'fix-y, 1 file', ref: { phases: [1] } }] }))
+    const r = await cli(['spec-env', 'turn', 'post', 'fix-y', '--file', t, '--reply', 'Landed on main.', '--json', '--dir', dir])
+    assert.strictEqual(r.exit, undefined, r.out)
+    const posted = JSON.parse(r.out).turn
+    assert.strictEqual(posted.turn, 2)
+    assert.strictEqual(posted.reply.text, 'Landed on main.')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('stays silent: a name with no spec and no turn, or not a plain name, still refuses and writes nothing', async () => {
+  const dir = scaffold()
+  try {
+    const t = path.join(dir, 't.json')
+    fs.writeFileSync(t, JSON.stringify({ message: 'x', items: [{ type: 'review', title: 'r', ref: { phases: [1] } }] }))
+    const none = await cli(['spec-env', 'turn', 'post', 'fix-never', '--file', t, '--dir', dir])
+    assert.strictEqual(none.exit, 1)
+    assert.match(none.out, /not found/)
+    assert.ok(!fs.existsSync(turn.turnPath(reviewOutPath(dir, 'fix-never', null))), 'nothing was written')
+    const odd = await cli(['spec-env', 'turn', 'post', '../escape', '--file', t, '--dir', dir])
+    assert.strictEqual(odd.exit, 1)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('cli: a single-pass spec with no phase files can post its review', async () => {
+  const dir = scaffold()
+  try {
+    fs.mkdirSync(path.join(dir, 'specs/in-progress/bug-z'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'specs/in-progress/bug-z/00-overview.md'), '# Bug: Z\n\n> **Type:** Bug\n\n## Fix\n\n- [x] Fix it\n')
+    const t = path.join(dir, 't.json')
+    fs.writeFileSync(t, JSON.stringify({ message: 'Fixed.', items: [{ type: 'review', title: 'bug-z, 2 files', ref: { phases: [1] } }] }))
+    const r = await cli(['spec-env', 'turn', 'post', 'bug-z', '--file', t, '--dir', dir])
+    assert.strictEqual(r.exit, undefined, r.out)
+    // A spec that has phase files still refuses a phase it does not have.
+    fs.writeFileSync(t, JSON.stringify({ message: 'x', items: [{ type: 'review', title: 'r', ref: { phases: [7] } }] }))
+    assert.match((await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--dir', dir])).out, /no phase 7.*nothing was posted/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

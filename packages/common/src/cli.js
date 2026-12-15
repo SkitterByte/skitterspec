@@ -7243,7 +7243,14 @@ async function specEnvTurn(dir, config, positional, flags) {
   try {
     spec = resolveSpecWithWorktree(dir, config, positional[1])
   } catch (err) {
-    return fail(err.message)
+    // A name that no longer resolves but already has a turn on disk: a
+    // specless branch that `down` forgot, whose closing reply is still owed
+    // (bug-turn-after-teardown). Only a plain name, so it cannot reach out of
+    // the reviews folder, and only with a turn posted, so a typo still refuses.
+    const name = typeof positional[1] === 'string' ? positional[1] : ''
+    const posted = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) && turn.readTurn(reviewOutPath(dir, name, flags.out), name).present
+    if (!posted) return fail(err.message)
+    spec = { folder: name, path: null }
   }
   const out = reviewOutPath(dir, spec.folder, flags.out)
   const prev = turn.readTurn(out, spec.folder)

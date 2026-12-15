@@ -134,6 +134,10 @@ function readPhases(specDir) {
   } catch {
     return null
   }
+  // No phase files is an inline layout (a single-pass bug fix keeps its Fix
+  // in the overview), not a spec with no phases: refs cannot be checked, so
+  // none is refused (bug-turn-after-teardown).
+  if (!names.length) return null
   const out = new Map()
   for (const name of names) {
     let text
