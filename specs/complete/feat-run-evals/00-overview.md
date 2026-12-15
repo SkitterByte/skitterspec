@@ -199,3 +199,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   because a failed `agent wait` was re-armed and the report repeated. A
   repeat of the same stop with nothing typed in between now counts once;
   the real transcript re-scores to 1 needed. Baseline re-recorded.
+- 2026-12-15 — Completed; all phases done, tests green. Follow-ups not
+  taken here: the review page's pickup spinner (to `/spec-bug`), run-all
+  manual commands with no `cd`, CLI-only `init` not ignoring `.spec-env/`,
+  and a stale global `skitterspec` without `agent wait`.
