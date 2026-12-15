@@ -57,3 +57,4 @@ spec's worktree, a verdict for that spec wakes it". Run with
   was still bound to feat-hub-thread, which /spec-complete had finished and
   torn down, and the binding won. Standing in a spec's worktree now wins
   over any binding.
+- 2026-12-15 — Completed; the fix is in, tests green.
