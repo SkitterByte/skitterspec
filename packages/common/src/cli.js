@@ -2307,9 +2307,12 @@ function specEnvMain(dir, config, positional, flags = {}, present = true, invoke
     return
   }
 
-  process.stdout.write(
+  // An action this verb does not have is a failure, not a report: a script
+  // that mistyped one must not read exit 0 (bug-sub-action-exit-codes).
+  process.stderr.write(
     `spec-env main: unknown action "${action}" — one of check, allow, status.\n`,
   )
+  process.exitCode = 1
 }
 
 /**
@@ -4779,6 +4782,11 @@ function specEnvHotfix(dir, config, positional, flags) {
     return
   }
   if (action !== 'land') {
+    // Bare is a question about the verb; a word it does not know is a mistake.
+    if (action) {
+      process.stderr.write(`spec-env hotfix: unknown action "${action}" — one of land, finish.\n`)
+      process.exitCode = 1
+    }
     process.stdout.write(
       'Usage: skitterspec spec-env hotfix land [spec] [--push] [--plan] [--json] [--also <tag>]...\n' +
         '       skitterspec spec-env hotfix finish [spec] [--json]\n',
@@ -9045,6 +9053,10 @@ async function specEnvDev(dir, config, positional, flags = {}) {
   const specArg = positional[1]
   // The action must be named; the spec may be omitted (resolved from the registry).
   if (action !== 'up' && action !== 'down') {
+    if (action) {
+      process.stderr.write(`spec-env dev: unknown action "${action}" — one of up, down.\n`)
+      process.exitCode = 1
+    }
     process.stdout.write('Usage: skitterspec spec-env dev <up|down> [spec] [--plan]\n')
     return
   }
