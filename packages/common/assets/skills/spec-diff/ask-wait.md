@@ -120,6 +120,9 @@ needed a commit first starts this wait after the Commit press instead
    `a good result` line it prints, and record it in one line the reader can
    act on:
    `skitterspec spec-env steps <spec> --judge <id> --verdict pass|fail|problem --why "<line>"`.
+   **A problem may end with `Screenshot: <absolute path>`**: the reader
+   sent one from the page. Read that file before judging, and say in the
+   `--why` line what it shows.
    `fail` is the change not doing what the spec promised: say what you will
    do about it. `problem` is the step itself being wrong, for this reader or
    at all (a pasted error is a problem, not a fail): write the fix into the

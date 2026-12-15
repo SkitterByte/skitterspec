@@ -115,6 +115,7 @@ function routeFor(url, { token = null } = {}) {
     // a note or both, for the turn's current item. POST-only, like the two
     // above, and routed by the engine to the store that item answers into.
     if (segments[1] === 'reply') return { kind: 'reply', spec: segments[0] }
+    if (segments[1] === 'attach') return { kind: 'attach', spec: segments[0] }
     // THE TURN (feat-turn-engine): the agent's ordered list, read as JSON by
     // the spec page and the hub. A read; a POST here is not a route.
     if (segments[1] === 'turn') return { kind: 'turn', spec: segments[0] }
@@ -128,6 +129,10 @@ function routeFor(url, { token = null } = {}) {
   // THE RUN PAGE'S TOGGLE (feat-spec-auto-command): a POST-only address under
   // the run index. A GET here is not a page, and says so like any unknown path.
   if (segments.length === 3 && segments[1] === 'run' && segments[2] === 'mode') return { kind: 'runmode', spec: segments[0] }
+  // A SCREENSHOT (feat-hub-thread phase 5): POST `<spec>/attach` stores one
+  // image sent with a reply; GET `<spec>/attach/<id>` reads it back, as an
+  // image and nothing else.
+  if (segments.length === 3 && segments[1] === 'attach') return { kind: 'attachment', spec: segments[0], id: segments[2] }
   // THE DOC ROUTE (phase 6): one of the spec's own files on its Spec tab, by
   // NAME. A name with a slash, a leading dot or no `.md` is not a page; the
   // page itself then opens only a name the spec's folder lists.
@@ -584,13 +589,13 @@ function keepOutput(out, id, text) {
   return { lines, text: body, file }
 }
 
-function logReply(out, spec, target, { chip = null, note = null, output = null, code = null, fallback = null } = {}) {
+function logReply(out, spec, target, { chip = null, note = null, output = null, image = null, code = null, fallback = null } = {}) {
   try {
     const t = require('./turn.js')
     const read = t.readTurn(out, spec.folder)
     const hit = read.store && !read.corrupt && Array.isArray(read.store.items) ? read.store.items.find((i) => t.targetsItem(i, target)) : null
     const item = hit ? { id: hit.id, type: hit.type, title: hit.title } : fallback
-    require('./thread.js').appendThread(out, { kind: 'reply', at: new Date().toISOString(), item, chip, note, output, code, via: 'page' })
+    require('./thread.js').appendThread(out, { kind: 'reply', at: new Date().toISOString(), item, chip, note, output, image, code, via: 'page' })
   } catch {}
 }
 
@@ -705,7 +710,7 @@ function receiveReply(dir, config, spec, body) {
     }
     return receivePass(dir, config, spec, blob)
   }
-  if (cur.type === 'steps') return replyToStep(dir, spec, cur, chip, note)
+  if (cur.type === 'steps') return replyToStep(dir, spec, cur, chip, note, str(b.image))
   return { error: `this ${cur.type} is answered on its own card for now, so nothing was sent` }
 }
 
@@ -723,7 +728,7 @@ function receiveReply(dir, config, spec, body) {
  * Pasted output is kept whole beside the other sidecars, under
  * `<spec>.attachments/`, and the thread says it by its size.
  */
-function replyToStep(dir, spec, cur, chip, note) {
+function replyToStep(dir, spec, cur, chip, note, image = null) {
   const page = require('./specpage.js')
   const { guide } = require('./manual.js')
   const g = spec.path ? guide(spec.path) : null
@@ -735,6 +740,13 @@ function replyToStep(dir, spec, cur, chip, note) {
   const pick = chip ? outs.find((o) => o.value === chip) : null
   if (chip && !pick) return { error: `${chip} is not an outcome this step offers` }
   if (!pick) return { error: `say how it went: ${outs.map((o) => o.label).join(', ')}` }
+  // A SCREENSHOT is handed to the agent as the file's absolute path, in the
+  // text it reads; the thread shows the image itself.
+  let shot = null
+  if (image) {
+    shot = require('./attach.js').readImage(reviewOutPath(dir, spec.folder, null), image)
+    if (!shot) return { error: 'the screenshot was not found; attach it again, then send' }
+  }
   const runnable = st.s.scripts.findIndex((sc) => !sc.replaced && sc.result !== null)
   const resultScript = runnable >= 0 ? runnable + 1 : 0
   const firstScript = st.s.scripts.findIndex((sc) => !sc.replaced) + 1
@@ -747,8 +759,12 @@ function replyToStep(dir, spec, cur, chip, note) {
   } else if (pick.value === 'skip') post = { kind: 'problem', reason: 'skip', script: 0, text: note || '' }
   else if (pick.value === 'failed') post = { kind: 'problem', reason: st.s.desk ? 'error' : 'other', script: st.s.desk ? firstScript : 0, text: note || '' }
   else post = { kind: 'problem', reason: 'other', script: 0, text: `${pick.label}${note ? `: ${note}` : ''}` }
+  if (shot) {
+    if (post.kind === 'done') post = { kind: 'problem', reason: 'other', script: 0, text: `${pick.label}, with a screenshot` }
+    post = { ...post, text: `${post.text ? `${post.text}\n\n` : ''}Screenshot: ${shot.file}` }
+  }
   const output = note && (post.kind === 'result' || pick.value === 'failed') ? note : null
-  return receiveStep(spec, dir, { phase: st.p.n, step: st.s.n, ...post }, { chip: pick.label, note: output ? null : note, output })
+  return receiveStep(spec, dir, { phase: st.p.n, step: st.s.n, ...post }, { chip: pick.label, note: output ? null : note, output, image: shot ? image : null })
 }
 
 /**
@@ -875,7 +891,7 @@ function receiveStep(spec, dir, body, said = null) {
     // From the reply box, the thread says the chip the reader picked, and
     // pasted output is kept whole as an attachment.
     const output = said && said.output ? keepOutput(out, e.id, said.output) : null
-    logReply(out, spec, { kind: 'step', phase: e.phase, step: e.step }, { chip: said ? said.chip : word, note: said ? said.note : e.text || null, output, code: e.id, fallback: { id: `p${e.phase}s${e.step}`, type: e.step === 0 ? 'proof' : 'steps', title: `Phase ${e.phase}, ${e.step === 0 ? 'proof' : `step ${e.step}`}` } })
+    logReply(out, spec, { kind: 'step', phase: e.phase, step: e.step }, { chip: said ? said.chip : word, note: said ? said.note : e.text || null, output, image: said ? said.image || null : null, code: e.id, fallback: { id: `p${e.phase}s${e.step}`, type: e.step === 0 ? 'proof' : 'steps', title: `Phase ${e.phase}, ${e.step === 0 ? 'proof' : `step ${e.step}`}` } })
   }
   return { id: res.entry.id, phase: res.entry.phase, step: res.entry.step }
 }
@@ -1564,7 +1580,7 @@ function streamChanges(req, res, spec, watch) {
   return true
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, attach = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1629,7 +1645,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
       // or step, or a reply from the thread, which is one of those three
       // sent from its one box (feat-hub-thread), and nothing else. The run-mode toggle is not on the list: it
       // changes how a run behaves, which is more than answering a review.
-      const grantable = Boolean(route.spec) && (route.kind === 'spec' || route.kind === 'answer' || route.kind === 'step' || route.kind === 'reply')
+      const grantable = Boolean(route.spec) && (route.kind === 'spec' || route.kind === 'answer' || route.kind === 'step' || route.kind === 'reply' || route.kind === 'attach')
       let granted = false
       if (!w.ok && grantable && grant) {
         try {
@@ -1685,6 +1701,32 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     // A REPLY FROM THE THREAD (feat-hub-thread), handled as an answer is: the
     // token admits it, the engine routes it, and a form post goes back to the
     // thread with any refusal shown there.
+    // A SCREENSHOT, stored or read back (phase 5). The write is admitted as a
+    // reply is, above; what it stores is checked by its bytes in attach.js.
+    if (route.kind === 'attach') {
+      if (req.method !== 'POST' || !attach) return send(404, 'not found', 'text/plain; charset=utf-8')
+      readBody(req, require('./attach.js').MAX_ATTACH_BODY).then((read) => {
+        if (read.error) return send(413, 'an image is at most 5 MB', 'text/plain; charset=utf-8')
+        let body
+        try {
+          body = JSON.parse(read.body)
+        } catch {
+          return send(400, 'not JSON', 'text/plain; charset=utf-8')
+        }
+        const out = attach.store(route.spec, body && body.data)
+        if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+        if (!out.ok) return send(out.status, out.reason, 'text/plain; charset=utf-8')
+        return send(200, JSON.stringify({ id: out.id }), 'application/json; charset=utf-8')
+      })
+      return
+    }
+    if (route.kind === 'attachment') {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || !attach) return send(404, 'not found', 'text/plain; charset=utf-8')
+      const img = attach.read(route.spec, route.id)
+      if (!img) return send(404, 'not found', 'text/plain; charset=utf-8')
+      return send(200, img.body, img.type, { 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=86400', 'content-disposition': 'inline' })
+    }
+
     if (route.kind === 'reply') {
       if (req.method !== 'POST' || !reply) return send(404, 'not found', 'text/plain; charset=utf-8')
       const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
@@ -1693,7 +1735,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         let body
         if (form) {
           const q = new URLSearchParams(read.body)
-          body = { item: q.get('item'), chip: q.get('chip'), note: q.get('note'), passId: q.get('passId'), queue: q.get('queue') }
+          body = { item: q.get('item'), chip: q.get('chip'), note: q.get('note'), passId: q.get('passId'), queue: q.get('queue'), image: q.get('image') }
         } else {
           try {
             body = JSON.parse(read.body)
@@ -2157,6 +2199,16 @@ function serverHooks(dir, config) {
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
     reply: (folder, body) => receiveReply(dir, config, resolveOne(folder), body),
+    attach: {
+      store: (folder, data) => {
+        const one = resolveOne(folder)
+        return one ? require('./attach.js').storeImage(reviewOutPath(dir, one.folder, null), data) : null
+      },
+      read: (folder, id) => {
+        const one = resolveOne(folder)
+        return one ? require('./attach.js').readImage(reviewOutPath(dir, one.folder, null), id) : null
+      },
+    },
     step: (folder, body) => receiveStep(resolveOne(folder), dir, body),
     turn: (folder) => {
       const one = resolveOne(folder)

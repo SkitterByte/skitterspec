@@ -1108,13 +1108,16 @@ function receiptHtml(r, name) {
 }
 
 /** One reply of yours: the chip in bold, then your note, then its receipt. Pure. */
-function yourReplyHtml(e, receipt = null, name = 'Agent') {
+function yourReplyHtml(e, receipt = null, name = 'Agent', spec = null) {
   const chip = e.chip ? `<strong>${esc(e.chip)}</strong>` : ''
   const note = e.note ? `<div class="note">${paragraphs(e.note)}</div>` : ''
   // Pasted output (phase 4) is said by its size, and opens to read in full.
+  // A screenshot (phase 5) as a thumbnail that opens full size. The id is
+  // one attach.js minted; the thread log refuses any other shape.
+  const shot = e.image && spec ? `<a class="shot" href="${esc(encodeURIComponent(spec))}/attach/${esc(e.image)}" target="_blank" rel="noopener"><img src="${esc(encodeURIComponent(spec))}/attach/${esc(e.image)}" alt="Screenshot you sent" loading="lazy"></a>` : ''
   const out = e.output && e.output.text ? `<details class="out"><summary class="small">Terminal output · ${esc(e.output.lines)} ${e.output.lines === 1 ? 'line' : 'lines'}</summary><pre class="sc">${esc(e.output.text)}</pre></details>` : ''
   const r = receipt ? receiptHtml(receipt, name) : `<div class="rcpt small muted">Sent ${esc(shortWhen(e.at))}</div>`
-  return `<article class="msg you" data-k="${esc(entryKey(e))}"><div class="bub">${chip}${note}${out}</div>${r}</article>`
+  return `<article class="msg you" data-k="${esc(entryKey(e))}"><div class="bub">${chip}${note}${out}${shot}</div>${r}</article>`
 }
 
 /**
@@ -1235,7 +1238,8 @@ function replyBoxHtml(item, data, { queue = false, idle = false } = {}) {
     `<div class="chips" role="group" aria-label="Options">${chipHtml}</div>` +
     `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="${item && item.type === 'steps' && !queue ? 20000 : 4000}" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
     '<p class="rb-err small" role="alert" data-err hidden></p>' +
-    `<div class="rb-f">${item && item.type === 'steps' && !queue ? '<button class="btn quiet" type="button" data-paste-out hidden>Paste output</button>' : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
+    (item && item.type === 'steps' && !queue ? `<input type="hidden" name="image" value="" data-image><p class="rb-shot-on small" data-shot-on hidden><span>Screenshot attached</span><button class="btn quiet" type="button" data-shot-off>Remove</button></p>` : '') +
+    `<div class="rb-f">${item && item.type === 'steps' && !queue ? `<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image/png,image/jpeg,image/webp" data-shot-file data-attach="${esc((data.replyAction || 'reply').replace(/reply$/, 'attach'))}"></label><button class="btn quiet rb-paste" type="button" data-paste-out hidden>Paste output</button>` : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
     (queue ? '<button class="btn pri send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
     '</div></form>'
   )
@@ -1305,7 +1309,7 @@ function threadPane(turn, data = {}) {
     }
     const r = receiptOf(e, rctx)
     if (r.state !== 'replied' && r.state !== 'replying' && r.state !== 'picked-up') pending = { e, r }
-    parts.push(yourReplyHtml(e, r, name))
+    parts.push(yourReplyHtml(e, r, name, data.spec))
   }
   // STATUS LIVES IN THE RECEIPT (decision 11). The one panel is the stall,
   // for the newest reply nobody has picked up, after its two minutes.
@@ -1352,7 +1356,8 @@ const REPLY_SCRIPT = `<script>
       hidden.value = picked ? picked.value : ''
       var label = picked ? picked.textContent : ''
       send.textContent = label ? 'Send \u201c' + label + '\u201d' : (send.getAttribute('data-word') || 'Send')
-      send.disabled = !picked && !box.value.trim()
+      var hasShot = f.querySelector('[data-image]') && f.querySelector('[data-image]').value
+      send.disabled = !picked && !box.value.trim() && !hasShot
       box.placeholder = (picked && picked.getAttribute('data-ph')) || box.getAttribute('data-ph0')
     }
     chips.forEach(function (c) {
@@ -1369,6 +1374,44 @@ const REPLY_SCRIPT = `<script>
       paste.hidden = false
       paste.addEventListener('click', function () {
         navigator.clipboard.readText().then(function (t) { if (t) { box.value = (box.value ? box.value + '\\n' : '') + t; draw(); box.focus() } }).catch(function () {})
+      })
+    }
+    // A SCREENSHOT (phase 5): made smaller on the phone first, as a JPEG at
+    // most 1600px across, sent to the attach route, and its id carried with
+    // the reply. The server checks what it got by its bytes either way.
+    var shotBtn = f.querySelector('[data-shot]'), shotFile = f.querySelector('[data-shot-file]'), shotId = f.querySelector('[data-image]'), shotOn = f.querySelector('[data-shot-on]')
+    if (shotBtn && shotFile && window.fetch && window.FileReader) {
+      shotBtn.hidden = false
+      shotFile.addEventListener('change', function () {
+        var file = shotFile.files && shotFile.files[0]
+        if (!file) return
+        say('Attaching the screenshot…')
+        shrink(file).then(function (dataUrl) {
+          return fetch(shotFile.getAttribute('data-attach'), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: dataUrl }) })
+        }).then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t) }) })
+          .then(function (got) { shotId.value = got.id; shotOn.hidden = false; say(''); draw() })
+          .catch(function (x) { say('The screenshot was not attached: ' + (x && x.message ? x.message : 'it could not be sent')) })
+          .then(function () { shotFile.value = '' })
+      })
+      var off = f.querySelector('[data-shot-off]')
+      if (off) off.addEventListener('click', function () { shotId.value = ''; shotOn.hidden = true; draw() })
+    }
+    function shrink(file) {
+      return new Promise(function (ok, no) {
+        var rd = new FileReader()
+        rd.onerror = function () { no(new Error('the file could not be read')) }
+        rd.onload = function () {
+          var img = new Image()
+          img.onerror = function () { ok(rd.result) }
+          img.onload = function () {
+            var k = Math.min(1, 1600 / Math.max(img.width, img.height))
+            var c = document.createElement('canvas')
+            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+            try { c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85)) } catch (x) { ok(rd.result) }
+          }
+          img.src = rd.result
+        }
+        rd.readAsDataURL(file)
       })
     }
     var err = f.querySelector('[data-err]')
@@ -1390,7 +1433,7 @@ const REPLY_SCRIPT = `<script>
         .then(function (refused) {
           f.removeAttribute('data-sent')
           if (refused) say(refused)
-          else { box.value = ''; picked = null }
+          else { box.value = ''; picked = null; var im = f.querySelector('[data-image]'); if (im) im.value = ''; var on = f.querySelector('[data-shot-on]'); if (on) on.hidden = true }
           draw()
           try { document.dispatchEvent(new CustomEvent('live:refresh')) } catch (x) {}
         })

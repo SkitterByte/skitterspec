@@ -191,11 +191,12 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // project, and a POST only to a spec's own page, which is its verdict, or
   // to its answer route (feat-spec-page-questions), which is a question's, or
   // its step route (phase 5), which is a manual step's result or press, or
-  // its reply route (feat-hub-thread), which is the thread's reply box.
+  // its reply route (feat-hub-thread), which is the thread's reply box, or
+  // its attach route (phase 5), a screenshot sent with a reply.
   if (segments[1] === PROXY_ROUTE && segments.length >= 4) {
     const route = { kind: 'proxy', project: segments[2], path: segments.slice(3), query: rawQuery || '' }
     if (verb === 'GET' || verb === 'HEAD') return route
-    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && (route.path[1] === 'answer' || route.path[1] === 'step' || route.path[1] === 'reply')))) return route
+    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && (route.path[1] === 'answer' || route.path[1] === 'step' || route.path[1] === 'reply' || route.path[1] === 'attach')))) return route
     return { kind: 'method' }
   }
   // A Check's answer (phase 6): a POST, and only a POST. A GET here would be
@@ -626,7 +627,9 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       if (!forwardTo) return send(404, 'not found\n', 'text/plain; charset=utf-8')
       let body = null
       if (req.method === 'POST') {
-        body = await readLimited(req, MAX_FORWARD_BYTES)
+        // A screenshot is bigger than any other write; only its route gets the room.
+        const limit = route.path.length === 2 && route.path[1] === 'attach' ? require('../env/attach.js').MAX_ATTACH_BODY : MAX_FORWARD_BYTES
+        body = await readLimited(req, limit)
         if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       }
       try {
@@ -648,7 +651,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         }
         // A form answer is sent back to its page with a redirect, already
         // rewritten to the hub's address by the forwarder.
-        return send(out.status, out.body, out.type, out.location ? { Location: out.location } : {})
+        return send(out.status, out.body, out.type, { 'X-Content-Type-Options': 'nosniff', ...(out.location ? { Location: out.location } : {}) })
       } catch (error) {
         return send(502, `forward failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }

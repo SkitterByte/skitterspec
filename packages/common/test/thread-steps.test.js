@@ -240,3 +240,76 @@ test('served: Skip for now ticks nothing; a named outcome says which; Done on a 
     cleanup(dir)
   }
 })
+
+// ── screenshots (phase 5) ────────────────────────────────────────────────────
+
+const attach = require('../src/env/attach.js')
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 1)])
+
+test('an image is known by its bytes, not its name or declared type', () => {
+  assert.strictEqual(attach.sniffImage(PNG), 'png')
+  assert.strictEqual(attach.sniffImage(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16)])), 'jpg')
+  assert.strictEqual(attach.sniffImage(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(8)])), 'webp')
+  assert.strictEqual(attach.sniffImage(Buffer.from('<svg onload=alert(1)></svg>  ')), null, 'an SVG is a page, not an image')
+  assert.strictEqual(attach.sniffImage(Buffer.from('GIF89a......')), null)
+})
+
+test('served: a screenshot is stored under a name the server makes, served back as an image, and its path reaches the agent', async () => {
+  const { dir, wt, out } = scaffold()
+  const s = await serve(dir)
+  try {
+    postSteps(wt, out, 3)
+    const up = await fetch(s.base + 'feat-alpha/attach', json({ data: 'data:image/png;base64,' + PNG.toString('base64'), name: '../../evil.html' }))
+    assert.strictEqual(up.status, 200)
+    const { id } = await up.json()
+    assert.match(id, /^img-[0-9a-f]{16}\.png$/, 'the client name is never used')
+    assert.deepStrictEqual(fs.readdirSync(attach.attachmentsDir(out)), [id])
+    const back = await fetch(s.base + `feat-alpha/attach/${id}`)
+    assert.strictEqual(back.headers.get('content-type'), 'image/png')
+    assert.strictEqual(back.headers.get('x-content-type-options'), 'nosniff')
+    assert.ok(Buffer.from(await back.arrayBuffer()).equals(PNG))
+    assert.strictEqual((await fetch(s.base + 'feat-alpha/attach/..%2F..%2Fetc')).status, 404, 'only a minted name is read back')
+
+    const r = await fetch(s.base + 'feat-alpha/reply', json({ item: 'p2s3', chip: 'failed', note: 'the banner is cut off', image: id }))
+    assert.strictEqual(r.status, 200, await r.clone().text())
+    const e = steps.readSteps(out, 'feat-alpha').store.entries[0]
+    assert.strictEqual(e.kind, 'problem')
+    assert.ok(e.text.endsWith(`Screenshot: ${path.join(attach.attachmentsDir(out), id)}`), 'the absolute path is in what the agent reads')
+    assert.ok(path.isAbsolute(path.join(attach.attachmentsDir(out), id)))
+    const line = thread.readThread(out).entries.find((x) => x.kind === 'reply')
+    assert.strictEqual(line.image, id)
+    assert.match(await (await fetch(s.base + 'feat-alpha')).text(), new RegExp(`<img src="feat-alpha/attach/${id.replace('.', '\\.')}" alt="Screenshot you sent"`))
+    const missing = await fetch(s.base + 'feat-alpha/reply', json({ item: 'p2s3', chip: 'failed', image: 'img-0000000000000000.png' }))
+    assert.strictEqual(missing.status, 422)
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test('served: a non-image is refused 415, an oversized one 413, and neither is stored', async () => {
+  const { dir, out } = scaffold()
+  const s = await serve(dir)
+  try {
+    const html = await fetch(s.base + 'feat-alpha/attach', json({ data: Buffer.from('<html><script>alert(1)</script></html>').toString('base64') }))
+    assert.strictEqual(html.status, 415)
+    const big = Buffer.concat([PNG, Buffer.alloc(attach.MAX_IMAGE_BYTES)])
+    const over = await fetch(s.base + 'feat-alpha/attach', json({ data: big.toString('base64') }))
+    assert.strictEqual(over.status, 413)
+    assert.strictEqual(fs.existsSync(attach.attachmentsDir(out)), false, 'nothing refused was written')
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test('the box offers Screenshot on a phone and Paste output at a desk', () => {
+  const g = guideOf()
+  const t = { version: 1, spec: 'feat-x', turn: 4, by: 'SKS 1', posted: iso(-1000), message: 'm', items: [item(3)], reply: null }
+  const { foot } = page.threadPane(t, { guide: g, steps: { entries: [] }, questions: [], replyAction: 'feat-x/reply' })
+  assert.match(foot, /<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image\/png,image\/jpeg,image\/webp" data-shot-file data-attach="feat-x\/attach"><\/label>/)
+  assert.match(foot, /<input type="hidden" name="image" value="" data-image>/)
+  const css = page.turnCss()
+  assert.match(css, /\.rbox \.rb-shot:not\(\[hidden\]\) \{ display:none \}/, 'no Screenshot at a desk')
+  assert.match(css, /@media \(max-width: 760px\) \{\n  \.rbox \.rb-shot:not\(\[hidden\]\) \{ display:inline-flex;align-items:center \}\n  \.rbox \.rb-paste \{ display:none \}/)
+})

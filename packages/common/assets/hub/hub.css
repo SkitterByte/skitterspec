@@ -423,4 +423,14 @@ main.thread { padding-bottom:24px }
 .stepcard pre.sc, .msg.you .out pre.sc { white-space:pre-wrap;overflow-wrap:anywhere }
 .msg.you .out summary { color:inherit }
 .msg.you .out pre.sc { margin:6px 0 0;max-height:320px;overflow:auto;font-family:var(--mono);font-size:13px;line-height:18px }
+.msg.you .shot img { display:block;max-width:220px;max-height:220px;border-radius:8px;margin-top:6px;border:1px solid var(--line) }
+.rbox .rb-shot input { position:absolute;width:1px;height:1px;opacity:0 }
+.rbox .rb-shot-on { display:flex;align-items:center;gap:8px;padding:0 12px }
+.rbox .rb-shot-on[hidden] { display:none }
+/* Screenshot on a phone; Paste output at a desk (decision 6). */
+.rbox .rb-shot:not([hidden]) { display:none }
+@media (max-width: 760px) {
+  .rbox .rb-shot:not([hidden]) { display:inline-flex;align-items:center }
+  .rbox .rb-paste { display:none }
+}
 /* ── end Your turn ── */

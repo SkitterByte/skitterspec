@@ -236,6 +236,9 @@ test('the answer and step routes are forwarded, and nothing else two segments de
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/step`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'step'], query: '' })
   // feat-hub-thread: the thread's one reply box.
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/reply`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'reply'], query: '' })
+  // phase 5: a screenshot sent with a reply; reading one back is a GET, as any read is.
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/attach`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'attach'], query: '' })
+  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/attach/img-0123456789abcdef.png`, { token: HUB, method: 'POST' }), { kind: 'method' }, 'nothing is written to a stored image')
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/other`, { token: HUB, method: 'POST' }), { kind: 'method' })
   assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer/x`, { token: HUB, method: 'POST' }), { kind: 'method' })
 })

@@ -156,7 +156,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Receipts, the stall box and queued messages | ✅ | [02-receipts.md](02-receipts.md) |
 | 3 | The thread reads as a chat | ✅ | [03-chat-flow.md](03-chat-flow.md) |
 | 4 | Step cards that can fail, with pasted output | ✅ | [04-steps.md](04-steps.md) |
-| 5 | Screenshots as attachments | ⬜ | [05-screenshots.md](05-screenshots.md) |
+| 5 | Screenshots as attachments | ✅ | [05-screenshots.md](05-screenshots.md) |
 | 6 | The changes panel beside the thread | ⬜ | [06-changes-panel.md](06-changes-panel.md) |
 | 7 | Hub chrome, phone and removals | ⬜ | [07-hub-and-phone.md](07-hub-and-phone.md) |
 | 8 | The agent page through the same reply box | ⬜ | [08-agent-page.md](08-agent-page.md) |
@@ -196,3 +196,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   through the steps store and nothing is ticked. The Steps tab stays on a
   page with no turn posted, where it is still the only way to the steps.
   The header now stays pinned (operator, 2026-12-15).
+- 2026-12-15 — Phase 5: a screenshot is sent as base64 JSON to its own
+  `<spec>/attach` route (the hub forwards bodies as text) after the page
+  shrinks it to a JPEG at most 1600px across; the reply carries only its id.
+  Only a step's reply takes one for now. The relay forwards verdicts and
+  answers, not replies, so it has nothing to pass on.

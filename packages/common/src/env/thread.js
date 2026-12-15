@@ -83,6 +83,9 @@ function shapeEntry(entry) {
     // which is where its delivery mark is read.
     queued: Boolean(entry.queued),
     session: text(entry.session, 200),
+    // A screenshot sent with it (phase 5): the stored id, and only one of the
+    // shape attach.js names, so the page never links to a name a client chose.
+    image: typeof entry.image === 'string' && /^img-[0-9a-f]{16}\.(png|jpg|webp)$/.test(entry.image) ? entry.image : null,
     // Pasted output (phase 4): its size, the first of it, and the file that
     // holds it whole under `<spec>.attachments/`.
     output:
