@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "recordedAt": "2026-12-15T14:11:13.621Z",
+  "window": {
+    "since": "2026-12-01T00:00:00.000Z",
+    "until": "2026-12-15T14:11:12.684Z"
+  },
+  "sessions": 78,
+  "phases": 88,
+  "totals": {
+    "stops": 316,
+    "needed": 108,
+    "avoidable": 114,
+    "unclassed": 94
+  },
+  "avoidablePerPhase": 1.3,
+  "byRule": {
+    "open-decision": 105,
+    "review": 79,
+    "verdict-on-green": 114,
+    "permission": 4,
+    "steps": 11,
+    "red-test": 2,
+    "manual-step": 1
+  },
+  "surfaces": {
+    "offHub": 678,
+    "hubLinks": 9,
+    "doubleVerdict": 12,
+    "staleWaiting": 0,
+    "specs": {
+      "doubleVerdict": [
+        "chore-hub-hosted-agents-spike",
+        "feat-agent-feed",
+        "feat-agent-inbox",
+        "feat-agent-liveness",
+        "feat-hub-followups",
+        "feat-hub-hosted-agents",
+        "feat-hub-thread",
+        "feat-review-link-pairs",
+        "feat-run-evals",
+        "feat-run-self-checks",
+        "feat-steps-when-reachable",
+        "fix-hub-grant-test-clock"
+      ],
+      "staleWaiting": []
+    }
+  }
+}

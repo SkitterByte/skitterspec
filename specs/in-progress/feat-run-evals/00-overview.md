@@ -42,10 +42,10 @@ without a number from before.
 - Each review link handed out that is not a hub address counts as `off-hub`
   (proven by `eval-surfaces.test.js`, which includes the 7760 links from the
   2026-12-15 transcript, saved as a fixture with the text removed).
-- A pass that more than one page offers buttons for counts as
-  `double-verdict`, and a claimed pass whose page still says it is waiting
-  counts as `stale-waiting`. Both are proven by `eval-surfaces.test.js`,
-  through the engine's own renders.
+- A spec whose open review is offered buttons on both its thread and its
+  review page counts as `double-verdict`. A claimed pass the engine still
+  answers `waiting` for counts as `stale-waiting`. Both are proven by
+  `eval-surfaces.test.js`, through the engine's own stores and renders.
 - `skitterspec eval baseline` writes `specs/.core/eval-baseline.json` holding
   counts only, with no transcript text. `eval` then prints its delta against
   that file (proven by `eval-baseline.test.js`, plus a grep in the self-check
@@ -132,7 +132,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Read and class the stops in real sessions | ✅ | [01-score-real-sessions.md](01-score-real-sessions.md) |
-| 2 | Surface checks, scorecard and the committed baseline | ⬜ | [02-surfaces-and-baseline.md](02-surfaces-and-baseline.md) |
+| 2 | Surface checks, scorecard and the committed baseline | ✅ | [02-surfaces-and-baseline.md](02-surfaces-and-baseline.md) |
 | 3 | Scripted scenarios in the sandbox | ⬜ | [03-scripted-scenarios.md](03-scripted-scenarios.md) |
 
 ## Open questions
@@ -155,3 +155,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-15 — Phase 1: a spec's own page (`Commit & Start`) and a `⚠️` phase
   match no rule, so they count as `unclassed` (40 and 28 of them in the first
   read). Whether a spec review is needed is left to a later rule, not guessed.
+- 2026-12-15 — Phase 2: `stale-waiting` asks the engine's `passState`. The
+  2026-12-15 spinner (a review page stuck on "Sent — waiting for Claude to
+  pick it up" after Commit & Land) is the page's own script still asking:
+  the store answers `claimed` for that pass. So this check does not see it,
+  and the baseline reads 0. The fixture criterion was changed to a store
+  that is really stale.
+- 2026-12-15 — Phase 2: baseline recorded over 2026-12-01 → 15: 316 stops,
+  114 avoidable (1.30 per phase), 678 review-server links against 9 hub
+  links, 12 specs offering verdict buttons in two places.

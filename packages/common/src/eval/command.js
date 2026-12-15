@@ -18,8 +18,13 @@ const { defaultRoot } = require('../tada/transcripts.js')
 const { windowFor, parseWhen } = require('../tada/window.js')
 const { sessionsFor } = require('./transcript.js')
 const { classify } = require('./classify.js')
+const { surfaces } = require('./surfaces.js')
 
-const USAGE = 'Usage: skitterspec eval sessions [--since <when>] [--until <when>] [--json]\n'
+const USAGE =
+  'Usage: skitterspec eval sessions [--since <when>] [--until <when>] [--json]\n' +
+  '       skitterspec eval baseline [--since <when>] [--until <when>]\n'
+
+const BASELINE = path.join('specs', '.core', 'eval-baseline.json')
 
 function flag(argv, name) {
   const i = argv.indexOf(name)
@@ -33,6 +38,15 @@ function repoRootOf(cwd) {
       .toString()
       .trim()
     return path.basename(common) === '.git' ? path.dirname(common) : null
+  } catch {
+    return null
+  }
+}
+
+/** The checkout this cwd stands in: the baseline is written there. */
+function toplevelOf(cwd) {
+  try {
+    return execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
   } catch {
     return null
   }
@@ -110,12 +124,66 @@ function scoreStops(stops, { stepsFor = () => null } = {}) {
   return { totals, byRule, phases, stops: scored }
 }
 
+/**
+ * What a baseline keeps: counts, rule names and spec names, never message
+ * text or links, so it is safe to commit (decision 5). Pure.
+ */
+function baselineOf(r, recordedAt = new Date().toISOString()) {
+  return {
+    version: 1,
+    recordedAt,
+    window: { since: r.window.since, until: r.window.until },
+    sessions: r.sessions,
+    phases: r.phases,
+    totals: r.totals,
+    avoidablePerPhase: r.phases ? Number((r.totals.avoidable / r.phases).toFixed(2)) : null,
+    byRule: r.byRule,
+    surfaces: r.surfaces,
+  }
+}
+
+/** This run minus the baseline, for every count both carry. Pure. */
+function deltaOf(r, base) {
+  if (!base || typeof base !== 'object') return null
+  const now = baselineOf(r, null)
+  const pick = (o) => ({
+    stops: o.totals && o.totals.stops,
+    avoidable: o.totals && o.totals.avoidable,
+    needed: o.totals && o.totals.needed,
+    unclassed: o.totals && o.totals.unclassed,
+    avoidablePerPhase: o.avoidablePerPhase,
+    offHub: o.surfaces && o.surfaces.offHub,
+    doubleVerdict: o.surfaces && o.surfaces.doubleVerdict,
+    staleWaiting: o.surfaces && o.surfaces.staleWaiting,
+  })
+  const a = pick(now)
+  const b = pick(base)
+  const out = {}
+  for (const k of Object.keys(a)) {
+    if (typeof a[k] === 'number' && typeof b[k] === 'number') out[k] = Number((a[k] - b[k]).toFixed(2))
+  }
+  return { since: base.recordedAt || null, ...out }
+}
+
+function signed(n) {
+  return n > 0 ? `+${n}` : String(n)
+}
+
 function formatScore(r) {
   const t = r.totals
   const lines = [`eval sessions: ${r.window.label} · ${r.sessions} session(s)`]
   if (r.unreadable.length) lines.push(`  cannot tell: ${r.unreadable.length} transcript(s) had no readable entry`)
   lines.push(`  stops:     ${t.stops} — ${t.avoidable} avoidable · ${t.needed} needed · ${t.unclassed} unclassed`)
   if (r.phases) lines.push(`  phases:    ${r.phases} seen · ${(t.avoidable / r.phases).toFixed(2)} avoidable stops per phase`)
+  if (r.surfaces) {
+    const f = r.surfaces
+    lines.push(`  surfaces:  ${f.offHub} off-hub link(s) · ${f.hubLinks} hub link(s) · ${f.doubleVerdict} double-verdict · ${f.staleWaiting} stale-waiting`)
+  }
+  if (r.delta) {
+    const d = r.delta
+    const parts = ['avoidable', 'avoidablePerPhase', 'needed', 'unclassed', 'offHub', 'doubleVerdict', 'staleWaiting'].filter((k) => k in d).map((k) => `${k} ${signed(d[k])}`)
+    lines.push(`  vs baseline (${(d.since || '?').slice(0, 10)}): ${parts.join(' · ')}`)
+  }
   const rules = Object.entries(r.byRule).sort((a, b) => b[1] - a[1])
   if (rules.length) lines.push(`  by rule:   ${rules.map(([k, v]) => `${k} ${v}`).join(' · ')}`)
   for (const s of r.stops) {
@@ -126,7 +194,7 @@ function formatScore(r) {
 
 async function evalCommand(argv, { cwd = process.cwd(), root = defaultRoot(), out = process.stdout, err = process.stderr } = {}) {
   const [sub, ...rest] = argv
-  if (sub !== 'sessions') {
+  if (sub !== 'sessions' && sub !== 'baseline') {
     out.write(USAGE)
     return sub ? 1 : 0
   }
@@ -152,9 +220,25 @@ async function evalCommand(argv, { cwd = process.cwd(), root = defaultRoot(), ou
     sessions: read.sessions,
     unreadable: read.unreadable,
     ...score,
+    surfaces: surfaces(read.stops, { reviewsDir: path.join(repo, '.spec-env', 'reviews') }),
   }
+  const here = toplevelOf(cwd) || repo
+  const file = path.join(here, BASELINE)
+  if (sub === 'baseline') {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, JSON.stringify(baselineOf(report), null, 2) + '\n')
+    out.write(`eval baseline: wrote ${path.relative(here, file)} — ${report.totals.stops} stops, ${report.totals.avoidable} avoidable, ${report.surfaces.offHub} off-hub\n`)
+    return 0
+  }
+  let base = null
+  try {
+    base = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    base = null // no baseline yet, or one that cannot be read: no delta, no error
+  }
+  report.delta = deltaOf(report, base)
   out.write(rest.includes('--json') ? JSON.stringify(report, null, 2) + '\n' : formatScore(report))
   return 0
 }
 
-module.exports = { evalCommand, scoreStops, formatScore, worktreeRootOf, USAGE }
+module.exports = { evalCommand, scoreStops, formatScore, baselineOf, deltaOf, worktreeRootOf, USAGE, BASELINE }

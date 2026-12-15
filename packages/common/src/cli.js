@@ -666,7 +666,12 @@ Usage:
                               unclassed by a named rule. --since <when> (today
                               by default), --until <when>, --json. Reads this
                               project's transcripts only; prints no message
-                              text. Read-only; exits 0.
+                              text. Also counts off-hub links, double-verdict
+                              pages and stale-waiting passes, and the change
+                              against specs/.core/eval-baseline.json.
+                              Read-only; exits 0.
+  skitterspec eval baseline   Writes that score to specs/.core/eval-baseline.json
+                              (counts only), to commit as the before.
   skitterspec tada            What you did in Claude Code: the window's sessions,
                               commits and spec moves across every project,
                               folded into each repo and grouped by spec.
