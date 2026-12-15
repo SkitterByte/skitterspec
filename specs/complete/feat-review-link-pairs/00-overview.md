@@ -108,3 +108,4 @@ None.
   since the one in place predates the `?pair=` route.
 - 2026-12-14 — The README and `env.config.json.example` list the new key
   too: the suite requires every `review.*` key in both.
+- 2026-12-15 — Completed; both phases done, tests green (6281 passed, 2 skipped).
