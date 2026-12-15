@@ -170,3 +170,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-15 — Phase 2 manual check: a turn posted with no items (the
   agent replying) dropped the page back to the old tabs, hiding the
   thread. A turn that was read now always opens the thread.
+- 2026-12-15 — Rebased onto feat-review-link-pairs: a link grant now
+  admits the thread's reply too, as it does an answer, verdict or step.
