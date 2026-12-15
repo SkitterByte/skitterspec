@@ -80,6 +80,37 @@ test('allocate stays silent about a carried title it does not hold: a fresh numb
   }
 })
 
+// bug-agent-name-shared: two tabs both called `SKS 1`. A session waiting
+// three days in `agent wait` lost its number to the age rule while its tab
+// still showed it; a new tab took `SKS 1`, and the first tab's next prompt
+// took it back by its title, so both tabs read `SKS 1`.
+const running = (beat) => (beat && beat.pid ? 'yes' : 'unknown')
+
+test('allocate: a session idle for days whose process still runs keeps its number', () => {
+  const old = ago(3 * RELEASE_MS)
+  const sessions = { a: { code: 'SKS', number: 1, at: old } }
+  const beats = { a: { state: 'waiting', at: old, pid: 100 } }
+  const out = allocate(sessions, { code: 'SKS', sessionId: 'b', now: NOW, beats, alive: running })
+  assert.strictEqual(out.entry.number, 2)
+  assert.strictEqual(out.sessions.a.number, 1)
+})
+
+test('allocate: a tab titled with a number another running tab holds does not take it', () => {
+  const sessions = { a: { code: 'SKS', number: 1, at: ago(1000) } }
+  const beats = { a: { state: 'working', at: ago(1000), pid: 100 }, b: { state: 'working', at: ago(10), pid: 200 } }
+  const out = allocate(sessions, { code: 'SKS', sessionId: 'b', current: 'SKS 1', now: NOW, beats, alive: running })
+  assert.strictEqual(out.entry.number, 2)
+  assert.strictEqual(out.sessions.a.number, 1)
+})
+
+test('allocate stays silent on a /clear in the same process: the new id still takes the name over', () => {
+  const sessions = { old: { code: 'SKS', number: 2, at: ago(1000) } }
+  const beats = { old: { state: 'waiting', at: ago(1000), pid: 100 }, new: { state: 'working', at: ago(10), pid: 100 } }
+  const out = allocate(sessions, { code: 'SKS', sessionId: 'new', current: 'SKS 2', now: NOW, beats, alive: running })
+  assert.strictEqual(out.entry.number, 2)
+  assert.strictEqual(out.sessions.old, undefined)
+})
+
 test('numberIn and isLive: only the exact shape, and an undated entry is live', () => {
   assert.strictEqual(numberIn('SKS 12', 'SKS'), 12)
   assert.strictEqual(numberIn('SKS 0', 'SKS'), null)

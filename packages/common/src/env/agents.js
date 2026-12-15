@@ -83,16 +83,23 @@ function isEntry(e) {
 }
 
 /**
- * Does this entry still hold its number? Pure. Ended, or not seen for a day,
- * it does not. An entry with no readable time holds it: an absence of a date
- * is not evidence the session is gone.
+ * Does this entry still hold its number? Pure over `alive`. Ended, or not seen
+ * for a day, it does not. An entry with no readable time holds it: an absence
+ * of a date is not evidence the session is gone.
+ *
+ * A PROCESS PROVEN RUNNING HOLDS IT however long it has been idle
+ * (bug-agent-name-shared): a session waiting days in `agent wait` prompts
+ * nothing and beats nothing, but its tab still shows its name. The day rule
+ * is for when that cannot be told. `alive(beat)` answers `yes`, `no` or
+ * `unknown`, as the binding module's `liveness` does.
  */
-function isLive(entry, now, beat = null) {
+function isLive(entry, now, beat = null, alive = null) {
   if (!isEntry(entry) || entry.ended) return false
   // The heartbeat (phase 2) is the fresher word: `ended` gives the number
   // back at once, and its time keeps a session that prompts rarely but
   // stops and waits often alive.
   if (beat && beat.state === 'ended') return false
+  if (beat && alive && alive(beat) === 'yes') return true
   const times = [Date.parse(entry.at), beat ? Date.parse(beat.at) : NaN].filter(Number.isFinite)
   return !times.length || now.getTime() - Math.max(...times) < RELEASE_MS
 }
@@ -125,10 +132,10 @@ function agentTitle(code, number) {
  * The lowest number no live session other than `sessionId` holds for `code`.
  * Pure.
  */
-function lowestFree(sessions, code, sessionId, now, beats = {}) {
+function lowestFree(sessions, code, sessionId, now, beats = {}, alive = null) {
   const held = new Set()
   for (const [id, e] of Object.entries(sessions || {})) {
-    if (id !== sessionId && isLive(e, now, beats[id]) && e.code === code) held.add(e.number)
+    if (id !== sessionId && isLive(e, now, beats[id], alive) && e.code === code) held.add(e.number)
   }
   let n = 1
   while (held.has(n)) n++
@@ -160,12 +167,12 @@ function numberIn(title, code) {
  *
  * Entries that hold nothing any more are dropped from the record.
  */
-function allocate(sessions, { code, sessionId, current = null, now = new Date(), beats = {} }) {
+function allocate(sessions, { code, sessionId, current = null, now = new Date(), beats = {}, alive = null }) {
   const at = now.toISOString()
   const out = {}
   // This session's own entry stays whatever its beat says: it is asking, so
   // it is alive (a resumed session whose last beat was `ended`).
-  for (const [id, e] of Object.entries(sessions || {})) if (isLive(e, now, id === sessionId ? null : beats[id])) out[id] = e
+  for (const [id, e] of Object.entries(sessions || {})) if (isLive(e, now, id === sessionId ? null : beats[id], alive)) out[id] = e
   const own = out[sessionId]
   if (own) {
     const entry = { ...own, at }
@@ -174,13 +181,20 @@ function allocate(sessions, { code, sessionId, current = null, now = new Date(),
   const carried = numberIn(current, code)
   if (carried !== null) {
     const from = Object.keys(out).find((id) => out[id].code === code && out[id].number === carried)
-    if (from) {
+    // A title is not a claim on a number another running tab holds
+    // (bug-agent-name-shared): taking it leaves both tabs showing it. A
+    // `/clear` is the same process under a new id, so it still carries.
+    const holder = from ? beats[from] : null
+    const mine = beats[sessionId]
+    const sameProcess = Boolean(holder && mine && Number.isInteger(holder.pid) && holder.pid === mine.pid)
+    const running = Boolean(holder && alive && alive(holder) === 'yes')
+    if (from && (sameProcess || !running)) {
       const entry = { ...out[from], at }
       delete out[from]
       return { sessions: { ...out, [sessionId]: entry }, entry }
     }
   }
-  const entry = { code, number: lowestFree(out, code, sessionId, now, beats), at }
+  const entry = { code, number: lowestFree(out, code, sessionId, now, beats, alive), at }
   return { sessions: { ...out, [sessionId]: entry }, entry }
 }
 
@@ -239,7 +253,7 @@ function withLock(stateDir, fn, { fsImpl = fs, waitMs = LOCK_WAIT_MS } = {}) {
  *
  * ctx: { stateDir, code, sessionId, current, now }
  */
-function agentName({ stateDir, code, sessionId, current = null, now = new Date(), fsImpl = fs, waitMs } = {}) {
+function agentName({ stateDir, code, sessionId, current = null, now = new Date(), fsImpl = fs, waitMs, alive = (beat) => require('./binding.js').liveness(beat) } = {}) {
   if (typeof stateDir !== 'string' || !stateDir) return null
   if (typeof code !== 'string' || !code.trim()) return null
   if (typeof sessionId !== 'string' || !sessionId.trim()) return null
@@ -249,8 +263,10 @@ function agentName({ stateDir, code, sessionId, current = null, now = new Date()
       () => {
         const read = readAgents(stateDir, { fsImpl })
         if (!read.ok) return null
-        const beats = readBeats(stateDir, Object.keys(read.sessions), { fsImpl })
-        const decided = allocate(read.sessions, { code: code.trim(), sessionId, current, now, beats })
+        // This session's own beat too: its process tells a /clear from a tab
+        // in another process.
+        const beats = readBeats(stateDir, [...new Set([...Object.keys(read.sessions), sessionId])], { fsImpl })
+        const decided = allocate(read.sessions, { code: code.trim(), sessionId, current, now, beats, alive })
         writeAgents(stateDir, decided.sessions, { fsImpl })
         return agentTitle(decided.entry.code, decided.entry.number)
       },
