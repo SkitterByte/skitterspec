@@ -10,7 +10,7 @@ github_url: "https://github.com/SkitterByte/skitterspec/issues/619"
 > **Author:** Reuben Greaves
 > **Raised:** 2026-12-15
 > **Area:** packages/common/src/env/serve.js, packages/common/assets/review/page.html
-> **Docs:** review
+> **Docs:** review, reference
 
 ## Symptom
 
@@ -69,3 +69,5 @@ actual:   [ '524308', undefined ]
 - 2026-12-15 — Bug reproduced; failing test added (red).
 - 2026-12-15 — Fixed: a press from a page older than the claimed verdict
   mints no pass and the page says so; test green.
+- 2026-12-15 — Completed; fix done, tests green. reference.html re-read
+  against the serve.js change and re-stamped.
