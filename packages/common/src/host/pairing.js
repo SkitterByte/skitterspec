@@ -119,7 +119,7 @@ const COOKIE = 'ss_drive'
 // tailnet door, feat-hub-address decision 10), never as loopback.
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 const isLoopback = (address) => LOOPBACK.has(String(address || ''))
-const NOT_PAIRED = 'This browser is not paired, so it cannot send answers or verdicts. Open the review link the session sent you in this browser: it pairs it for that review. Or, at the machine, run `skitterspec host pair` and open the link it prints here. Then send again.'
+const NOT_PAIRED = 'This browser is not paired, so it cannot send answers or verdicts. Open the review link the session sent you in this browser, or open the spec from the hub: either pairs it for that review. Or, at the machine, run `skitterspec host pair` and open the link it prints here. Then send again.'
 
 /**
  * Whether a write may go ahead: `{ ok: true, via }` from loopback or a paired

@@ -83,7 +83,7 @@ the grant that landed instead of a second mechanism.
 | # | Phase | Status |
 |---|-------|--------|
 | 1 | [The hub honours the grant](01-honour.md) | ✅ |
-| 2 | [Hub links carry the code](02-links.md) | 🔄 |
+| 2 | [Hub links carry the code](02-links.md) | ✅ |
 
 ## Impact
 
@@ -105,3 +105,8 @@ None.
 - 2026-12-15 — Phase 1 built. The thread's `reply` route is not on `main`
   yet (it is `feat-hub-thread`'s). It is a proxied POST, so the same gate
   covers it when it lands; nothing here names it.
+- 2026-12-15 — Phase 2 built. The code goes on a page only when the request
+  could not write: this machine and a paired device get plain links and
+  nothing is minted for them. What the relay sends never carries one.
+- 2026-12-15 — Auto run built both phases and ended on pause, with phase
+  2's three phone steps left for the operator.

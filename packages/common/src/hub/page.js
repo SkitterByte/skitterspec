@@ -37,6 +37,7 @@
  */
 
 const { stepsPanelHtml } = require('../env/manual.js')
+const { withCode } = require('../env/grant.js')
 const { blockedText } = require('../tada/todo.js')
 const { addDays, nextMonday, localDate } = require('./state.js')
 const { liveScript } = require('../live.js')
@@ -420,7 +421,12 @@ function checkHtml(r, now) {
 /** The page's own address inside the hub, for a spec with a served page. */
 // A spec with a posted turn opens at its current item, so every way into the
 // item (a card, the arrows, a `?row=` link from elsewhere) lands there.
-const pageSrc = (r) => `./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}${r.turn ? '?tab=turn' : ''}`
+// A LINK TO A SPEC'S PAGE CARRIES ITS PAIRING CODE where the row has one
+// (feat-hub-link-pairs): `r.pair` is set only on a page drawn for a device
+// that could not otherwise write, so the browser that follows the link can
+// answer that spec. A row with none gets the plain address.
+const withPair = (href, r) => (r && r.pair ? withCode(href, r.pair) : href)
+const pageSrc = (r) => withPair(`./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}${r.turn ? '?tab=turn' : ''}`, r)
 
 /**
  * The previous and next Needs you items, in list order, as links: moving
@@ -611,7 +617,7 @@ function questionsHtml(r) {
   // and is answered on the relay while its page is served at the machine.
   const atHome = r.relayed && r.localServed
   const onPage = r.url
-    ? `<a class="b" href="${esc(r.url)}?tab=questions" target="_top">Answer on its page</a>`
+    ? `<a class="b" href="${esc(withPair(`${r.url}?tab=questions`, r))}" target="_top">Answer on its page</a>`
     : atHome
       ? '<p class="mu">Answer it on its page, at the machine.</p>'
       : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
@@ -654,7 +660,7 @@ function answerHtml(r, q) {
     `<textarea class="ta" id="${esc(field)}" name="text" rows="2"></textarea>` +
     (q.free ? `<div><button class="b p" type="submit" name="option" value="">Send${options.length ? ' your own words' : ''}</button></div>` : '') +
     '</div>'
-  const narrow = q.free && r.url ? `<p class="only-narrow"><a class="b" href="${esc(r.url)}?tab=questions" target="_top">${options.length ? 'Answer in your own words on its page' : 'Answer on its page'}</a></p>` : ''
+  const narrow = q.free && r.url ? `<p class="only-narrow"><a class="b" href="${esc(withPair(`${r.url}?tab=questions`, r))}" target="_top">${options.length ? 'Answer in your own words on its page' : 'Answer on its page'}</a></p>` : ''
   const form = `<form method="post" action="${esc(forwardAction(r))}" class="stack g8" data-one-tap>${hidden}${options.length ? `<div class="stack g8">${buttons}</div>` : ''}${typed}</form>`
   // A free-text question with no options is only a form on a wide screen.
   return options.length ? `${form}${narrow}` : `<div class="only-wide">${form}</div>${narrow}`
@@ -721,7 +727,7 @@ const NEXT_JS = `(function () {
 function stepsLinkHtml(r) {
   const n = r.manual && Array.isArray(r.manual.steps) ? r.manual.steps.length : 0
   if (!n || !r.url) return ''
-  return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(r.url)}?tab=steps" target="_top">Work them on its page</a></section>`
+  return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(withPair(`${r.url}?tab=steps`, r))}" target="_top">Work them on its page</a></section>`
 }
 
 function nowPlace(model, { row = null, flow = false, readLine = '', now = new Date(), started = false } = {}) {

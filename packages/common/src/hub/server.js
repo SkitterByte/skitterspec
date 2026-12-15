@@ -63,7 +63,7 @@ const COOKIE_NAME = 'hub'
 const COOKIE_MAX_AGE = 400 * 24 * 60 * 60
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
-const { grantCookie, PARAM: GRANT_PARAM } = require('../env/grant.js')
+const { grantCookie, withCode, PARAM: GRANT_PARAM } = require('../env/grant.js')
 
 /**
  * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
@@ -446,6 +446,10 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // and no cookie: the page still opens to read, and the route says nothing
     // about which specs have a grant.
     const grants = grant || (render && render.grant) || null
+    // A page drawn for a device that could not write gets each spec's code on
+    // its links (phase 2). This machine and a paired device need none, so
+    // none is minted for them.
+    const needsGrant = () => !pairing.writeAllowed({ address: whoFrom(req), cookie: req.headers.cookie }, pairsDir).ok
     if (req.method === 'GET' && route.kind === 'proxy' && route.path.length === 1) {
       const query = new URLSearchParams(route.query || '')
       if (query.has(GRANT_PARAM)) {
@@ -657,7 +661,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       try {
         // Read here, not in the route: it changes what is drawn, never which page.
         const sentMessage = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('message') === 'queued'
-        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, paired: Boolean(device()), sentMessage }))
+        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, paired: Boolean(device()), sentMessage, grantLinks: needsGrant() }))
       } catch (error) {
         return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -686,6 +690,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         token,
         justPaired: q.get('paired') === '1' && Boolean(known),
         started: q.get('started') === '1',
+        grantLinks: needsGrant(),
       })
     if (route.kind === 'fragment') {
       try {
@@ -940,11 +945,21 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     }
     return model
   }
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false } = {}) => {
+  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false, grantLinks = false } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
     const model = await modelFor({ host, paired, token, read: b })
+    // EACH SPEC'S PAIRING CODE, ON THIS REQUEST'S OWN ROWS ONLY
+    // (feat-hub-link-pairs). The rows are built per request, so a code never
+    // reaches a page drawn for anyone else, and `render.model` (what the
+    // relay sends) never asks for them. A project that turned it off, or
+    // whose store cannot be written, leaves the plain link.
+    if (grantLinks && render.grant) {
+      for (const r of Object.values(model.groups || {}).flat()) {
+        if (r && r.repo && (r.served || r.url)) r.pair = await render.grant.codeFor(r.project, r.spec)
+      }
+    }
     if (view === 'project' && project) {
       const p = model.projects.find((x) => x.name === project)
       const repo = p && p.rows.map((r) => r.repo).find(Boolean)
@@ -1002,7 +1017,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   // The review link's grant, honoured on the hub's own door (feat-hub-link-pairs).
   render.grant = require('./grant.js').createHubGrant({ repoOf })
   render.drive = require('../host/drive.js').createDriver({ repoOf })
-  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir })
+  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir , grant: render.grant })
   // A verdict pressed on a row: checked against the board's row, sent through
   // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
   // a receipt, not state: the project's pending store is the record, and a
@@ -1078,7 +1093,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
  * The receipt is held IN MEMORY for a few minutes: the project's store is the
  * record, and a restart forgets only the line that said so.
  */
-function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null }) {
+function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null, grant = null }) {
   const ap = require('./agentpage.js')
   const needsOf = readNeeds || ap.createNeedsReader({ exec })
   const sendNeed = ap.createNeedSender({ repoOf, serverFor: reviewServerFor, forward })
@@ -1093,7 +1108,7 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
     return model
   }
-  const page = async ({ project, name, host = '127.0.0.1', sent = false, paired = false, sentMessage = false }) => {
+  const page = async ({ project, name, host = '127.0.0.1', sent = false, paired = false, sentMessage = false, grantLinks = false }) => {
     const model = await modelFor(host)
     const agent = ap.findAgent(model, project, name)
     const row = agent && agent.row
@@ -1102,7 +1117,11 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       needs = row && row.repo ? await needsOf({ repo: row.repo, spec: agent.spec }) : { ok: false, why: `${agent.spec} is not on the board, so its project cannot be asked` }
     }
     const base = '../../'
-    const specHref = agent && agent.spec ? `${base}p/${encodeURIComponent(project)}/${encodeURIComponent(agent.spec)}` : null
+    const specPlain = agent && agent.spec ? `${base}p/${encodeURIComponent(project)}/${encodeURIComponent(agent.spec)}` : null
+    // The spec's pairing code on its links, for a device that could not
+    // otherwise write (feat-hub-link-pairs).
+    const pairCode = specPlain && grantLinks && grant ? await grant.codeFor(project, agent.spec) : null
+    const specHref = specPlain ? withCode(specPlain, pairCode) : null
     const key = `${project}/${name}`
     const r = receipts.get(key)
     const receipt = sent && r && Date.now() - r.atMs < RECEIPT_MS ? r : null
@@ -1114,7 +1133,7 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       needs,
       phase: ap.phaseOf(row, needs),
       specHref,
-      diffHref: specHref ? `${specHref}?tab=review` : null,
+      diffHref: specPlain ? withCode(`${specPlain}?tab=review`, pairCode) : null,
       action: `./${encodeURIComponent(name)}`,
       receipt,
       passId: `hub-${require('node:crypto').randomBytes(8).toString('hex')}`,
