@@ -11193,7 +11193,19 @@ async function run(argv) {
       const { config } = loadEnvConfig(at)
       return config && config.session && config.session.title === 'agent' ? agentForTitle(at, config, { session }) : null
     }
-    process.exitCode = await require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir(), nameFor })
+    // The spec of the worktree this was run from, for a wait no binding names
+    // (bug-agent-wait-docs-page). Read only when asked, and a cannot-tell is
+    // no spec, never a guess.
+    const hereSpec = () => {
+      try {
+        const { config } = loadEnvConfig(project)
+        const r = provisionedSpecChoice(project, config, process.cwd(), { lastLive: false })
+        return r && r.via === 'here' ? r.folder : null
+      } catch {
+        return null
+      }
+    }
+    process.exitCode = await require('./agentcmd.js').agentCommand(rest, { project, stateDir: hubStateDir(), nameFor, hereSpec })
     return
   }
 

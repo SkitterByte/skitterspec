@@ -280,3 +280,42 @@ test('hooks: the inbox script is registered on Stop too, only in agent mode', ()
   assert.strictEqual(h.script, '.claude/hooks/agent-inbox.cjs')
   assert.ok(!hooksFor({}).some((x) => x.key === 'agent-inbox-Stop'))
 })
+
+// bug-agent-wait-docs-page: `/spec` and `/spec-bug` write in a spec's own
+// worktree and wait on its page, but never bind the session. The wait then
+// watched no spec, and a verdict pressed on that page woke nothing.
+test('wait: unbound, standing in a spec\'s worktree, a verdict for that spec wakes it', async () => {
+  const { dir: hub, cleanup } = scratch()
+  const { dir: project, cleanup: done } = scratch()
+  try {
+    verdictAt(project, at(5), '424242')
+    let text = ''
+    const out = (s) => (text += s)
+    const say = (_o, t) => out(t)
+    const code = await agentWaitCommand({ flags: { since: SINCE, timeout: '1' }, session: SESSION, stateDir: hub, project, out, say, hereSpec: SPEC, waitImpl: (o) => fastWait(o) })
+    assert.strictEqual(code, 0, text)
+    assert.match(text, /a review verdict for feat-x arrived/)
+    assert.match(text, /pick it up: skitterspec spec-env review feat-x --claim-since/)
+  } finally {
+    cleanup()
+    done()
+  }
+})
+
+test('wait: stays silent: a binding beats the worktree, and with neither only a message wakes it', async () => {
+  const { dir: hub, cleanup } = scratch()
+  const { dir: project, cleanup: done } = scratch()
+  try {
+    verdictAt(project, at(5), '424242')
+    require('../src/env/binding.js').bind(hub, { session: SESSION, project, spec: 'feat-other', alive: () => false })
+    let text = ''
+    const out = (s) => (text += s)
+    const say = (_o, t) => out(t)
+    const r = await agentWaitCommand({ flags: { since: SINCE, timeout: '0.05' }, session: SESSION, stateDir: hub, project, out, say, hereSpec: SPEC, waitImpl: (o) => aw.agentWait({ ...o, pollMs: 1, timeoutMs: 30 }) })
+    assert.doesNotMatch(text, /verdict for feat-x arrived/, 'the bound spec is the one watched')
+    assert.notStrictEqual(r, 0)
+  } finally {
+    cleanup()
+    done()
+  }
+})

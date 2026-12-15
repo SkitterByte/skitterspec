@@ -59,7 +59,7 @@ function parse(args) {
  * Run the command. Returns the exit code. Everything outside is injected:
  * `project` (the primary checkout), `stateDir` (the hub's), `env` and `out`.
  */
-function agentCommand(args, { project, stateDir, env = process.env, out = (s) => process.stdout.write(s), now = new Date(), alive, startOf, nameFor = () => null, proof = null } = {}) {
+function agentCommand(args, { project, stateDir, env = process.env, out = (s) => process.stdout.write(s), now = new Date(), alive, startOf, nameFor = () => null, proof = null, hereSpec = () => null } = {}) {
   const { positional, flags } = parse(args)
   const action = positional[0]
   const session = flags.session || env.CLAUDE_CODE_SESSION_ID || null
@@ -144,7 +144,7 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
     return 0
   }
 
-  if (action === 'wait') return agentWaitCommand({ flags, session, stateDir, project, out, say, alive })
+  if (action === 'wait') return agentWaitCommand({ flags, session, stateDir, project, out, say, alive, hereSpec: flags.spec ? null : hereSpec() })
 
   if (action === 'status') {
     const b = session ? readBinding(stateDir, session) : null
@@ -161,7 +161,7 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
  * `agent wait`. Async: resolves to the exit code. 0 when something arrived,
  * 1 for a refusal, a bad window or a timeout.
  */
-async function agentWaitCommand({ flags, session, stateDir, project, out, say, alive, waitImpl = null }) {
+async function agentWaitCommand({ flags, session, stateDir, project, out, say, alive, waitImpl = null, hereSpec = null }) {
   const { agentWait, claimCommand } = require('./agentwait.js')
   if (!session) {
     say({ state: 'no-session' }, 'agent wait: no session id here, so there is nothing to wake.\n')
@@ -180,15 +180,22 @@ async function agentWaitCommand({ flags, session, stateDir, project, out, say, a
   // session bound itself to. None is fine: then only a message wakes it.
   // A NAMED spec is fixed for the whole wait. A bound one is re-read on every
   // poll, so the wait follows the session when it moves to another spec.
+  // UNBOUND, IT IS THE WORKTREE'S SPEC (bug-agent-wait-docs-page). `/spec`
+  // and `/spec-bug` work in a spec's own worktree and wait on its page, but
+  // never bind; the spec of the worktree the wait was run from is the one a
+  // verdict on that page is for, as every bare command resolves it. A binding
+  // still wins. WHAT WOULD FOOL THIS: a wait started from the primary
+  // checkout, unbound, names no worktree, and then only a message wakes it,
+  // as before.
   const readBinding = () => require('./env/binding.js').readBinding(stateDir, session)
   const bound = readBinding()
-  let spec = flags.spec || (bound && bound.spec) || null
+  let spec = flags.spec || (bound && bound.spec) || hereSpec || null
   const where = flags.spec ? project : (bound && bound.project) || project
   const target = flags.spec
     ? null
     : () => {
         const b = readBinding()
-        return b ? { spec: b.spec, project: b.project || project } : { spec: null, project: null }
+        return b ? { spec: b.spec, project: b.project || project } : hereSpec ? { spec: hereSpec, project } : { spec: null, project: null }
       }
   if (!flags.json) out(`agent wait: waiting for a message${spec ? `, a verdict or an answer for ${spec}` : ''} since ${flags.since}\n`)
   const run = waitImpl || agentWait
