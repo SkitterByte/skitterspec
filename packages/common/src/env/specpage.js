@@ -577,7 +577,11 @@ const COPY_SCRIPT = `<script>
 
 function reportTable(entry) {
   const rows = entry.rows
-    .map((r) => `<tr><th scope="row">${esc(r.field)}</th><td>${inline(r.value)}${(r.more || []).map((m) => `<br>${inline(m)}`).join('')}</td></tr>`)
+    .map((r) => {
+      // The Changes row opens the changes beside the thread (phase 6).
+      const v = /^changes$/i.test(String(r.field)) ? `<a href="?tab=review" data-changes-open>${inline(r.value)}</a>` : inline(r.value)
+      return `<tr><th scope="row">${esc(r.field)}</th><td>${v}${(r.more || []).map((m) => `<br>${inline(m)}`).join('')}</td></tr>`
+    })
     .join('')
   return `<table class="rep"><tbody>${rows}</tbody></table>`
 }
@@ -1239,10 +1243,21 @@ function replyBoxHtml(item, data, { queue = false, idle = false } = {}) {
     `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="${item && item.type === 'steps' && !queue ? 20000 : 4000}" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
     '<p class="rb-err small" role="alert" data-err hidden></p>' +
     (item && item.type === 'steps' && !queue ? `<input type="hidden" name="image" value="" data-image><p class="rb-shot-on small" data-shot-on hidden><span>Screenshot attached</span><button class="btn quiet" type="button" data-shot-off>Remove</button></p>` : '') +
-    `<div class="rb-f">${item && item.type === 'steps' && !queue ? `<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image/png,image/jpeg,image/webp" data-shot-file data-attach="${esc((data.replyAction || 'reply').replace(/reply$/, 'attach'))}"></label><button class="btn quiet rb-paste" type="button" data-paste-out hidden>Paste output</button>` : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
+    `<div class="rb-f">${changesButtonHtml(data.changes)}${item && item.type === 'steps' && !queue ? `<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image/png,image/jpeg,image/webp" data-shot-file data-attach="${esc((data.replyAction || 'reply').replace(/reply$/, 'attach'))}"></label><button class="btn quiet rb-paste" type="button" data-paste-out hidden>Paste output</button>` : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
     (queue ? '<button class="btn pri send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
     '</div></form>'
   )
+}
+
+/**
+ * The changes button (phase 6): the diff's counts, or `Changes` when there are
+ * none yet. A link to the Reviews tab with script off; with it, it opens the
+ * changes beside the thread. Pure.
+ */
+function changesButtonHtml(c) {
+  const counted = c && Number.isInteger(c.files) && c.files > 0
+  const label = counted ? `± ${c.files} ${c.files === 1 ? 'file' : 'files'} <span class="a">+${esc(c.additions)}</span> <span class="d">−${esc(c.deletions)}</span>` : 'Changes'
+  return `<a class="btn quiet rb-ch" href="?tab=review" data-changes aria-controls="chpanel" aria-pressed="false">${label}</a>`
 }
 
 /**
@@ -1425,6 +1440,8 @@ const REPLY_SCRIPT = `<script>
       e.preventDefault()
       var body = {}
       new FormData(f).forEach(function (v, k) { body[k] = v })
+      // Line notes and accepts made in the changes panel ride with a verdict.
+      if (f.querySelector('input[name="passId"]') && window.skitterspecMarks) { var m = window.skitterspecMarks(); if (m) body.marks = m }
       send.disabled = true
       f.setAttribute('data-sent', '')
       say('')
@@ -1440,6 +1457,36 @@ const REPLY_SCRIPT = `<script>
         .catch(function () { f.removeAttribute('data-sent'); say('Not sent: this page could not reach the server. Your text is kept.'); draw() })
     })
     draw()
+  }
+  // THE CHANGES PANEL (phase 6): the diff beside the thread, made on first
+  // open. The hub's list makes room while it is open; the framed page says so.
+  var panel = document.getElementById('chpanel')
+  function frame() { return panel && panel.querySelector('iframe') }
+  function setOpen(open) {
+    if (!panel) return
+    if (open && !frame()) {
+      var fr = document.createElement('iframe')
+      fr.src = panel.getAttribute('data-src').replace(/&amp;/g, '&')
+      fr.title = 'Changes'
+      panel.appendChild(fr)
+    }
+    var top = document.querySelector('.spec-top')
+    if (top) document.documentElement.style.setProperty('--top-h', Math.round(top.getBoundingClientRect().bottom) + 'px')
+    panel.hidden = !open
+    document.body.classList.toggle('ch-open', open)
+    document.querySelectorAll('[data-changes]').forEach(function (b) { b.setAttribute('aria-pressed', open ? 'true' : 'false') })
+    try { if (window.parent !== window) window.parent.postMessage({ type: 'skitterspec:changes', open: open }, '*') } catch (x) {}
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-changes], [data-changes-open], [data-ch-close]') : null
+    if (!t || !panel) return
+    e.preventDefault()
+    if (t.hasAttribute('data-ch-close')) return setOpen(false)
+    setOpen(t.hasAttribute('data-changes-open') ? true : panel.hidden)
+  })
+  window.skitterspecMarks = function () {
+    var fr = frame()
+    try { return fr && fr.contentWindow && fr.contentWindow.reviewMarks ? fr.contentWindow.reviewMarks() : null } catch (x) { return null }
   }
   wire(document.querySelector('form[data-reply]'))
   // A live update redraws the box when the item changes; wire the new one.
@@ -1599,7 +1646,7 @@ ${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: ta
 </div>
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}${tab === 'turn' ? ' thread' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}${tab === 'turn' ? ' data-live-keyed="data-k"' : ''}>
 ${lead}${body}
-</main>${foot ? `\n<div class="rfoot" data-live="foot">${foot}</div>` : ''}${tab === 'turn' ? '\n<button class="newmsg" type="button" data-newmsg hidden>New message ↓</button>' : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' ? '\n' + THREAD_SCRIPT : ''}
+</main>${foot ? `\n<div class="rfoot" data-live="foot">${foot}</div>` : ''}${tab === 'turn' ? '\n<button class="newmsg" type="button" data-newmsg hidden>New message ↓</button>\n<aside class="chpanel" id="chpanel" aria-label="Changes" data-src="?tab=review&amp;panel=1" hidden><header class="ch-h"><strong>Changes</strong><span class="small muted">Mark lines here; the verdict is in the reply box.</span><button class="btn quiet push" type="button" data-ch-close>Close</button></header></aside>' : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' ? '\n' + THREAD_SCRIPT : ''}
 ${liveScript({ spec })}
 </body>
 </html>
@@ -1633,6 +1680,7 @@ function sinceFrom(cookieHeader, spec, now = Date.now()) {
 const seenCookieName = (spec) => `seen_${String(spec).replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 module.exports = {
+  changesButtonHtml,
   stepOf,
   plainStep,
   stepAsksResult,

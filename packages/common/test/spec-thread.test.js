@@ -458,3 +458,59 @@ test('stays silent: no turn and a corrupt turn open the page as today; a finishe
     cleanup(dir)
   }
 })
+
+// ── the changes panel (phase 6) ──────────────────────────────────────────────
+
+test('changes: the button is on every box, with counts or the word Changes', () => {
+  const t = fakeTurn(['current'])
+  const counted = page.threadPane(t, { questions: oneQuestion(), guide: [], changes: { files: 10, additions: 308, deletions: 21 } })
+  assert.match(counted.foot, /<a class="btn quiet rb-ch" href="\?tab=review" data-changes aria-controls="chpanel" aria-pressed="false">± 10 files <span class="a">\+308<\/span> <span class="d">−21<\/span><\/a>/)
+  const none = page.threadPane(fakeTurn(['done', 'done']), { changes: { files: 0, additions: 0, deletions: 0 } })
+  assert.match(none.foot, /data-changes aria-controls="chpanel" aria-pressed="false">Changes<\/a>/, 'the queue box has it too')
+  const unknown = page.threadPane(t, { questions: oneQuestion(), guide: [], changes: null })
+  assert.match(unknown.foot, />Changes<\/a>/, 'cannot tell is no count, never a zero')
+  assert.match(page.changesButtonHtml({ files: 1, additions: 2, deletions: 0 }), /± 1 file </)
+})
+
+test('changes: the panel is drawn closed beside the thread, from the diff page in panel mode', () => {
+  const t = page.threadPane(fakeTurn(['current']), { questions: oneQuestion(), guide: [] })
+  const full = page.renderTabPage({ spec: 'feat-x', tab: 'turn', body: t.body, foot: t.foot, strip: '<nav></nav>' })
+  assert.match(full, /<aside class="chpanel" id="chpanel" aria-label="Changes" data-src="\?tab=review&amp;panel=1" hidden>/)
+  assert.match(full, /skitterspec:changes/, 'the framed page tells the hub')
+  assert.match(full, /body\.marks = m/, 'marks made in the panel ride with the verdict')
+  const css = page.turnCss()
+  assert.match(css, /\.chpanel \{ position:fixed;right:0;bottom:0;top:var\(--top-h,120px\);width:60vw/, 'about 1 : 1.5')
+  const rep = page.threadPane(fakeTurn(['current']), { questions: oneQuestion(), guide: [], report: { at: iso(), rows: [{ field: 'Changes', value: '10 files <b>' }] } })
+  assert.match(rep.body, /<a href="\?tab=review" data-changes-open>10 files &lt;b&gt;<\/a>/, 'the report row opens the panel, escaped')
+})
+
+test('changes: the diff page in panel mode drops its verdict bar, folds checks, steps files with j/k, and hands over its marks', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'assets', 'review', 'page.html'), 'utf8')
+  assert.match(html, /\.panel #verdict, \.panel \.verdict, \.panel \.spec-tabs/)
+  assert.match(html, /window\.reviewMarks = function/)
+  assert.match(html, /e\.key !== 'j' && e\.key !== 'k'/)
+  assert.match(html, /Checks passed/)
+  assert.match(html, /Show bookkeeping/, 'spec bookkeeping stays folded')
+  const hub = require('../src/hub/page.js')
+  const src = fs.readFileSync(require.resolve('../src/hub/page.js'), 'utf8')
+  assert.ok(hub, 'hub page loads')
+  assert.match(src, /m\.type!=='skitterspec:changes'\|\|e\.origin!==location\.origin/, 'the hub listens only to its own origin')
+})
+
+test('served: line notes from the panel ride with Request changes, and alone are enough', async () => {
+  const { dir, wt, out } = scaffold()
+  const s = await serve(dir)
+  try {
+    postTurn(wt, out, [{ type: 'review', title: 'Phase 2', ref: { phases: [2] } }])
+    const json = (b) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })
+    const marks = { accepted: [], unaccepted: [], comments: [{ id: 'c1', file: 'app.js', line: 2, lineText: 'two', note: 'rename <this>' }, { note: '   ' }, 'junk'] }
+    const r = await fetch(s.base + 'feat-alpha/reply', json({ item: 'review-2', chip: 'changes', passId: 'reply-marks', marks }))
+    assert.strictEqual(r.status, 200, await r.clone().text())
+    const pass = readPending(out, 'feat-alpha').pending.passes[0]
+    assert.strictEqual(pass.blob.verdict, 'changes')
+    assert.deepStrictEqual(pass.blob.comments.map((c) => [c.file, c.line, c.note]), [['app.js', 2, 'rename <this>']], 'a blank or malformed note is dropped')
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})

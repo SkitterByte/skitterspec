@@ -882,6 +882,10 @@ a.ticket:hover { border-color: var(--accent); }
 /* The claim code is read aloud or copied, so it is set apart from the sentence
    around it rather than buried in it. */
 .copy-hint { user-select: text; }
+/* The changes panel (feat-hub-thread phase 6): the verdict is the thread's. */
+.panel #verdict, .panel .verdict, .panel .spec-tabs, .panel .usage, .panel .back2 { display: none !important; }
+.panel body { padding-top: 0; }
+details.ch-fold > summary { cursor: pointer; font-size: .9rem; margin: .6rem 0 0; }
 </style>
 </head>
 <body>
@@ -1935,6 +1939,7 @@ __REVIEW_TABS__
    * Withdrawal is explicit for the same reason — under a merge, absence means
    * "not mentioned", never "remove it".
    */
+  window.buildBlobForPanel = function () { return buildBlob() }
   function buildBlob(verdict) {
     var accepted = []
     var unaccepted = []
@@ -3566,6 +3571,58 @@ __REVIEW_TABS__
   when.setAttribute('title', data.generatedAt)
   sub.appendChild(when)
 })()
+</script>
+<script>
+/*
+ * THE CHANGES PANEL (feat-hub-thread phase 6). Opened beside the thread as
+ * `?tab=review&panel=1`, this page drops its own verdict bar and tab strip:
+ * the verdict is the thread's reply box, and the marks made here (accepts,
+ * line notes) are read by the thread through `reviewMarks()` and sent with
+ * the reply. `j` and `k` step through the files; the checks fold to a line.
+ */
+(function () {
+  if (!/(?:^|[?&])panel=1(?:&|$)/.test(location.search)) return
+  document.documentElement.classList.add('panel')
+  var checks = document.querySelector('.checks')
+  if (checks && !checks.closest('details.ch-fold')) {
+    var all = checks.querySelectorAll('.check').length
+    var bad = checks.querySelectorAll('.check.fail, .check.findings, .check[data-state="fail"]').length
+    var d = document.createElement('details')
+    d.className = 'ch-fold'
+    var sm = document.createElement('summary')
+    sm.textContent = (bad ? '\u26a0 ' + bad + ' of ' + all + ' checks need a look' : '\u2713 Checks passed \u00b7 ' + all)
+    d.appendChild(sm)
+    checks.parentNode.insertBefore(d, checks)
+    d.appendChild(checks)
+    if (bad) d.open = true
+  }
+  function files() {
+    return Array.prototype.filter.call(document.querySelectorAll('details.file'), function (f) { return f.offsetParent !== null })
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    var t = e.target
+    if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return
+    if (e.key !== 'j' && e.key !== 'k') return
+    var list = files()
+    if (!list.length) return
+    var at = 0
+    for (var i = 0; i < list.length; i++) if (list[i].getBoundingClientRect().top <= 8) at = i
+    var next = list[Math.max(0, Math.min(list.length - 1, at + (e.key === 'j' ? 1 : -1)))]
+    next.open = true
+    next.scrollIntoView({ block: 'start' })
+    e.preventDefault()
+  })
+})()
+// What the reader marked here, for the thread's reply box to send.
+window.reviewMarks = function () {
+  try {
+    var b = buildBlobForPanel()
+    return { accepted: b.accepted || [], unaccepted: b.unaccepted || [], comments: b.comments || [] }
+  } catch (e) {
+    return null
+  }
+}
 </script>
 </body>
 </html>

@@ -695,16 +695,22 @@ function receiveReply(dir, config, spec, body) {
     const offered = page.verdictChips(verdictSetFor(dir, config, spec))
     if (chip && !offered.includes(chip)) return { error: `${chip} is not a verdict this page offers` }
     const verdict = chip || 'discuss'
-    if (verdict === 'changes' && !note) return { error: 'say what should change, then send' }
+    // LINE NOTES RIDE WITH THE VERDICT (decision 8): what the reader marked
+    // in the changes panel, shaped as the diff page's own pass would carry it.
+    // receivePass checks every field as it checks a pass from that page.
+    const m = b.marks && typeof b.marks === 'object' ? b.marks : {}
+    const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : [])
+    const marks = { accepted: list(m.accepted, 2000), unaccepted: list(m.unaccepted, 2000), comments: list(m.comments, 500).filter((c) => c && typeof c === 'object' && typeof c.note === 'string' && c.note.trim()) }
+    if (verdict === 'changes' && !note && !marks.comments.length) return { error: 'say what should change, then send' }
     const phases = (cur.ref && cur.ref.phases) || []
     const passId = str(b.passId) && REPLY_PASS_ID.test(str(b.passId)) ? str(b.passId) : `reply-${Date.now()}-${require('node:crypto').randomBytes(3).toString('hex')}`
     const blob = {
       version: 1,
       spec: spec.folder,
       verdict,
-      accepted: [],
-      unaccepted: [],
-      comments: note ? [{ id: `${passId}-note`, file: '(review)', line: null, note }] : [],
+      accepted: marks.accepted,
+      unaccepted: marks.unaccepted,
+      comments: [...marks.comments, ...(note ? [{ id: `${passId}-note`, file: '(review)', line: null, note }] : [])],
       ...(phases.length ? { phase: Math.max(...phases) } : {}),
       passId,
     }
@@ -1118,6 +1124,15 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
       // One id per drawn reply box, so a retried Send is the same press.
       passId: `reply-${require('node:crypto').randomBytes(6).toString('hex')}`,
       nextUp: at ? null : nextUpFor(dir, typeof others === 'function' ? others() : [], spec.folder),
+      // The changes button's counts (phase 6): what the page would diff now.
+      // Cannot tell is no count, and the button says Changes.
+      changes: (() => {
+        try {
+          return specSummary(spec, dir, config)
+        } catch {
+          return null
+        }
+      })(),
     })
     return { html: page.renderTabPage({ spec: spec.folder, project: projectName(config), tab: 'turn', body: t.body, foot: t.foot, strip }), cookie: seen }
   }

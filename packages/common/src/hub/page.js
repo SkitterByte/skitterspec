@@ -515,7 +515,7 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
  * sits at its CSS height with scrolling off, so its foot cannot be reached
  * (bug-hub-fold-collapses).
  */
-const FIT_JS = `document.addEventListener('load',function(e){var f=e.target;if(!f||f.tagName!=='IFRAME'||!f.hasAttribute('data-fit'))return;function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}},true)`
+const FIT_JS = `document.addEventListener('load',function(e){var f=e.target;if(!f||f.tagName!=='IFRAME'||!f.hasAttribute('data-fit'))return;function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}},true);if(window.addEventListener)window.addEventListener('message',function(e){var m=e.data;if(!m||m.type!=='skitterspec:changes'||e.origin!==location.origin)return;document.body.classList.toggle('ch-wide',Boolean(m.open))})`
 
 const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
 

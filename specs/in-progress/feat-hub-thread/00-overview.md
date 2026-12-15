@@ -157,7 +157,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | The thread reads as a chat | ✅ | [03-chat-flow.md](03-chat-flow.md) |
 | 4 | Step cards that can fail, with pasted output | ✅ | [04-steps.md](04-steps.md) |
 | 5 | Screenshots as attachments | ✅ | [05-screenshots.md](05-screenshots.md) |
-| 6 | The changes panel beside the thread | ⬜ | [06-changes-panel.md](06-changes-panel.md) |
+| 6 | The changes panel beside the thread | ✅ | [06-changes-panel.md](06-changes-panel.md) |
 | 7 | Hub chrome, phone and removals | ⬜ | [07-hub-and-phone.md](07-hub-and-phone.md) |
 | 8 | The agent page through the same reply box | ⬜ | [08-agent-page.md](08-agent-page.md) |
 
@@ -201,3 +201,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   shrinks it to a JPEG at most 1600px across; the reply carries only its id.
   Only a step's reply takes one for now. The relay forwards verdicts and
   answers, not replies, so it has nothing to pass on.
+- 2026-12-15 — Phase 6: the panel is the diff page itself in an iframe at
+  `?tab=review&panel=1`, which drops its verdict bar and tabs, folds checks
+  to a line and steps files with j/k; the thread reads its marks through
+  `reviewMarks()` when a verdict is sent. The button counts uncommitted work
+  (`specSummary`), so a committed phase shows `Changes`. Its tests joined
+  `spec-thread.test.js` rather than a new file. Inside the hub's fitted frame
+  the panel and the pinned header do not stick; phase 7 reworks that chrome.
