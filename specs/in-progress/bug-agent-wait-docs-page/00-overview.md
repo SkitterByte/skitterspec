@@ -40,7 +40,8 @@ spec's worktree, a verdict for that spec wakes it". Run with
 - [x] With no `--spec` and no binding, the wait watches the spec of the
       worktree it is run from, resolved as every bare command resolves it
 - [x] Failing test now passes (GREEN); run `pnpm build` and `pnpm test`
-- [x] A binding still wins over the worktree (stays-silent test)
+- [x] The worktree beats a binding left from a finished spec; from the
+      primary checkout the binding is still watched (stays-silent test)
 
 ## Impact
 
@@ -52,3 +53,7 @@ spec's worktree, a verdict for that spec wakes it". Run with
 
 - 2026-12-15 — Bug reproduced; failing test added (red).
 - 2026-12-15 — Fixed: an unbound wait watches the spec of the worktree it runs from; test green, 6352 passed.
+- 2026-12-15 — The fix's own review was missed the same way: the session
+  was still bound to feat-hub-thread, which /spec-complete had finished and
+  torn down, and the binding won. Standing in a spec's worktree now wins
+  over any binding.

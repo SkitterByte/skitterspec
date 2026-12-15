@@ -180,22 +180,23 @@ async function agentWaitCommand({ flags, session, stateDir, project, out, say, a
   // session bound itself to. None is fine: then only a message wakes it.
   // A NAMED spec is fixed for the whole wait. A bound one is re-read on every
   // poll, so the wait follows the session when it moves to another spec.
-  // UNBOUND, IT IS THE WORKTREE'S SPEC (bug-agent-wait-docs-page). `/spec`
-  // and `/spec-bug` work in a spec's own worktree and wait on its page, but
-  // never bind; the spec of the worktree the wait was run from is the one a
-  // verdict on that page is for, as every bare command resolves it. A binding
-  // still wins. WHAT WOULD FOOL THIS: a wait started from the primary
-  // checkout, unbound, names no worktree, and then only a message wakes it,
-  // as before.
+  // THE WORKTREE IT RUNS FROM NAMES ITS SPEC (bug-agent-wait-docs-page).
+  // `/spec` and `/spec-bug` work in a spec's own worktree and wait on its
+  // page, but never bind; and a binding outlives the spec it named, since
+  // completing a spec does not unbind the session. Standing in a spec's
+  // worktree is the plainer signal, as for every bare command, so it wins;
+  // the binding answers only from the primary checkout. WHAT WOULD FOOL
+  // THIS: a wait started from the primary checkout with a stale binding
+  // still watches the old spec; one with none watches messages only.
   const readBinding = () => require('./env/binding.js').readBinding(stateDir, session)
   const bound = readBinding()
-  let spec = flags.spec || (bound && bound.spec) || hereSpec || null
-  const where = flags.spec ? project : (bound && bound.project) || project
-  const target = flags.spec
+  let spec = flags.spec || hereSpec || (bound && bound.spec) || null
+  const where = flags.spec || hereSpec ? project : (bound && bound.project) || project
+  const target = flags.spec || hereSpec
     ? null
     : () => {
         const b = readBinding()
-        return b ? { spec: b.spec, project: b.project || project } : hereSpec ? { spec: hereSpec, project } : { spec: null, project: null }
+        return b ? { spec: b.spec, project: b.project || project } : { spec: null, project: null }
       }
   if (!flags.json) out(`agent wait: waiting for a message${spec ? `, a verdict or an answer for ${spec}` : ''} since ${flags.since}\n`)
   const run = waitImpl || agentWait

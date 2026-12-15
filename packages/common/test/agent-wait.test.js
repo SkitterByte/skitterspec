@@ -302,7 +302,26 @@ test('wait: unbound, standing in a spec\'s worktree, a verdict for that spec wak
   }
 })
 
-test('wait: stays silent: a binding beats the worktree, and with neither only a message wakes it', async () => {
+test('wait: the worktree it runs from beats a binding left from a finished spec', async () => {
+  const { dir: hub, cleanup } = scratch()
+  const { dir: project, cleanup: done } = scratch()
+  try {
+    verdictAt(project, at(5), '424242')
+    // The session was bound to a spec it has since completed and left.
+    require('../src/env/binding.js').bind(hub, { session: SESSION, project, spec: 'feat-finished', alive: () => false })
+    let text = ''
+    const out = (s) => (text += s)
+    const say = (_o, t) => out(t)
+    const code = await agentWaitCommand({ flags: { since: SINCE }, session: SESSION, stateDir: hub, project, out, say, hereSpec: SPEC, waitImpl: (o) => fastWait(o) })
+    assert.strictEqual(code, 0, text)
+    assert.match(text, /a review verdict for feat-x arrived/)
+  } finally {
+    cleanup()
+    done()
+  }
+})
+
+test('wait: stays silent: from the primary checkout the binding is watched, and with neither only a message wakes it', async () => {
   const { dir: hub, cleanup } = scratch()
   const { dir: project, cleanup: done } = scratch()
   try {
@@ -311,8 +330,9 @@ test('wait: stays silent: a binding beats the worktree, and with neither only a 
     let text = ''
     const out = (s) => (text += s)
     const say = (_o, t) => out(t)
-    const r = await agentWaitCommand({ flags: { since: SINCE, timeout: '0.05' }, session: SESSION, stateDir: hub, project, out, say, hereSpec: SPEC, waitImpl: (o) => aw.agentWait({ ...o, pollMs: 1, timeoutMs: 30 }) })
-    assert.doesNotMatch(text, /verdict for feat-x arrived/, 'the bound spec is the one watched')
+    const r = await agentWaitCommand({ flags: { since: SINCE }, session: SESSION, stateDir: hub, project, out, say, hereSpec: null, waitImpl: (o) => aw.agentWait({ ...o, pollMs: 1, timeoutMs: 30 }) })
+    assert.match(text, /for feat-other since/, 'the bound spec is the one watched')
+    assert.doesNotMatch(text, /verdict for feat-x arrived/)
     assert.notStrictEqual(r, 0)
   } finally {
     cleanup()
