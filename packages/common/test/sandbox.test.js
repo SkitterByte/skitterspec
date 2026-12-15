@@ -69,6 +69,39 @@ test('procStart: a pid nobody can read, and Windows, are null', () => {
   assert.ok(sandbox.procStart(process.pid), 'this process has a start time')
 })
 
+
+test('up --claude: the sandbox runs that CLI, resolved; without it the project\'s', async () => {
+  const f = fixture()
+  try {
+    await f.run('up', { claude: 'stub.cjs' })
+    assert.strictEqual(f.hostCalls[0].opts.claude, path.resolve('stub.cjs'))
+  } finally {
+    f.cleanup()
+  }
+  const g = fixture()
+  try {
+    await g.run('up')
+    assert.strictEqual(g.hostCalls[0].opts.claude, null, 'no flag leaves host.claude to the config')
+  } finally {
+    g.cleanup()
+  }
+})
+
+test('host start: a claude option wins over host.claude, and stays out of the config', async () => {
+  const command = require('../src/host/command.js')
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-cfg-')))
+  const config = { host: { claude: '/usr/bin/claude' } }
+  try {
+    // Start fails fast (no engine to run), but host.json is written first.
+    await command.hostCommand(['start', '--state-dir', dir], { out: { write: () => {} }, project: dir, config, engine: '/nonexistent', claude: '/stub' })
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'host.json'), 'utf8')).claude, '/stub')
+    assert.strictEqual(config.host.claude, '/usr/bin/claude')
+  } finally {
+    try { await command.hostCommand(['stop', '--state-dir', dir], { out: { write: () => {} }, project: dir, config }) } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 // ---- up, status, down -----------------------------------------------------------
 
 test('up starts a host on its own state and hub dirs, and records what it started', async () => {

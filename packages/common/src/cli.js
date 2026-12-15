@@ -572,7 +572,8 @@ Usage:
                                                   a host of its own for live drills: its own state,
                                                   hub and port; the operator's host is not touched
                                                   (run <spec> <target> <verb>; kill <spec> <session|host>
-                                                  signals only a process the sandbox started)
+                                                  signals only a process the sandbox started;
+                                                  up --claude <path> runs that CLI in its sessions)
                                 manual [spec]     the open manual steps, commands verbatim
                                 needs [spec]      what it waits on from you: questions, a review, steps
                                                   (--results <file|->: tick the steps the pasted output marks ok)
@@ -7299,7 +7300,7 @@ function specEnvNeeds(dir, config, specArg, flags = {}) {
     process.exitCode = 1
     return
   }
-  const result = readNeeds(dir, config, spec)
+  const result = readNeeds(dir, config, spec, { hostState: typeof flags.hostState === 'string' ? path.resolve(flags.hostState) : null })
   process.stdout.write((flags.json ? JSON.stringify(result, null, 2) : formatNeeds(result)) + '\n')
 }
 
@@ -10697,6 +10698,8 @@ async function specEnv(rest) {
     else if (args[i] === '--script') flags.script = args[++i]
     else if (args[i] === '--lint') flags.lint = true
     else if (args[i] === '--steps-open') flags.stepsOpen = true
+    else if (args[i] === '--claude') flags.claude = args[++i]
+    else if (args[i] === '--host-state') flags.hostState = args[++i]
     else if (args[i] === '--rerun') flags.rerun = true
     else if (args[i] === '--results') flags.results = args[++i] ?? ''
     else if (args[i] === '--apply') flags.applySteps = true
@@ -10945,6 +10948,7 @@ async function specEnvDispatch(sub, dir, config, positional, flags, present, inv
         project: root,
         target: positional[2] || null,
         verb: positional[3] || null,
+        claude: typeof flags.claude === 'string' ? flags.claude : null,
         json: Boolean(flags.json),
         io: sandbox.realIo({ project: root, engine: process.argv[1], config }),
       })

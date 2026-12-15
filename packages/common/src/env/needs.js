@@ -204,7 +204,7 @@ function currentPhase(specDir) {
  * Read a resolved spec's needs from disk. `dir` is the primary checkout,
  * `spec` as `resolveSpecWithWorktree` gives it, `config` the env config.
  */
-function readNeeds(dir, config, spec, { stall = undefined } = {}) {
+function readNeeds(dir, config, spec, { stall = undefined, hostState = null } = {}) {
   const review = require('./review.js')
   const ask = require('./ask.js')
   const stepsMod = require('./steps.js')
@@ -222,7 +222,7 @@ function readNeeds(dir, config, spec, { stall = undefined } = {}) {
     guide: spec.path ? manual.guide(spec.path) : null,
     steps: stepsMod.readSteps(out, spec.folder),
     turn: t.corrupt ? null : t.store,
-    stall: stall === undefined ? readStall(dir, config, spec) : stall,
+    stall: stall === undefined ? readStall(dir, config, spec, { hostState }) : stall,
   })
   return { ...result, phase: spec.path ? currentPhase(spec.path) : null }
 }
@@ -232,14 +232,18 @@ function readNeeds(dir, config, spec, { stall = undefined } = {}) {
  * the run record, and the agents holding the spec. The roster costs a process
  * lookup, so it is read only when the run is active. Every read that fails
  * contributes nothing (rule 4): null is "no stall", never "stalled".
+ *
+ * `hostState` is the state dir of the host asking. A sandbox host keeps its
+ * sessions under its own dir, so its `/needs` names it; without one this
+ * reads the project's own host.
  */
-function readStall(dir, config, spec) {
+function readStall(dir, config, spec, { hostState = null } = {}) {
   const fs = require('node:fs')
   const path = require('node:path')
   let hosted = null
   try {
     const { hostStateDir } = require('../host/command.js')
-    const rec = JSON.parse(fs.readFileSync(path.join(hostStateDir(dir), 'sessions.json'), 'utf8'))
+    const rec = JSON.parse(fs.readFileSync(path.join(hostState || hostStateDir(dir), 'sessions.json'), 'utf8'))
     hosted = rec && typeof rec === 'object' && rec[spec.folder] && typeof rec[spec.folder] === 'object' ? rec[spec.folder] : null
   } catch {
     hosted = null

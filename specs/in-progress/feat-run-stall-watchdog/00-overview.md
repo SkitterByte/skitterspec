@@ -68,6 +68,7 @@ message for a CLI tab.
 | Host state | add | session state `stalled`, `stall { reason, at, resumed }` |
 | Business rule | add | one automatic resume per run; none for a CLI tab |
 | Need kind | add | `stalled` in `needs.js`, roster, agent page, spec page, hub rows |
+| CLI command | update | `spec-env sandbox up --claude <path>`; `spec-env needs --host-state <dir>` |
 | Endpoint | update | host `POST /run` resume carries the session id of a stalled or failed session |
 | CLI command | update | `skitterspec host status` and `status --board` show `stopped early` |
 
@@ -79,7 +80,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The host tells a stall from an ending, and resumes once | ✅ | [01-detect-and-resume.md](01-detect-and-resume.md) |
-| 2 | The stalled need, on every page, with Resume | 🔄 | [02-stalled-need.md](02-stalled-need.md) |
+| 2 | The stalled need, on every page, with Resume | ✅ | [02-stalled-need.md](02-stalled-need.md) |
 
 ## Open questions
 
@@ -111,3 +112,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   drill. Phase 2's manual steps 1–4 became sandbox self-checks, steps 5–6 one
   phone step. New tasks: bring main in (stamp-only conflicts in hub and
   reference), write and run the self-checks.
+- 2026-12-15 — Phase 2 finished. Rebased onto main (only the docs
+  conflicted; main's text kept with this spec's additions). The drill runs
+  no real `claude`: `sandbox up` gains `--claude <path>`, and the drill uses
+  `scripts/stub-claude.cjs`. It lives outside `test/` because the runner
+  would run it there and it never exits. The drill found a real gap:
+  `spec-env needs` read the operator's host sessions, so a sandbox host's
+  `/needs` missed its own stall. The host now passes `--host-state`. All 7
+  self-checks pass. The phone step stays open.

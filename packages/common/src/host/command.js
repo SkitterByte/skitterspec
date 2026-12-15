@@ -125,7 +125,7 @@ function call(cfg, method, route, body) {
   })
 }
 
-async function hostCommand(args, { out = process.stdout, project, config = {}, engine = process.argv[1], env = process.env, addresses = [], isTailnet = () => false, hubDir = null } = {}) {
+async function hostCommand(args, { out = process.stdout, project, config = {}, engine = process.argv[1], env = process.env, addresses = [], isTailnet = () => false, hubDir = null, claude = null } = {}) {
   const say = (s) => out.write(s)
   const flags = { json: false, stateDir: null }
   const rest = []
@@ -174,7 +174,7 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
       engine,
       port: await freePort(),
       control: crypto.randomBytes(16).toString('hex'),
-      claude: (config.host && config.host.claude) || null,
+      claude: claude || (config.host && config.host.claude) || null,
       permissions: (config.host && config.host.permissions) || {},
       maxSessions: (config.host && config.host.maxSessions) || 3,
       ...(prev.pairs ? { pairs: prev.pairs } : {}),

@@ -143,3 +143,25 @@ test('board stays silent: no stall read is the row it always was; an armed gate 
   assert.strictEqual(nextAction({ ...ROW, stalled: null }).verb, 'building')
   assert.strictEqual(nextAction({ ...ROW, gate: 'armed', stalled: 'x' }).verb, 'verdict')
 })
+
+// ---- whose host is read ---------------------------------------------------------
+
+test('readStall: a host that names its own state dir is read there, not the project host', () => {
+  const fs = require('node:fs')
+  const os = require('node:os')
+  const path = require('node:path')
+  const { readStall } = require('../src/env/needs.js')
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'needs-host-')))
+  try {
+    const own = path.join(dir, 'sandbox-host')
+    fs.mkdirSync(own, { recursive: true })
+    fs.writeFileSync(path.join(own, 'sessions.json'), JSON.stringify({ 'feat-x': { state: 'stalled', stall: { reason: 'the turn ended', at: 'T9' } } }))
+    const got = readStall(dir, {}, { folder: 'feat-x' }, { hostState: own })
+    assert.strictEqual(got.hosted.state, 'stalled')
+    assert.strictEqual(stalledOf({ ...got, owed: false }).source, 'hosted')
+    // Stays silent: a named dir with no sessions file is no stall, never an error.
+    assert.strictEqual(readStall(dir, {}, { folder: 'feat-x' }, { hostState: path.join(dir, 'none') }).hosted, null)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

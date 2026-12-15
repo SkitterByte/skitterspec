@@ -71,7 +71,7 @@ function readJson(file, fallback = null) {
  * `{ code, out }`; `http(cfg, method, route, body)` calls the sandbox host;
  * `start(pid)` reads a start time; `kill(pid, signal)` signals.
  */
-async function sandboxCommand(action, { spec, stateRoot, project, target = null, verb = null, json = false, io, out = process.stdout }) {
+async function sandboxCommand(action, { spec, stateRoot, project, target = null, verb = null, claude = null, json = false, io, out = process.stdout }) {
   const say = (obj, text) => out.write(json ? JSON.stringify(obj, null, 2) + '\n' : text + '\n')
   if (!SPEC_RE.test(String(spec || ''))) {
     say({ ok: false, reason: 'no spec named' }, 'sandbox: name a spec — spec-env sandbox <up|status|run|kill|down> <spec>')
@@ -88,7 +88,11 @@ async function sandboxCommand(action, { spec, stateRoot, project, target = null,
       return 0
     }
     fs.mkdirSync(p.hub, { recursive: true, mode: 0o700 })
-    const started = await io.host(['start', '--state-dir', p.host], { hubDir: p.hub })
+    // `--claude <path>`: the CLI this sandbox's sessions run, in place of the
+    // project's `host.claude`. A drill can then run a stub that spends nothing
+    // and touches no worktree (feat-run-stall-watchdog). It is the sandbox's
+    // own setting, never written to env.config.json.
+    const started = await io.host(['start', '--state-dir', p.host], { hubDir: p.hub, claude: claude ? path.resolve(claude) : null })
     const cfg = hostCfg()
     const pid = io.hostPid(p.host)
     if (started.code !== 0 || !cfg || !pid) {
@@ -222,9 +226,9 @@ function realIo({ project, engine, config }) {
     kill: (pid, signal) => process.kill(pid, signal),
     hostPid: (stateDir) => command._runningPid(stateDir),
     http: (cfg, method, route, body) => command._call(cfg, method, route, body),
-    host: async (args, { hubDir = null } = {}) => {
+    host: async (args, { hubDir = null, claude = null } = {}) => {
       let text = ''
-      const code = await command.hostCommand(args, { out: { write: (s) => (text += s) }, project, config, engine, hubDir })
+      const code = await command.hostCommand(args, { out: { write: (s) => (text += s) }, project, config, engine, hubDir, claude })
       return { code, out: text }
     },
   }

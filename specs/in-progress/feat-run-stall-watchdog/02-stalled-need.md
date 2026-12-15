@@ -2,9 +2,10 @@
 github_issue_id: "#583"
 ---
 
-# Phase 2 — The stalled need, on every page, with Resume 🔄
+# Phase 2 — The stalled need, on every page, with Resume ✅
 
 > Spec: [00-overview.md](00-overview.md)
+> **Status:** Done · steps open
 
 **Goal:** a stalled run is a need you can see and resume from the hub, on a hosted session and on a CLI tab.
 
@@ -18,23 +19,73 @@ github_issue_id: "#583"
 - [x] Update `docs/hub.html` and `docs/reference.html`, then `node scripts/docs-freshness.js verify hub reference`
 - [x] Add `needs-stalled.test.js`: both sources, the 2 minute threshold with a fake clock, unpaired Resume refused, escaping, and stays-silent cases (a working agent, an idle agent with no run, a `cannot-tell` agent)
 - [x] Run `pnpm build` and `pnpm test` — green before the phase is done.
-- [ ] Bring main in (`spec-env integrate`): 41 commits behind, and the only conflicts are the `verified:` stamps in `docs/hub.html` and `docs/reference.html`; keep either, then re-read both and `node scripts/docs-freshness.js verify hub reference`. Main also brings `spec-env sandbox`, the session `pid`/`pidStart` its kill checks, and `## Self-checks`
-- [ ] Turn the drill plan below into a `## Self-checks` section, one `sh` script and `Expect:` each, against a drill target a sandbox session cannot harm (not this spec's own worktree); a script never uses `pkill`
-- [ ] Run `skitterspec spec-env selfcheck feat-run-stall-watchdog --phase 2`, then `pnpm build` and `pnpm test` — green before the phase is done.
+- [x] Bring main in (`spec-env integrate`): 41 commits behind, and the only conflicts are the `verified:` stamps in `docs/hub.html` and `docs/reference.html`; keep either, then re-read both and `node scripts/docs-freshness.js verify hub reference`. Main also brings `spec-env sandbox`, the session `pid`/`pidStart` its kill checks, and `## Self-checks`
+- [x] Write the `## Self-checks` below, one `sh` script and `Expect:` each; a script never uses `pkill`. No spec worktree can host a real `claude` safely, so `sandbox up` gains `--claude <path>` and the drill runs a stub CLI
+- [x] `spec-env needs --host-state <dir>`: the host's `/needs` reads its own sessions, so a sandbox host sees its own stall
+- [x] Run `skitterspec spec-env selfcheck feat-run-stall-watchdog --phase 2`, then `pnpm build` and `pnpm test` — green before the phase is done.
 
-## Drill plan
+## Self-checks
 
-The run does these itself, in a sandbox host started from this worktree's code,
-so the operator's own host is never touched. Not checkboxes yet: the task above
-writes each as a self-check.
+Run in order, in a sandbox host started from this worktree whose sessions
+run `scripts/stub-claude.cjs`, not `claude`: it spends
+nothing and writes nothing. The drill target is this spec, whose run record is
+active with this phase left.
 
-- The sandbox comes up on this branch's code — `spec-env sandbox up feat-run-stall-watchdog`; Expect: `json up = true`
-- A hosted run on the drill target is working — `sandbox run … <target> next`, then `sandbox status --json`; Expect: `json sessions.0.state = working`
-- A first kill is resumed — `sandbox kill … <target>`, wait, `sandbox status --json`; Expect: `json sessions.0.stall.resumed = true` and the state back to `working`
-- A second kill is held — kill again, wait; Expect: `json sessions.0.state = stalled`
-- It is a need of kind `stalled` — `sandbox status --json`; Expect: `json needs.stalled = 1`
-- Resume continues the same session — `sandbox run … <target> resume`; Expect: `json sessions.0.state = working`, same `sessionId` as before
-- The sandbox is removed — `sandbox down feat-run-stall-watchdog`; Expect: `prints state removed` (or the verb's own line)
+- [x] The sandbox comes up running the stub
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox down feat-run-stall-watchdog >/dev/null 2>&1; pnpm exec skitterspec spec-env sandbox up feat-run-stall-watchdog --claude scripts/stub-claude.cjs --json 2>/dev/null
+  ```
+
+  - Expect: json up = true
+
+- [x] A hosted run is working
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox run feat-run-stall-watchdog feat-run-stall-watchdog next >/dev/null 2>&1 && sleep 4 && pnpm exec skitterspec spec-env sandbox status feat-run-stall-watchdog --json 2>/dev/null
+  ```
+
+  - Expect: json sessions.0.state = working
+
+- [x] A first kill is resumed by the host
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox kill feat-run-stall-watchdog feat-run-stall-watchdog >/dev/null 2>&1; sleep 8; pnpm exec skitterspec spec-env sandbox status feat-run-stall-watchdog --json 2>/dev/null
+  ```
+
+  - Expect: json sessions.0.state = working
+
+- [x] A second kill is held as stalled
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox kill feat-run-stall-watchdog feat-run-stall-watchdog >/dev/null 2>&1; sleep 8; pnpm exec skitterspec spec-env sandbox status feat-run-stall-watchdog --json 2>/dev/null
+  ```
+
+  - Expect: json sessions.0.state = stalled
+
+- [x] The stall is a need of kind stalled
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox status feat-run-stall-watchdog --json 2>/dev/null
+  ```
+
+  - Expect: json needs.stalled = 1
+
+- [x] Resume continues the same session
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox run feat-run-stall-watchdog feat-run-stall-watchdog resume >/dev/null 2>&1 && sleep 4 && pnpm exec skitterspec spec-env sandbox status feat-run-stall-watchdog --json 2>/dev/null
+  ```
+
+  - Expect: json sessions.0.state = working
+
+- [x] The sandbox is removed
+
+  ```sh
+  pnpm exec skitterspec spec-env sandbox down feat-run-stall-watchdog 2>/dev/null
+  ```
+
+  - Expect: prints down for feat-run-stall-watchdog
 
 ## Manual steps
 

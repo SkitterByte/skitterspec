@@ -678,7 +678,9 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       if (req.method === 'GET' && /^\/needs\?/.test(req.url)) {
         const spec = new URLSearchParams(req.url.split('?')[1]).get('spec') || ''
         if (!SPEC_NAME.test(spec)) return reply(400, { error: 'name a spec: /needs?spec=<name>' })
-        const got = await json(['spec-env', 'needs', spec, '--json'])
+        // Its own sessions, not the project host's: a sandbox host keeps them
+        // under its own state dir (feat-run-stall-watchdog).
+        const got = await json(['spec-env', 'needs', spec, '--json', '--host-state', stateDir])
         if (!got || !Array.isArray(got.needs)) return reply(502, { error: `could not read the needs of ${spec}` })
         return reply(200, { project: cfg.project, ...got })
       }
