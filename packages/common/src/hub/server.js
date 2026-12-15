@@ -63,6 +63,7 @@ const COOKIE_NAME = 'hub'
 const COOKIE_MAX_AGE = 400 * 24 * 60 * 60
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
+const { grantCookie, PARAM: GRANT_PARAM } = require('../env/grant.js')
 
 /**
  * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
@@ -410,7 +411,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
+function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, grant = null, door = 'main', addressOf = null } = {}) {
   // `door: 'tailnet'` is the listener `tailscale serve` proxies to (decision 10).
   const tailnetDoor = door === 'tailnet'
   const whoFrom = addressOf || (tailnetDoor ? () => TAILNET_DOOR_ADDRESS : (req) => req.socket && req.socket.remoteAddress)
@@ -438,9 +439,39 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // Every write from another device needs it paired (feat-hub-followups
     // phase 3): an answer, a verdict, a step, a Check. Driving asks for a
     // paired device even from here, as it always has.
+    // A SPEC'S LINK MAY CARRY ITS PAIRING CODE (feat-hub-link-pairs). The hub
+    // trades it for the same cookie the project's own server sets, then sends
+    // the browser to the same address without it, so the code leaves the
+    // address bar and is never forwarded. A bad code gets the same redirect
+    // and no cookie: the page still opens to read, and the route says nothing
+    // about which specs have a grant.
+    const grants = grant || (render && render.grant) || null
+    if (req.method === 'GET' && route.kind === 'proxy' && route.path.length === 1) {
+      const query = new URLSearchParams(route.query || '')
+      if (query.has(GRANT_PARAM)) {
+        const code = query.get(GRANT_PARAM)
+        query.delete(GRANT_PARAM)
+        const spec = route.path[0]
+        const bought = grants ? await grants.redeem(route.project, spec, code) : null
+        const rest = query.toString()
+        return send(303, '', 'text/plain; charset=utf-8', {
+          Location: String(req.url || '').split('?')[0] + (rest ? `?${rest}` : ''),
+          ...(bought ? { 'Set-Cookie': grantCookie(spec, bought) } : {}),
+        })
+      }
+    }
     if (req.method === 'POST' && route.kind !== 'drive') {
       const w = pairing.writeAllowed({ address: whoFrom(req), cookie: req.headers.cookie }, pairsDir)
-      if (!w.ok) return send(403, `${w.why}\n`, 'text/plain; charset=utf-8')
+      // NARROW ON PURPOSE: a grant admits one spec's verdict, answer, step and
+      // reply (a proxied POST, which `routeFor` allows to nothing else, and a
+      // row's verdict or answer). It never admits a Check, a message to a
+      // session, an agent's need form, or pairing; and driving is not asked
+      // here at all, it wants a paired device even from this machine.
+      // WHAT WOULD FOOL THIS: the cookie is host-wide, so a grant bought on
+      // the review server's port is honoured here. That is the design.
+      const grantSpec = route.kind === 'proxy' ? route.path[0] : route.kind === 'verdict' ? route.spec : null
+      const granted = !w.ok && grants && grantSpec ? (await grants.allows(route.project, grantSpec, req.headers.cookie)) === true : false
+      if (!w.ok && !granted) return send(403, `${w.why}\n`, 'text/plain; charset=utf-8')
     }
     if (route.kind === 'proxy') return proxy(route)
     if (route.kind === 'pair') return pair(route)
@@ -968,6 +999,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     return row ? row.repo : null
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
+  // The review link's grant, honoured on the hub's own door (feat-hub-link-pairs).
+  render.grant = require('./grant.js').createHubGrant({ repoOf })
   render.drive = require('../host/drive.js').createDriver({ repoOf })
   render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir })
   // A verdict pressed on a row: checked against the board's row, sent through

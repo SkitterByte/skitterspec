@@ -82,8 +82,8 @@ the grant that landed instead of a second mechanism.
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [The hub honours the grant](01-honour.md) | ⬜ |
-| 2 | [Hub links carry the code](02-links.md) | ⬜ |
+| 1 | [The hub honours the grant](01-honour.md) | ✅ |
+| 2 | [Hub links carry the code](02-links.md) | 🔄 |
 
 ## Impact
 
@@ -102,3 +102,6 @@ None.
 
 - 2026-12-15 — Specced after `feat-link-write-grant` was cancelled as
   superseded. Its tailnet-trust phase is dropped; its hub phase is this spec.
+- 2026-12-15 — Phase 1 built. The thread's `reply` route is not on `main`
+  yet (it is `feat-hub-thread`'s). It is a proxied POST, so the same gate
+  covers it when it lands; nothing here names it.

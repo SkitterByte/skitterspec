@@ -2,7 +2,7 @@
 github_issue_id: "#616"
 ---
 
-# Phase 2 — Hub links carry the code ⬜
+# Phase 2 — Hub links carry the code 🔄
 
 > Spec: [00-overview.md](00-overview.md)
 
