@@ -34,6 +34,8 @@ const path = require('node:path')
 const THREAD_SUFFIX = '.thread.jsonl'
 const KINDS = ['turn', 'reply']
 const MAX_NOTE = 4000
+// What the thread keeps of pasted output; the attachment keeps it whole.
+const MAX_OUTPUT = 8000
 const MAX_LINE = 64 * 1024
 // A log is read whole on every page view; past this the oldest lines are not
 // read, and the page says how many were left out.
@@ -81,6 +83,12 @@ function shapeEntry(entry) {
     // which is where its delivery mark is read.
     queued: Boolean(entry.queued),
     session: text(entry.session, 200),
+    // Pasted output (phase 4): its size, the first of it, and the file that
+    // holds it whole under `<spec>.attachments/`.
+    output:
+      entry.output && typeof entry.output === 'object' && text(entry.output.text, MAX_OUTPUT)
+        ? { lines: Number.isInteger(entry.output.lines) && entry.output.lines > 0 ? entry.output.lines : 1, text: text(entry.output.text, MAX_OUTPUT), file: text(entry.output.file, 80) }
+        : null,
   }
 }
 

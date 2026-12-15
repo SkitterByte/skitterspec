@@ -155,7 +155,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Thread log, thread render and the reply box for questions and verdicts | ✅ | [01-thread-and-reply.md](01-thread-and-reply.md) |
 | 2 | Receipts, the stall box and queued messages | ✅ | [02-receipts.md](02-receipts.md) |
 | 3 | The thread reads as a chat | ✅ | [03-chat-flow.md](03-chat-flow.md) |
-| 4 | Step cards that can fail, with pasted output | ⬜ | [04-steps.md](04-steps.md) |
+| 4 | Step cards that can fail, with pasted output | ✅ | [04-steps.md](04-steps.md) |
 | 5 | Screenshots as attachments | ⬜ | [05-screenshots.md](05-screenshots.md) |
 | 6 | The changes panel beside the thread | ⬜ | [06-changes-panel.md](06-changes-panel.md) |
 | 7 | Hub chrome, phone and removals | ⬜ | [07-hub-and-phone.md](07-hub-and-phone.md) |
@@ -190,3 +190,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   post, since the 303 reload was itself a "new page". A step keeps its own
   card with no box below it until phase 4. Each earlier turn shows what it
   asked as one "Asked:" line inside its message.
+- 2026-12-15 — Phase 4: only plain steps moved into the reply box; a step
+  that sends a message or waits on someone, and a proof, keep their own
+  card. Skip for now is a new problem reason, `skip`, so the agent reads it
+  through the steps store and nothing is ticked. The Steps tab stays on a
+  page with no turn posted, where it is still the only way to the steps.
+  The header now stays pinned (operator, 2026-12-15).

@@ -417,4 +417,10 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 main.thread { padding-bottom:24px }
 .newmsg { position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:5;border:1px solid var(--edge);background:var(--ground);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25) }
 .newmsg[hidden] { display:none }
+/* The spec's name and its tabs stay put; only the page under them scrolls. */
+.spec-top { position:sticky;top:0;z-index:4;background:var(--ground) }
+.stepcard .cap { display:flex;gap:6px;align-items:center }
+.stepcard pre.sc, .msg.you .out pre.sc { white-space:pre-wrap;overflow-wrap:anywhere }
+.msg.you .out summary { color:inherit }
+.msg.you .out pre.sc { margin:6px 0 0;max-height:320px;overflow:auto;font-family:var(--mono);font-size:13px;line-height:18px }
 /* ── end Your turn ── */

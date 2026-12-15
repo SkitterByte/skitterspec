@@ -41,6 +41,9 @@ const PROBLEM_REASONS = {
   different: 'They did something different',
   changed: 'The plan has changed',
   other: 'Something else',
+  // Skip for now (feat-hub-thread phase 4): the step stays open and unticked,
+  // and the agent reads why, so it can reorder the steps.
+  skip: 'Skipped for now',
 }
 const VERDICTS = ['pass', 'fail', 'problem']
 

@@ -86,12 +86,13 @@ test('a review waits: its verdicts are chips by the page\'s set, and Request cha
   assert.strictEqual(page.verdictWord('discuss'), 'Discuss')
 })
 
-test('a step keeps its own card until phase 3, and draws no reply box beside it', () => {
+test('a step is a card in the agent\'s message, answered from the one box (phase 4)', () => {
   const guide = [{ n: 2, title: 'The page', steps: [{ n: 1, text: 'Check the API is up', scripts: [{ lang: 'sh', body: 'curl -s localhost/health', result: null }], wantsResult: false }] }]
   const { body, foot } = page.threadPane(fakeTurn(['done', 'current', 'later']), { questions: [], guide, steps: { entries: [] }, stepAction: 'feat-x/step' })
-  assert.match(body, /Check the API is up/)
-  assert.match(body, /action="feat-x\/step"><input type="hidden" name="back" value="turn">/)
-  assert.strictEqual(foot, '', 'one form for the step, not two')
+  assert.match(body, /<article class="msg ag"[^>]*>(?:(?!<\/article>).)*<section class="ask stepcard" data-item="i1">/, 'the step sits inside the message')
+  assert.doesNotMatch(body, /<form/, 'one form to answer it: the box')
+  assert.strictEqual(sends(foot), 1)
+  assert.match(foot, />Done<\/button>/)
 })
 
 test('stays silent: a question the store lacks, an unreadable store or a done step offer no form and no box', () => {

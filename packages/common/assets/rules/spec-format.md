@@ -249,6 +249,16 @@ built without it.
   - Blocks: phase 4
 ````
 
+**A step is answered on the spec page with chips**: Done, It didn't work and
+Skip for now. An `Outcomes:` bullet names its own, separated by `|`. The
+first is the step done; any other goes to the agent as what happened. Skip
+for now ticks nothing, and tells the agent why.
+
+````
+- [ ] Ask Finance to approve the budget
+  - Outcomes: Approved | Asked for changes | Rejected
+````
+
 A script that turned out wrong is kept and marked `replaced` after its
 language (` ```sh replaced `), with the new script under it. Neither a
 message nor a replaced script is run by the run-all script, and a replaced

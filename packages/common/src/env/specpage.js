@@ -924,6 +924,74 @@ function currentItemHtml(item, data) {
 }
 
 
+
+// ── steps in the thread (phase 4) ────────────────────────────────────────────
+//
+// A PLAIN STEP IS ANSWERED FROM THE ONE BOX: a card in the agent's message
+// saying what to do, and chips saying how it went. A step that sends a message
+// or waits on someone keeps its own card for now; so does a proof.
+
+const STEP_TITLE_MAX = 50
+
+/** The open step an item is about now: `{ p, s }`, or null. Pure. */
+function stepOf(item, data) {
+  if (!item || item.type !== 'steps') return null
+  const r = item.ref || {}
+  const p = (data.guide || []).find((x) => x.n === r.phase)
+  if (!p) return null
+  const ns = Array.isArray(r.steps) ? r.steps : [].concat(r.step == null ? [] : r.step)
+  for (const n of ns) {
+    const s = p.steps.find((x) => x.n === n)
+    if (s) return { p, s }
+  }
+  return null
+}
+
+/** A step the reply box can answer: no message to send, nobody to wait on. Pure. */
+const plainStep = (st) => Boolean(st && !st.s.message && !st.s.waitingOn)
+
+/** Does the step want what it printed, not just a Done? Pure. */
+function stepAsksResult(s) {
+  return Boolean(s.wantsResult || s.scripts.some((sc) => sc.result !== null && !sc.replaced))
+}
+
+/**
+ * The chips a step is answered with (`[{ value, label, placeholder }]`): its
+ * own `Outcomes:`, the first being the step done, else Done / It didn't work /
+ * Skip for now. Pure.
+ */
+function stepOutcomes(st, name = 'The agent') {
+  const asks = stepAsksResult(st.s)
+  const doneHint = asks ? 'Paste what it printed…' : null
+  if (st.s.outcomes) return st.s.outcomes.map((label, k) => ({ value: k === 0 ? 'done' : `o${k}`, label, placeholder: k === 0 ? doneHint : 'Say what happened…' }))
+  return [
+    { value: 'done', label: 'Done', placeholder: doneHint },
+    { value: 'failed', label: 'It didn\u2019t work', placeholder: 'What happened? Paste the output…' },
+    { value: 'skip', label: 'Skip for now', placeholder: `Why skip? ${name} may reorder the steps` },
+  ]
+}
+
+/** A step as a card inside the agent's message: what to do, and where. No form. Pure. */
+function stepCardHtml(item, st, data) {
+  const { entriesFor } = require('./steps.js')
+  const { p, s } = st
+  const plain = String(s.text).replace(/`([^`]*)`/g, '$1').replace(/\*\*/g, '').trim()
+  const shown = plain.length > STEP_TITLE_MAX ? plain.slice(0, STEP_TITLE_MAX - 1).trimEnd() + '…' : plain
+  const parts = [`<p class="cap small muted">Step${s.desk ? ' · at the desk <span class="chip">Terminal</span>' : ''}</p>`]
+  parts.push(`<h2 class="ask-h"${shown !== plain ? ` title="${esc(plain)}"` : ''}>${esc(shown)}</h2>`)
+  if (shown !== plain) parts.push(`<p class="small">${inline(s.text)}</p>`)
+  if (s.where) parts.push(`<p class="small"><span class="muted">Where</span> ${inline(s.where)}</p>`)
+  const live = s.scripts.filter((x) => !x.replaced)
+  live.forEach((sc, k) => {
+    parts.push(`<section class="ex">${copyBlock(sc.body, labelOf(sc.lang), live.length > 1 ? `Script ${k + 1}` : '')}${goodHtml(sc.result)}</section>`)
+  })
+  if (s.wantsResult) parts.push(`<section class="ex">${goodHtml(s.result)}</section>`)
+  const sent = data.steps ? entriesFor(data.steps, p.n, s.n) : []
+  const shownSent = sentHtml(sent)
+  if (shownSent) parts.push(`<section class="ex">${shownSent}</section>`)
+  return `<section class="ask stepcard" data-item="${esc(item.id)}">${parts.join('')}</section>`
+}
+
 // ── the thread (feat-hub-thread) ─────────────────────────────────────────────
 //
 // THE SPEC PAGE IS A THREAD WITH ONE REPLY BOX. Oldest first: earlier turns
@@ -1043,8 +1111,10 @@ function receiptHtml(r, name) {
 function yourReplyHtml(e, receipt = null, name = 'Agent') {
   const chip = e.chip ? `<strong>${esc(e.chip)}</strong>` : ''
   const note = e.note ? `<div class="note">${paragraphs(e.note)}</div>` : ''
+  // Pasted output (phase 4) is said by its size, and opens to read in full.
+  const out = e.output && e.output.text ? `<details class="out"><summary class="small">Terminal output · ${esc(e.output.lines)} ${e.output.lines === 1 ? 'line' : 'lines'}</summary><pre class="sc">${esc(e.output.text)}</pre></details>` : ''
   const r = receipt ? receiptHtml(receipt, name) : `<div class="rcpt small muted">Sent ${esc(shortWhen(e.at))}</div>`
-  return `<article class="msg you" data-k="${esc(entryKey(e))}"><div class="bub">${chip}${note}</div>${r}</article>`
+  return `<article class="msg you" data-k="${esc(entryKey(e))}"><div class="bub">${chip}${note}${out}</div>${r}</article>`
 }
 
 /**
@@ -1115,8 +1185,10 @@ function threadItemHtml(item, data) {
       `<p class="muted">Read the changes, then pick a verdict below. A note with no verdict asks ${esc(agentNameOf(data))} to talk it over. <a href="?tab=review">Open the changes</a></p></section>`
     )
   }
-  // Steps and proofs keep their own card until phase 3 moves them into the
-  // reply box; every form on it still comes back to the thread.
+  const st = stepOf(item, data)
+  if (plainStep(st)) return stepCardHtml(item, st, data)
+  // A step that sends a message or waits on someone, and a proof, keep their
+  // own card for now; every form on it still comes back to the thread.
   return `<section class="stack g16" data-item="${esc(item.id)}">${backToTurn(currentItemHtml(item, data))}</section>`
 }
 
@@ -1127,11 +1199,12 @@ function chipsFor(item, data) {
     return q ? q.options.map((o) => ({ value: o.value, label: o.label })) : []
   }
   if (item.type === 'review') return verdictChips(data.verdictSet).map((v) => ({ value: v, label: verdictWord(v), placeholder: CHIP_PLACEHOLDER[v] || null }))
-  return []
+  const st = stepOf(item, data)
+  return plainStep(st) ? stepOutcomes(st, agentNameOf(data)) : []
 }
 
 /** Does this item take its answer through the reply box yet? Pure. */
-const repliesHere = (item) => item.type === 'question' || item.type === 'review'
+const repliesHere = (item, data = {}) => item.type === 'question' || item.type === 'review' || plainStep(stepOf(item, data))
 
 /**
  * The reply box (rule 1: the one way to answer). A form that works with
@@ -1160,9 +1233,9 @@ function replyBoxHtml(item, data, { queue = false, idle = false } = {}) {
     `<form class="rbox${queue ? ' q' : ''}" method="post" action="${esc(data.replyAction || 'reply')}" data-reply>` +
     head +
     `<div class="chips" role="group" aria-label="Options">${chipHtml}</div>` +
-    `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="4000" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
+    `<textarea class="rb-t" id="rb-note" name="note" rows="2" maxlength="${item && item.type === 'steps' && !queue ? 20000 : 4000}" placeholder="${esc(ph)}" data-ph0="${esc(ph)}"></textarea>` +
     '<p class="rb-err small" role="alert" data-err hidden></p>' +
-    `<div class="rb-f"><span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
+    `<div class="rb-f">${item && item.type === 'steps' && !queue ? '<button class="btn quiet" type="button" data-paste-out hidden>Paste output</button>' : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
     (queue ? '<button class="btn pri send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
     '</div></form>'
   )
@@ -1247,7 +1320,7 @@ function threadPane(turn, data = {}) {
   }
   // A step keeps its own card and form until phase 4 moves it into the box:
   // one form to answer it, never two.
-  const foot = waiting ? queueBox(false) : repliesHere(at.item) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
+  const foot = waiting ? queueBox(false) : repliesHere(at.item, data) ? replyBoxHtml(at.item, { ...data, agentName: name }) : ''
   return { body: parts.join(''), foot }
 }
 
@@ -1291,6 +1364,13 @@ const REPLY_SCRIPT = `<script>
     box.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !send.disabled) { e.preventDefault(); f.requestSubmit ? f.requestSubmit(send) : f.submit() }
     })
+    var paste = f.querySelector('[data-paste-out]')
+    if (paste && navigator.clipboard && navigator.clipboard.readText) {
+      paste.hidden = false
+      paste.addEventListener('click', function () {
+        navigator.clipboard.readText().then(function (t) { if (t) { box.value = (box.value ? box.value + '\\n' : '') + t; draw(); box.focus() } }).catch(function () {})
+      })
+    }
     var err = f.querySelector('[data-err]')
     function say(t) { if (err) { err.textContent = t || ''; err.hidden = !t } }
     // SENT IN PLACE, NOT BY RELOADING THE PAGE (decision 11): the reply goes
@@ -1467,11 +1547,13 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, ope
 </head>
 <body class="hub spec">
 <script>if (window.top !== window) document.body.classList.add('framed')</script>
+<div class="spec-top">
 <header class="spec-head stack">
 ${project ? `<p class="small muted">${esc(project)}</p>` : ''}<h1 class="t-title mono">${esc(spec)}</h1>
 ${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}
 </header>${usage}
 ${strip || tabsHtml(tab, { openQuestions, openSteps, ...(tabHref ? { hrefFor: tabHref } : {}) })}
+</div>
 <main class="stack g16 pad${tab === 'spec' ? ' wide' : ''}${tab === 'turn' ? ' thread' : ''}" data-live="main"${tab === 'questions' ? ' data-live-merge="data-q"' : ''}${tab === 'turn' ? ' data-live-keyed="data-k"' : ''}>
 ${lead}${body}
 </main>${foot ? `\n<div class="rfoot" data-live="foot">${foot}</div>` : ''}${tab === 'turn' ? '\n<button class="newmsg" type="button" data-newmsg hidden>New message ↓</button>' : ''}${tab === 'steps' || tab === 'spec' || tab === 'turn' ? '\n' + COPY_SCRIPT : ''}${foot ? '\n' + REPLY_SCRIPT : ''}${tab === 'turn' ? '\n' + THREAD_SCRIPT : ''}
@@ -1508,6 +1590,11 @@ function sinceFrom(cookieHeader, spec, now = Date.now()) {
 const seenCookieName = (spec) => `seen_${String(spec).replace(/[^A-Za-z0-9_-]/g, '_')}`
 
 module.exports = {
+  stepOf,
+  plainStep,
+  stepAsksResult,
+  stepOutcomes,
+  stepCardHtml,
   COPY_SCRIPT,
   // The renderers the agent page reuses (feat-agent-feed), so a question
   // and a step read there exactly as they do on this page's tabs.

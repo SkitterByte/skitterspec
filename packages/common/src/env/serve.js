@@ -565,13 +565,32 @@ function turnRefusal(dir, spec, target) {
  * holds one this answer lands on, else `fallback`. Never throws and never
  * fails the answer: the store write already happened.
  */
-function logReply(out, spec, target, { chip = null, note = null, code = null, fallback = null } = {}) {
+/**
+ * Keep pasted output whole under `<spec>.attachments/<id>.txt`, and return
+ * what the thread shows of it: `{ lines, text, file }`. Never throws: output
+ * that could not be written is still in the steps store and the thread.
+ */
+function keepOutput(out, id, text) {
+  const body = String(text).replace(/\r\n?/g, '\n')
+  const lines = body.split('\n').length
+  let file = null
+  try {
+    const d = out.replace(/\.html$/, '') + '.attachments'
+    fs.mkdirSync(d, { recursive: true })
+    const name = `${String(id).replace(/[^A-Za-z0-9_-]/g, '')}.txt`
+    fs.writeFileSync(path.join(d, name), body)
+    file = name
+  } catch {}
+  return { lines, text: body, file }
+}
+
+function logReply(out, spec, target, { chip = null, note = null, output = null, code = null, fallback = null } = {}) {
   try {
     const t = require('./turn.js')
     const read = t.readTurn(out, spec.folder)
     const hit = read.store && !read.corrupt && Array.isArray(read.store.items) ? read.store.items.find((i) => t.targetsItem(i, target)) : null
     const item = hit ? { id: hit.id, type: hit.type, title: hit.title } : fallback
-    require('./thread.js').appendThread(out, { kind: 'reply', at: new Date().toISOString(), item, chip, note, code, via: 'page' })
+    require('./thread.js').appendThread(out, { kind: 'reply', at: new Date().toISOString(), item, chip, note, output, code, via: 'page' })
   } catch {}
 }
 
@@ -662,7 +681,9 @@ function receiveReply(dir, config, spec, body) {
   if (asked && asked !== cur.id) return { error: `the page was out of date: “${cur.title}” is the one waiting now, so nothing was sent` }
   const chip = str(b.chip)
   const note = str(b.note)
-  if (note && note.length > 4000) return { error: 'the note is longer than 4000 characters' }
+  // A step's note is what it printed, so it may be as long as a result.
+  const max = cur.type === 'steps' ? require('./steps.js').MAX_RESULT : 4000
+  if (note && note.length > max) return { error: `the note is longer than ${max} characters` }
   if (!chip && !note) return { error: 'pick an option or type a reply, then send' }
   if (cur.type === 'question') return receiveAnswer(spec, dir, { id: cur.ref.question, option: chip, text: note })
   if (cur.type === 'review') {
@@ -684,7 +705,50 @@ function receiveReply(dir, config, spec, body) {
     }
     return receivePass(dir, config, spec, blob)
   }
+  if (cur.type === 'steps') return replyToStep(dir, spec, cur, chip, note)
   return { error: `this ${cur.type} is answered on its own card for now, so nothing was sent` }
+}
+
+/**
+ * A step answered from the reply box (feat-hub-thread phase 4). The chip says
+ * how it went and maps onto the steps store's own kinds, so `steps --apply`
+ * and the agent's wait read it exactly as a press on the step's card:
+ *
+ * - the first outcome (Done) is the step done, or its result where the step
+ *   asks for what it printed;
+ * - It didn't work is a problem carrying the pasted output;
+ * - Skip for now is a problem the agent reads, which ticks nothing;
+ * - any other named outcome is a problem saying which.
+ *
+ * Pasted output is kept whole beside the other sidecars, under
+ * `<spec>.attachments/`, and the thread says it by its size.
+ */
+function replyToStep(dir, spec, cur, chip, note) {
+  const page = require('./specpage.js')
+  const { guide } = require('./manual.js')
+  const g = spec.path ? guide(spec.path) : null
+  if (!g) return { error: 'the spec\'s phase files could not be read, so nothing was sent' }
+  const st = page.stepOf(cur, { guide: g })
+  if (!st) return { error: 'this step is done, or no longer open, so nothing was sent' }
+  if (!page.plainStep(st)) return { error: 'this step is answered on its own card, so nothing was sent' }
+  const outs = page.stepOutcomes(st)
+  const pick = chip ? outs.find((o) => o.value === chip) : null
+  if (chip && !pick) return { error: `${chip} is not an outcome this step offers` }
+  if (!pick) return { error: `say how it went: ${outs.map((o) => o.label).join(', ')}` }
+  const runnable = st.s.scripts.findIndex((sc) => !sc.replaced && sc.result !== null)
+  const resultScript = runnable >= 0 ? runnable + 1 : 0
+  const firstScript = st.s.scripts.findIndex((sc) => !sc.replaced) + 1
+  let post
+  if (pick.value === 'done') {
+    if (page.stepAsksResult(st.s)) {
+      if (!note) return { error: 'paste what it printed, then send' }
+      post = { kind: 'result', script: resultScript, text: note }
+    } else post = { kind: 'done' }
+  } else if (pick.value === 'skip') post = { kind: 'problem', reason: 'skip', script: 0, text: note || '' }
+  else if (pick.value === 'failed') post = { kind: 'problem', reason: st.s.desk ? 'error' : 'other', script: st.s.desk ? firstScript : 0, text: note || '' }
+  else post = { kind: 'problem', reason: 'other', script: 0, text: `${pick.label}${note ? `: ${note}` : ''}` }
+  const output = note && (post.kind === 'result' || pick.value === 'failed') ? note : null
+  return receiveStep(spec, dir, { phase: st.p.n, step: st.s.n, ...post }, { chip: pick.label, note: output ? null : note, output })
 }
 
 /**
@@ -787,7 +851,7 @@ function answersFromForm(params) {
  * is refused rather than written over. null, a 404, for a spec this server
  * cannot resolve.
  */
-function receiveStep(spec, dir, body) {
+function receiveStep(spec, dir, body, said = null) {
   if (!spec) return null
   const steps = require('./steps.js')
   const { guide } = require('./manual.js')
@@ -808,7 +872,10 @@ function receiveStep(spec, dir, body) {
     steps.writeSteps(out, res.store)
     const e = res.entry
     const word = { done: 'Done', passed: 'Passed', sent: 'Sent', result: 'Result', problem: 'It didn\u2019t work' }[e.kind] || e.kind
-    logReply(out, spec, { kind: 'step', phase: e.phase, step: e.step }, { chip: word, note: e.text || null, code: e.id, fallback: { id: `p${e.phase}s${e.step}`, type: e.step === 0 ? 'proof' : 'steps', title: `Phase ${e.phase}, ${e.step === 0 ? 'proof' : `step ${e.step}`}` } })
+    // From the reply box, the thread says the chip the reader picked, and
+    // pasted output is kept whole as an attachment.
+    const output = said && said.output ? keepOutput(out, e.id, said.output) : null
+    logReply(out, spec, { kind: 'step', phase: e.phase, step: e.step }, { chip: said ? said.chip : word, note: said ? said.note : e.text || null, output, code: e.id, fallback: { id: `p${e.phase}s${e.step}`, type: e.step === 0 ? 'proof' : 'steps', title: `Phase ${e.phase}, ${e.step === 0 ? 'proof' : `step ${e.step}`}` } })
   }
   return { id: res.entry.id, phase: res.entry.phase, step: res.entry.step }
 }

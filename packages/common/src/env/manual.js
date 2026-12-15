@@ -616,7 +616,7 @@ function stepsForRow(r) {
 // `spec-env steps --apply`: it is never a script, and is kept beside the
 // script it answers.
 
-const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result|Waiting on|Why a person|Blocks):(?:\*\*)?[ \t]*(.*)$/i
+const FIELD_RE = /^[ \t]+[-*+][ \t]+(?:\*\*)?(Where|Result|Waiting on|Why a person|Blocks|Outcomes):(?:\*\*)?[ \t]*(.*)$/i
 
 // A message to send, its blanks written `{{Name}}` (decision 17, `PStepMessage`).
 const BLANK_RE = /\{\{\s*([^{}]+?)\s*\}\}/g
@@ -647,6 +647,7 @@ function guideSteps(lines) {
     let waitingOn = null
     let whyPerson = null
     let blocks = null
+    let outcomes = null
     const messages = []
     const written = []
     for (let i = b.end; i < stop; ) {
@@ -687,6 +688,13 @@ function guideSteps(lines) {
           const m = /^phase\s+(\d+)\b/i.exec(val || '')
           blocks = m ? Number(m[1]) : null
         }
+        // `Outcomes: Approved | Asked for changes | Rejected` names the chips
+        // the page answers the step with (feat-hub-thread phase 4). The first
+        // is the step done; any other is sent to the agent as what happened.
+        if (key === 'outcomes' && outcomes === null) {
+          const list = String(val || '').split('|').map((x) => x.trim().slice(0, 40)).filter(Boolean)
+          outcomes = list.length >= 2 ? list.slice(0, 6) : null
+        }
         if (key === 'result') {
           if (scripts.length) scripts[scripts.length - 1].result = val
           else stepResult = val
@@ -708,6 +716,7 @@ function guideSteps(lines) {
       waitingOn,
       whyPerson,
       blocks,
+      outcomes,
       message: messages[0] || null,
       written,
       desk,
