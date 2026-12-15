@@ -53,3 +53,4 @@ complete/ or cancelled/ is no binding". Run with
 
 - 2026-12-15 — Bug reproduced; failing test added (red).
 - 2026-12-15 — Fixed: a binding to a spec in complete/ or cancelled/ reads as none; test green, 6355 passed.
+- 2026-12-15 — Completed; the fix is in, tests green.
