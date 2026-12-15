@@ -218,3 +218,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   page; its Messages box is the reply box in queue mode, and the message
   route takes `note` as well as `text`. Without a served spec it keeps its
   need cards, as before.
+- 2026-12-15 — Completed; all phases built, tests green. Deferred, by the
+  operator's Complete: phase 5's phone screenshot check and phase 7's 390px
+  phone check stay open under their Manual steps.
