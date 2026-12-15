@@ -120,3 +120,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `spec-env needs` read the operator's host sessions, so a sandbox host's
   `/needs` missed its own stall. The host now passes `--host-state`. All 7
   self-checks pass. The phone step stays open.
+- 2026-12-15 — Auto run ended (pause): phase 2 built, commit `ff537b82`.
+  Compacted once, during phase 2. One phone step deferred.
