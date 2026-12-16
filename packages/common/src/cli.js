@@ -7637,6 +7637,20 @@ function specEnvReviewArm(dir, config, specArg, flags) {
   const gate = armGate(before, { at: new Date().toISOString(), phase })
   writeGate(target.out, gate)
   const again = before.armed && gate.armedAt === before.armedAt
+  // THE POSTED TURN, READ AGAIN (bug-rearmed-review-shown-done): the turn is
+  // posted before the gate is armed, so a review this arming re-opens is
+  // still drawn as answered. Best-effort: an unreadable or absent turn is
+  // left alone, and the gate is armed either way.
+  try {
+    const turn = require('./env/turn.js')
+    const posted = turn.readTurn(target.out, target.spec.folder)
+    if (posted.present && !posted.corrupt && posted.store) {
+      const fresh = turn.refreshTurn(posted.store, turn.turnContext(target.out, target.spec.folder, target.spec.path || null))
+      if (fresh) turn.writeTurn(target.out, fresh)
+    }
+  } catch {
+    // Arming is the obligation; the page catching up is a convenience.
+  }
   if (flags.json) {
     process.stdout.write(JSON.stringify({ spec: target.spec.folder, armed: true, armedAt: gate.armedAt, phase: gate.phase, alreadyArmed: again }, null, 2) + '\n')
     return

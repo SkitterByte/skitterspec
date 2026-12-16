@@ -17,7 +17,8 @@
  *   result or problem judged pass;
  * - `proof` → `{ phase }`, done once Passed is ticked or its press was read;
  * - `review` → `{ phases: [5, 6] }`, done once a verdict was recorded after
- *   the item first appeared. One item, however many phases (decision 9).
+ *   the item first appeared, and the gate has not been armed for it since.
+ *   One item, however many phases (decision 9).
  *
  * ONLY THE CURRENT ITEM IS ANSWERABLE FROM A PAGE (decision 4). The gate is
  * the turn as POSTED, not a live re-derivation: once the reader answers the
@@ -161,12 +162,16 @@ function readPhases(specDir) {
 function turnContext(outPath, specFolder, specDir) {
   const ask = require('./ask.js')
   const steps = require('./steps.js')
-  const { readNotes, readPending } = require('./review.js')
+  const { readNotes, readPending, readGate } = require('./review.js')
   const q = ask.readQuestions(outPath, specFolder)
   const s = steps.readSteps(outPath, specFolder)
   const n = readNotes(outPath, specFolder)
   const p = readPending(outPath, specFolder)
+  const g = readGate(outPath, specFolder)
   return {
+    // The review gate, for a review armed again after its last verdict. An
+    // unreadable gate is null: cannot tell, so the verdicts decide alone.
+    gate: g.corrupt ? null : { armed: g.gate.armed, armedAt: g.gate.armedAt, phase: g.gate.phase },
     passes: p.corrupt ? null : (p.pending.passes || []).filter((x) => x && x.code).map((x) => ({ code: x.code, at: x.at })),
     questions: q.corrupt ? null : q.store.questions,
     entries: s.corrupt ? null : s.store.entries,
@@ -227,6 +232,16 @@ function itemDone(item, ctx, since) {
     const d = (ctx.decisions || []).filter((x) => x && x.at && (!since || String(x.at) >= String(since)))
     if (!d.length) return { done: false }
     const last = d[d.length - 1]
+    // ARMED AGAIN SINCE (bug-rearmed-review-shown-done): a phase that stopped
+    // at its manual steps is committed from the page, then armed for its
+    // review once the steps pass. The re-posted item keeps its first `since`,
+    // so that earlier Commit would answer the review the gate now waits on.
+    // An arming of this item's phase later than the last verdict owes a new
+    // one. WHAT WOULD FOOL THIS: a gate armed for another phase, which is
+    // skipped, and an unreadable gate, which is null and leaves it done.
+    const g = ctx.gate
+    const forThis = g && g.armed && g.armedAt && (g.phase === null || g.phase === undefined || r.phases.map(String).includes(String(g.phase)))
+    if (forThis && String(g.armedAt) > String(last.at)) return { done: false }
     return { done: true, answer: { text: String(last.verdict), at: last.at } }
   }
   if (item.type === 'proof') {
@@ -282,6 +297,37 @@ function deriveTurn(post, prev, ctx, { at, spec, reply = null }) {
     items,
     reply,
   }
+}
+
+/**
+ * The posted turn with its items' states derived again, or null when nothing
+ * moved. Pure. The turn's number, its time, its message and each item's
+ * `since` are the post's and stay as they were: this is the same turn, read
+ * against what has happened since. `review arm` runs it, because a turn is
+ * posted before the gate is armed, and a review that the arming re-opens
+ * would otherwise stay drawn as done until the next post
+ * (bug-rearmed-review-shown-done).
+ */
+function refreshTurn(store, ctx) {
+  if (!store || !Array.isArray(store.items) || !store.items.length) return null
+  let current = false
+  let moved = false
+  const items = store.items.map((it) => {
+    if (!it || !it.ref || !TYPES.includes(it.type)) return it
+    const d = itemDone(it, ctx, it.since || store.posted || null)
+    let state
+    if (d.done) state = 'done'
+    else if (!current) {
+      state = 'current'
+      current = true
+    } else state = 'later'
+    const next = { ...it, state }
+    if (d.done && d.answer) next.answer = d.answer
+    else delete next.answer
+    if (next.state !== it.state || JSON.stringify(next.answer || null) !== JSON.stringify(it.answer || null)) moved = true
+    return next
+  })
+  return moved ? { ...store, items } : null
 }
 
 /** The reply to the last item, as `--reply` and `--changed` give it. Pure. */
@@ -513,6 +559,7 @@ module.exports = {
   unresolved,
   itemDone,
   deriveTurn,
+  refreshTurn,
   shapeReply,
   currentItem,
   orderRefusal,

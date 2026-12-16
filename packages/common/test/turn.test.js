@@ -123,6 +123,31 @@ test('derive: a review is done only by a verdict recorded after it was asked for
   assert.strictEqual(again.items[0].answer.text, 'commit-continue')
 })
 
+// bug-rearmed-review-shown-done: a phase stopped at its manual steps, the
+// page's Commit committed its code, the steps passed, and the phase's review
+// was armed and posted again. The same id kept the first `since`, so the
+// earlier Commit answered the new review, and the page offered no verdict
+// while the gate waited for one.
+test('derive: a review armed again after its last verdict is asked again, not done', () => {
+  const asked = iso(-60000)
+  const first = turn.deriveTurn(post([R]), null, ctx(), { at: asked, spec: 'feat-x' })
+  const decisions = [{ verdict: 'commit', at: iso(-40000) }]
+  const rearmed = turn.deriveTurn(post([R]), first, ctx({ decisions, gate: { armed: true, armedAt: iso(-20000), phase: '2' } }), { at: iso(), spec: 'feat-x' })
+  assert.strictEqual(rearmed.items[0].state, 'current', 'the gate owes a verdict newer than the last one')
+  assert.strictEqual(rearmed.items[0].answer, undefined)
+})
+
+test('derive: stays silent: a re-post after the verdict keeps the review done', () => {
+  const asked = iso(-60000)
+  const first = turn.deriveTurn(post([R]), null, ctx(), { at: asked, spec: 'feat-x' })
+  const decisions = [{ verdict: 'commit', at: iso(-20000) }]
+  for (const gate of [{ armed: false, armedAt: null }, { armed: true, armedAt: iso(-50000), phase: '2' }, null]) {
+    const reply = turn.deriveTurn(post([R]), first, ctx({ decisions, gate }), { at: iso(), spec: 'feat-x' })
+    assert.strictEqual(reply.items[0].state, 'done', `gate ${JSON.stringify(gate)}: the verdict answered the arming it came after`)
+    assert.strictEqual(reply.items[0].answer.text, 'commit')
+  }
+})
+
 test('derive: new marks only what the previous turn lacked, and an identical re-post marks nothing', () => {
   const first = turn.deriveTurn(post([Q, S]), null, ctx(), { at: iso(-5000), spec: 'feat-x' })
   const same = turn.deriveTurn(post([Q, S]), first, ctx(), { at: iso(), spec: 'feat-x' })
@@ -239,6 +264,43 @@ test('cli: post derives and writes beside the page, show reads it back, a re-pos
     assert.strictEqual(next.turn, 2)
     assert.deepStrictEqual(next.items.map((i) => i.state), ['done', 'current'])
     assert.deepStrictEqual(next.reply && [next.reply.text, next.reply.changed], ['Left it is. Nothing changes.', false])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// bug-rearmed-review-shown-done, as the skills run it: the turn is posted,
+// THEN the gate is armed. Arming must re-read the posted turn, or a review an
+// earlier verdict answered stays drawn as done while the gate waits.
+test('cli: arming re-opens a posted review that an earlier verdict had answered', async () => {
+  const dir = scaffold()
+  try {
+    const out = reviewOutPath(dir, 'feat-x', null)
+    const t = path.join(dir, 't.json')
+    fs.writeFileSync(t, JSON.stringify({ message: 'Phase 2 waits on its steps.', items: [{ type: 'review', title: 'Phase 2', ref: { phases: [2] } }] }))
+    assert.strictEqual((await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--json', '--dir', dir])).exit, undefined)
+    // The page's Commit for the code, before the steps were worked.
+    fs.writeFileSync(out.replace(/\.html$/, '') + '.notes.json', JSON.stringify({ version: 1, decisions: [{ verdict: 'commit', at: iso(1000), code: '653767' }] }))
+    const reposted = await cli(['spec-env', 'turn', 'post', 'feat-x', '--file', t, '--json', '--dir', dir])
+    const before = JSON.parse(reposted.out).turn
+    assert.strictEqual(before.items[0].state, 'done', 'posted before the arming, the earlier Commit still answers it')
+    await new Promise((r) => setTimeout(r, 1100))
+    const armed = await cli(['spec-env', 'review', 'arm', 'feat-x', '--phase', '2', '--dir', dir])
+    assert.match(armed.out, /awaiting a verdict \(phase 2\)/)
+    const after = turn.readTurn(out, 'feat-x').store
+    assert.strictEqual(after.items[0].state, 'current', 'the arming owes a new verdict, so the page asks for one')
+    assert.strictEqual(after.items[0].answer, undefined)
+    assert.strictEqual(after.turn, before.turn, 'the same turn, read again, not a new one')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('cli: stays silent: arming with no turn posted writes no turn', async () => {
+  const dir = scaffold()
+  try {
+    await cli(['spec-env', 'review', 'arm', 'feat-x', '--phase', '2', '--dir', dir])
+    assert.ok(!fs.existsSync(turn.turnPath(reviewOutPath(dir, 'feat-x', null))), 'nothing was posted, so nothing is drawn')
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
