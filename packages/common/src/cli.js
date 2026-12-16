@@ -743,11 +743,15 @@ Usage:
                               <start|next|resume|complete|pr>, or run
                               idea:<id> spec. Fixed verbs only (--state-dir,
                               --json).
-  skitterspec canary run [--claude <path>] [--keep] [--json]
+  skitterspec canary run [--claude <path>] [--drill stall|host] [--keep] [--json]
                               A real end-to-end run: a scratch project, its own
                               host, and the toy spec built on auto by a real
                               claude session, each state timed. Spends tokens,
                               so a person runs it. --claude takes a stand-in.
+                              --drill stall ends the session mid-turn and
+                              expects one automatic resume; --drill host
+                              restarts the host at the final wait and expects
+                              the wake.
   skitterspec canary status [--json]
                               The last canary result on this machine, and when.
   skitterspec agent <cmd>     This session's spec, for the hub. bind <spec> says

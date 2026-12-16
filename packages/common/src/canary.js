@@ -3,7 +3,7 @@
 /**
  * `skitterspec canary <run|status>` (feat-run-canary): a real end-to-end run.
  *
- *   canary run [--claude <path>] [--keep] [--json]
+ *   canary run [--claude <path>] [--drill stall|host] [--keep] [--json]
  *   canary status [--json]
  *
  * `run` builds a scratch project (a temp directory, `git init`, this engine
@@ -22,6 +22,14 @@
  *
  * `--claude <path>` takes a stand-in for `claude` (decision 7), which is how
  * the suite runs this same code with no tokens.
+ *
+ * `--drill` breaks the run on purpose and passes only if it recovers by the
+ * expected path (phase 2):
+ *   stall  end the session's process after its first tool call, before phase
+ *          1 is committed; expect the host's one automatic resume
+ *          (feat-run-stall-watchdog), then the normal sequence
+ *   host   at the final wait, stop the host and start it again; expect the
+ *          wait restored, then press `complete` and expect the wake
  */
 
 const fs = require('node:fs')
@@ -35,7 +43,10 @@ const { spawn } = require('node:child_process')
 const TOY = 'feat-canary-toy'
 const ASSET = path.join(__dirname, '..', 'assets', 'canary')
 const KEEP_RESULTS = 30
-const USAGE = 'Usage: skitterspec canary <run [--claude <path>] [--keep] [--json] | status [--json]>\n'
+const USAGE = 'Usage: skitterspec canary <run [--claude <path>] [--drill stall|host] [--keep] [--json] | status [--json]>\n'
+const DRILLS = Object.freeze(['stall', 'host'])
+// How long the host drill waits for a restarted host to show the wait again.
+const RESTORE_MS = 60_000
 
 /**
  * The states a run passes through, in order, and how long each may take from
@@ -109,22 +120,44 @@ function describe(obs) {
  * `{ ok, states, failure }`. A session in a dead state fails at once rather
  * than waiting out its limit. Everything is injected, so a test drives it with
  * a fake clock and fake observations.
+ *
+ * `drill` (phase 2) is read on every poll (`tick(obs, mark)`, which may act on
+ * the run and returns a failure or null) and once at the end (`finish(obs)`).
+ * `mark(id)` records what the drill did among the states. An `onReach` that
+ * throws a `DrillFailure` fails the run with that failure.
  */
-async function follow({ observe, onReach = async () => {}, steps = STEPS, limits = {}, pollMs = 500, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+async function follow({ observe, onReach = async () => {}, drill = null, steps = STEPS, limits = {}, pollMs = 500, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const states = []
   let from = now()
+  let last = from
   let at = 0
+  let obs = null
+  const push = (id, extra = {}) => {
+    const t = now()
+    states.push({ id, at: new Date(t).toISOString(), ms: t - last, ...extra })
+    last = t
+    return t
+  }
+  const mark = (id) => push(id, { drill: true })
+  const fail = (failure) => ({ ok: false, states, failure })
   while (at < steps.length) {
-    const obs = await observe()
+    obs = await observe()
     const reached = reachedBy(obs)
     while (at < steps.length && reached.has(at)) {
-      const t = now()
-      states.push({ id: steps[at].id, at: new Date(t).toISOString(), ms: t - from })
-      from = t
-      await onReach(steps[at], obs)
+      from = push(steps[at].id)
+      try {
+        await onReach(steps[at], obs, mark)
+      } catch (e) {
+        if (e instanceof DrillFailure) return fail(e.failure)
+        return fail({ expected: (steps[at + 1] || steps[at]).id, seen: e.message, why: 'the press failed' })
+      }
       at += 1
     }
     if (at >= steps.length) break
+    if (drill) {
+      const f = await drill.tick(obs, mark)
+      if (f) return fail(f)
+    }
     const limit = limits[steps[at].id] || steps[at].limitMs
     const dead = isDead(obs.session)
     const ended = obs.session && obs.session.state === 'ended' && !reached.has(at)
@@ -133,7 +166,135 @@ async function follow({ observe, onReach = async () => {}, steps = STEPS, limits
     }
     await sleep(pollMs)
   }
-  return { ok: true, states, failure: null }
+  const f = drill ? drill.finish(obs) : null
+  return f ? fail(f) : { ok: true, states, failure: null }
+}
+
+/** A failure a drill raises from inside a press; `follow` reports it as is. */
+class DrillFailure extends Error {
+  constructor(failure) {
+    super(failure.seen)
+    this.failure = failure
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * The drills (phase 2)
+ * ------------------------------------------------------------------------ */
+
+/**
+ * `--drill stall`: end the session's process after its first tool call and
+ * before phase 1 is committed, then expect the host's ONE automatic resume
+ * (feat-run-stall-watchdog decision 2) and the normal sequence after it.
+ *
+ * `toolCalled()` says whether the transcript shows a tool call yet; `kill(s)`
+ * ends the session's process and returns `{ ok, why }`.
+ *
+ * THE RESUME IS READ OFF THE HOST'S OWN RECORD: `stall` stays on the session
+ * after the resumed turn starts, stamped `at` and `resumed`. A stall stamped
+ * before the kill is not this one.
+ * WHAT WOULD FOOL THIS: a host that cleared `stall` once the resumed turn
+ * started. The drill would then fail a run that did recover, naming the
+ * resume as missing: a false failure, never a false pass.
+ */
+function stallDrill({ toolCalled, kill, now = () => Date.now() }) {
+  let killedAt = null
+  let resumed = false
+  return {
+    async tick(obs, mark) {
+      const s = obs.session
+      if (!killedAt) {
+        if ((obs.phases || []).length) return { expected: 'a tool call before phase 1 was committed', seen: describe(obs), why: 'the drill found no turn to break' }
+        if (!s || s.state !== 'working' || !Number.isInteger(s.pid) || !(await toolCalled())) return null
+        const k = kill(s)
+        if (!k.ok) return { expected: 'the session ended by the drill', seen: k.why, why: 'the drill could not end it' }
+        killedAt = new Date(now()).toISOString()
+        mark('drill: session ended')
+        return null
+      }
+      if (resumed || !s) return null
+      if (s.stall && s.stall.resumed && String(s.stall.at || '') >= killedAt && !isDead(s)) {
+        resumed = true
+        mark('drill: stalled, resumed once')
+        return null
+      }
+      if (isDead(s) || s.state === 'ended') return { expected: 'one automatic resume after the kill', seen: describe(obs), why: 'the run did not recover through the watchdog' }
+      return null
+    },
+    finish(obs) {
+      if (!killedAt) return { expected: 'the session ended by the drill', seen: describe(obs || {}), why: 'the run finished before the drill could break it' }
+      if (!resumed) return { expected: 'one automatic resume after the kill', seen: describe(obs || {}), why: 'the run recovered another way' }
+      return null
+    },
+  }
+}
+
+/**
+ * `--drill host`: at the final wait, stop the host and start it again, expect
+ * the wait restored, then let the press go ahead; the steps after it (the
+ * verdict claimed, the spec complete) are the wake.
+ *
+ * `restart()` stops and starts the host and returns `{ ok, why }`;
+ * `session()` reads the session from the (new) host.
+ */
+function hostDrill({ restart, session, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 500, restoreMs = RESTORE_MS }) {
+  let restored = false
+  return {
+    async beforePress(mark) {
+      const r = await restart()
+      if (!r.ok) throw new DrillFailure({ expected: 'the host started again', seen: r.why, why: 'the drill could not restart it' })
+      mark('drill: host restarted')
+      const t0 = now()
+      for (;;) {
+        const s = await session()
+        if (s && s.state === 'waiting') break
+        const seen = s ? `session ${s.state}${s.wait ? ` on ${s.wait.kind}` : ''}` : 'no session'
+        if (isDead(s) || (s && s.state === 'ended') || now() - t0 > restoreMs) throw new DrillFailure({ expected: 'the wait restored after the restart', seen, why: isDead(s) || (s && s.state === 'ended') ? 'the restarted host dropped it' : `not within ${Math.round(restoreMs / 1000)}s` })
+        await sleep(pollMs)
+      }
+      restored = true
+      mark('drill: wait restored')
+    },
+    async tick() {
+      return null
+    },
+    finish(obs) {
+      return restored ? null : { expected: 'the host restarted at the final wait', seen: describe(obs || {}), why: 'the run never reached the final wait' }
+    },
+  }
+}
+
+/** Whether the transcript shows the session's first tool call. */
+function transcriptHasToolCall(file) {
+  let text
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return false
+  }
+  for (const line of text.split('\n')) {
+    if (!line.includes('tool_use')) continue
+    try {
+      const m = JSON.parse(line).message
+      if (m && m.type === 'assistant' && Array.isArray(m.message && m.message.content) && m.message.content.some((c) => c && c.type === 'tool_use')) return true
+    } catch {}
+  }
+  return false
+}
+
+/**
+ * End a hosted session's process, only if the pid is still the one the host
+ * recorded (a pid alone is reused by the OS).
+ */
+function killSession(s, { start = require('./env/sandbox.js').procStart, signal = (pid) => process.kill(pid, 'SIGTERM') } = {}) {
+  const same = require('./env/sandbox.js').sameProcess({ pid: s.pid, start: s.pidStart }, Number.isInteger(s.pid) ? start(s.pid) : null)
+  if (!same.ok) return { ok: false, why: same.reason }
+  try {
+    signal(s.pid)
+    return { ok: true, why: null }
+  } catch (e) {
+    return { ok: false, why: String(e.message) }
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -344,7 +505,7 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`
 
 /** The report, as lines. Pure. */
 function reportLines(result) {
-  const out = [`skitterspec canary: ${result.ok ? 'passed' : 'FAILED'} on ${result.engineVersion || 'an unknown version'} in ${secs(result.durationMs || 0)}`]
+  const out = [`skitterspec canary: ${result.ok ? 'passed' : 'FAILED'}${result.drill ? ` the ${result.drill} drill` : ''} on ${result.engineVersion || 'an unknown version'} in ${secs(result.durationMs || 0)}`]
   for (const s of result.states || []) out.push(`  ${s.id.padEnd(28)} ${secs(s.ms).padStart(8)}`)
   if (result.failure) {
     out.push(`  expected: ${result.failure.expected} (${result.failure.why})`)
@@ -364,11 +525,13 @@ function reportLines(result) {
  * `engine` is the CLI entry to install into the scratch project; `hubDir`
  * is where the result is kept. `limits` and `pollMs` are for tests.
  */
-async function runCanary({ engine, hubDir, claude = null, keep = false, env = process.env, tmpRoot = os.tmpdir(), version = null, limits = {}, pollMs = 500, now = () => Date.now() }) {
+async function runCanary({ engine, hubDir, claude = null, drill = null, keep = false, env = process.env, tmpRoot = os.tmpdir(), version = null, limits = {}, pollMs = 500, now = () => Date.now() }) {
   const startedAt = new Date(now()).toISOString()
   const t0 = now()
   const scratch = scratchPaths(tmpRoot)
-  const childEnv = scratchEnv(env, scratch)
+  // The drill is named to the session too: a stand-in paces itself by it, so
+  // the stall drill has a turn to break. A real claude ignores it.
+  const childEnv = drill ? { ...scratchEnv(env, scratch), CANARY_DRILL: drill } : scratchEnv(env, scratch)
   const engineRun = (args) => exec(process.execPath, [scratch.engineShim, ...args], { cwd: scratch.project, env: childEnv })
   const transcript = path.join(scratch.project, '.spec-env', 'host', `${TOY}.jsonl`)
   let outcome
@@ -383,7 +546,7 @@ async function runCanary({ engine, hubDir, claude = null, keep = false, env = pr
       started.review = review.code === 0
       const host = await engineRun(['host', 'start'])
       started.host = host.code === 0
-      const hostCfg = readJson(path.join(scratch.host, 'host.json'))
+      let hostCfg = readJson(path.join(scratch.host, 'host.json'))
       const token = (() => {
         try {
           return fs.readFileSync(path.join(scratch.project, '.spec-env', 'review-token'), 'utf8').trim()
@@ -396,15 +559,18 @@ async function runCanary({ engine, hubDir, claude = null, keep = false, env = pr
       } else if (!started.review || !token) {
         outcome = { ok: false, states: [], failure: { expected: 'the review server', seen: (review.stdout + review.stderr).trim(), why: 'it did not start' } }
       } else {
-        const auth = { 'x-skitterspec-host': hostCfg.control }
+        let auth = { 'x-skitterspec-host': hostCfg.control }
         const posted = await request({ port: hostCfg.port, method: 'POST', route: '/run', headers: auth, body: { target: TOY, verb: 'start', auto: true, then: 'pause' } })
         if (posted.status !== 202) {
           outcome = { ok: false, states: [], failure: { expected: 'queued', seen: (posted.json && posted.json.error) || posted.text, why: `the host refused the start (${posted.status})` } }
         } else {
           let code = null
-          const observe = async () => {
+          const readSession = async () => {
             const r = await request({ port: hostCfg.port, method: 'GET', route: '/sessions', headers: auth })
-            const session = ((r.json && r.json.sessions) || []).find((s) => s.target === TOY) || null
+            return ((r.json && r.json.sessions) || []).find((s) => s.target === TOY) || null
+          }
+          const observe = async () => {
+            const session = await readSession()
             const run = readJson(path.join(scratch.project, '.spec-env', 'runs', `${TOY}.json`))
             const phases = ((run && run.phases) || []).filter((x) => x && x.commit).map((x) => x.n)
             let passState = null
@@ -416,18 +582,38 @@ async function runCanary({ engine, hubDir, claude = null, keep = false, env = pr
           }
           // Decision 2: the press goes through the page's own route, as a
           // person's would. Never the stores directly.
-          const onReach = async (step) => {
+          const drilling =
+            drill === 'stall'
+              ? stallDrill({ toolCalled: async () => transcriptHasToolCall(transcript), kill: (s) => killSession(s), now })
+              : drill === 'host'
+                ? hostDrill({
+                    restart: async () => {
+                      const down = await engineRun(['host', 'stop'])
+                      if (down.code !== 0) return { ok: false, why: `host stop: ${(down.stdout + down.stderr).trim()}` }
+                      const up = await engineRun(['host', 'start'])
+                      const cfg = readJson(path.join(scratch.host, 'host.json'))
+                      if (up.code !== 0 || !cfg) {
+                        started.host = false
+                        return { ok: false, why: `host start: ${(up.stdout + up.stderr).trim()}` }
+                      }
+                      hostCfg = cfg
+                      auth = { 'x-skitterspec-host': cfg.control }
+                      return { ok: true, why: null }
+                    },
+                    session: readSession,
+                    now,
+                    pollMs,
+                  })
+                : null
+          const onReach = async (step, _obs, mark) => {
             if (step.id !== 'waiting on the final review') return
+            if (drilling && drilling.beforePress) await drilling.beforePress(mark)
             const blob = { version: 1, spec: TOY, verdict: 'complete', generatedAt: `canary-${startedAt}`, passId: crypto.randomBytes(8).toString('hex') }
             const r = await request({ port: reviewPort, method: 'POST', route: `/${token}/${TOY}`, body: blob })
             if (r.status === 200 && r.json && r.json.code) code = r.json.code
             else throw new Error(`the review page refused the verdict (${r.status}): ${String(r.text).trim()}`)
           }
-          try {
-            outcome = await follow({ observe, onReach, limits, pollMs, now })
-          } catch (e) {
-            outcome = { ok: false, states: [], failure: { expected: 'verdict claimed', seen: e.message, why: 'the press failed' } }
-          }
+          outcome = await follow({ observe, onReach, drill: drilling, limits, pollMs, now })
         }
       }
     }
@@ -440,6 +626,7 @@ async function runCanary({ engine, hubDir, claude = null, keep = false, env = pr
     ok: Boolean(outcome && outcome.ok),
     engineVersion: version,
     stub: Boolean(claude),
+    drill: drill || null,
     startedAt,
     endedAt: new Date(now()).toISOString(),
     durationMs: now() - t0,
@@ -459,11 +646,18 @@ async function runCanary({ engine, hubDir, claude = null, keep = false, env = pr
 async function canaryCommand(args, { out = process.stdout, engine, hubDir, env = process.env, version = null, tmpRoot = os.tmpdir(), limits = {}, pollMs = 500 } = {}) {
   const say = (s) => out.write(s)
   const [sub, ...rest] = args
-  const flags = { json: false, keep: false, claude: null }
+  const flags = { json: false, keep: false, claude: null, drill: null }
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--json') flags.json = true
     else if (rest[i] === '--keep') flags.keep = true
     else if (rest[i] === '--claude' && sub === 'run') flags.claude = rest[(i += 1)] || null
+    else if (rest[i] === '--drill' && sub === 'run') {
+      flags.drill = rest[(i += 1)] || null
+      if (!DRILLS.includes(flags.drill)) {
+        say(`skitterspec canary: --drill takes ${DRILLS.join(' or ')}\n${USAGE}`)
+        return 1
+      }
+    }
     else {
       say(`skitterspec canary: unknown argument ${rest[i]}\n${USAGE}`)
       return 1
@@ -491,11 +685,11 @@ async function canaryCommand(args, { out = process.stdout, engine, hubDir, env =
     say('skitterspec canary: --claude takes a path\n')
     return 1
   }
-  if (!flags.json) say(`skitterspec canary: building a scratch project and running ${TOY} on auto${flags.claude ? ` with ${flags.claude}` : ' with a real claude session'}\n`)
-  const result = await runCanary({ engine, hubDir, claude: flags.claude, keep: flags.keep, env, tmpRoot, version, limits, pollMs })
+  if (!flags.json) say(`skitterspec canary: building a scratch project and running ${TOY} on auto${flags.claude ? ` with ${flags.claude}` : ' with a real claude session'}${flags.drill ? `, with the ${flags.drill} drill` : ''}\n`)
+  const result = await runCanary({ engine, hubDir, claude: flags.claude, drill: flags.drill, keep: flags.keep, env, tmpRoot, version, limits, pollMs })
   if (flags.json) say(JSON.stringify(result, null, 2) + '\n')
   else for (const l of reportLines(result)) say(l + '\n')
   return result.ok ? 0 : 1
 }
 
-module.exports = { canaryCommand, runCanary, follow, reachedBy, isDead, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }
+module.exports = { canaryCommand, runCanary, follow, reachedBy, isDead, stallDrill, hostDrill, DrillFailure, transcriptHasToolCall, killSession, DRILLS, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }

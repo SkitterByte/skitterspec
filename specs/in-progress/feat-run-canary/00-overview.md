@@ -83,7 +83,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The canary run | ✅ | [01-canary-run.md](01-canary-run.md) |
-| 2 | The stall and host drills | ⬜ | [02-drills.md](02-drills.md) |
+| 2 | The stall and host drills | ✅ | [02-drills.md](02-drills.md) |
 | 3 | On the hub, in the release plan, and on a schedule | ⬜ | [03-surface-and-schedule.md](03-surface-and-schedule.md) |
 
 ## Open questions
@@ -107,3 +107,15 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-16 — Phase 1: the scratch install is a forwarding shim (the JS
   entry the hooks look for, and a `.bin` shim on PATH), not a package
   install, and `canary run` is listed person-only: it spends tokens.
+- 2026-12-16 — Answered on the page (q1, Rebase): the branch forked 129
+  commits before main, which held the stall watchdog and the self-checks
+  sandbox. Rebased onto main; two conflicts (the reference page, the
+  person-only list), both kept main's side with the canary added.
+- 2026-12-16 — After the rebase the canary did not know a stall the host
+  holds for a person (the second in a run), so a run that stopped early
+  waited out a 15-minute limit. It now fails at once on one.
+- 2026-12-16 — Phase 2: the drills run on the scratch project's own host,
+  which is already a sandbox (its own state, hub and project registry,
+  started from this engine), not on `spec-env sandbox`. The stall drill's
+  kill uses the sandbox's pid-and-start-time check, so it signals only the
+  session's own process.
