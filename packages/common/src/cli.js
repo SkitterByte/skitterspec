@@ -247,6 +247,7 @@ const {
   runAfterSwitch,
   runSnapshot,
   snapshotPathFor,
+  migrationsSinceTake,
   restoreSnapshot,
   restoreStep,
   readPendingRestore,
@@ -10127,18 +10128,22 @@ async function specEnvLive(dir, config, positional, flags) {
     case 'restore':
       specEnvLiveRestore(dir, config)
       break
+    case 'snapshot':
+      specEnvLiveSnapshot(dir, config, specArg)
+      break
     default:
       process.stdout.write(
         'Usage: skitterspec spec-env live <spec>|off|<take|release|abort|status> [spec]\n' +
           '       live take <spec> --allow-migrations   (live.refusedReach: "live-confirm" only)\n' +
           '       live take <spec> --offered            spend the migrations bypass offer\n' +
           '       live take <spec> --snapshot           (live.refusedReach: "snapshot" only)\n' +
-          '       live restore                          retry a restore that failed on release\n',
+          '       live restore                          retry a restore that failed on release\n' +
+          '       live snapshot [spec]                  snapshot the database of the live spec (refusedReach "snapshot")\n',
       )
   }
 }
 
-const LIVE_VERBS = new Set(['status', 'take', 'release', 'abort', 'restore'])
+const LIVE_VERBS = new Set(['status', 'take', 'release', 'abort', 'restore', 'snapshot'])
 
 // The two front doors every doc names — `/spec-live <spec>` and `/spec-live off`
 // — translated to verbs. They live here rather than in the command because
@@ -10436,7 +10441,11 @@ async function specEnvLiveTake(dir, config, specArg, flags = {}) {
     )
     return
   }
-  const receipt = writeReceipt(dir, config, plan.receipt)
+  // The HEAD the primary checkout now stands on: "migrations changed since
+  // take" is measured from here, so edits made live are told apart from the
+  // branch's own migrations, which the take already judged.
+  const headAtTake = primaryGit(['rev-parse', 'HEAD'])
+  const receipt = writeReceipt(dir, config, { ...plan.receipt, ...(headAtTake ? { headAtTake } : {}) })
   // The record a bypass owes: who took a migrations branch live, at which HEAD.
   if (hitMigrations && flags.allowMigrations === true && config.live.refusedReach === 'live-confirm') {
     writeBypass(dir, config, recordBypass(bypassLedger, spec.folder, {
@@ -10627,6 +10636,76 @@ function specEnvLiveRestore(dir, config) {
   )
 }
 
+/**
+ * Migration files changed in the primary checkout since the take, or null.
+ *
+ * Measured against the receipt's `headAtTake` with the working tree included,
+ * so an uncommitted migration written while live counts as soon as it is on
+ * disk (`git diff <sha>` compares the tree, not HEAD), plus untracked files.
+ *
+ * WHAT WOULD FOOL THIS: a receipt from before `headAtTake` existed, or a git
+ * that will not answer, gives null — cannot tell, which prints nothing. A
+ * migration the dev server already applied and someone then reverted reads as
+ * unchanged; the database still carries it. That is the snapshot's job, not
+ * this line's.
+ */
+function liveMigrationsChanged(dir, config, receipt) {
+  if (!receipt || !receipt.headAtTake) return null
+  const git = gitReader(repoRootOf(dir, config))
+  const diff = git(['diff', '--name-only', receipt.headAtTake])
+  const untracked = git(['ls-files', '--others', '--exclude-standard'])
+  if (diff === null || untracked === null) return null
+  const changed = [...diff.split('\n'), ...untracked.split('\n')].filter(Boolean)
+  return migrationsSinceTake(receipt, changed, config.live && config.live.migrations)
+}
+
+/**
+ * `live snapshot [spec]` — snapshot the database of the spec that is live,
+ * after the take, so a migration written while live can still be undone on
+ * release (feat-live-edits-follow decision 3).
+ *
+ * It runs BEFORE the migration is written: a skill calls it on the first
+ * migration file it is about to write while live, under
+ * `live.refusedReach: "snapshot"`. A take that already snapshotted owns the
+ * restore, so this is then a no-op rather than a second, later copy that would
+ * restore a database already carrying the branch's own migrations.
+ */
+function specEnvLiveSnapshot(dir, config, specArg) {
+  const say = (line) => process.stdout.write(`spec-env live snapshot: ${line}\n`)
+  const receipt = readReceipt(dir, config)
+  const { onBase, branch } = assertPrimaryOnMain(config, gitReader(dir))
+  if (!receipt || !receipt.spec || onBase || branch !== receipt.branch) {
+    say('blocked — nothing is live, so there is no database to snapshot for it.')
+    return
+  }
+  if (specArg && path.basename(specArg) !== receipt.spec) {
+    say(`blocked — ${receipt.spec} is live, not ${path.basename(specArg)}.`)
+    return
+  }
+  const live = config.live || {}
+  if (live.refusedReach !== 'snapshot' || !live.snapshot || !live.restore) {
+    say(
+      'blocked — this project does not snapshot (it needs `live.refusedReach: "snapshot"` ' +
+        'with both `live.snapshot` and `live.restore` set).',
+    )
+    return
+  }
+  if (receipt.snapshot && receipt.snapshot.path) {
+    say(`already held — ${receipt.snapshot.path} (restored on release). Nothing to do.`)
+    return
+  }
+  const at = new Date().toISOString()
+  const step = { command: live.snapshot, path: snapshotPathFor(dir, config, receipt.spec, at) }
+  const snap = runSnapshot(step, dir)
+  if (!snap.ok) {
+    fs.rmSync(step.path, { recursive: true, force: true })
+    say(`the snapshot command failed (${snap.status}) — nothing recorded:\n` + snap.tail.map((l) => `    ${l}`).join('\n'))
+    return
+  }
+  writeReceipt(dir, config, { ...receipt, snapshot: { path: step.path, at } })
+  say(`${receipt.spec} — ${step.path} (restored on release; data written while live is lost)`)
+}
+
 function specEnvLiveStatus(dir, config, specArg, flags) {
   const { onBase, branch, baseBranch } = assertPrimaryOnMain(config, gitReader(dir))
   const json = Boolean(flags && flags.json)
@@ -10688,6 +10767,7 @@ function specEnvLiveStatus(dir, config, specArg, flags) {
     : receipt && receipt.spec
       ? `${receipt.spec}  (branch ${branch || '(detached)'})`
       : `unknown  (branch ${branch || '(detached)'} — no receipt; switched by hand?)`
+  const migrationsChanged = !onBase && receipt && receipt.branch === branch ? liveMigrationsChanged(dir, config, receipt) : null
 
   if (json) {
     process.stdout.write(
@@ -10701,6 +10781,8 @@ function specEnvLiveStatus(dir, config, specArg, flags) {
           // receipt, so the spec is `null` while the checkout is plainly busy.
           inFlight: onBase ? null : receipt && receipt.spec ? String(receipt.spec) : null,
           receipt: receipt || null,
+          // Absent stays absent: null (cannot tell) and none changed add no key.
+          ...(migrationsChanged && migrationsChanged.length ? { migrationsSinceTake: migrationsChanged } : {}),
           // Absent stays absent: a project that never snapshots sees no key.
           ...(pendingRestore ? { pendingRestore } : {}),
         },
@@ -10716,6 +10798,9 @@ function specEnvLiveStatus(dir, config, specArg, flags) {
       `  primary:   ${branch || '(detached)'}  (${state})\n` +
       `  in-flight: ${inFlight}\n` +
       `  receipt:   ${summarizeReceipt(receipt)}\n` +
+      (migrationsChanged && migrationsChanged.length
+        ? `  ! migrations changed since take: ${migrationsChanged.join(', ')} — they are live on the shared database\n`
+        : '') +
       (restoreWarning ? `  ! ${restoreWarning}\n` : ''),
   )
 }
@@ -10741,11 +10826,19 @@ function liveContext(dir, config, spec, { onBase, primaryBranch }) {
     receipt = null
   }
   const front = (config.dev || []).map((d) => d.frontPort).filter((p) => typeof p === 'number')[0]
+  // Only for the spec the receipt names, on the branch it names: another
+  // spec's edits are not this one's migrations, and the git call is skipped
+  // for every render of a spec that is not live.
+  const migrations =
+    receipt && spec && receipt.spec === spec.folder && onBase === false && primaryBranch === receipt.branch
+      ? liveMigrationsChanged(dir, config, receipt)
+      : null
   return {
     isolated: true,
     onBase,
     primaryBranch,
     receipt,
+    migrations,
     worktreeExists: Boolean(spec && spec.worktreePath && fs.existsSync(spec.worktreePath)),
     // Null where the project configured no canonical port — there is no URL to
     // name, and inventing one would send the reader to a closed port.

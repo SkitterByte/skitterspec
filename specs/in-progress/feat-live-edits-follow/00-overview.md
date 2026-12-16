@@ -93,7 +93,7 @@ where that is.
   JSON adds `buildTree` and `live`. The leak check returns `unknown` with a
   reason when the spec is live. `live status` and the review render's `live:`
   line compare the branch's migration-glob hits now with the take's
-  (recorded on the receipt as `migrationsAtTake`). The new `live snapshot
+  (the receipt's `headAtTake`). The new `live snapshot
   [spec]` runs `live.snapshot` into the current receipt when it holds none.
 - **Gate.** `review-gate.cjs` maps a commit in the primary checkout on a live
   spec's branch to that spec, so a phase owing a verdict still blocks it.
@@ -110,7 +110,7 @@ where that is.
 | CLI command | update | `spec-env resolve --record-primary/--assert-primary-clean`: `unknown` while live |
 | CLI command | add | `spec-env live snapshot [spec]` |
 | CLI command | update | `spec-env live status`: `migrations changed since take` line |
-| Schema/model | update | `.spec-env/live.json` receipt: `+migrationsAtTake` |
+| Schema/model | update | `.spec-env/live.json` receipt: `+headAtTake` |
 | Skill/rule | update | spec-next, spec-diff, spec-resume, isolation.md build in `build:` tree |
 | Business rule | update | review gate covers the live branch in the primary checkout |
 
@@ -122,7 +122,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Engine: live-aware build tree, leak check, gate | ✅ | [01-engine-build-tree.md](01-engine-build-tree.md) |
-| 2 | Migrations while live: report and snapshot | ⬜ | [02-migrations-while-live.md](02-migrations-while-live.md) |
+| 2 | Migrations while live: report and snapshot | ✅ | [02-migrations-while-live.md](02-migrations-while-live.md) |
 | 3 | Skills build where the live copy is | ⬜ | [03-skills-follow-live.md](03-skills-follow-live.md) |
 
 ## Open questions
@@ -136,3 +136,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   in the engine (`livePrimarySpec`, used by `review gate --for-command`), so
   `review-gate.cjs` itself needed no change. The tests are in
   `env-live-build-tree.test.js` rather than separate resolve and gate files.
+- 2026-12-16 — Phase 2: the receipt records `headAtTake` (a sha) instead of
+  `migrationsAtTake` (a file list). Diffing the tree against it also catches
+  edits to a migration the branch already had, which a list of names misses.
+- 2026-12-16 — `specpage-live.test.js`'s sidecar-watch test fails in the full
+  suite on `main` too, so it predates this spec. It is not touched here.

@@ -43,6 +43,10 @@ function renderReceipt(fields) {
   if (fields.snapshot && fields.snapshot.path) {
     receipt.snapshot = { path: String(fields.snapshot.path), at: String(fields.snapshot.at || '') }
   }
+  // Optional: the branch HEAD the take left the primary checkout on, which is
+  // what "changed since take" is measured from (feat-live-edits-follow). An
+  // older receipt has none, and reads as cannot-tell rather than unchanged.
+  if (fields.headAtTake) receipt.headAtTake = String(fields.headAtTake)
   return receipt
 }
 
@@ -184,7 +188,15 @@ function liveStateFor(spec, ctx) {
   if (c.onBase === false) {
     const branch = c.primaryBranch || null
     if (branch && branch === spec.branch) {
-      return { state: 'on', holder: null, url: c.url || null, reason: null }
+      return {
+        state: 'on',
+        holder: null,
+        url: c.url || null,
+        reason: null,
+        // Migration files changed since the take — only where the caller could
+        // tell (an array); null is cannot-tell and prints nothing.
+        ...(Array.isArray(c.migrations) && c.migrations.length ? { migrations: c.migrations } : {}),
+      }
     }
     const holder = c.receipt && c.receipt.spec ? String(c.receipt.spec) : null
     const on = branch || '(detached)'
@@ -229,7 +241,10 @@ function liveStateLine(live) {
   if (live.state === 'on') {
     return (
       `${label}on${live.url ? ` — running at ${live.url}` : ''}` +
-      '; /spec-live off hands the root checkout back'
+      '; /spec-live off hands the root checkout back' +
+      (Array.isArray(live.migrations) && live.migrations.length
+        ? `; migrations changed since take: ${live.migrations.join(', ')}`
+        : '')
     )
   }
   if (live.state === 'held') return `${label}held — ${live.reason}`
@@ -245,6 +260,21 @@ function migrationsHit(files, patterns) {
   if (!Array.isArray(patterns) || !patterns.length) return false
   const res = patterns.map(globToRegExp)
   return files.some((f) => res.some((r) => r.test(f)))
+}
+
+// The migration files among `changed` — the paths that differ from the branch
+// HEAD the take recorded, committed or not (feat-live-edits-follow).
+//
+// THREE STATES: an array of hits, an empty array (nothing changed that matches),
+// or null — no `headAtTake` on the receipt (one written before this existed) or
+// a diff git would not answer. Null prints nothing: a receipt that cannot say
+// is not evidence the database is untouched, and not evidence it changed.
+function migrationsSinceTake(receipt, changed, patterns) {
+  if (!receipt || !receipt.headAtTake) return null
+  if (!Array.isArray(changed)) return null
+  if (!Array.isArray(patterns) || !patterns.length) return []
+  const res = patterns.map(globToRegExp)
+  return [...new Set(changed.filter((f) => res.some((r) => r.test(f))))].sort()
 }
 
 // Lockfiles/manifests whose change means a dev server needs a restart, not HMR.
@@ -571,6 +601,7 @@ function planTake(spec, config, ctx) {
       holder: c.holder,
       heldSince: c.heldSince,
       baseMainCommit: c.baseMainCommit,
+      ...(c.headAtTake ? { headAtTake: c.headAtTake } : {}),
       ...(snapshotting ? { snapshot: { path: c.snapshotPath, at: c.heldSince } } : {}),
     },
   }
@@ -939,4 +970,5 @@ module.exports = {
   planAbort,
   liveStateFor,
   liveStateLine,
+  migrationsSinceTake,
 }
