@@ -42,7 +42,8 @@ handling:
   - `review-grant` asserted a POSIX file mode.
   - `sandbox` `procStart` relied on the host platform.
   - `sandbox` `host start` hit EPERM on `rmSync`.
-  - `eval-run` used `idleMs: 1`, which races the child's exit (Linux).
+  - `eval-run` watched `__dirname`, whose newest file is always old, so
+    idle fired whenever the first poll beat the child's exit (Linux).
 
 ## Failing test (red)
 
@@ -68,7 +69,7 @@ GIT_CONFIG_VALUE_0=true`.
       as well as `path.sep`
 - [x] Fix the tests: `path.resolve` in relay-local, mode check skipped on
       win32, explicit `platform: 'linux'` in procStart, `rmSync` retries,
-      `idleMs: 60000` in eval-run
+      an unwritten `watchDir` in eval-run
 - [x] Failing test passes; `pnpm build` and `pnpm test` pass: 6437 tests,
       0 failed (after `pnpm relink` for the hook copy)
 - [ ] Windows CI green on the branch's landing push, then re-cut the release
@@ -82,3 +83,5 @@ _No external surface changes — internal refactor only._
 - 2026-12-16 — Bug reproduced; failing test added (red).
 - 2026-12-16 — Fixed: phase files read LF-normalised, Windows separators
   handled, five tests corrected; suite green on macOS.
+- 2026-12-16 — Course correction: raising `idleMs` did not fix eval-run
+  (`__dirname` is always idle); it now watches a folder nothing writes.

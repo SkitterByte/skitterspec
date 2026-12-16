@@ -114,6 +114,6 @@ test('runSession ends a session whose transcript has gone quiet, and everything 
 
 test('runSession stays out of the way of a session that finishes', async () => {
   const { runSession } = require('../src/eval/run.js')
-  const r = await runSession(process.execPath, ['-e', '0'], { cwd: __dirname, env: process.env }, { watchDir: __dirname, idleMs: 60000, maxMs: 60000, every: 50 })
+  const r = await runSession(process.execPath, ['-e', '0'], { cwd: __dirname, env: process.env }, { watchDir: path.join(__dirname, 'no-such-transcript-dir'), idleMs: 1, maxMs: 60000, every: 50 })
   assert.deepStrictEqual([r.status, r.ended], [0, null])
 })
