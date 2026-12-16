@@ -5,6 +5,79 @@ What's new for users of skitterspec-github. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.7.0 — 16 Dec 2026
+
+**Highlights:**
+- A review link a session sends you now lets the browser that opens it answer that review, so pressing a verdict from a new browser on your phone no longer asks you to pair it at the machine. Set review.pairByLink to false to keep machine-side pairing only.
+- skitterspec up brings the hub, your review server and the relay up in one go and prints every address you need, with a QR code for your phone; restart keeps every link working.
+- Read and answer your hub from a phone on any network through a small relay you host yourself, with only the projects you opt in ever leaving your machine.
+- You can now type a message to any agent from its page on the hub, as if typing into its terminal: a busy agent reads it after its next step, and an idle one wakes for it.
+
+### Agent
+- **Fixed** — A session that finished a spec no longer shows on the hub as working it, and its wait follows the spec it is on now.
+- **Fixed** — A session that finished one spec and moved to another's worktree is woken by the new spec's verdicts, not the old one's.
+- **Fixed** — A session writing a spec in its own worktree is now woken by the verdict you send from that spec's page.
+
+### Agents
+- **Fixed** — Two Claude tabs no longer end up with the same agent name after one of them sits idle for more than a day.
+
+### Eval
+- **New** — skitterspec eval run builds a sample spec end to end on claude and checks it stopped for you only where it had to, so a change to the workflow can be measured before it ships.
+- **New** — skitterspec eval now counts review links handed out in place of the hub's and verdicts offered on two pages at once, and shows how each count moved since the committed baseline.
+- **New** — skitterspec eval sessions counts how often your sessions stopped for you, and whether each stop was needed, so you can see how much the workflow still interrupts you.
+
+### Host
+- **New** — A hosted run that stops early with phases left is resumed once on its own, and is no longer shown as ended.
+
+### Hub
+- **New** — A run that stops early now shows as "Stopped early" on the hub, with its reason and a Resume button, instead of reading as finished.
+- **New** — An agent's page answers its spec through the same reply box as the spec's thread, with no separate buttons or forms.
+- **New** — In the hub a spec opens as its thread under one header, and its card in the list says who is replying and for how long.
+- **New** — Opening a spec from the hub on a phone that is not paired now lets that browser answer the spec's review, with nothing to do at the machine first.
+- **New** — A browser paired by a spec's review link can now answer that spec through the hub as well, without pairing at the machine.
+- **New** — hub status and the review server's status now say which copy of skitterspec each is running, and flag one left running from code that was deleted or replaced.
+- **New** — You can now type a message to any agent from its page on the hub, as if typing into its terminal: a busy agent reads it after its next step, and an idle one wakes for it.
+- **New** — An idle agent tab now wakes on its own when you send it a message, a review verdict or an answer, with one background wait.
+- **New** — You can send a message to a running agent with skitterspec agent inbox send, and it reads it after its next tool call.
+- **Fixed** — Copy buttons on the spec page and the hub stay visible and working after the page updates itself, without a reload.
+- **Fixed** — The hub no longer flickers or snaps an opened group shut every few seconds, and the spec page under an opened item stays scrollable while the hub updates itself.
+- **Fixed** — A verdict button you have just pressed on the hub no longer comes back pressable before the page moves on.
+- **Fixed** — The "Open on your phone" QR code on the hub is readable again; it showed as a grey square that a phone could not scan.
+
+### Install
+- **New** — skitterspec up brings the hub, your review server and the relay up in one go and prints every address you need, with a QR code for your phone; restart keeps every link working.
+- **Fixed** — A mistyped action on spec-env hotfix, dev or main now fails with exit 1 and names the action, instead of printing usage and reporting success.
+
+### Relay
+- **New** — skitterspec relay up --local runs your phone relay on this machine in one command, building it from the installed package, opening Tailscale Funnel and pointing the hub at it; relay down undoes it and keeps your phone's pairing.
+- **New** — Store your relay secret once with skitterspec relay secret set, and the hub pushes to your relay however it was started, with no variable to export first.
+- **New** — Read and answer your hub from a phone on any network through a small relay you host yourself, with only the projects you opt in ever leaving your machine.
+
+### Review
+- **New** — The spec page opens its changes beside the thread, so you read the diff, mark lines and send your verdict on one screen.
+- **New** — From a phone, a step that didn't work can be answered with a screenshot, which reaches the agent with your reply.
+- **New** — A manual step on the spec page is answered from the reply box: Done, It didn't work with the pasted output, or Skip for now, and a step can name its own outcomes.
+- **New** — The spec page's thread now reads like a chat: new messages appear below the conversation without reloading the page, and the reply box stays where it is.
+- **New** — Every message you send from a spec's page now shows whether the agent has picked it up and is replying, warns you after two minutes if nothing has, and lets you queue a note while the agent works.
+- **New** — A spec's page now reads as one thread: earlier turns fold away, and you answer a question or give a verdict by picking a chip in a single reply box, with a note if you like.
+- **New** — A review link a session sends you now lets the browser that opens it answer that review, so pressing a verdict from a new browser on your phone no longer asks you to pair it at the machine. Set review.pairByLink to false to keep machine-side pairing only.
+- **Fixed** — Pressing a verdict on a review page after the thread already answered it now says it was decided elsewhere, instead of waiting forever for a pickup that never comes.
+
+### Run
+- **New** — Live checks can now start, kill and restart a host of their own, so a drill never touches the host you are using.
+- **New** — An auto run no longer stops at each manual step. It builds every phase and lists the steps only you can do once, at the end.
+- **New** — A phase can now carry live checks that the run executes itself and records, so they no longer arrive as manual steps for you.
+- **Fixed** — A verdict pressed after a session moved to another spec now wakes it, the final page of an unattended run no longer offers Open PR in a repo that lands on trunk, and a mistyped spec-env verb fails instead of exiting 0.
+
+### Sandbox
+- **New** — A sandbox drill can run its sessions on a stub CLI with spec-env sandbox up --claude, so it spends nothing and touches no worktree.
+
+### Settings
+- **New** — You can install one list of routine commands so a spec run in a terminal tab stops asking before each engine call, test run and commit. Pushes and guard changes still ask.
+
+### Turn
+- **Fixed** — The review page no longer hangs on "replying" after a no-spec change lands, and a one-pass bug fix can post its turn.
+
 ## 5.6.0 — 11 Dec 2026
 
 **Highlights:** The hub no longer shows specs as running when nothing is working on them: Running now means a live Claude session or hosted agent holds the spec, and a closed tab drops off at once.
