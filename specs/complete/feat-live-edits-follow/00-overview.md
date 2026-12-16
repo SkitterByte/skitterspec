@@ -151,3 +151,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   which drives take, a write at `build:`, a live server and release end to end.
 - 2026-12-16 — Follow-up surfaced: after release, put a spec live in a project
   with a dev server and confirm a page-requested fix reloads with no re-take.
+- 2026-12-16 — Completed; all phases done. The suite is green apart from
+  `specpage-live.test.js`'s sidecar-watch test, which fails on `main` too.
+  Deferred: the in-project reload check, for after the release.
