@@ -452,19 +452,59 @@ test('the hub page carries the live client, pointed at its stream and fragments'
 test('a sidecar of the spec raises a change; another spec\'s stays silent', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-sidecars-'))
   let n = 0
-  const stop = watchSidecars(dir, 'feat-x', () => n++, { debounceMs: 20 })
+  // A short sweep: the guarantee under test holds whether or not the OS
+  // delivers its watch events in time (chore-sidecar-watch-sweep).
+  const stop = watchSidecars(dir, 'feat-x', () => n++, { debounceMs: 20, sweepMs: 50 })
   try {
     fs.writeFileSync(path.join(dir, 'feat-y.questions.json'), '{}')
     await new Promise((r) => setTimeout(r, 150))
     assert.strictEqual(n, 0, 'another spec says nothing')
     fs.writeFileSync(path.join(dir, 'feat-x.questions.json'), '{}')
-    await new Promise((r) => setTimeout(r, 300))
+    await until(() => n >= 1, 3000)
     assert.ok(n >= 1)
   } finally {
     stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
   assert.deepStrictEqual(watchSidecars(path.join(dir, 'gone'), 'feat-x', () => {})(), undefined, 'a missing folder watches nothing, quietly')
+})
+
+const until = async (ok, ms) => {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20))
+}
+
+// A watcher that never fires: what macOS gives a loaded machine.
+const deafWatch = () => ({ on() {}, close() {} })
+
+test('the sweep raises a change that fs.watch never reported', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-sweep-'))
+  let n = 0
+  const stop = watchSidecars(dir, 'feat-x', () => n++, { watchImpl: deafWatch, debounceMs: 10, sweepMs: 40 })
+  try {
+    fs.writeFileSync(path.join(dir, 'feat-x.questions.json'), '{}')
+    await until(() => n >= 1, 2000)
+    assert.strictEqual(n, 1, 'one change, from the sweep alone')
+  } finally {
+    stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('stays silent: the sweep says nothing with nothing written, or only another spec\'s', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-sweep-'))
+  fs.writeFileSync(path.join(dir, 'feat-x.questions.json'), '{}')
+  let n = 0
+  const stop = watchSidecars(dir, 'feat-x', () => n++, { watchImpl: deafWatch, debounceMs: 10, sweepMs: 30 })
+  try {
+    await new Promise((r) => setTimeout(r, 200))
+    assert.strictEqual(n, 0, 'an unchanged file raises nothing')
+    fs.writeFileSync(path.join(dir, 'feat-y.questions.json'), '{}')
+    await new Promise((r) => setTimeout(r, 200))
+    assert.strictEqual(n, 0, 'another spec raises nothing')
+  } finally {
+    stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 function streamOf(port, p) {

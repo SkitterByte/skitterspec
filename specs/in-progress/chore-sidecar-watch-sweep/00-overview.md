@@ -80,7 +80,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Sweep behind fs.watch, and a test that holds under load | ⬜ | [01-sweep.md](01-sweep.md) |
+| 1 | Sweep behind fs.watch, and a test that holds under load | ✅ | [01-sweep.md](01-sweep.md) |
 
 ## Open questions
 
@@ -89,3 +89,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-16 — Spec created, a follow-up from bug-windows-ci-red (#624).
+- 2026-12-16 — Phase 1 built: a watch event also records the mtime it
+  saw, so the sweep never raises the same change twice.

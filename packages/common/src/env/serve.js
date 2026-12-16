@@ -1596,26 +1596,67 @@ function readBody(req, limit = MAX_PASS_BYTES) {
  * shows old data. The folder not existing yet is watched as nothing; the
  * page's own 10s poll, once the stream errors, is what covers it.
  */
-function watchSidecars(reviewsDir, spec, onChange, { watchImpl = fs.watch, debounceMs = 150 } = {}) {
+function watchSidecars(reviewsDir, spec, onChange, { watchImpl = fs.watch, debounceMs = 150, sweepMs = SIDECAR_SWEEP_MS } = {}) {
   let soon = null
   let w
+  let seen = 0
+  const fire = () => {
+    if (soon) return
+    soon = setTimeout(() => {
+      soon = null
+      onChange()
+    }, debounceMs)
+  }
   try {
     w = watchImpl(reviewsDir, (event, name) => {
       if (name && !String(name).startsWith(`${spec}.`)) return
-      if (soon) return
-      soon = setTimeout(() => {
-        soon = null
-        onChange()
-      }, debounceMs)
+      // Seen here, so the sweep does not raise the same change again.
+      seen = newestSidecar(reviewsDir, spec)
+      fire()
     })
     w.on('error', () => {})
   } catch {
     return () => {}
   }
+  // THE SWEEP BACKS fs.watch UP (chore-sidecar-watch-sweep). Under heavy load
+  // macOS delivers its events late or not at all, and while a page's stream
+  // is connected this watch is its only signal. WHAT WOULD FOOL IT: a write
+  // within the filesystem's mtime resolution of the last sweep compares equal
+  // and goes unseen until the next write; fs.watch still covers that case.
+  seen = newestSidecar(reviewsDir, spec)
+  const sweep = setInterval(() => {
+    const now = newestSidecar(reviewsDir, spec)
+    if (now > seen) {
+      seen = now
+      fire()
+    }
+  }, sweepMs)
+  sweep.unref()
   return () => {
     if (soon) clearTimeout(soon)
+    clearInterval(sweep)
     w.close()
   }
+}
+
+const SIDECAR_SWEEP_MS = 15_000
+
+/** The newest mtime among a spec's `<spec>.*` files, or 0 when none can be read. */
+function newestSidecar(reviewsDir, spec) {
+  let newest = 0
+  let names
+  try {
+    names = fs.readdirSync(reviewsDir)
+  } catch {
+    return 0
+  }
+  for (const n of names) {
+    if (!n.startsWith(`${spec}.`)) continue
+    try {
+      newest = Math.max(newest, fs.statSync(path.join(reviewsDir, n)).mtimeMs)
+    } catch {}
+  }
+  return newest
 }
 
 const SPEC_EVENTS_KEEP_ALIVE_MS = 15_000
