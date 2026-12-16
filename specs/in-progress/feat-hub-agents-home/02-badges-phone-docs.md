@@ -2,9 +2,9 @@
 github_issue_id: "#546"
 ---
 
-# Phase 2 — Live badges, phone layout, docs 🔄
+# Phase 2 — Live badges, phone layout, docs ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** you can tell from the tab whether anything needs you, and use it
 on a phone.
@@ -21,29 +21,29 @@ on a phone.
 These run against the machine's hub, which runs the primary checkout's
 engine, so they need this branch committed and live there first.
 
-- [ ] Restart the hub so it runs this branch's engine:
+- [x] Restart the hub so it runs this branch's engine:
 
   ```sh
   cd /Users/reubengreaves/code/skitterspec && skitterspec hub stop && skitterspec hub start
   ```
 
-- [ ] Print the phone link and its QR code:
+- [x] Print the phone link and its QR code:
 
   ```sh
   skitterspec hub url --qr
   ```
 
-- [ ] Open the network or remote link on your phone. The page is one column
+- [x] Open the network or remote link on your phone. The page is one column
       with no sideways scroll, and it opens on Needs you, then a section per
       project.
   - Where: phone
   - Why a person: only a real phone screen shows sideways scroll and tap size
-- [ ] Leave the hub open on the phone while an agent runs a phase to its
+- [x] Leave the hub open on the phone while an agent runs a phase to its
       review. The entry appears under Needs you, and the tab's count goes up,
       with no reload.
   - Where: phone
   - Why a person: it needs a real agent reaching a review while the phone watches
-- [ ] Tap the entry. It opens the agent's page, and one tap there sends the
+- [x] Tap the entry. It opens the agent's page, and one tap there sends the
       verdict.
   - Where: phone
   - Why a person: only a person can judge one tap on a phone
