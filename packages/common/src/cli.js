@@ -5255,8 +5255,45 @@ function primaryPaths(dir, config) {
   )
 }
 
+// Where a skill builds this spec: its worktree, or — while the spec is live —
+// the primary checkout, because `live take` detached the worktree and handed
+// the branch over, so an edit made in the worktree never reaches the running
+// server and a commit there never moves the branch (feat-live-edits-follow).
+//
+// WHAT WOULD FOOL THIS: it trusts the branch the primary checkout is on, as
+// `liveStateFor` does, so a branch checked out there by hand with no receipt
+// reads as live. That is the right answer — the branch, and so the work, IS
+// there. Anything it cannot read (`held`, `unavailable`) answers the worktree,
+// which is today's behaviour.
+function buildTreeFor(dir, config, r) {
+  let live = false
+  try {
+    const primary = assertPrimaryOnMain(config, gitReader(dir))
+    const state = liveStateFor(r, liveContext(dir, config, r, { onBase: primary.onBase, primaryBranch: primary.branch }))
+    live = state.state === 'on'
+  } catch {
+    live = false
+  }
+  return { live, tree: live ? dir : r.projectPath }
+}
+
+// The leak check's stand-down while a spec is live: the primary checkout is
+// where its work is meant to go then, so a path appearing there is not a leak.
+// It says `cannot tell`, never `clean` — a stand-down must not read as a pass
+// (.claude/rules/negative-checks.md rule 4).
+function liveStandDown(r) {
+  return `primary is the build tree while ${r.folder} is live`
+}
+
 // `--record-primary`: stamp the baseline a later --assert-primary-clean reads.
-function recordPrimary(dir, config, r) {
+function recordPrimary(dir, config, r, build = {}) {
+  if (build.live) {
+    process.stdout.write(
+      `spec-env resolve: no baseline recorded — ${liveStandDown(r)}\n` +
+        `  build in:  ${dir} (edits hot-reload)\n`,
+    )
+    return
+  }
   const file = building.baselinePath(dir, config)
   const baseline = building.buildBaseline({
     spec: r.folder,
@@ -5282,7 +5319,14 @@ function recordPrimary(dir, config, r) {
 // another spec is an absence, and an absence is not evidence
 // (`.claude/rules/negative-checks.md` rules 1 and 4). The blind spots this
 // cannot see are named on `compare()` in env/building.js.
-function assertPrimaryClean(dir, config, r) {
+function assertPrimaryClean(dir, config, r, build = {}) {
+  if (build.live) {
+    process.stdout.write(
+      `spec-env resolve: cannot tell — ${liveStandDown(r)}.\n` +
+        '  no leak is being claimed; edits made while live belong in the primary checkout.\n',
+    )
+    return
+  }
   const file = building.baselinePath(dir, config)
   let baseline = null
   try {
@@ -5353,8 +5397,9 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
     }
   }
   const r = resolveSpecWithWorktree(dir, config, specArg)
-  if (flags.recordPrimary) return recordPrimary(dir, config, r)
-  if (flags.assertPrimaryClean) return assertPrimaryClean(dir, config, r)
+  const build = buildTreeFor(dir, config, r)
+  if (flags.recordPrimary) return recordPrimary(dir, config, r, build)
+  if (flags.assertPrimaryClean) return assertPrimaryClean(dir, config, r, build)
   if (flags.json) {
     process.stdout.write(
       JSON.stringify(
@@ -5367,6 +5412,10 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
           slug: r.slug,
           branch: r.branch,
           worktree: r.projectPath,
+          // Where a skill writes this spec's code: the worktree, or the primary
+          // checkout while the spec is live there (feat-live-edits-follow).
+          buildTree: build.tree,
+          live: build.live,
           // Only with products.json: the product, and the specs folder the
           // spec's buckets are in — what a skill's `git mv` uses.
           ...(r.product ? { product: r.product, specsDir: r.specsDir } : {}),
@@ -5385,6 +5434,7 @@ function specEnvResolve(dir, config, specArg, flags = {}) {
       `type/slug:  ${r.type} / ${r.slug}\n` +
       `branch:     ${r.branch}\n` +
       `worktree:   ${r.projectPath}\n` +
+      `build:      ${build.tree}${build.live ? ' (live — edits hot-reload)' : ''}\n` +
       (r.product ? `specs dir:  ${r.specsDir}/  (product ${r.product})\n` : '') +
       projectLine(config.checkout),
   )
@@ -7132,6 +7182,31 @@ function cancelledInTree(config, spec) {
   }
 }
 
+/**
+ * The spec live in the primary checkout, when `from` is that checkout — or
+ * null.
+ *
+ * A POSITIVE SIGNAL, BOTH HALVES (`.claude/rules/negative-checks.md` rule 1):
+ * the live receipt names a spec and a branch, AND `from` is the primary
+ * checkout itself standing on that branch. A receipt left behind after the
+ * checkout moved on, a branch switched by hand with no receipt, or a command
+ * run from any worktree all answer null, which leaves the gate exactly as it
+ * was. Anything unreadable answers null too: the hook allows on cannot-tell.
+ */
+function livePrimarySpec(dir, config, from) {
+  try {
+    const receipt = readReceipt(dir, config)
+    if (!receipt || !receipt.spec || !receipt.branch) return null
+    const git = gitReader(from)
+    const top = git(['rev-parse', '--show-toplevel'])
+    const root = repoRootOf(dir, config)
+    if (!top || fs.realpathSync.native(top) !== fs.realpathSync.native(root)) return null
+    return currentBranch(git) === receipt.branch ? String(receipt.spec) : null
+  } catch {
+    return null
+  }
+}
+
 function gateTarget(dir, config, specArg) {
   try {
     const spec = resolveSpecWithWorktree(dir, config, specArg)
@@ -7687,6 +7762,14 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
   // and say nothing.
   if (flags.forCommand !== undefined && !isGitCommit(flags.forCommand)) return
 
+  // A COMMIT IN THE PRIMARY CHECKOUT ON A LIVE SPEC'S BRANCH is that spec's
+  // commit (feat-live-edits-follow): while live, the primary checkout is where
+  // its work is built and committed, so the gate must follow it there or a
+  // phase owing a verdict could be committed past from the one tree that now
+  // holds the branch.
+  const livePrimary = flags.forCommand !== undefined && !specArg ? livePrimarySpec(dir, config, invokedFrom) : null
+  if (livePrimary) specArg = livePrimary
+
   const target = gateTarget(dir, config, specArg)
   let judged = target.spec
     ? gateState({ ...readGate(target.out, target.spec.folder), required: config.review.required })
@@ -7713,7 +7796,7 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
         return false
       }
     }
-    if (!inside(invokedFrom, target.spec.worktreePath)) {
+    if (!livePrimary && !inside(invokedFrom, target.spec.worktreePath)) {
       judged = {
         state: 'unknown',
         reason: `this command is not running inside ${target.spec.folder}'s worktree`,

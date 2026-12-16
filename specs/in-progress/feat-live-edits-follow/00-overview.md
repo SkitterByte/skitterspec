@@ -121,7 +121,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Engine: live-aware build tree, leak check, gate | ⬜ | [01-engine-build-tree.md](01-engine-build-tree.md) |
+| 1 | Engine: live-aware build tree, leak check, gate | ✅ | [01-engine-build-tree.md](01-engine-build-tree.md) |
 | 2 | Migrations while live: report and snapshot | ⬜ | [02-migrations-while-live.md](02-migrations-while-live.md) |
 | 3 | Skills build where the live copy is | ⬜ | [03-skills-follow-live.md](03-skills-follow-live.md) |
 
@@ -132,3 +132,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-16 — Spec created.
+- 2026-12-16 — Phase 1: the gate follows a live spec into the primary checkout
+  in the engine (`livePrimarySpec`, used by `review gate --for-command`), so
+  `review-gate.cjs` itself needed no change. The tests are in
+  `env-live-build-tree.test.js` rather than separate resolve and gate files.
