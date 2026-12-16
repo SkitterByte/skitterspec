@@ -75,3 +75,5 @@ its forced unlanded plan keeps `-d` (cannot tell → git answers).
   the operator: keep the branch and say so, rather than `-D` under force.
 - 2026-12-16 — Fixed: forced plan keeps an unlanded, unpushed branch and
   names the `-D`; cancel skill and reference row corrected; test green.
+- 2026-12-16 — Completed; fix done, tests green. Re-read index.html
+  against the change and stamped it.
