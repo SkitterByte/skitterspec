@@ -425,6 +425,81 @@ function applyRegistrations(root = ROOT) {
   return ensureHooks(root, { config: projectConfig(root) })
 }
 
+// --- The core-docs lane (bug-relink-skips-core-docs) ------------------------
+//
+// `specs/.core/` holds the managed docs a distribution installs beside the
+// project's config: `env.config.md`, `SETUP.md`, `<provider>.config.md` and
+// the `.example` configs. `skitterspec update` keeps them current in a
+// project, and it can never apply here (this repo turns it off), and nothing
+// else did: `env.config.md` sat hundreds of lines behind what ships.
+//
+// They are COPIES, like hooks and commands, of the COMPOSED asset: the source
+// under `packages/common/assets/core/` still carries its seams, so the copy is
+// taken from the distribution of the provider this repo runs, composed into a
+// temporary folder here rather than read from a build that may be stale or
+// absent (CI tests without building).
+//
+// WHAT THIS NEVER TOUCHES: a live config (`*.json`, no `.example`), which is
+// the project's own, and any file the distribution does not ship.
+const CORE_DOC = /\.(md|example)$/
+
+// The provider this repo runs, from the config file only a provider writes
+// (`specs/.core/<provider>.config.json`), or null. Zero or two such files is
+// cannot-tell, and the lane then does nothing (`negative-checks.md` rule 4).
+function coreProvider(root = ROOT) {
+  let names
+  try {
+    names = fs.readdirSync(path.join(root, 'specs', '.core'))
+  } catch {
+    return null
+  }
+  const NOT_PROVIDERS = new Set(['env', 'gating', 'products'])
+  const found = names
+    .map((n) => /^([a-z][a-z0-9-]*)\.config\.json$/.exec(n))
+    .filter((m) => m && !NOT_PROVIDERS.has(m[1]) && fs.existsSync(path.join(root, 'packages', m[1], 'src', 'config.js')))
+    .map((m) => m[1])
+  return found.length === 1 ? found[0] : null
+}
+
+// Compose that provider's distribution into a temporary folder and hand back
+// its `assets/core`, with the cleanup. Null when there is no provider to name.
+function composedCore(root = ROOT) {
+  const provider = coreProvider(root)
+  if (!provider) return null
+  const { buildProvider } = require('./build-dist.js')
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'relink-core-'))
+  try {
+    buildProvider(provider, `skitterspec-${provider}`, tmp)
+  } catch (error) {
+    fs.rmSync(tmp, { recursive: true, force: true })
+    throw error
+  }
+  return { provider, dir: path.join(tmp, 'assets', 'core'), cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) }
+}
+
+// Classify every shipped core doc against `installDir` (the project's
+// `specs/.core`): `current` when the installed file holds what the composed
+// asset renders to, else `copy`. Pure over the two folders.
+function planCoreDocs(composedDir, installDir, root = ROOT) {
+  let names
+  try {
+    names = fs.readdirSync(composedDir).filter((n) => CORE_DOC.test(n)).sort()
+  } catch {
+    return []
+  }
+  return names.map((name) => {
+    const asset = path.join(composedDir, name)
+    const p = path.join(installDir, name)
+    let current = false
+    try {
+      current = fs.lstatSync(p).isFile() && fs.readFileSync(p).equals(wantedCopy(asset, root))
+    } catch {
+      /* not installed */
+    }
+    return { name, asset, state: current ? 'current' : 'copy' }
+  })
+}
+
 function copyLanes(root = ROOT) {
   const claude = path.join(root, '.claude')
   return [
@@ -480,6 +555,23 @@ function run({ dryRun = false, root = ROOT, log = console.log } = {}) {
     copied += todo.length
   }
 
+  // The core docs, from the provider's distribution composed for this run.
+  const core = composedCore(root)
+  if (core) {
+    try {
+      const installDir = path.join(root, 'specs', '.core')
+      const todo = planCoreDocs(core.dir, installDir, root).filter((i) => i.state === 'copy')
+      if (todo.length) {
+        log(`\ncore docs (${core.provider}): ${dryRun ? 'would copy' : 'copying'} ${todo.length}`)
+        for (const i of todo) log(`  specs/.core/${i.name} <= skitterspec-${core.provider} assets/core`)
+        if (!dryRun) applyCopies(todo, installDir, root)
+        copied += todo.length
+      }
+    } finally {
+      core.cleanup()
+    }
+  }
+
   let registered = 0
   const settings = planRegistrations(root)
   if (settings.reason === 'malformed') {
@@ -499,7 +591,7 @@ function run({ dryRun = false, root = ROOT, log = console.log } = {}) {
   if (!relinked && !refused && !copied && !registered) {
     log(
       'claude-relink: nothing to do — every shipped skill and rule is linked, ' +
-        'every hook and command is current, every hook is registered.',
+        'every hook, command and core doc is current, every hook is registered.',
     )
   } else if (!dryRun) {
     const did = [
@@ -526,6 +618,9 @@ module.exports = {
   holdsExec,
   planCopies,
   applyCopies,
+  coreProvider,
+  composedCore,
+  planCoreDocs,
   planRegistrations,
   applyRegistrations,
   copyLanes,

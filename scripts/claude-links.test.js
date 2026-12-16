@@ -562,3 +562,65 @@ test('every hook the engine lists is registered in .claude/settings.json', () =>
     `hook installed but never registered, so it never fires — run \`pnpm relink\`:\n  ${plan.missing.join('\n  ')}`,
   )
 })
+
+// ---------------------------------------------------------------------------
+// bug-relink-skips-core-docs: `specs/.core/`'s managed docs are copies too,
+// of the provider's COMPOSED core, and nothing compared them with what ships.
+// `update` never applies in this repo, so `env.config.md` sat hundreds of
+// lines behind and this suite stayed green.
+const { coreProvider, composedCore, planCoreDocs } = require('./claude-relink.js')
+
+function coreFixture() {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'links-core-')))
+  const composed = path.join(root, 'composed')
+  const installed = path.join(root, 'specs', '.core')
+  fs.mkdirSync(composed, { recursive: true })
+  fs.mkdirSync(installed, { recursive: true })
+  fs.writeFileSync(path.join(composed, 'env.config.md'), '# env, as shipped\n')
+  fs.writeFileSync(path.join(composed, 'env.config.json.example'), '{ "shipped": true }\n')
+  fs.writeFileSync(path.join(composed, 'notes.txt'), 'not a doc\n')
+  return { root, composed, installed }
+}
+
+const staleCore = (f) => planCoreDocs(f.composed, f.installed, f.root).filter((i) => i.state === 'copy').map((i) => i.name)
+
+test('a stale or missing core doc is reported', () => {
+  const f = coreFixture()
+  try {
+    fs.writeFileSync(path.join(f.installed, 'env.config.md'), '# env, an older copy\n')
+    assert.deepStrictEqual(staleCore(f), ['env.config.json.example', 'env.config.md'])
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('stays silent: current docs, a live config, an unshipped file, and no provider to name', () => {
+  const f = coreFixture()
+  try {
+    fs.writeFileSync(path.join(f.installed, 'env.config.md'), '# env, as shipped\n')
+    fs.writeFileSync(path.join(f.installed, 'env.config.json.example'), '{ "shipped": true }\n')
+    fs.writeFileSync(path.join(f.installed, 'env.config.json'), '{ "the project": "own" }\n')
+    fs.writeFileSync(path.join(f.installed, 'eval-baseline.json'), '{}\n')
+    assert.deepStrictEqual(staleCore(f), [])
+    assert.deepStrictEqual(planCoreDocs(path.join(f.root, 'absent'), f.installed, f.root), [], 'nothing composed is nothing to compare')
+    assert.strictEqual(coreProvider(f.root), null, 'no provider config: cannot tell which distribution')
+    fs.writeFileSync(path.join(f.installed, 'env.config.json'), '{}')
+    fs.writeFileSync(path.join(f.installed, 'gating.config.json'), '{}')
+    assert.strictEqual(coreProvider(f.root), null, 'env and gating configs name no provider')
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true })
+  }
+})
+
+test('every core doc in specs/.core is the provider distribution\'s, as composed', () => {
+  assert.strictEqual(coreProvider(ROOT), 'github', 'found the provider this repo runs — otherwise this guard measures nothing')
+  const core = composedCore(ROOT)
+  try {
+    const plan = planCoreDocs(core.dir, path.join(ROOT, 'specs', '.core'), ROOT)
+    assert.ok(plan.length > 0, 'the distribution ships core docs')
+    const stale = plan.filter((i) => i.state === 'copy').map((i) => i.name)
+    assert.deepStrictEqual(stale, [], `stale or missing core doc — run \`pnpm relink\`:\n  ${stale.join('\n  ')}`)
+  } finally {
+    core.cleanup()
+  }
+})

@@ -44,13 +44,23 @@ phase will read as deployed. See "Releases and deploys" below.
 | `github.statusField` | `Status` | The single-select carrying workflow state. |
 | `github.labels.spec` / `.phase` | `spec` / `phase` | Labels that tell a spec issue from a phase. Empty string = no label. |
 | `github.issueTypes.spec` / `.phase` | — | Issue type names. **Org-owned repos only** — naming one on a personal repo is refused by GitHub. |
+| `github.labelsByKind` | `{}` | One extra label per spec kind (`feature`/`bug`/`hotfix`/`chore`/`issue`/`incident`, from the folder prefix), applied beside `labels.spec` — `{ "chore": "chore" }` keeps tooling work filterable. Unmapped kinds add nothing. |
+| `github.products` | `{}` | Per-product placement, for a repo whose `specs/.core/products.json` gives each product its own specs folder: `{ "<key>": { "label": "<label>", "option": "<board option>" } }`. A spec's issue and phase issues carry its product's label, taken from the folder the spec sits in. When a spec moves product, the next push swaps the label and leaves every other label alone. A product not listed here refuses the push. `spec-sync products` lists them. |
+| `github.productField` | `""` | A board single-select set to the product's `option` on every spec and phase issue. Empty sets nothing. |
 | `states.<bucket>` | see table | Board Status option per lifecycle bucket — a string, or an array whose first name is written and whose rest are read-only aliases. |
+| `statesByKind.<kind>.<bucket>` | see table | Per-KIND override laid over `states` (GitHub has no work item types, so the spec's kind keys it) — `{ "issue": { "complete": "Done" } }`. A bucket set to `null` sends no Status; open/close still follows the bucket. |
+| `github.severityLabels.<digit>` | `{}` | A label per `Severity:` header digit (`"2 - High"` → `"2"`) — `{ "2": "sev-high" }`, applied at mint. Unset, the header stays repo-only. A fix spec's `Incident:` header rides in the generated body as a `Related incident: #N` line. |
 | `intake.label` | — | The label `/spec --from-issue` lists. |
+| `intake.ideaLabel` | `idea` | The label that marks an issue as an idea (`/spec-idea`). Ideas stay off the board and out of intake. |
 | `intake.bugLabels` / `.hotfixLabels` | `["bug"]` / `[]` | Labels that route an adopted issue to `/spec-bug` / `/spec-hotfix`. |
 | `auth.tokenEnv` | `GITHUB_TOKEN` | Env var holding the token; `GH_TOKEN` is read after it. |
+| `mapping.description` | What a ticket body carries. `"summary"`: a delimited block (summary, acceptance criteria, surfaces touched, gating, spec path) spliced in beside the team's own text, which no push touches; phase sub-issues get a block with their goal. `"spec"`: the whole overview, replacing the body (the behaviour before this key). A config without the key is `spec`, so an upgrade rewrites no ticket. | `spec` |
+| `summary.delimiter` | How the block is marked: `"comment"` (HTML comments, hidden on the rendered ticket) or `"heading"` (a `## Skitterspec summary` heading and an end line). GitHub keeps HTML comments verbatim (measured). A delimiter someone edited is reported and the block is left unwritten, never guessed at. | `comment` |
+| `summary.progressField` | A board **Number** field to mirror % done into (ticked tasks over all tasks across the phase files), written on every push. A board without that field, or one that is not a Number field, is one line in the push report, never a failure. A spec with no checkboxes sends nothing. Works in either description mode. | `""` (off) |
+| `mapping.phases` | `subissue` (one assignable sub-issue per phase), `deferred` (minted at `/spec-start`), `inline` (sections of the issue), or `none` (no phase objects; a phase already linked keeps its sub-issue). | `subissue` |
 | `apply.transport` | — | `api` or `mcp`; unset = API when a token resolves. |
 | `sync.baseDir` | `specs/.core/github-base` | Last-pushed snapshots. Commit them. |
-| `sync.fieldOwnership` | all `push` | Per-field ownership; `"none"` declines one (e.g. `assignee`). |
+| `sync.fieldOwnership` | `description`/`subIssues` `push`; `workflowState`/`assignee` `pull` | Who owns each field: the repo pushes the content, GitHub owns status and assignee (state sent only on a bucket move, assignee written directly by `assign`). `"push"` restores the repo-owned behaviour; `"none"` declines a field. |
 
 ## More than one name per bucket — read-only aliases
 
