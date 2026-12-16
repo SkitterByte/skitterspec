@@ -82,3 +82,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-16 — Spec created, from a follow-up of bug-relink-skips-core-docs.
+- 2026-12-16 — Completed; all phases done, tests green.
