@@ -78,6 +78,31 @@ function carriedItems(report) {
 }
 
 /**
+ * What the auto review gate said about one committed phase, in words
+ * (feat-auto-review-gate). Pure.
+ *
+ * A phase with no `review` was committed with no reviewer to read it — before
+ * one was configured, or before the gate existed — and says `unreviewed`,
+ * never nothing: a run page that is silent about review reads as reviewed.
+ */
+function reviewLabel(phase) {
+  const r = phase && phase.review
+  const rounds = r && Number.isInteger(r.rounds) && r.rounds > 1 ? ` · ${r.rounds} rounds` : ''
+  switch (r && r.outcome) {
+    case 'clean':
+      return `reviewed · nothing blocking${rounds}`
+    case 'flagged':
+      return `reviewed · a blocking finding stood${rounds}`
+    case 'bypassed':
+      return 'committed unreviewed · the operator\'s choice'
+    case 'not-run':
+      return 'the reviewer did not run'
+    default:
+      return 'unreviewed'
+  }
+}
+
+/**
  * The block that heads the final page. Empty string when the run left nothing
  * to say AND there is no run — so a final page for a spec with no record reads
  * as an ordinary page rather than an empty box.
@@ -102,6 +127,12 @@ function renderAggregate({ report, run, spec, snapshots = [] }) {
   }
   list('Follow-ups, bugs and suggestions', followUps)
   list('Notes', notes)
+  const committed = ((run && run.phases) || []).filter((p) => Number.isInteger(p.n)).sort((a, b) => a.n - b.n)
+  if (committed.length) {
+    parts.push('<p class="report-title"><strong>Review</strong></p>', '<ul class="run-items">')
+    for (const p of committed) parts.push(`<li><span class="run-phase">phase ${escapeHtml(p.n)}</span> ${escapeHtml(reviewLabel(p))}</li>`)
+    parts.push('</ul>')
+  }
   if (!followUps.length && !notes.length) parts.push('<p class="report-title">No phase recorded a follow-up or a note.</p>')
   if (stops.length) {
     parts.push('<p class="report-title"><strong>Stops</strong></p>', '<ul class="run-items">')
@@ -199,6 +230,7 @@ function renderRunIndex({ spec, run = null, report = null, snapshots = [], token
       return (
         `<li>${link}` +
         (p.commit ? `<span class="b">${escapeHtml(String(p.commit).slice(0, 8))}</span>` : '') +
+        (p.commit ? `<span class="r">${escapeHtml(reviewLabel(p))}</span>` : '') +
         (built ? `<span class="t">${inline(built.value)}</span>` : '') +
         '</li>'
       )
@@ -230,6 +262,7 @@ li { display:flex; flex-wrap:wrap; gap:.75rem; align-items:baseline; padding:.7r
 a { color:var(--link); text-decoration:none; font-weight:600 }
 a:hover { text-decoration:underline }
 .b { color:var(--dim); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.85em }
+.r { color:var(--dim); font-size:.85em }
 .t { flex-basis:100%; color:var(--fg); font-size:.9em; overflow-wrap:anywhere }
 .empty { color:var(--dim) }
 .toggle { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; padding:.75rem 0; border-top:1px solid var(--line) }
@@ -289,6 +322,7 @@ function manualHeadFor(spec, buttons, specPath) {
 }
 
 module.exports = {
+  reviewLabel,
   stateDirOf,
   renderToggle,
   pageHeadFor,

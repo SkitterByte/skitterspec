@@ -684,11 +684,14 @@ which is the cheap half of a step that is about to wait on a person for far
 longer. A re-render of unchanged work reuses the cached findings rather than
 spending another review.
 
-**Findings never gate.** A check is not a comment, so a page carrying twenty of
-them still offers `Commit`; a reader who replies to one creates a comment, and
-that does gate, because then a person has asked for something. Nothing here
-counts them, and nothing here acts on them — you render and wait exactly as you
-would have.
+**In a supervised phase, findings never gate.** A check is not a comment, so a
+page carrying twenty of them still offers `Commit`; a reader who replies to one
+creates a comment, and that does gate, because then a person has asked for
+something. Nothing here counts them, and nothing here acts on them — you render
+and wait exactly as you would have: the person reading the page is the gate.
+**An auto run has no such reader**, so there a blocking finding, or a review
+that did not run, does hold the commit: the fix-and-re-review loop and its
+stops are in [`autonomous.md`](autonomous.md), step 2.
 
 **A reviewer that could not run is reported by the page**, not by you. Do not
 re-state its outcome, do not investigate it, and never treat it as a failure of

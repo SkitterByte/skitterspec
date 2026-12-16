@@ -60,16 +60,48 @@ places it differs:
    skitterspec spec-env review <spec> --run-reviewers --report <file> --phase <n> --snapshot
    ```
 
-   **Do not arm the gate and do not wait.** Commit through `review.commitWith`
-   (`/commit` by default), exactly as a `commit` verdict would, then record it:
+   **Do not arm the gate and do not wait.** Instead, **read the auto review gate**
+   (feat-auto-review-gate). The render's `--json` carries the reviewers'
+   reading as `gate`, and the engine's answer is:
 
    ```
-   skitterspec spec-env run phase <spec> <n> --commit <sha>
+   skitterspec spec-env review gate <spec> --json
+   ```
+
+   Read its `auto.state`, and count this render as round 1:
+
+   - **`off`.** No reviewer is configured, the gate is off, or the run is not
+     auto. Commit as below. The run page says the phase was unreviewed.
+   - **`clear`.** The reviewers read this diff and nothing blocks. Commit.
+     Warnings and notes stay on the snapshot as checks, advisory as ever.
+   - **`blocking`.** A reviewer read this diff and raised an `error`. Its
+     findings are in `auto.blocking`, each with a file, line and note. While
+     the rounds are under `maxFixAttempts`, treat them as a red test: fix
+     what each one says, run the tests again to green, render again with the
+     same command, read the gate again, and add one to the rounds. A finding
+     you judge wrong is still fixed or stopped on, never skipped: the reviewer
+     is the only reader this phase has.
+   - **`stale`.** The diff changed after the reviewers read it. Render again;
+     it is not a round.
+   - **`not-run`.** A reviewer failed, timed out or is missing. That is
+     never a pass. **Stop** (below), with reason `reviewer did not run`.
+
+   Still `blocking` after `maxFixAttempts` rounds: **stop**, with reason
+   `review`. **The engine enforces both stops.** `review-gate.cjs` refuses
+   `git commit` in the worktree on `blocking`, `not-run` and `stale`, so a
+   commit attempted past one comes back refused, not committed.
+
+   Once the gate is `clear` or `off`, commit through `review.commitWith`
+   (`/commit` by default), exactly as a `commit` verdict would, then record
+   it with the rounds the review took:
+
+   ```
+   skitterspec spec-env run phase <spec> <n> --commit <sha> --rounds <rounds>
    ```
 
    That puts `auto-commit` in the review history, so the record says the run
-   committed this phase and no verdict did. Reviewer findings are recorded on
-   the snapshot and never acted on.
+   committed this phase and no verdict did. It also records the phase's
+   `review: { outcome, rounds }`, which the run page and the final page show.
 
 **A phase with steps only a person can do does not stop the run.** Build its tasks to
 green, run its self-checks, snapshot and commit as above, and record it with
@@ -101,7 +133,7 @@ failure as it happens. The report is the block at the end.
 ## Stop conditions — the run hands back to a person
 
 Stop **before building** a phase when any of these holds, and **after building**
-when the tests stay red:
+when the tests stay red or the review will not clear:
 
 | Condition | Where it is seen |
 |-----------|------------------|
@@ -110,11 +142,14 @@ when the tests stay red:
 | A `Blocked on:` line, or an unmet epic `Waits on:` | §3's `resume` and `epic check` |
 | An open manual step says `Blocks: phase N`, and N is the phase about to be built | `run status --json`, its `blocking` list |
 | The phase has a `## Proof` whose `Passed` box is not ticked | §3 *Proof* |
+| A blocking finding after the fix limit: `auto.state` still `blocking` after `maxFixAttempts` rounds | step 2: `review gate --json` |
+| The reviewer did not run: `auto.state` is `not-run` | step 2: `review gate --json` |
 | A decision the spec left open, with more than one defensible answer | while building |
 
 On a stop:
 
-1. `skitterspec spec-env run stop <spec> --reason "<one clause>"`.
+1. `skitterspec spec-env run stop <spec> --reason "<one clause>"`. For the
+   two review stops, add `--kind review`.
 2. End exactly as a supervised phase would: the `⏸`/`❌`/`⚠️` block `SKILL.md`
    names for that case, then (where a page was rendered) arm the gate and wait.
    For a blocker or epic wait, nothing was built, so there is no page.
@@ -125,6 +160,20 @@ On a stop:
    recorded in the spec's Changelog and the loop carries on with it, as it
    would after `Commit & Continue`. A `file://` page starts no wait: report the
    stop, ask in the tab, and wait for `/spec-next`.
+   **A review stop's page is the need.** Render the phase's page as a
+   supervised phase would (`spec-env review <spec> --run-reviewers --phase
+   <n>`), arm the gate and wait under its banner. The reviewer's findings are
+   on it as checks, so the reader decides with them in front of them. The
+   block's `Why` names the stop and the count of blocking findings. Nothing
+   is committed until a person answers.
+   **Where the reviewer did not run**, `review gate --json` may declare an
+   `offer` in `auto`: `Commit this phase unreviewed`. Relay the refusal, then
+   offer it once, exactly as `.claude/rules/offered-unblocks.md` describes,
+   spending it with `skitterspec spec-env review gate <spec> --offered` as
+   you raise it. Its command, `skitterspec spec-env run unreviewed <spec>`, records
+   the choice and lets this one diff be committed. The operator answers it,
+   never you. A blocking finding carries no offer: it is answered on the
+   page.
 3. **The run stays active.** When the operator presses `Commit & Continue`, or
    types `/spec-next`, `run resolve` returns the run's own mode and ending
    (`modeFrom: "run"`), and the loop picks up where it stopped. `/spec-auto off`

@@ -322,3 +322,43 @@ test('a corrupt run record refuses the toggle and is never written over', async 
   assert.strictEqual((await post(server, '/tok/feat-x/run/mode', '{"mode":"off"}')).status, 422)
   assert.strictEqual(fs.readFileSync(rec, 'utf8'), '{nope')
 })
+
+/* ---- the auto review gate's outcome per phase (feat-auto-review-gate) --- */
+
+test('the run index shows each committed phase\'s review outcome and rounds', () => {
+  const { reviewLabel } = require('../src/env/runpage.js')
+  const run = {
+    active: true,
+    then: 'pause',
+    phases: [
+      { n: 1, commit: 'aaaaaaaa1', review: { outcome: 'clean', rounds: 1 } },
+      { n: 2, commit: 'bbbbbbbb2', review: { outcome: 'clean', rounds: 3 } },
+      { n: 3, commit: 'cccccccc3', review: { outcome: 'bypassed', rounds: 0 } },
+    ],
+  }
+  const html = renderRunIndex({ spec: 'feat-x', run })
+  assert.match(html, /reviewed · nothing blocking</)
+  assert.match(html, /reviewed · nothing blocking · 3 rounds/)
+  assert.match(html, /committed unreviewed · the operator&#39;s choice|committed unreviewed · the operator's choice/)
+  assert.strictEqual(reviewLabel({ review: { outcome: 'not-run' } }), 'the reviewer did not run')
+  assert.strictEqual(reviewLabel({ review: { outcome: 'flagged', rounds: 2 } }), 'reviewed · a blocking finding stood · 2 rounds')
+})
+
+test('a run with no reviewer says "unreviewed", on the index and the final page', () => {
+  const run = { active: false, outcome: 'pause', then: 'pause', phases: [{ n: 1, commit: 'aaaaaaaa1' }, { n: 2, commit: 'bbbbbbbb2', review: { outcome: 'unreviewed', rounds: 0 } }] }
+  const index = renderRunIndex({ spec: 'feat-x', run })
+  assert.strictEqual((index.match(/>unreviewed</g) || []).length, 2)
+  const final = renderAggregate({ report: null, run, spec: 'feat-x' })
+  assert.match(final, /<strong>Review<\/strong>/)
+  assert.match(final, /phase 1<\/span> unreviewed/)
+  assert.match(final, /phase 2<\/span> unreviewed/)
+})
+
+test('the final page lists the reviewer outcome per phase', () => {
+  const run = { active: true, then: 'pause', phases: [{ n: 1, commit: 'a', review: { outcome: 'clean', rounds: 2 } }] }
+  assert.match(renderAggregate({ report: null, run, spec: 'feat-x' }), /phase 1<\/span> reviewed · nothing blocking · 2 rounds/)
+})
+
+test('stays silent: no run means no Review list on the final page', () => {
+  assert.doesNotMatch(renderAggregate({ report: null, run: null, spec: 'feat-x', snapshots: [1] }), /<strong>Review<\/strong>/)
+})

@@ -116,3 +116,35 @@ test('/spec-next names /spec-auto and forbids running it', () => {
   assert.match(NEXT, /\*\*`\/spec-auto on\|off`\*\*/)
   assert.match(NEXT, /never run it or its engine verb\s+yourself/)
 })
+
+/* ---- the auto review gate (feat-auto-review-gate phase 3) --------------- */
+
+test('step 2 reads the auto gate, fixes blocking findings up to the limit, then commits or stops', () => {
+  assert.match(AUTO, /spec-env review gate <spec> --json/)
+  assert.match(AUTO, /`auto\.state`/)
+  assert.match(AUTO, /\*\*`blocking`\.\*\*[\s\S]*under `maxFixAttempts`[\s\S]*render again/)
+  assert.match(AUTO, /\*\*`not-run`\.\*\*[\s\S]*never a pass/)
+  assert.match(AUTO, /\*\*`stale`\.\*\* The diff changed/)
+  assert.match(AUTO, /--commit <sha> --rounds <rounds>/)
+  assert.doesNotMatch(AUTO, /never acted on/, 'findings are acted on in an auto run now')
+  // The engine, not the prose, holds the line.
+  assert.match(AUTO, /`review-gate\.cjs` refuses\s+`git commit`/)
+})
+
+test('the two review stops are in the stop table, with their kind and their page', () => {
+  assert.match(AUTO, /\| A blocking finding after the fix limit/)
+  assert.match(AUTO, /\| The reviewer did not run/)
+  assert.match(AUTO, /--kind review/)
+  assert.match(AUTO, /\*\*A review stop's page is the need\.\*\*/)
+  assert.match(AUTO, /findings are\s+on it as checks/)
+  // The unrun bypass is offered once, and answered only by the operator.
+  assert.match(AUTO, /Commit this phase unreviewed/)
+  assert.match(AUTO, /spec-env run unreviewed <spec>/)
+  assert.match(AUTO, /review gate <spec> --offered/)
+  assert.match(AUTO, /A blocking finding carries no offer/)
+})
+
+test('SKILL.md scopes "findings never gate" to supervised phases and points at autonomous.md', () => {
+  assert.match(NEXT, /\*\*In a supervised phase, findings never gate\.\*\*/)
+  assert.match(NEXT, /\*\*An auto run has no such reader\*\*[\s\S]*\[`autonomous\.md`\]\(autonomous\.md\), step 2/)
+})

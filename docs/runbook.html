@@ -11,7 +11,7 @@ covers:
   - packages/common/src/env/resume.js
   - packages/common/src/env/disposition.js
   - packages/common/src/tada/todo.js
-verified: 4197d6f59327
+verified: 257908afa397
 -->
 <html lang="en">
 <head>
@@ -585,7 +585,7 @@ verified: 4197d6f59327
     </div>
     <ol class="plain reveal">
       <li><b>Check the guards fire.</b> In a session in the project, confirm the secret guard and the main guard refuse what they should. Autonomy is only safe while they do, so fix this first if they don't.</li>
-      <li><b>Give it a reviewer.</b> List one under <span class="m">review.reviewers</span>. Put it in <span class="m">env.config.json</span> for the whole team, or in the gitignored <span class="m">.spec-env/env.config.local.json</span> for your machine only. A read-only reviewer that prints JSON findings is enough. It should tag correctness, security and "spec not met" as <span class="m">ERROR</span>, because those are the findings that hold a PR in draft (<a href="review.html#autonomous">how findings are disposed</a>).</li>
+      <li><b>Give it a reviewer.</b> List one under <span class="m">review.reviewers</span>. Put it in <span class="m">env.config.json</span> for the whole team, or in the gitignored <span class="m">.spec-env/env.config.local.json</span> for your machine only. The bundled <span class="m">{ "name": "independent", "use": "claude" }</span> is the simplest: a fresh, read-only session of your own <span class="m">claude</span> CLI, with no key to set. Any read-only reviewer that prints JSON findings works too. It should tag correctness, security and "spec not met" as <span class="m">ERROR</span>, because those are the findings that send a phase back to be fixed before it is committed, stop the run when they will not clear, and hold a PR in draft (<a href="review.html#autonomous">how findings are handled</a>).</li>
       <li><b>Turn autonomy on.</b> Set <span class="m">auto.default: "auto"</span> and <span class="m">auto.then: "pr"</span> in <span class="m">env.config.json</span> for the team, or run <span class="m">/spec-auto on --then pr --always</span> to make it your own default. Red tests after <span class="m">auto.maxFixAttempts</span> tries stop the run with nothing committed.</li>
       <li><b>Start an escape log.</b> Create <span class="m">quality/escapes.md</span> with one table: <span class="m">| Date | What got through | Found by | Layer that should have caught it | Fix |</span>. It is the only honest measure of whether fewer reviews let more through.</li>
       <li><b>Give process changes a slot.</b> Ideas for changing the workflow go on the list with <span class="m">/spec-idea</span> while you work, and get built in a fixed, time-boxed slot. Fix one straight away only when it stops today's work and there's no quick workaround.</li>

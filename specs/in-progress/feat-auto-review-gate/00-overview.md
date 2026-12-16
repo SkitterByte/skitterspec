@@ -39,10 +39,10 @@ every phase at once.
 - A reviewer entry `{ "name": "independent", "use": "claude" }` runs a fresh headless session over the diff and returns findings as checks, each with a file, line, level and message (proven by `node --test packages/common/test/reviewer-claude.test.js` with a stub `claude`).
 - The reviewer session can read and search the worktree and can change nothing (proven by `reviewer-claude.test.js` asserting its argument list).
 - In an auto run with the gate on, `git commit` in the spec's worktree is refused while the checks for the current diff hold a blocking finding, or were not run for that diff (proven by `node --test packages/common/test/auto-gate.test.js`).
-- The loop hands blocking findings to the builder, re-reviews after a fix, and stops the run after `maxFixAttempts` with a review need listing them (proven by `node --test packages/common/test/assets-autonomous.test.js` and phase 3's manual step).
+- The loop hands blocking findings to the builder, re-reviews after a fix, and stops the run after `maxFixAttempts` with a review need listing them (proven by `node --test packages/common/test/assets-autonomous-run.test.js` and phase 3's manual step).
 - A reviewer that fails or times out stops the run as "reviewer did not run"; it is never read as a pass (proven by `auto-gate.test.js`).
 - A project with no reviewers, a supervised run, and a gate turned off behave exactly as today (proven by stays-silent cases in `auto-gate.test.js`).
-- The run's final page lists, per phase, the reviewer's outcome and how many fix rounds it took (proven by `node --test packages/common/test/runpage.test.js`).
+- The run's final page lists, per phase, the reviewer's outcome and how many fix rounds it took (proven by `node --test packages/common/test/env-run-pages.test.js`).
 
 ## Decisions
 
@@ -90,7 +90,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The `claude` reviewer adapter | ✅ | [01-claude-reviewer.md](01-claude-reviewer.md) |
 | 2 | The engine's gate on an auto commit | ✅ | [02-engine-gate.md](02-engine-gate.md) |
-| 3 | The loop fixes, re-reviews and stops; this repo turns it on | ⬜ | [03-loop-and-enable.md](03-loop-and-enable.md) |
+| 3 | The loop fixes, re-reviews and stops; this repo turns it on | ✅ | [03-loop-and-enable.md](03-loop-and-enable.md) |
 
 ## Open questions
 
@@ -101,3 +101,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-11 — Spec created. Grilled: fix, re-review up to the fix limit, then stop.
 - 2026-12-16 — Phase 1: the adapter shape gains an optional `prepare(entry, ctx)`, which writes the diff and the prompt under the worktree's gitignored `.spec-env/reviewers/` (outside the diff, inside what the session may Read) and is cleaned up when the run settles. The pass marker is a bare `NO_FINDINGS` line. A timeout reports the runner's existing `timeout` state rather than `failed`; both read as "did not run", which is what phase 2 gates on. `timeout` (seconds) still works beside `timeoutMs`, and `timeoutMs` wins.
 - 2026-12-16 — Phase 2: the gate's logic is `env/autogate.js`; the hook still decides nothing. The reviewers' reading (`gate`) lives in the checks cache, but the offers raised and bypasses taken live on the run record (`review: { offered, bypasses }`), because every render rewrites the cache. The bypass is `spec-env run unreviewed <spec>`, bound to the diff hash it was taken against, and refused unless the gate says `not-run`. `review gate --json` reports the auto gate under `auto`, beside `state`, so `/spec-next`'s pre-flight is unchanged. `run phase` judges `review.outcome` from the last reading, not the tree (the commit has emptied it), and takes `--rounds`; `run stop` takes `--kind review`. A typo in `auto.gate` leaves it on.
+- 2026-12-16 — Phase 3: rebased the branch onto main before editing `autonomous.md`, which had moved on (deferred manual steps, `--steps-open`); conflicts in `run.js`, `config.js`, `cli.js` and `env-run.test.js` kept both sides. The proofs named `assets-autonomous.test.js` and `runpage.test.js` are the existing `assets-autonomous-run.test.js` and `env-run-pages.test.js`, extended rather than duplicated. A `stale` reading is re-rendered and is not a round. `docs/runbook.html` also updated: its reviewer step now names the `claude` reviewer.

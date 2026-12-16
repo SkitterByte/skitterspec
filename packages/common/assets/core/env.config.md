@@ -447,11 +447,21 @@ through to a documented conservative default; see the field notes below.
   //            here IS the push consent for runs that take it. `--then`
   //            overrides it.
   //   maxFixAttempts: tries at a red phase before the run stops and waits.
+  //            Also the rounds a blocking review finding gets: fixed and
+  //            reviewed again up to this many times, then the run stops.
+  //   gate:    "blocking" (the default) or "off". With a reviewer in
+  //            `review.reviewers`, "blocking" holds each phase's commit until
+  //            the reviewers have read that exact diff and raised no `error`;
+  //            a reviewer that did not run stops the run, with a once-per-phase
+  //            offer to commit unreviewed. The commit hook enforces it. "off"
+  //            commits whatever the tests pass. With no reviewer it does
+  //            nothing. Only a literal "off" turns it off.
   // An unrecognised value falls back to its default, never to "auto".
   "auto": {
     "default": "supervised",
     "then": "pause",
-    "maxFixAttempts": 3
+    "maxFixAttempts": 3,
+    "gate": "blocking"
   },
 
   // Session titles. `title` (default true): each Claude Code session in this

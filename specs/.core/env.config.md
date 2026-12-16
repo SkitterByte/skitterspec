@@ -456,11 +456,21 @@ through to a documented conservative default; see the field notes below.
   //            here IS the push consent for runs that take it. `--then`
   //            overrides it.
   //   maxFixAttempts: tries at a red phase before the run stops and waits.
+  //            Also the rounds a blocking review finding gets: fixed and
+  //            reviewed again up to this many times, then the run stops.
+  //   gate:    "blocking" (the default) or "off". With a reviewer in
+  //            `review.reviewers`, "blocking" holds each phase's commit until
+  //            the reviewers have read that exact diff and raised no `error`;
+  //            a reviewer that did not run stops the run, with a once-per-phase
+  //            offer to commit unreviewed. The commit hook enforces it. "off"
+  //            commits whatever the tests pass. With no reviewer it does
+  //            nothing. Only a literal "off" turns it off.
   // An unrecognised value falls back to its default, never to "auto".
   "auto": {
     "default": "supervised",
     "then": "pause",
-    "maxFixAttempts": 3
+    "maxFixAttempts": 3,
+    "gate": "blocking"
   },
 
   // Session titles. `title` (default true): each Claude Code session in this
@@ -798,17 +808,32 @@ through to a documented conservative default; see the field notes below.
   // Two entry shapes, told apart by which key is present:
   //   { "use": "<adapter>" }
   //       A bundled adapter. The engine owns its command line and its parser,
-  //       so this is the whole configuration. One ships today: "coderabbit",
-  //       which drives `cr review --agent` (a free tier, rate-limited per
-  //       hour; `cr auth login` first). A `use` this build does not have is
-  //       reported on stderr and does not run.
-  //       Its adapter also does the one thing a shell script cannot: it tells
-  //       ITS OWN refusals — not authenticated, rate limited, no network —
-  //       apart from a review that ran and found nothing.
+  //       so this is the whole configuration. Two ship today:
+  //       "coderabbit" drives `cr review --agent` (a free tier, rate-limited
+  //       per hour; `cr auth login` first).
+  //       "claude" runs a FRESH headless session of your own `claude` CLI in
+  //       the worktree (`host.claude` names it when it is not on PATH), hands
+  //       it the diff, the phase file and the spec's acceptance criteria, and
+  //       asks whether the diff does what the phase says, whether each
+  //       criterion is proven by its named test, and for correctness bugs.
+  //       It can read and search the worktree and nothing else: no write,
+  //       edit, shell or MCP tool exists in the session, and nothing it is
+  //       refused can become a prompt. It needs no key: the CLI holds the
+  //       login. Optional `model` picks the model, and `timeoutMs` overrides
+  //       its 5-minute default. A finding it marks `error` is a flag; the
+  //       rest are advisory. An answer with neither a finding nor its explicit
+  //       pass line is `did not run`, never clean.
+  //         { "name": "independent", "use": "claude", "model": "…" }
+  //       A `use` this build does not have is reported on stderr and does not
+  //       run.
+  //       An adapter also does the one thing a shell script cannot: it tells
+  //       ITS OWN refusals — not authenticated, rate limited, no network,
+  //       not installed — apart from a review that ran and found nothing.
   //   { "name": "<label>", "command": "<shell>", "format": "rdjsonl" }
   //       Bring your own. `name` is what the page badges findings with, and
   //       `command` is a shell line run with the worktree as its cwd.
-  // Both take an optional `timeout` in seconds (default 180).
+  // Both take an optional `timeout` in seconds (default 180; 300 for "claude"),
+  // or `timeoutMs` in milliseconds, which wins where both are set.
   //
   // YOUR OWN REVIEWERS, ON THIS MACHINE ONLY. This file is committed and shared,
   // so a reviewer listed here runs for everyone, and one pointing at a script on
