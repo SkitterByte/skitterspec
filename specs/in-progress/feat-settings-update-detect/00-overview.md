@@ -73,7 +73,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | List and set update.detect | ⬜ | [01-registry-entry.md](01-registry-entry.md) |
+| 1 | List and set update.detect | ✅ | [01-registry-entry.md](01-registry-entry.md) |
 
 ## Open questions
 

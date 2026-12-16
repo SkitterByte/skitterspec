@@ -194,6 +194,33 @@ test('session.code goes through the same edit as spec-env code, and off is false
   assert.strictEqual(JSON.parse(configText(repo)).session.code, undefined)
 })
 
+test('update.detect is listed with its default, set, and read back (feat-settings-update-detect)', () => {
+  const repo = makeRepo({ prefix: '' })
+  const shown = capture(['update.detect'], repo.dir)
+  assert.strictEqual(shown.code, 0)
+  assert.match(shown.out, /value:\s+true\s+\(default\)/)
+  assert.match(shown.out, /accepts: true, false/)
+  assert.match(capture([], repo.dir).out, /\nProject\n[\s\S]*update\.detect/)
+  assert.strictEqual(capture(['update.detect', 'false'], repo.dir).code, 0)
+  assert.strictEqual(JSON.parse(configText(repo)).update.detect, false)
+  assert.match(capture(['update.detect'], repo.dir).out, /value:\s+false\s+\(env\.config\.json\)/)
+})
+
+test('update.detect refuses a non-boolean and writes nothing', () => {
+  const repo = makeRepo({ prefix: '' })
+  const before = configText(repo)
+  const { code, out } = capture(['update.detect', 'sometimes'], repo.dir)
+  assert.strictEqual(code, 1)
+  assert.match(out, /expects true or false\. Nothing changed/)
+  assert.strictEqual(configText(repo), before)
+})
+
+test('update.detect is not among the read-only uncovered keys', () => {
+  const rows = otherKeys({ update: { detect: false }, worktree: { root: '../x' } })
+  assert.strictEqual(rows.find((r) => r.path === 'update.detect'), undefined)
+  assert.ok(rows.find((r) => r.path === 'worktree.root'))
+})
+
 test('an invalid value writes nothing', () => {
   const repo = makeRepo({ prefix: '' })
   const before = configText(repo)

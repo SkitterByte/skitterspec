@@ -89,6 +89,20 @@ const ENTRIES = [
     detail: '`skitterspec project --categories` lists the categories other projects on this machine use.',
   },
   {
+    name: 'update.detect',
+    group: 'Project',
+    scope: 'team',
+    class: 'plain',
+    store: 'env',
+    path: ['update', 'detect'],
+    parse: bool,
+    values: 'true, false',
+    help: 'Tell a session when a newer skitterspec is installed',
+    detail:
+      'The update-check hook compares the skitterspec installed with the one that last set this project up, ' +
+      'and says once when it is newer. false stops it for everyone in the project (feat-settings-update-detect).',
+  },
+  {
     name: 'session.code',
     group: 'Project',
     scope: 'team',
