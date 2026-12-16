@@ -66,3 +66,4 @@ Run: `node --test packages/common/test/assets-turn.test.js packages/common/test/
 
 - 2026-12-16 — Bug reproduced; failing test added (red).
 - 2026-12-16 — Fixed: a stop whose steps need the commit first posts the code's review, and the steps follow it; tests green.
+- 2026-12-16 — Completed; fix green, full suite green.
