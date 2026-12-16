@@ -105,12 +105,16 @@ function resolveRun({ flags = {}, header = null, config = {}, active = null, use
 
   const n = Number(auto.maxFixAttempts)
   const maxFixAttempts = Number.isInteger(n) && n >= 0 ? n : DEFAULT_AUTO.maxFixAttempts
-  return { ok: true, mode, modeFrom, then, thenFrom, maxFixAttempts }
+  // The auto review gate (feat-auto-review-gate). Only a literal "off" turns
+  // it off; whether it has anything to gate on is the reviewers' question,
+  // asked where the commit is checked.
+  const gate = auto.gate === 'off' ? 'off' : DEFAULT_AUTO.gate
+  return { ok: true, mode, modeFrom, then, thenFrom, maxFixAttempts, gate }
 }
 
 // What `env.config.json` → `auto` means when unset. Supervised is today's
 // behaviour, so a project that never heard of autonomous runs sees none.
-const DEFAULT_AUTO = Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3 })
+const DEFAULT_AUTO = Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3, gate: 'blocking' })
 
 /* --------------------------------------------------------------------------
  * The run record
@@ -157,11 +161,12 @@ function writeRun(stateDir, spec, record) {
  * ending, because a person asked for it.
  */
 function openRun(record, resolved, { spec, at, startPhase = null }) {
+  const gate = resolved.gate === 'off' ? 'off' : DEFAULT_AUTO.gate
   if (record && record.active) {
     // `resumedAt` is when the run was last picked up again: a stop recorded
     // before it is history, one recorded after it is where the run stands
     // (`handedBack`, feat-run-stall-watchdog).
-    return { ...record, mode: resolved.mode, then: resolved.then, maxFixAttempts: resolved.maxFixAttempts, resumedAt: at }
+    return { ...record, mode: resolved.mode, then: resolved.then, maxFixAttempts: resolved.maxFixAttempts, gate, resumedAt: at }
   }
   const start = Number(startPhase)
   return {
@@ -173,6 +178,7 @@ function openRun(record, resolved, { spec, at, startPhase = null }) {
     mode: resolved.mode,
     then: resolved.then,
     maxFixAttempts: resolved.maxFixAttempts,
+    gate,
     startPhase: Number.isInteger(start) && start > 0 ? start : 1,
     phases: [],
     stops: [],
@@ -296,18 +302,28 @@ function currentPhase(record) {
   return done.length ? Math.max(...done) + 1 : record.startPhase || 1
 }
 
-function recordPhase(record, { n, commit = null, snapshot = null, stepsOpen = false, at }) {
+function recordPhase(record, { n, commit = null, snapshot = null, stepsOpen = false, at, review = null }) {
   const num = Number(n)
   if (!Number.isInteger(num) || num < 1) return { record, ok: false, reason: `phase ${n} is not a phase number` }
   const phases = (record.phases || []).filter((p) => p.n !== num)
   // `stepsOpen`: committed with person-only steps deferred to the run's end.
-  phases.push({ n: num, commit: commit || null, snapshot: snapshot || null, ...(stepsOpen ? { stepsOpen: true } : {}), at })
+  // `review` (feat-auto-review-gate): `{ outcome, rounds }`, what the auto
+  // gate said about this phase's commit. Absent stays absent, so a phase
+  // recorded without either reads as it always did.
+  phases.push({ n: num, commit: commit || null, snapshot: snapshot || null, ...(stepsOpen ? { stepsOpen: true } : {}), at, ...(review ? { review } : {}) })
   phases.sort((a, b) => a.n - b.n)
   return { record: { ...record, phases }, ok: true }
 }
 
-function recordStop(record, { reason, at }) {
-  const stops = (record.stops || []).concat({ phase: currentPhase(record), reason: String(reason || '').trim() || 'stopped', at })
+// Why a run stopped, as a word a page can group by. `review` is the auto gate
+// handing a phase back after its fix limit (feat-auto-review-gate). Anything
+// else is free text in `reason`, and an unknown kind is dropped, not stored.
+const STOP_KINDS = Object.freeze(['tests', 'blocker', 'manual', 'proof', 'decision', 'review'])
+
+function recordStop(record, { reason, at, kind = null }) {
+  const stop = { phase: currentPhase(record), reason: String(reason || '').trim() || 'stopped', at }
+  if (STOP_KINDS.includes(kind)) stop.kind = kind
+  const stops = (record.stops || []).concat(stop)
   return { ...record, stops }
 }
 
@@ -354,6 +370,7 @@ module.exports = {
   ENDINGS,
   SWITCH_VIA,
   DEFAULT_AUTO,
+  STOP_KINDS,
   parseRunHeader,
   resolveRun,
   runPath,

@@ -350,6 +350,7 @@ const {
   asCached,
   cachedReviewerRun,
 } = require('./env/reviewers.js')
+const autogate = require('./env/autogate.js')
 const { planUp, planCheckoutUp, worktreeSteps } = require('./env/provision.js')
 const { runBootstrap, describeStep } = require('./env/bootstrap.js')
 const { classifyDirtyTree, dirtyPaths, specDocsIn, treeReader } = require('./env/classify.js')
@@ -6010,7 +6011,17 @@ function specEnvRun(dir, config, positional, flags = {}) {
   let record = active
   if (action === 'phase') {
     const n = numeric || flags.phase
-    const result = recordPhase(record, { n: Number(n), commit: flags.commit, stepsOpen: Boolean(flags.stepsOpen), at })
+    // What the auto gate said about this phase (feat-auto-review-gate), read
+    // from the reviewers' last reading rather than the tree: the commit has
+    // happened, so the working diff is empty now.
+    const review = autogate.phaseReview({
+      config,
+      record,
+      gate: gateReading(reviewOutPath(dir, spec.folder), spec.folder),
+      phase: Number(n),
+      rounds: flags.rounds === undefined ? null : flags.rounds,
+    })
+    const result = recordPhase(record, { n: Number(n), commit: flags.commit, stepsOpen: Boolean(flags.stepsOpen), at, review })
     if (!result.ok) {
       process.exitCode = 1
       say({ ok: false, spec: spec.folder, reason: result.reason }, `spec-env run phase: ${result.reason}`)
@@ -6025,7 +6036,25 @@ function specEnvRun(dir, config, positional, flags = {}) {
       writeNotes(out, appendDecision(notesRead.notes, { verdict: 'auto-commit', at, note: `phase ${n}${flags.commit ? ` · ${flags.commit}` : ''} · autonomous run` }))
     }
   } else if (action === 'stop') {
-    record = recordStop(record, { reason: flags.reason, at })
+    record = recordStop(record, { reason: flags.reason, at, kind: flags.kind || null })
+  } else if (action === 'unreviewed') {
+    // THE RECORDED BYPASS (decision 7): this phase's diff is committed though
+    // the reviewer did not run. Only the operator chooses it — it is the
+    // `offer` the gate declares, raised once — and only an unrun review can
+    // be stepped past: a finding, or a stale reading, refuses here too.
+    const gateNow = autoGateFor(dir, config, spec, reviewOutPath(dir, spec.folder))
+    const taken = autogate.recordBypass(record, { judged: gateNow.judged, currentHash: gateNow.currentHash, at, reason: flags.reason || undefined })
+    if (!taken.ok) {
+      process.exitCode = 1
+      say({ ok: false, spec: spec.folder, reason: taken.reason }, `spec-env run unreviewed: ${taken.reason}`)
+      return
+    }
+    record = taken.record
+    const out = reviewOutPath(dir, spec.folder)
+    const notesRead = readNotes(out, spec.folder)
+    if (!notesRead.corrupt) {
+      writeNotes(out, appendDecision(notesRead.notes, { verdict: 'auto-commit', at, note: `phase ${gateNow.judged.phase} · ${autogate.UNREVIEWED_REASON} · operator's choice` }))
+    }
   } else if (action === 'compacted') {
     record = recordCompaction(record, { at })
   } else if (action === 'end') {
@@ -6036,13 +6065,14 @@ function specEnvRun(dir, config, positional, flags = {}) {
   const line = {
     phase: () => `spec-env run: ${spec.folder} — phase ${numeric || flags.phase} recorded`,
     stop: () => `spec-env run: ${spec.folder} — stopped at phase ${currentPhase(record)}`,
+    unreviewed: () => `spec-env run: ${spec.folder} — phase ${currentPhase(record)} may be committed unreviewed (recorded)`,
     compacted: () => `spec-env run: ${spec.folder} — ${compactionSummary(record)}`,
     end: () => `spec-env run: ${spec.folder} — ended (${record.outcome})` + (compactionSummary(record) ? ` · ${compactionSummary(record)}` : ''),
   }[action]()
   say({ ok: true, spec: spec.folder, action, record, compactions: compactionSummary(record) || null }, line)
 }
 
-const RUN_ACTIONS = Object.freeze(['resolve', 'mode', 'phase', 'stop', 'compacted', 'end', 'status'])
+const RUN_ACTIONS = Object.freeze(['resolve', 'mode', 'phase', 'stop', 'compacted', 'end', 'status', 'unreviewed'])
 
 const RUN_FROM = Object.freeze({
   flag: 'flag',
@@ -7748,6 +7778,47 @@ function specEnvReviewArm(dir, config, specArg, flags) {
 }
 
 /**
+ * The auto review gate for a spec (feat-auto-review-gate): read the run
+ * record, the reviewers' reading beside the checks, and the diff now in the
+ * spec's worktree, and ask `autogate.autoGateState`. Never throws.
+ *
+ * The diff is collected exactly as the phase-end render collects it (working
+ * tree against HEAD, in the worktree), so a hash match means the commit is of
+ * the diff the reviewers read. Collected only when the gate applies: every
+ * commit in a repo with no reviewers, or no auto run, costs nothing.
+ */
+function autoGateFor(dir, config, spec, out) {
+  const stateDir = path.join(dir, stateDirLabel(config))
+  const read = readRun(stateDir, spec.folder)
+  const base = { config, record: read.record, corrupt: read.corrupt, spec: spec.folder }
+  const off = autogate.inapplicable(base)
+  if (off) return { judged: { state: 'off', reason: off }, stateDir, read, currentHash: null }
+  let currentHash = null
+  try {
+    if (spec.worktreePath && fs.existsSync(spec.worktreePath)) {
+      const data = collectReview({ spec, git: rawGitReader(spec.worktreePath), mode: 'working', ref: 'HEAD', now: new Date().toISOString() })
+      currentHash = diffHashOf(data.files)
+    }
+  } catch {
+    // Cannot read the diff: the gate cannot match a review to it, and says so
+    // as `stale`/`not-run`, the branch that stops rather than commits.
+  }
+  const gate = gateReading(out, spec.folder)
+  return { judged: autogate.autoGateState({ ...base, gate, currentHash }), stateDir, read, currentHash }
+}
+
+// The reviewers' last reading of a diff, from beside the checks: the stored
+// `gate`, else one derived from a cache written before it was stored. Null
+// when there is none, or it cannot be read — never a reading of nothing.
+function gateReading(out, specFolder) {
+  const checks = readChecks(out, specFolder)
+  if (checks.corrupt || !checks.present) return null
+  const c = checks.cache
+  if (c.gate && typeof c.gate === 'object') return c.gate
+  return c.diffHash ? autogate.gateFrom({ diffHash: c.diffHash, checks: c.checks, outcomes: c.outcomes }) : null
+}
+
+/**
  * `review gate` — is anything owed?
  *
  * `--check` is the one call a commit hook makes, and it exits non-zero ONLY on
@@ -7835,6 +7906,39 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
     }
   }
 
+  // THE AUTO GATE (feat-auto-review-gate). Asked about a commit, it answers
+  // only where the verdict gate let it through and the commit runs inside the
+  // spec's own worktree — the same positive signal as above. Asked bare, it is
+  // reported beside the verdict gate under `auto`, never in place of it:
+  // `/spec-next`'s pre-flight reads `state`, and a clean tree between phases is
+  // not something to refuse a build over.
+  let auto = null
+  if (target.spec) {
+    const insideTree = () => {
+      try {
+        const rel = path.relative(fs.realpathSync.native(target.spec.worktreePath), fs.realpathSync.native(invokedFrom))
+        return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+      } catch {
+        return false
+      }
+    }
+    const asking = flags.forCommand !== undefined
+    if (!asking || (!['armed', 'cancelled', 'permitted'].includes(judged.state) && insideTree())) {
+      auto = autoGateFor(dir, config, target.spec, target.out)
+      if (flags.offered && auto.judged.offer && !auto.read.corrupt && auto.read.record) {
+        const marked = autogate.markOffered(auto.read.record, { phase: auto.judged.phase })
+        if (marked.marked) {
+          try {
+            writeRun(auto.stateDir, target.spec.folder, marked.record)
+          } catch {
+            /* a second offer is the harmless direction */
+          }
+        }
+      }
+    }
+  }
+  const autoRefuses = Boolean(auto && autogate.refuses(auto.judged))
+
   // RECORDED BEFORE THE ANSWER IS WRITTEN, so the offer this call hands back is
   // also the one it spends. Explicit rather than automatic: a plain read of the
   // gate must stay a read, because `/spec-next` makes one on every run.
@@ -7871,11 +7975,17 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
           // and every cannot-tell state carries none.
           ...(judged.offer ? { offer: judged.offer } : {}),
           log: judged.gate && Array.isArray(judged.gate.log) ? judged.gate.log : [],
+          // Absent where it was not asked (a commit the verdict gate already
+          // refused, or one outside the worktree). `state: "off"` is the gate
+          // not applying, with the reason it does not.
+          ...(auto ? { auto: auto.judged } : {}),
         },
         null,
         2,
       ) + '\n',
     )
+  } else if (autoRefuses && judged.state !== 'armed') {
+    process.stdout.write(autoRefusalText(target.spec.folder, auto.judged))
   } else if (judged.state === 'armed') {
     const g = judged.gate
     process.stdout.write(
@@ -7908,7 +8018,24 @@ function specEnvReviewGate(dir, config, specArg, flags, invokedFrom = dir) {
 
   // The exit status is the whole interface for a hook, so it is set from the
   // one state that is evidence and never from the two that are not.
-  if (flags.check && judged.state === 'armed') process.exitCode = 1
+  if (flags.check && (judged.state === 'armed' || autoRefuses)) process.exitCode = 1
+}
+
+/**
+ * The auto gate's refusal, as the hook relays it. It starts with the same
+ * `spec-env review gate: ` prefix the hook reads as a positive refusal, and
+ * names the auto gate so the hook can tell it from a verdict owed. Pure.
+ */
+function autoRefusalText(spec, judged) {
+  const head = `spec-env review gate: ${spec} — auto review gate: ${judged.state} (phase ${judged.phase}) — ${judged.reason}\n`
+  const lines = (judged.blocking || []).map((b) => `    ${b.file || '?'}${b.line ? `:${b.line}` : ''} — ${b.note}${b.source ? ` (${b.source})` : ''}`)
+  const body = judged.state === 'blocking'
+    ? '  fix them, render the page again with --run-reviewers, then commit:\n' + lines.join('\n') + '\n'
+    : judged.state === 'stale'
+      ? '  render the page again with --run-reviewers so the reviewers read this diff, then commit.\n'
+      : '  the run stops here and asks the operator.\n'
+  const offer = judged.offer ? `  offer: ${judged.offer.label} — ${judged.offer.command}\n` : ''
+  return head + body + offer
 }
 
 /**
@@ -8855,8 +8982,9 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
   // `--docs` deliberately never runs them. A spec document is prose, not the
   // code these tools read, and spending a rate-limited review on one is waste.
   let reviewerOutcomes = null
+  let reviewerGate = null
   if (flags.runReviewers && !docs && (config.review.reviewers || []).length) {
-    const { checks, outcomes } = await cachedReviewerRun(config, {
+    const { checks, outcomes, gate: autoGate } = await cachedReviewerRun(config, {
       out,
       specFolder: spec.folder,
       files: data.files,
@@ -8868,6 +8996,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       phase: phaseNumber(flags.phase),
     })
     reviewerOutcomes = outcomes
+    reviewerGate = autoGate || null
     // The written review's checks lead — a person's read is what the reader
     // came for — and the machine's follow, grouped by the reviewer that
     // produced them because `runReviewers` runs in sequence.
@@ -9068,6 +9197,10 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
           // configured one sees no new key. An empty ARRAY would be a claim
           // that they ran and said nothing.
           ...(reviewerOutcomes ? { reviewers: reviewerOutcomes } : {}),
+          // The auto gate's reading of this diff (feat-auto-review-gate):
+          // `{ diffHash, blocking, ran, outcomes }`. Absent unless reviewers
+          // ran, for the same reason as `reviewers`.
+          ...(reviewerGate ? { gate: reviewerGate } : {}),
           totals: data.totals,
           notes: data.notes,
           merged,
@@ -10966,6 +11099,8 @@ async function specEnv(rest) {
     else if (args[i] === '--snapshot') flags.snapshot = true
     else if (args[i] === '--final') flags.final = true
     else if (args[i] === '--reason') flags.reason = args[++i]
+    else if (args[i] === '--kind') flags.kind = args[++i]
+    else if (args[i] === '--rounds') flags.rounds = args[++i]
     else if (args[i] === '--report') flags.report = args[++i]
     else if (args[i] === '--with') flags.with = args[++i] ?? ''
     else if (args[i] === '--unset') flags.unset = true

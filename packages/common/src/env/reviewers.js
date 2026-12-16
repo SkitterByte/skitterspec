@@ -33,6 +33,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { spawn } = require('node:child_process')
 const { signalGroup, resolveShell } = require('./supervise.js')
+const { gateFrom } = require('./autogate.js')
 
 const BUNDLED_ADAPTERS = {
   coderabbit: require('./reviewers/coderabbit.js'),
@@ -472,6 +473,7 @@ function readChecks(outPath, specFolder) {
         at: parsed.at || null,
         checks: Array.isArray(parsed.checks) ? parsed.checks : [],
         outcomes: Array.isArray(parsed.outcomes) ? parsed.outcomes : [],
+        ...(parsed.gate && typeof parsed.gate === 'object' ? { gate: parsed.gate } : {}),
       },
       corrupt: false,
       present: true,
@@ -515,7 +517,7 @@ function asCached(outcomes) {
  * --reviewers`, so a branch reviewed for one is never reviewed again for the
  * other: both key the same cache, beside the spec's page, on the same hash.
  *
- * Returns `{ checks, outcomes, cached }`. Never throws: an unwritable cache
+ * Returns `{ checks, outcomes, cached, gate }`. Never throws: an unwritable cache
  * costs a re-run next time, the harmless direction.
  */
 async function cachedReviewerRun(config, { out, specFolder, files, worktree, base, scope, now, specDir = null, phase = null, adapters = BUNDLED_ADAPTERS, run = runReviewers }) {
@@ -526,17 +528,22 @@ async function cachedReviewerRun(config, { out, specFolder, files, worktree, bas
     // another review against an hourly limit — and any change at all must
     // re-run, because findings about code that has moved on are worse than no
     // findings.
-    return { checks: cache.checks, outcomes: asCached(cache.outcomes), cached: true }
+    const outcomes = asCached(cache.outcomes)
+    return { checks: cache.checks, outcomes, cached: true, gate: gateFrom({ diffHash, checks: cache.checks, outcomes }) }
   }
   // `files`, `specDir` and `phase` are for an adapter that reads a prompt (the
   // `claude` reviewer): the diff it is shown is the diff this render collected.
   const ran = await run(config, { worktree, base, scope, spec: specFolder, adapters, files, specDir, phase })
+  // THE AUTO GATE'S READING (feat-auto-review-gate), beside the checks it is
+  // read from and keyed on the same hash: what an auto run's commit is judged
+  // against. Written with the cache because it describes the same one diff.
+  const gate = gateFrom({ diffHash, checks: ran.checks, outcomes: ran.outcomes })
   try {
-    writeChecks(out, { version: CHECKS_VERSION, spec: specFolder, diffHash, at: now || new Date().toISOString(), checks: ran.checks, outcomes: ran.outcomes })
+    writeChecks(out, { version: CHECKS_VERSION, spec: specFolder, diffHash, at: now || new Date().toISOString(), checks: ran.checks, outcomes: ran.outcomes, gate })
   } catch {
     /* a cache is an optimisation, never a record */
   }
-  return { checks: ran.checks, outcomes: ran.outcomes, cached: false }
+  return { checks: ran.checks, outcomes: ran.outcomes, cached: false, gate }
 }
 
 module.exports = {

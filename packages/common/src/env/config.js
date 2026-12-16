@@ -367,7 +367,11 @@ const DEFAULT_CONFIG = Object.freeze({
   // tries at a red phase before the run stops. An unrecognised value falls back
   // to its default — never to "auto": a typo must not make a run unattended.
   // `selfCheckTimeoutMs` bounds one `## Self-checks` script (feat-run-self-checks).
-  auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000 }),
+  // `gate` (feat-auto-review-gate): "blocking" refuses an auto run's commit
+  // over a blocking reviewer finding, or a review that did not run for that
+  // diff; "off" commits whatever the tests pass. It applies only where
+  // `review.reviewers` lists one. Only a literal "off" turns it off.
+  auto: Object.freeze({ default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000, gate: 'blocking' }),
   // HOSTED SESSIONS (feat-hub-hosted-agents). `skitterspec host` runs the
   // person's own `claude` CLI, one session per spec. `maxSessions` caps the
   // sessions working at once (phase 3); `permissions` widens or narrows the
@@ -1018,6 +1022,7 @@ function mergeConfig(base, parsed) {
     if (Number.isInteger(n) && n >= 0) base.auto.maxFixAttempts = n
     const t = parsed.auto.selfCheckTimeoutMs
     if (Number.isInteger(t) && t > 0) base.auto.selfCheckTimeoutMs = t
+    if (parsed.auto.gate === 'off') base.auto.gate = 'off'
   }
 
   if (isObject(parsed.spec) && Array.isArray(parsed.spec.companionPaths)) {

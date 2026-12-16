@@ -74,11 +74,12 @@ test('contradictory or unknown flags refuse rather than guess', () => {
 
 test('config: auto merges its keys and drops bad values to the default', () => {
   const base = defaultConfig()
-  assert.deepStrictEqual(base.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000 })
-  const good = mergeConfig(defaultConfig(), { auto: { default: 'auto', then: 'pr', maxFixAttempts: 5, selfCheckTimeoutMs: 9000 } })
-  assert.deepStrictEqual(good.auto, { default: 'auto', then: 'pr', maxFixAttempts: 5, selfCheckTimeoutMs: 9000 })
-  const bad = mergeConfig(defaultConfig(), { auto: { default: 'Auto', then: 'merge', maxFixAttempts: -1, selfCheckTimeoutMs: 0 } })
-  assert.deepStrictEqual(bad.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000 })
+  assert.deepStrictEqual(base.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000, gate: 'blocking' })
+  const good = mergeConfig(defaultConfig(), { auto: { default: 'auto', then: 'pr', maxFixAttempts: 5, selfCheckTimeoutMs: 9000, gate: 'off' } })
+  assert.deepStrictEqual(good.auto, { default: 'auto', then: 'pr', maxFixAttempts: 5, selfCheckTimeoutMs: 9000, gate: 'off' })
+  // A typo in `gate` leaves the guard ON: only a literal "off" turns it off.
+  const bad = mergeConfig(defaultConfig(), { auto: { default: 'Auto', then: 'merge', maxFixAttempts: -1, selfCheckTimeoutMs: 0, gate: 'Off' } })
+  assert.deepStrictEqual(bad.auto, { default: 'supervised', then: 'pause', maxFixAttempts: 3, selfCheckTimeoutMs: 120000, gate: 'blocking' })
 })
 
 test('the record: open, phases, stop, compaction, end', () => {

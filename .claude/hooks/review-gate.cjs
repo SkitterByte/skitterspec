@@ -185,6 +185,11 @@ function isRefusal(stdout) {
   return /^spec-env review gate: /m.test(stdout || '')
 }
 
+// The auto gate's refusal, which names itself on its first line. Pure.
+function isAutoRefusal(stdout) {
+  return /^spec-env review gate: .* — auto review gate: /m.test(stdout || '')
+}
+
 function main() {
   const payload = readPayload()
   if (!payload) allow()
@@ -221,6 +226,22 @@ function main() {
   const said = (result.stdout || '').trim()
   if (!isRefusal(said)) allow()
 
+  // THE AUTO REVIEW GATE (feat-auto-review-gate) refuses for a different
+  // reason, and its exits are different: nobody owes a verdict, the reviewer
+  // does. The engine's text already names what to do; this only says who
+  // answers an offer.
+  if (isAutoRefusal(said)) {
+    deny(
+      said +
+        '\n\nThis is an autonomous run\'s review gate. A blocking finding goes ' +
+        'back to the build: fix it and render again with --run-reviewers. A ' +
+        'stale reading wants that render too. A reviewer that did not run ' +
+        'stops the run: relay the offer, if one is printed, to the operator ' +
+        'as .claude/rules/offered-unblocks.md describes — it is theirs to ' +
+        'choose, never yours.',
+    )
+  }
+
   deny(
     said +
       '\n\nThis phase is waiting on a verdict. Relay these to the operator ' +
@@ -245,4 +266,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { findEngine, locateEngine, engineCommand, isRefusal }
+module.exports = { findEngine, locateEngine, engineCommand, isRefusal, isAutoRefusal }
