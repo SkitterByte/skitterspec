@@ -61,3 +61,4 @@ Run: `node --test scripts/claude-links.test.js`
 
 - 2026-12-16 — Bug reproduced; failing test added (red).
 - 2026-12-16 — Fixed: relink composes the provider's core docs and copies the stale ones; six docs refreshed; test green.
+- 2026-12-16 — Completed; fix green, full suite green.
