@@ -69,3 +69,4 @@ Run: `node --test packages/common/test/turn.test.js`
 - 2026-12-16 — Bug reproduced; failing test added (red).
 - 2026-12-16 — Fixed: the gate's arming re-opens a review an earlier verdict answered, and `review arm` refreshes the posted turn; tests green.
 - 2026-12-16 — Follow-up surfaced: at a manual-steps stop whose steps need the commit first, the thread showed the steps and no Commit. The skill rule is to list no such steps yet. The page's Commit is not an item, so the thread had nothing to offer. Not in scope here.
+- 2026-12-16 — Completed; fix green. The suite's one failure, `specpage-live.test.js`'s sidecar-watcher test, fails the same way on `main`.
