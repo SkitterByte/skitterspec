@@ -73,6 +73,7 @@ GIT_CONFIG_VALUE_0=true`.
 - [x] Failing test passes; `pnpm build` and `pnpm test` pass: 6437 tests,
       0 failed (after `pnpm relink` for the hook copy)
 - [ ] Windows CI green on the branch's landing push, then re-cut the release
+      (deferred: it can only happen after the land)
 
 ## Impact
 
@@ -85,3 +86,9 @@ _No external surface changes — internal refactor only._
   handled, five tests corrected; suite green on macOS.
 - 2026-12-16 — Course correction: raising `idleMs` did not fix eval-run
   (`__dirname` is always idle); it now watches a folder nothing writes.
+- 2026-12-16 — Completed; fix done, tests green apart from a macOS
+  `fs.watch` flake in specpage-live that also fails on main under load.
+  Deferred: Windows CI on the landing push, and re-cutting the release.
+- 2026-12-16 — Follow-up surfaced: specpage-live's sidecar test fails on
+  macOS under heavy load, also on main (FSEvents drops or delays
+  events); not in scope here.
