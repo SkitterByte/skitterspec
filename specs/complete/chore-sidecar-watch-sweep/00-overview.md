@@ -91,3 +91,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-16 — Spec created, a follow-up from bug-windows-ci-red (#624).
 - 2026-12-16 — Phase 1 built: a watch event also records the mtime it
   saw, so the sweep never raises the same change twice.
+- 2026-12-16 — Completed; all phases done, tests green.
