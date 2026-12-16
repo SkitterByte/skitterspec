@@ -88,7 +88,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The `claude` reviewer adapter | ⬜ | [01-claude-reviewer.md](01-claude-reviewer.md) |
+| 1 | The `claude` reviewer adapter | ✅ | [01-claude-reviewer.md](01-claude-reviewer.md) |
 | 2 | The engine's gate on an auto commit | ⬜ | [02-engine-gate.md](02-engine-gate.md) |
 | 3 | The loop fixes, re-reviews and stops; this repo turns it on | ⬜ | [03-loop-and-enable.md](03-loop-and-enable.md) |
 
@@ -99,3 +99,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-11 — Spec created. Grilled: fix, re-review up to the fix limit, then stop.
+- 2026-12-16 — Phase 1: the adapter shape gains an optional `prepare(entry, ctx)`, which writes the diff and the prompt under the worktree's gitignored `.spec-env/reviewers/` (outside the diff, inside what the session may Read) and is cleaned up when the run settles. The pass marker is a bare `NO_FINDINGS` line. A timeout reports the runner's existing `timeout` state rather than `failed`; both read as "did not run", which is what phase 2 gates on. `timeout` (seconds) still works beside `timeoutMs`, and `timeoutMs` wins.

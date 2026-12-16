@@ -34,7 +34,10 @@ const crypto = require('node:crypto')
 const { spawn } = require('node:child_process')
 const { signalGroup, resolveShell } = require('./supervise.js')
 
-const BUNDLED_ADAPTERS = { coderabbit: require('./reviewers/coderabbit.js') }
+const BUNDLED_ADAPTERS = {
+  coderabbit: require('./reviewers/coderabbit.js'),
+  claude: require('./reviewers/claude.js'),
+}
 
 const CHECKS_VERSION = 1
 
@@ -265,6 +268,7 @@ function runReviewer(entry, ctx) {
 
   let command = entry.command
   let parse = null
+  let cleanup = () => {}
   if (entry.use) {
     const adapter = adapters[entry.use]
     // An unknown adapter is this run's outcome rather than a thrown error: the
@@ -275,6 +279,14 @@ function runReviewer(entry, ctx) {
         checks: [],
         outcome: { name: entry.name, state: 'missing', detail: `no bundled adapter named "${entry.use}"`, count: 0 },
       })
+    }
+    // An adapter that reads a prompt rather than git writes it first
+    // (`prepare`), and is handed back the paths it wrote. Its files are removed
+    // once the run settles, whatever happened.
+    if (typeof adapter.prepare === 'function') {
+      const prepared = adapter.prepare(entry, ctx) || {}
+      Object.assign(vars, prepared.vars || {})
+      if (typeof prepared.cleanup === 'function') cleanup = prepared.cleanup
     }
     command = adapter.command(vars)
     parse = adapter.parse
@@ -302,6 +314,7 @@ function runReviewer(entry, ctx) {
         detached: true,
       })
     } catch (spawnError) {
+      cleanup()
       resolve({ checks: [], outcome: outcomeFor({ name: entry.name, checks: [], spawnError }) })
       return
     }
@@ -327,6 +340,7 @@ function runReviewer(entry, ctx) {
       if (done) return
       done = true
       clearTimeout(timer)
+      cleanup()
       const read = parse ? parse(stdout, { exitCode, stderr }) : parseRdjsonl(stdout)
       const checks = read.findings.map((f) => checkFrom(f, entry.name))
       const generic = outcomeFor({
@@ -374,6 +388,10 @@ function runReviewer(entry, ctx) {
  */
 async function runReviewers(config, ctx) {
   const entries = (config && config.review && config.review.reviewers) || []
+  // `host.claude` is where the person's `claude` CLI lives when it is not on
+  // PATH: the hosted sessions read it, and so does the `claude` reviewer.
+  const claude = config && config.host && config.host.claude
+  if (claude && !ctx.claude) ctx = { ...ctx, claude }
   const checks = []
   const outcomes = []
   for (const entry of entries) {
@@ -500,7 +518,7 @@ function asCached(outcomes) {
  * Returns `{ checks, outcomes, cached }`. Never throws: an unwritable cache
  * costs a re-run next time, the harmless direction.
  */
-async function cachedReviewerRun(config, { out, specFolder, files, worktree, base, scope, now, adapters = BUNDLED_ADAPTERS, run = runReviewers }) {
+async function cachedReviewerRun(config, { out, specFolder, files, worktree, base, scope, now, specDir = null, phase = null, adapters = BUNDLED_ADAPTERS, run = runReviewers }) {
   const diffHash = diffHashOf(files)
   const { cache, corrupt } = readChecks(out, specFolder)
   if (!corrupt && cacheHit(cache, specFolder, diffHash)) {
@@ -510,7 +528,9 @@ async function cachedReviewerRun(config, { out, specFolder, files, worktree, bas
     // findings.
     return { checks: cache.checks, outcomes: asCached(cache.outcomes), cached: true }
   }
-  const ran = await run(config, { worktree, base, scope, spec: specFolder, adapters })
+  // `files`, `specDir` and `phase` are for an adapter that reads a prompt (the
+  // `claude` reviewer): the diff it is shown is the diff this render collected.
+  const ran = await run(config, { worktree, base, scope, spec: specFolder, adapters, files, specDir, phase })
   try {
     writeChecks(out, { version: CHECKS_VERSION, spec: specFolder, diffHash, at: now || new Date().toISOString(), checks: ran.checks, outcomes: ran.outcomes })
   } catch {

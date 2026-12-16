@@ -4419,6 +4419,7 @@ async function branchReviewerChecks(dir, config, spec) {
     base,
     scope: 'branch',
     now,
+    specDir: spec.path || null,
   })
 }
 
@@ -8863,6 +8864,8 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       base: base || reviewBase(),
       scope: mode === 'branch' ? 'branch' : 'working',
       now,
+      specDir: spec.path || null,
+      phase: phaseNumber(flags.phase),
     })
     reviewerOutcomes = outcomes
     // The written review's checks lead — a person's read is what the reader

@@ -622,6 +622,11 @@ function normalizeFileList(parsed) {
 // human for far longer.
 const DEFAULT_REVIEWER_TIMEOUT = 180
 
+// Per-adapter defaults, in seconds, where 180 is too short. Kept here rather
+// than read off the adapter module, so this file answers a question about
+// shape without loading the runner (see readReviewer).
+const ADAPTER_TIMEOUTS = { claude: 300 }
+
 // Output formats the runner can parse. `rdjsonl` is the native contract
 // (reviewdog's interchange shape); a bundled adapter brings its own parser and
 // declares no format at all.
@@ -651,10 +656,20 @@ function readReviewer(raw) {
   // to the default is safe in a way `0` would not be: a zero timeout kills every
   // reviewer instantly and would read, on the page, as one that never ran.
   const t = raw.timeout
-  const timeout = typeof t === 'number' && Number.isFinite(t) && t > 0 ? t : DEFAULT_REVIEWER_TIMEOUT
+  const ms = raw.timeoutMs
+  const positive = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
+  // `timeoutMs` wins over `timeout` (seconds) where both are set; an adapter
+  // may carry its own default, because a fresh model session reading a diff
+  // takes minutes where a linter takes seconds.
+  const fallback = (use && ADAPTER_TIMEOUTS[use]) || DEFAULT_REVIEWER_TIMEOUT
+  const timeout = positive(ms) ? ms / 1000 : positive(t) ? t : fallback
   if (use) {
     const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : use
-    return { entry: { name, use, command: null, format: null, timeout }, reason: null }
+    const entry = { name, use, command: null, format: null, timeout }
+    // `model` is the one adapter option read here. A non-string is dropped,
+    // which leaves the CLI's own default model: a run, not a refusal.
+    if (typeof raw.model === 'string' && raw.model.trim()) entry.model = raw.model.trim()
+    return { entry, reason: null }
   }
   if (!command) return { entry: null, reason: 'has neither use nor command' }
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : ''
