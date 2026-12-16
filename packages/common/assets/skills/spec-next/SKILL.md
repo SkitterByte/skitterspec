@@ -448,6 +448,17 @@ press is the hand-off: `/spec-diff` commits, then lists the steps once. Where
 it is something only a person can do, such as `/spec-live` or a restart, the
 next `/spec-next` lists them.
 
+**Steps that need an action first are not posted either.** Where the page is
+served, the turn is what the thread shows, and a step posted there is drawn
+with Done and *It didn't work*, as if it could be done now. So the turn holds
+one review item for the code built so far (`{ "phases": [N] }`), and no step
+item. The thread then asks for the Commit, and nothing else. The steps join the
+turn once the action is done: the post after the commit, or the next
+`/spec-next` after a `/spec-live` or a restart, lists them as its items
+(bug-steps-before-their-commit). Where they come after the commit alone, they
+may be posted behind the review item instead. They are later until its verdict,
+and the thread draws only the current item.
+
 **The first listing ends the turn, and asks no question.** Asking in the same
 turn fails twice over (ereqs, 2026-11-24): the harness's question dialog can
 cover the text before it, so the reader sees "how did it go?" with no steps;
@@ -508,7 +519,8 @@ named in `Notes` with its reason, and is asked about like any open step.
 Then list only what is still open. `nothing waiting from the page` says
 nothing in the report.
 
-**Where the page is served, the stop waits on the steps as well.** Post
+**Where the page is served, the stop waits on the steps as well**, once they
+can be done as things stand. Post
 your turn first, its items the open steps in order and no review item, as
 `.claude/skills/spec-diff/turn.md` says. After
 the render, start the steps wait beside the review wait and end the turn

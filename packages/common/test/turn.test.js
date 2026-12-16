@@ -378,3 +378,15 @@ test('cli: a single-pass spec with no phase files can post its review', async ()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// bug-steps-before-their-commit: the turn a stop posts when its steps need the
+// commit first. The steps are later, and the page draws only the current item,
+// so they are not shown until the Commit lands; then they are current.
+test('derive: steps posted after the code\'s review stay later until its verdict', () => {
+  const asked = iso(-60000)
+  const code = { type: 'review', title: 'Phase 2, the code so far', ref: { phases: [2] } }
+  const before = turn.deriveTurn(post([code, S]), null, ctx({ phases: phases() }), { at: asked, spec: 'feat-x' })
+  assert.deepStrictEqual(before.items.map((i) => i.state), ['current', 'later'], 'the Commit is asked for; the steps wait behind it')
+  const committed = turn.refreshTurn(before, ctx({ phases: phases(), decisions: [{ verdict: 'commit', at: iso(-30000) }] }))
+  assert.deepStrictEqual(committed.items.map((i) => i.state), ['done', 'current'], 'after the Commit, the steps are what is asked')
+})

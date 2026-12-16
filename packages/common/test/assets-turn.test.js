@@ -62,3 +62,15 @@ test('spec-next: a manual-steps stop holds no review item; an autonomous pause c
   assert.match(asset('skills', 'spec-next', 'SKILL.md'), /its items the open steps in order and no review item/)
   assert.match(asset('skills', 'spec-next', 'autonomous.md'), /\*\*one review item covering every phase the run built\*\*/)
 })
+
+// bug-steps-before-their-commit: a manual stop whose steps need the commit
+// first posted the steps, and the thread showed them with Done and no Commit.
+// Steps the reader cannot do yet are not shown: the turn leads with the code's
+// review, and the steps join it after the commit.
+test('a stop whose steps need the commit first posts the review, not the steps', () => {
+  const next = asset('skills', 'spec-next', 'SKILL.md')
+  assert.match(next, /\*\*Steps\s+that\s+need\s+an\s+action\s+first\s+are\s+not\s+posted\s+either\.\*\*/)
+  assert.match(next, /one\s+review\s+item\s+for\s+the\s+code\s+built\s+so\s+far/)
+  assert.match(turn, /When\s+the\s+steps\s+need\s+the\s+commit\s+first,\s+the\s+turn\s+holds\s+no\s+step\s+item/)
+  assert.doesNotMatch(turn, /that is\s+not an item, and the turn holds the steps alone/, 'the old rule, which put steps before their commit')
+})

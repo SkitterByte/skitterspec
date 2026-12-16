@@ -52,8 +52,12 @@ skitterspec spec-env turn post <spec> --file <turn.json> --json
   the stop because the post was refused.
 
 **The phase's review joins the turn only once the phase has ended.** A
-manual-steps stop's page offers `Commit` for the code built so far; that is
-not an item, and the turn holds the steps alone.
+manual-steps stop's page offers `Commit` for the code built so far. Where its
+steps can be done as things stand, that Commit is not an item, and the turn
+holds the steps alone. When the steps need the commit first, the turn holds no
+step item: it holds one review item for the code built so far, so the thread
+asks for the Commit and shows no step the reader cannot do yet. The steps join
+the turn after it (bug-steps-before-their-commit).
 
 **An autonomous run's pause is one review item** covering every phase the run
 built: `{ "phases": [2, 3, 4] }`. It already ends in one choice for the whole
