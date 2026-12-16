@@ -116,7 +116,7 @@ test('stays silent: no ideas draws nothing, and an unreadable list says cannot t
   assert.match(ideasHtml({ why: 'offline' }, null), /Cannot tell: offline/)
 })
 
-test('hub: a project\'s page lists its ideas, read from that project', async () => {
+test('hub: each project\'s section lists its ideas, read from that project', async () => {
   const BOARD = { ok: true, data: { groups: { needsYou: [], running: [{ project: 'alpha', repo: '/repo/alpha', spec: 'feat-x', verb: 'build', text: 'x', sentence: 'x' }], parked: [], done: [], backlog: [] }, cannotTell: [] } }
   const asked = []
   const run = async (args, opts = {}) => {
@@ -130,12 +130,11 @@ test('hub: a project\'s page lists its ideas, read from that project', async () 
   const server = createHubServer({ token: HUB, render: hubRenderer({ run }) })
   const { port } = await startHubServer(server, { port: 0 })
   try {
-    const html = await (await fetch(`http://127.0.0.1:${port}/${HUB}/?project=alpha`)).text()
-    assert.match(html, /Ideas <span class="mu">1<\/span>/)
-    assert.match(html, /#9<\/span> Nine/)
+    const html = await (await fetch(`http://127.0.0.1:${port}/${HUB}/`)).text()
+    const alpha = html.split('id="p-alpha"')[1]
+    assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
+    assert.match(alpha, /#9<\/span> Nine/)
     assert.deepStrictEqual(asked, ['/repo/alpha'])
-    const now = await (await fetch(`http://127.0.0.1:${port}/${HUB}/`)).text()
-    assert.doesNotMatch(now, /Ideas/, 'only a project\'s own page reads its ideas')
   } finally {
     server.close()
   }
@@ -145,7 +144,7 @@ test('page: a spec Spec it just started, not yet on the board, opens as Starting
   const { renderHubPage } = require('../src/hub/page.js')
   const { buildModel } = require('../src/hub/data.js')
   const m = buildModel({ board: { ok: true, data: { groups: { needsYou: [{ project: 'alpha', repo: null, spec: 'feat-other', verb: 'verdict', type: 'review', text: 'x', sentence: 'x' }], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } } })
-  const html = renderHubPage(m, { view: 'now', row: 'alpha/feat-new', started: true })
+  const html = renderHubPage(m, { row: 'alpha/feat-new', started: true })
   assert.match(html, /<main class="app open"/)
   assert.match(html, /<h1>feat-new<\/h1>/)
   assert.match(html, /<h2>Starting<\/h2>/)

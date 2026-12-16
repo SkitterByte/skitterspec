@@ -84,7 +84,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Home renderer and old-route redirects | ⬜ | [01-home.md](01-home.md) |
+| 1 | Home renderer and old-route redirects | ✅ | [01-home.md](01-home.md) |
 | 2 | Live badges, phone layout, docs | ⬜ | [02-badges-phone-docs.md](02-badges-phone-docs.md) |
 
 ## Open questions
@@ -95,3 +95,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-10 — Spec created.
 - 2026-12-10 — Waits on `feat-hub-followups`. Projects come from its registry, and its Ideas list and "Spec it" move into each project's section here.
+- 2026-12-16 — Phase 1: the branch was rebased onto `main` before building, since `feat-agent-feed` and `feat-hub-followups` had landed after it forked.
+- 2026-12-16 — Phase 1: a spec's page in the hub is the existing item at `?row=<project>/<spec>` (the spec's page framed in the hub, with a Check's answers beside it), so `?row=` is kept, not redirected. Projects with no specs come from a new `projects` list on `status --board --json`; an older engine falls back to the projects its rows name.
+- 2026-12-16 — Phase 1: products are a badge on each spec inside its project, replacing the per-product sidebar and filters. "In progress, no agent" stays folded, as `feat-agent-liveness` had it. The phone's bottom bar is gone with the places; phase 2 owns the phone layout. Today shows Running and Done today; Parked shows Parked.

@@ -341,7 +341,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
   if (!agent) {
     parts.push(
       `<header class="spec-head stack"><p class="small muted">${esc(project)}</p><h1 class="t-title">${esc(name)}</h1></header>`,
-      `<main class="stack g16 pad" data-live="agent-body"><section class="state"><h2 class="t-head">No agent by that name</h2><p class="muted">No session called ${esc(name)} has been seen in ${esc(project)} this week. Its heartbeat may have ended, or it was never numbered.</p><p><a class="btn" href="${esc(hubHref)}?view=agents">All agents</a></p></section></main>`,
+      `<main class="stack g16 pad" data-live="agent-body"><section class="state"><h2 class="t-head">No agent by that name</h2><p class="muted">No session called ${esc(name)} has been seen in ${esc(project)} this week. Its heartbeat may have ended, or it was never numbered.</p><p><a class="btn" href="${esc(hubHref)}">Hub</a></p></section></main>`,
     )
   } else {
     parts.push(headerHtml({ agent, project, phase, specHref, now }))
@@ -412,7 +412,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
 ${AGENT_CSS}</style>
 </head>
 <body class="hub spec agent">
-<p class="small pad"><a href="${esc(hubHref)}?view=agents">← Agents</a></p>
+<p class="small pad"><a href="${esc(hubHref)}">← Hub</a></p>
 ${parts.join('\n')}
 <script>${AGENT_COPY_JS}</script>
 <script>${SENDING_JS}</script>

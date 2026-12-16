@@ -32,12 +32,17 @@ function assembleBoard({ projects }) {
   const ordered = [...projects].sort((a, b) => Number(Boolean(b.here)) - Number(Boolean(a.here)) || a.name.localeCompare(b.name))
   const rows = []
   const cannotTell = []
+  // Every project that was read, in board order, rows or none
+  // (feat-hub-agents-home): a project with nothing in flight is still a
+  // project, and the hub lists it rather than leaving it out.
+  const listed = []
   for (const p of ordered) {
     const project = p.here ? '(here)' : p.name
     if (!p.rows) {
       cannotTell.push({ project: p.name, reason: p.reason || 'its checkout could not be read' })
       continue
     }
+    listed.push({ name: project, repo: p.repo || null })
     const live = p.rows.filter((r) => isInFlight(r) || r.specless)
     for (const r of live) {
       const start = startLine(r, { repo: p.repo || null, command: r.next ? r.next.command : null })
@@ -52,7 +57,7 @@ function assembleBoard({ projects }) {
       rows.push({ spec, specless: false, found: true, bucket: 'complete', next: { verb: 'done', state: 'done today', command: null, link: null, why: null }, project, repo: p.repo, start: null })
     }
   }
-  return { rows, cannotTell }
+  return { rows, cannotTell, projects: listed }
 }
 
 /** The board as text: the grouped rows, then one line per unreadable project. */
@@ -68,7 +73,7 @@ function formatProjectsBoard({ rows, cannotTell }) {
  * agent on it; `sentence`, the row in plain words; and `product`, where the
  * project declares products. `text` stays the terminal board's shorthand.
  */
-function boardJson({ rows, cannotTell }) {
+function boardJson({ rows, cannotTell, projects = null }) {
   const groups = boardGroups(rows)
   return {
     groups: Object.fromEntries(
@@ -106,6 +111,9 @@ function boardJson({ rows, cannotTell }) {
         }))]),
     ),
     cannotTell,
+    // Every project read, rows or none, `[{ name, repo }]`; absent from an
+    // older engine, where the hub falls back to the projects its rows name.
+    ...(Array.isArray(projects) ? { projects } : {}),
   }
 }
 

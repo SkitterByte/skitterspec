@@ -16,7 +16,6 @@ const path = require('node:path')
 const { buildModel } = require('../src/hub/data.js')
 const { renderHubPage } = require('../src/hub/page.js')
 const { readBeats, agentOf, joinAgents, ageWords, WORKING_LIMIT_MS, WAITING_LIMIT_MS, GONE_LIST_MS } = require('../src/hub/agents.js')
-const { routeFor } = require('../src/hub/server.js')
 
 const NOW = new Date('2026-12-07T10:42:00')
 const ago = (ms) => new Date(NOW.getTime() - ms).toISOString()
@@ -126,69 +125,95 @@ test('the machine is carried, never drawn: the page is the same with it or witho
 
 test('a waiting agent is drawn on its card: badge, Waiting with its age', () => {
   const m = modelWith([beat('a', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at: ago(6 * MIN) })])
-  const html = renderHubPage(m, { view: 'now', now: NOW })
+  const html = renderHubPage(m, { now: NOW })
   assert.match(html, /<span class="sess">SKS 1<\/span>feat-alpha/)
   assert.match(html, /<span class="chip needs">Waiting 6m<\/span>/)
 })
 
 test('a fresh working agent reads Working; a stale one reads Not seen since, never Working', () => {
-  const fresh = renderHubPage(modelWith([beat('a', { name: 'SKS 2', cwd: path.join(WT, 'beta'), at: ago(3 * MIN) })]), { view: 'now', now: NOW })
+  const fresh = renderHubPage(modelWith([beat('a', { name: 'SKS 2', cwd: path.join(WT, 'beta'), at: ago(3 * MIN) })]), { now: NOW })
   assert.match(fresh, /Working 3m/)
-  const stale = renderHubPage(modelWith([beat('a', { name: 'SKS 2', cwd: path.join(WT, 'beta'), at: ago(WORKING_LIMIT_MS + 5 * MIN) })]), { view: 'now', now: NOW })
+  const stale = renderHubPage(modelWith([beat('a', { name: 'SKS 2', cwd: path.join(WT, 'beta'), at: ago(WORKING_LIMIT_MS + 5 * MIN) })]), { now: NOW })
   assert.doesNotMatch(stale, /Working \d/)
   assert.match(stale, /Not seen since 08:37/)
 })
 
 test('a gone agent on the opened item shows when it was seen and the way back', () => {
   const m = modelWith([beat('sess-1', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at: ago(WAITING_LIMIT_MS + 60 * MIN) })])
-  const html = renderHubPage(m, { view: 'now', row: 'acme/feat-alpha', now: NOW })
+  const html = renderHubPage(m, { row: 'acme/feat-alpha', now: NOW })
   assert.match(html, /SKS 1 has not been seen since Sun 09:42/)
   assert.match(html, /claude --resume sess-1/)
 })
 
 test('remote: on draws the Remote Control marker; unknown draws nothing', () => {
-  const on = renderHubPage(modelWith([beat('a', { name: 'SKS 1', remote: 'on', cwd: path.join(WT, 'beta') })]), { view: 'now', now: NOW })
+  const on = renderHubPage(modelWith([beat('a', { name: 'SKS 1', remote: 'on', cwd: path.join(WT, 'beta') })]), { now: NOW })
   assert.match(on, /Remote Control/)
-  const unknown = renderHubPage(modelWith([beat('a', { name: 'SKS 1', remote: 'unknown', cwd: path.join(WT, 'beta') })]), { view: 'now', now: NOW })
+  const unknown = renderHubPage(modelWith([beat('a', { name: 'SKS 1', remote: 'unknown', cwd: path.join(WT, 'beta') })]), { now: NOW })
   assert.doesNotMatch(unknown, /Remote Control/)
 })
 
 test('the opened item says when no agent is on the spec, in a project whose sessions beat', () => {
   const beating = modelWith([beat('a', { state: 'ended', cwd: path.join(WT, 'alpha') })])
-  assert.match(renderHubPage(beating, { view: 'now', row: 'acme/feat-beta', now: NOW }), /No agent on this spec\./)
+  assert.match(renderHubPage(beating, { row: 'acme/feat-beta', now: NOW }), /No agent on this spec\./)
 })
 
 test('stays silent about agents in a project none of whose sessions beat', () => {
   const quiet = modelWith([beat('a', { cwd: '/elsewhere/tool' })])
-  assert.doesNotMatch(renderHubPage(quiet, { view: 'now', row: 'acme/feat-beta', now: NOW }), /No agent on this spec/)
+  assert.doesNotMatch(renderHubPage(quiet, { row: 'acme/feat-beta', now: NOW }), /No agent on this spec/)
 })
 
-test('Agents lists waiting, working and gone, in that order, with agents on no spec', () => {
+test('each project lists its agents, each one tap from its feed page; one in no project is listed after them', () => {
   const m = modelWith([
     beat('w', { name: 'SKS 2', cwd: path.join(WT, 'beta') }),
-    beat('q', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha') }),
-    beat('g', { name: 'SKS 3', cwd: '/elsewhere/tool', at: ago(WORKING_LIMIT_MS + MIN) }),
+    beat('q', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at: ago(6 * MIN) }),
+    beat('g', { name: 'SKS 3', project: null, cwd: '/elsewhere/tool', at: ago(WORKING_LIMIT_MS + MIN) }),
   ])
-  const html = renderHubPage(m, { view: 'agents', now: NOW })
-  const at = (s) => html.indexOf(s)
-  assert.ok(at('Waiting on you') < at('>Working<') && at('>Working<') < at('Not seen for a while'))
-  assert.match(html, /It had no spec, so nothing is stuck\./)
-  assert.match(html, /aria-current="page"[^>]*>.*Agents|Agents<\/a>/)
+  const html = renderHubPage(m, { now: NOW })
+  const acme = html.split('id="p-acme"')[1].split('<section class="proj"')[0]
+  assert.match(acme, /Agents <span class="mu">2<\/span>/)
+  assert.match(acme, /<a class="cd hot" href="\.\/agent\/acme\/SKS%201">/, 'a waiting agent opens its feed page')
+  assert.match(acme, /<a class="cd" href="\.\/agent\/acme\/SKS%202">/)
+  const other = html.split('Other agents')[1]
+  assert.ok(other, 'an agent in no project on the board is still listed')
+  assert.match(other, /SKS 3/)
+  assert.match(other, /Not seen since/)
 })
 
-test('stays silent with no agents at all: a plain line, no counts, no markers', () => {
+test('Needs you names the agent, the spec and the need, opens the agent page, and lists the oldest first', () => {
+  const two = buildModel({
+    board: board([
+      { group: 'needsYou', spec: 'feat-new', type: 'review', verb: 'verdict', worktree: path.join(WT, 'new') },
+      { group: 'needsYou', spec: 'feat-old', type: 'question', verb: 'answer', worktree: path.join(WT, 'old') },
+    ]),
+    now: NOW,
+  })
+  joinAgents(two, { ok: true, beats: [beat('n', { name: 'SKS 4', state: 'waiting', cwd: path.join(WT, 'new'), at: ago(2 * MIN) }), beat('o', { name: 'SKS 5', state: 'waiting', cwd: path.join(WT, 'old'), at: ago(20 * MIN) })] }, NOW)
+  const strip = /<section class="needs" aria-label="Needs you">(.*?)<\/section>/s.exec(renderHubPage(two, { now: NOW }))[1]
+  assert.ok(strip.indexOf('feat-old') < strip.indexOf('feat-new'), 'waiting longest first, whatever the board\'s order')
+  assert.match(strip, /href="\.\/agent\/acme\/SKS%205"[^>]*>.*?<span class="sess">SKS 5<\/span>feat-old/s)
+})
+
+test('a waiting agent on no spec still needs you, and an entry with no age keeps the board\'s order after the rest', () => {
+  const m = modelWith([beat('z', { name: 'SKS 9', state: 'waiting', cwd: '/elsewhere/tool', at: ago(30 * MIN) })])
+  const { needsEntries } = require('../src/hub/page.js')
+  const entries = needsEntries(m)
+  assert.deepStrictEqual(entries.map((e) => (e.row ? e.row.spec : e.agent.name)), ['SKS 9', 'feat-alpha'], 'the aged one first; the row with no waiting agent after it')
+  const strip = /<section class="needs" aria-label="Needs you">(.*?)<\/section>/s.exec(renderHubPage(m, { now: NOW }))[1]
+  assert.match(strip, /<span class="sess">SKS 9<\/span><span class="mu">No spec<\/span>/)
+})
+
+test('stays silent with no agents at all: no Agents list, no counts, no markers', () => {
   const m = modelWith([])
-  const html = renderHubPage(m, { view: 'agents', now: NOW })
-  assert.match(html, /No agent has been seen\./)
-  assert.doesNotMatch(renderHubPage(m, { view: 'now', now: NOW }), /class="sess"|class="chip /)
+  const html = renderHubPage(m, { now: NOW })
+  assert.doesNotMatch(html, /Agents <span|Other agents|class="sess"|class="chip /)
 })
 
 test('stays silent on a heartbeats folder it cannot read: said once, nobody accused', () => {
   const model = joinAgents(buildModel({ board: board(ROWS), now: NOW }), { ok: false, why: 'EACCES' }, NOW)
-  const html = renderHubPage(model, { view: 'agents', now: NOW })
-  assert.match(html, /The heartbeats could not be read/)
+  const html = renderHubPage(model, { now: NOW })
+  assert.strictEqual((html.match(/The agents' heartbeats could not be read/g) || []).length, 1)
   assert.doesNotMatch(html, /No agent has been seen/)
-  assert.doesNotMatch(renderHubPage(model, { view: 'now', row: 'acme/feat-beta', now: NOW }), /No agent on this spec/)
+  assert.doesNotMatch(renderHubPage(model, { row: 'acme/feat-beta', now: NOW }), /No agent on this spec/)
 })
 
 // ── the files ──────────────────────────────────────────────────────────────
@@ -205,10 +230,6 @@ test('readBeats: no folder is no agents; a broken file is skipped, the rest read
   } finally {
     s.cleanup()
   }
-})
-
-test('the hub routes ?view=agents to the Agents place', () => {
-  assert.strictEqual(routeFor('/tok/?view=agents', { token: 'tok' }).view, 'agents')
 })
 
 // ── the turn (feat-turn-engine phase 2) ─────────────────────────────────────

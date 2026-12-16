@@ -94,17 +94,18 @@ test('proofFor proves only this machine’s beats with a pid', () => {
   }
 })
 
-test('Now lists In progress below Running, folded', () => {
+test('a project lists In progress, no agent below Running, folded', () => {
   const row = (spec, group) => ({ project: 'p', repo: '/r', spec, group, text: '', sentence: '', questions: [], verdicts: [] })
   const model = {
     readAt: NOW.toISOString(),
     ok: true,
     groups: { needsYou: [], running: [row('feat-live', 'running')], inProgress: [row('feat-idle', 'inProgress')], parked: [], done: [], backlog: [] },
-    projects: [{ name: 'p', rows: [] }],
+    projects: [{ name: 'p', rows: [row('feat-live', 'running'), row('feat-idle', 'inProgress')] }],
     cannotTell: [],
     agents: [],
   }
   const html = renderHubPage(model, { now: NOW })
   assert.match(html, /<details data-fold="[^"]+" open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
-  assert.match(html, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>In progress<span class="mu">1<\/span>/)
+  assert.match(html, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>In progress, no agent<span class="mu">1<\/span>/)
+  assert.ok(html.indexOf('>Running<') < html.indexOf('In progress, no agent'))
 })

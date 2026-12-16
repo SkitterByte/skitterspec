@@ -1,17 +1,17 @@
 'use strict'
 
 /**
- * The hub page, in the second design (feat-hub-restyle, decision 4;
- * `specs/…/feat-hub-restyle/design/`). Four places, Now, Today, Parked and
- * Projects, in a sidebar on a wide screen and a bar at the foot of a phone.
- * Both are always in the page and the stylesheet picks one at 760px. One
- * card (`cd`) everywhere: the action type's icon, the spec, the project's
+ * The hub page, in the second design's look (feat-hub-restyle, decision 4;
+ * `specs/…/feat-hub-restyle/design/`), laid out as one home
+ * (feat-hub-agents-home): Needs you, then each project's agents and specs.
+ * A sidebar on a wide screen lists the projects; a phone has the list alone,
+ * and the stylesheet picks at 760px. One card (`cd`) everywhere: the action type's icon, the spec, the project's
  * badge, the sentence, and the phase bar where the board names a phase.
  *
  * PURE: a model in, HTML out. Every value is escaped — spec names, wait text
  * and start lines all come from files the page did not write.
  *
- * ONE SCRIPT, FOR COPY ONLY. Places and cards are links. A card on Now opens
+ * ONE SCRIPT, FOR COPY ONLY. Cards are links. A spec's card opens
  * the item at `?row=<project>/<spec>`: beside the list on a wide screen, in
  * its place on a phone. Groups are `details`, so they fold without script.
  * The one script is Copy's (`COPY_JS`), on a page that shows a command, and
@@ -38,8 +38,7 @@
 
 const { stepsPanelHtml } = require('../env/manual.js')
 const { withCode } = require('../env/grant.js')
-const { blockedText } = require('../tada/todo.js')
-const { addDays, nextMonday, localDate } = require('./state.js')
+const { addDays, nextMonday } = require('./state.js')
 const { liveScript } = require('../live.js')
 
 function esc(s) {
@@ -47,7 +46,6 @@ function esc(s) {
 }
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 function timeOf(iso) {
   const d = new Date(iso)
@@ -135,12 +133,6 @@ const COPY_JS = `(function () {
   document.addEventListener('live:swap', function (e) { if (e.detail && e.detail.querySelectorAll) wire(e.detail) })
 })()`
 
-/**
- * A project's products, in the order its rows name them; empty for a project
- * that declares none (its rows carry no product). Only two or more are worth
- * splitting a project into.
- */
-const productsOf = (rows) => [...new Set(rows.map((r) => r.product).filter(Boolean))]
 
 /** What a card's badge says: the project, then its product where it has one of its own. */
 function badgeOf(r) {
@@ -148,7 +140,6 @@ function badgeOf(r) {
   return `${r.project} ${cap(r.product)}`
 }
 
-const boardHref = (project, product = null) => `./?project=${encodeURIComponent(project)}${product ? `&product=${encodeURIComponent(product)}` : ''}`
 
 /** A row's key, and the address that opens it on Now. */
 const keyOf = (r) => `${r.project}/${r.spec}`
@@ -338,34 +329,24 @@ function counts(model) {
   return { needs: g.needsYou.length, due: g.needsYou.filter((r) => r.type === 'check').length, parked: g.parked.length, waiting }
 }
 
-/** The sidebar: the four places, each project with what it holds. */
-function sidebarHtml(model, place, { project = null, product = null, readLine = '', phone = null } = {}) {
+/**
+ * The sidebar (feat-hub-agents-home): Home, then each project as a link to
+ * its section, with its Needs you count, then the ones that could not be
+ * read. There are no other places to list.
+ */
+function sidebarHtml(model, { readLine = '', phone = null } = {}) {
   const c = counts(model)
-  const v = (key, href, label, tail = '') =>
-    `<a class="v${place === key ? ' on' : ''}" href="${href}"${place === key ? ' aria-current="page"' : ''}>${label}${tail}</a>`
-  const entry = (label, rows, href, on, sub) => {
-    const n = rows.filter((r) => r.group === 'needsYou').length
-    const live = rows.filter((r) => r.group !== 'done' && r.group !== 'backlog').length
+  const entry = (p) => {
+    const n = p.rows.filter((r) => r.group === 'needsYou').length
+    const live = p.rows.filter((r) => r.group === 'running' || r.group === 'inProgress').length
     const tail = n ? `<span class="o">${n}</span>` : `<span>${live || ''}</span>`
-    return `<a class="v${sub ? ' sb2' : ''}${on ? ' on' : ''}" href="${esc(href)}"${on ? ' aria-current="page"' : ''}>${esc(label)}${tail}</a>`
+    return `<a class="v" href="./#${esc(sectionId(p.name))}">${esc(p.name)}${tail}</a>`
   }
-  // A project with products lists each under it, as the design draws LSC.
-  const projects = model.projects
-    .map((p) => {
-      const here = place === 'project' && project === p.name
-      const products = productsOf(p.rows)
-      const subs = products.length > 1 ? products.map((k) => entry(cap(k), p.rows.filter((r) => r.product === k), boardHref(p.name, k), here && product === k, true)).join('') : ''
-      return entry(p.name, p.rows, boardHref(p.name), here && (!product || !subs), false) + subs
-    })
-    .join('')
-  const unread = model.cannotTell.map((x) => `<a class="v" href="./?project=${encodeURIComponent(x.project)}">${esc(x.project)}<span>not read</span></a>`).join('')
+  const unread = model.cannotTell.map((x) => `<a class="v" href="./">${esc(x.project)}<span>not read</span></a>`).join('')
   return (
-    `<nav class="sb" aria-label="Places" data-live="sb">` +
-    v('now', './', 'Now', c.needs ? `<span class="o">${c.needs}</span>` : '') +
-    v('today', './_day', 'Today') +
-    v('parked', './?view=parked', 'Parked', c.due ? `<span class="w2">${c.due} due</span>` : c.parked ? `<span>${c.parked}</span>` : '') +
-    v('agents', './?view=agents', 'Agents', c.waiting ? `<span class="o">${c.waiting}</span>` : '') +
-    `<div class="cap">Projects</div>${projects}${unread}` +
+    `<nav class="sb" aria-label="Hub" data-live="sb">` +
+    `<a class="v on" href="./" aria-current="page">Home${c.needs ? `<span class="o">${c.needs}</span>` : ''}</a>` +
+    `<div class="cap">Projects</div>${model.projects.map(entry).join('')}${unread}` +
     phoneHtml(phone) +
     `<div class="mu" style="${phone ? '' : 'margin-top:auto;'}padding:8px 10px;font-size:12px">${esc(readLine)}</div></nav>`
   )
@@ -384,22 +365,6 @@ function phoneHtml(phone) {
     `<details class="phone" style="margin-top:auto;padding:8px 10px"><summary class="mu" style="font-size:12px;cursor:pointer">Open on your phone</summary>` +
     `<div style="width:160px;margin:8px 0">${phone.svg}</div>` +
     `<div class="mu" style="font-size:11px;overflow-wrap:anywhere">${esc(phone.url)}</div></details>`
-  )
-}
-
-/** The phone's bottom bar: the same four places. */
-function barHtml(model, place) {
-  const c = counts(model)
-  const a = (key, href, label, em = '') =>
-    `<a${place === key ? ' class="on" aria-current="page"' : ''} href="${href}">${svg(key)}${label}${em}</a>`
-  return (
-    `<nav class="nb" aria-label="Places" data-live="nb">` +
-    a('now', './', 'Now', c.needs ? `<em>${c.needs}</em>` : '') +
-    a('today', './_day', 'Today') +
-    a('parked', './?view=parked', 'Parked', c.due ? `<em class="wt">${c.due}</em>` : '') +
-    a('projects', './?view=projects', 'Projects') +
-    a('agents', './?view=agents', 'Agents', c.waiting ? `<em>${c.waiting}</em>` : '') +
-    `</nav>`
   )
 }
 
@@ -532,14 +497,14 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
       `<div class="sec"><h3>Pair a device</h3><p class="mu">So a phone can answer without a link: at this machine, run this and open the link it prints on the phone.</p>${commandHtml('skitterspec host pair')}</div>` +
       '</div></details>'
     return (
-      `<div class="rh th"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
+      `<div class="rh th"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Home</a>` +
       `<div class="a"><span class="tag">${esc(r.project)}</span><h1 class="mono">${esc(r.spec)}</h1>${arrowsHtml(r, needs)}<a class="b gh about" href="${esc(pageSrc(r).replace('?tab=turn', '?tab=summary'))}" target="_self">About this spec</a>${menu}</div>` +
       `<div class="mu sm13 meta">${meta.join(' · ')}${remoteHtml(a)}</div></div>` +
       `${gone || answered || hosted || down ? `<div class="bd">${gone}${answered}${hosted}${down}</div>` : ''}${frame}`
     )
   }
   return (
-    `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a>` +
+    `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Home</a>` +
     `<div class="a"><span class="tag">${esc(badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${arrowsHtml(r, needs)}</div>` +
     `<div class="mu sm13">${said.type ? `${esc(TYPE_WORD[said.type])}: ` : ''}${esc(said.sentence)}${who}${remoteHtml(a)}</div></div>` +
     `<div class="bd${r.served && !answered && !gone && !asked && !steps && !hosted ? ' slim' : ''}">${gone}${answered}${asked}${hosted}${steps}${r.served ? '' : segsHtml(r)}${down}${start}</div>${frame}`
@@ -777,162 +742,188 @@ function stepsLinkHtml(r) {
   return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(withPair(`${r.url}?tab=steps`, r))}" target="_top">Work them on its page</a></section>`
 }
 
-function nowPlace(model, { row = null, flow = false, readLine = '', now = new Date(), started = false } = {}) {
+/*
+ * THE HOME (feat-hub-agents-home). One place: what needs you across every
+ * project, then each project's agents and its specs by group, then its
+ * ideas. Two other pages hang off it, each one tap away: an agent's feed
+ * (`./agent/<project>/<name>`) and a spec's page, opened as the item at
+ * `?row=<project>/<spec>` beside the list on a wide screen and in its place on
+ * a phone. Now, Today, Parked, Projects and Agents are gone: their addresses
+ * redirect here (`server.js`), and Today and Parked are filters on the spec
+ * lists (`?only=today|parked`).
+ */
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** A project's section on the home: an anchor a redirect can land on. */
+const sectionId = (name) => `p-${String(name).replace(/[^A-Za-z0-9_-]+/g, '-')}`
+
+/** The project an agent is in, as the board names it. Lazy: agentpage.js requires this file. */
+const projectOf = (a, model) => require('./agentpage.js').projectOfAgent(a, model)
+const agentHref = (project, name) => `./agent/${encodeURIComponent(project)}/${encodeURIComponent(name)}`
+
+/** Where an agent opens: its feed page, where it has a name and a project. */
+function agentLink(a, model) {
+  const project = projectOf(a, model)
+  return a && a.name && project ? agentHref(project, a.name) : null
+}
+
+/*
+ * NEEDS YOU, OLDEST FIRST, ACROSS PROJECTS (decision 2). Each entry is a
+ * board row that needs you, or an agent waiting on you with no such row.
+ * Oldest is by the waiting agent's `at`; an entry with no age to sort by
+ * keeps the board's order, after the ones that have one, since a guess at
+ * its age would put it somewhere it may not belong.
+ */
+function needsEntries(model) {
+  const rows = model.groups.needsYou.map((r, i) => ({ row: r, agent: r.agent || null, i }))
+  const onRow = new Set(rows.map((e) => e.agent && e.agent.session).filter(Boolean))
+  const loose = (model.agents || []).filter((a) => a.state === 'waiting' && !a.row && !onRow.has(a.session)).map((a, i) => ({ row: null, agent: a, i: rows.length + i }))
+  const at = (e) => (e.agent && e.agent.state === 'waiting' && Date.parse(e.agent.at)) || null
+  return [...rows, ...loose].sort((x, y) => {
+    const a = at(x)
+    const b = at(y)
+    if (a && b) return a - b || x.i - y.i
+    if (a) return -1
+    if (b) return 1
+    return x.i - y.i
+  })
+}
+
+/** One Needs you entry: the agent, the spec and the need, opening the agent's page. */
+function needCardHtml(e, model, shown) {
+  if (e.row) {
+    const href = (e.agent && agentLink(e.agent, model)) || openHref(e.row)
+    return cardHtml(e.row, { href, on: e.row === shown })
+  }
+  const a = e.agent
+  const href = agentLink(a, model)
+  const inner =
+    `<span class="ci">${svg('idle')}</span><span class="nn">${sessHtml(a)}<span class="mu">No spec</span></span>` +
+    `<span>${a.project ? `<span class="pb">${esc(a.project)}</span>` : ''}</span><span class="ss"><b>Waiting</b>On you</span><span class="tt">${agentSlotHtml(a)}</span>`
+  return href ? `<a class="cd hot" href="${esc(href)}">${inner}</a>` : `<div class="cd hot">${inner}</div>`
+}
+
+/** An agent's card in its project: its feed page one tap away. */
+function agentCardHtml(a, model, now) {
+  const spec = a.spec ? esc(a.spec) : '<span class="mu">No spec</span>'
+  const where = a.spec || !a.cwd ? '' : `<span class="small mu">${esc(a.cwd.split(/[\\/]/).pop())}</span>`
+  const inner =
+    `<span class="ci">${svg(a.state === 'working' ? 'running' : a.state === 'waiting' ? 'idle' : 'parked')}</span>` +
+    `<span class="nn">${sessHtml(a)}${spec}</span><span></span>` +
+    `<span class="ss">${where}</span><span class="tt">${agentSlotHtml(a, now)}</span>`
+  const href = agentLink(a, model) || (a.row ? openHref(a.row) : null)
+  const cls = `cd${a.state === 'waiting' ? ' hot' : ''}${a.state === 'gone' ? ' quiet' : ''}`
+  return href ? `<a class="${cls}" href="${esc(href)}">${inner}</a>` : `<div class="${cls}">${inner}</div>`
+}
+
+// A project's spec groups, in the home's order. Needs you is not among
+// them: it is the strip at the top. In progress with no live agent is said
+// as such (feat-agent-liveness phase 3).
+const SPEC_GROUPS = ['running', 'inProgress', 'backlog', 'parked', 'done']
+const SPEC_HEADING = Object.freeze({ running: 'Running', inProgress: 'In progress, no agent', backlog: 'Backlog', parked: 'Parked', done: 'Done today' })
+// The filters (decision 1): Today is what moved today, Parked what waits.
+const ONLY = Object.freeze({ today: ['running', 'done'], parked: ['parked'] })
+const ONLY_WORD = Object.freeze({ today: 'Today', parked: 'Parked' })
+
+function specGroupHtml(project, group, rows, { open, shown }) {
+  if (!rows.length) return ''
+  return (
+    `<details data-fold="${esc(`${project}:${group}`)}"${open ? ' open' : ''}><summary><span class="dot ${DOT[group]}" style="width:8px;height:8px"></span>${esc(SPEC_HEADING[group])}<span class="mu">${rows.length}</span>${svg('fold')}</summary>` +
+    `<div class="stack g8">${rows.map((r) => cardHtml(r, { href: openHref(r), on: r === shown, badge: r.product ? cap(r.product) : false })).join('')}</div></details>`
+  )
+}
+
+/** The filter links: All, Today, Parked, each keeping the reader at this project. */
+function filtersHtml(name, only) {
+  const link = (filter, label) => {
+    const on = (only || null) === filter
+    const href = `./${filter ? `?only=${filter}` : ''}#${sectionId(name)}`
+    return `<a${on ? ' class="on" aria-current="true"' : ''} href="${esc(href)}">${label}</a>`
+  }
+  return `<nav class="pill2" aria-label="Show">${link(null, 'All')}${link('today', 'Today')}${link('parked', 'Parked')}</nav>`
+}
+
+/**
+ * One project's section: its agents, then its specs by group, then its
+ * ideas. A project with nothing in it says so in one line, and nothing
+ * else: an empty group is never drawn as one.
+ */
+function projectHtml(p, model, { only, shown, open, agents, now }) {
+  const groupsShown = only && ONLY[only] ? ONLY[only] : SPEC_GROUPS
+  const of = (group) => p.rows.filter((r) => r.group === group)
+  const needs = of('needsYou').length
+  const live = p.rows.filter((r) => r.group === 'running' || r.group === 'inProgress').length
+  const tail = needs ? `<span class="o">${needs}</span>` : `<span class="mu">${live || ''}</span>`
+  const agentList = agents.length
+    ? `<section class="sec"><h3 class="mu sm13" style="font-weight:500">Agents <span class="mu">${agents.length}</span></h3><div class="stack g8">${agents.map((a) => agentCardHtml(a, model, now)).join('')}</div></section>`
+    : ''
+  const groups = groupsShown.map((group) => specGroupHtml(p.name, group, of(group), { open: group === 'running' || group === 'parked', shown })).join('')
+  const empty = !agentList && !p.rows.length ? '<p class="mu sm13">Nothing in flight.</p>' : ''
+  const filtered = only && ONLY[only] && !groups && p.rows.length ? `<p class="mu sm13">Nothing ${esc(ONLY_WORD[only].toLowerCase())}.</p>` : ''
+  const ideas = ideasHtml((model.ideas || {})[p.name], (model.ideaDrive || {})[p.name])
+  return (
+    `<section class="proj" id="${esc(sectionId(p.name))}"><details data-fold="${esc(`project:${p.name}`)}"${open ? ' open' : ''}>` +
+    `<summary><span class="dot ${needs ? 'needs' : live ? 'run' : ''}" style="width:8px;height:8px"></span><span class="pn">${esc(p.name)}</span>${tail}${svg('fold')}</summary>` +
+    `<div class="stack g8" style="padding:4px 0 14px">${filtersHtml(p.name, only)}${agentList}${groups}${empty}${filtered}${ideas}</div></details></section>`
+  )
+}
+
+function homePlace(model, { row = null, flow = false, readLine = '', now = new Date(), started = false, only = null } = {}) {
   const g = model.groups
-  // Any card on any place opens here, so the item is looked up in every group.
+  // Any card opens here, so the item is looked up in every group.
   const chosen = row ? Object.values(g).flat().find((r) => keyOf(r) === row) || null : null
   const shown = chosen || g.needsYou[0] || null
-  const projects = model.projects.length + model.cannotTell.length
-  const nothing = g.needsYou.length
-    ? ''
-    : `<p class="mu" style="padding:6px 0 16px">Nothing needs you. ${projects ? `All ${plural(projects, 'project')} were read at ${esc(timeOf(model.readAt))}.` : 'No spec is in flight.'}</p>`
+  const entries = needsEntries(model)
+  const strip = entries.length
+    ? `<section class="needs" aria-label="Needs you"><details data-fold="needsYou" open><summary><span class="dot needs" style="width:8px;height:8px"></span>Needs you<span class="mu">${entries.length}</span>${svg('fold')}</summary><div class="stack g8">${entries.map((e) => needCardHtml(e, model, shown)).join('')}</div></details></section>`
+    : `<p class="mu" style="padding:6px 0 16px">Nothing needs you.${model.projects.length ? ` Read at ${esc(timeOf(model.readAt))}.` : ''}</p>`
+  // Agents by project. One whose project is not a section here is listed
+  // after them, so every agent is still one tap away.
+  const names = new Set(model.projects.map((p) => p.name))
+  const agentsBy = new Map()
+  const elsewhere = []
+  for (const a of model.agents || []) {
+    const p = projectOf(a, model)
+    if (p && names.has(p)) {
+      if (!agentsBy.has(p)) agentsBy.set(p, [])
+      agentsBy.get(p).push(a)
+    } else elsewhere.push(a)
+  }
+  // A project with a need opens first, and open; one that is running opens
+  // too. Then the rest, closed, and last the ones with nothing at all.
+  const weight = (p) => {
+    if (p.rows.some((r) => r.group === 'needsYou')) return 0
+    if (p.rows.some((r) => r.group === 'running') || (agentsBy.get(p.name) || []).some((a) => a.state !== 'gone')) return 1
+    return p.rows.length || (agentsBy.get(p.name) || []).length ? 2 : 3
+  }
+  const ordered = model.projects.map((p, i) => ({ p, i })).sort((x, y) => weight(x.p) - weight(y.p) || x.i - y.i).map((x) => x.p)
+  const single = model.projects.length === 1
+  const sections = ordered
+    .map((p) => projectHtml(p, model, { only, shown, open: single || weight(p) < 2 || Boolean(shown && shown.project === p.name), agents: agentsBy.get(p.name) || [], now }))
+    .join('')
+  const others = elsewhere.length
+    ? `<section class="proj"><details data-fold="project:(elsewhere)"><summary><span class="dot" style="width:8px;height:8px"></span><span class="pn">Other agents</span><span class="mu">${elsewhere.length}</span>${svg('fold')}</summary><div class="stack g8" style="padding:4px 0 14px">${elsewhere.map((a) => agentCardHtml(a, model, now)).join('')}</div></details></section>`
+    : ''
+  const unreadAgents = model.agentsUnreadable
+    ? `<p class="mu sm13">The agents' heartbeats could not be read (${esc(model.agentsUnreadable)}). This says nothing about which agents are running.</p>`
+    : ''
+  const none = !model.projects.length && !model.cannotTell.length ? '<p class="mu">No project has been seen on this machine yet.</p>' : ''
   const list =
-    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Now</h1>${limitsHtml(model.limits, now)}${nothing}<div class="secs">` +
-    foldHtml('needsYou', g.needsYou, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
-    foldHtml('running', g.running, { card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
-    foldHtml('inProgress', g.inProgress || [], { open: false, card: (r) => cardHtml(r, { href: openHref(r), on: r === shown }) }) +
-    `</div>${cannotTellHtml(model.cannotTell)}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
+    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Hub</h1>${limitsHtml(model.limits, now)}${strip}` +
+    `<div class="secs">${sections}${others}</div>${cannotTellHtml(model.cannotTell)}${unreadAgents}${none}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
   // JUST STARTED FROM THE HUB (feat-hub-followups phase 5): a spec Spec it
   // created is not on the board until its next read, so its item says so,
   // and stays open, rather than showing some other row in its place.
   if (started && row && !chosen) {
     const [proj, spec] = String(row).split('/')
-    const wait = `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Now</a><div class="a"><h1>${esc(spec || row)}</h1></div>` +
+    const wait = `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Home</a><div class="a"><h1>${esc(spec || row)}</h1></div>` +
       `<div class="mu sm13">${esc(proj || '')}</div></div><div class="bd"><section class="state"><h2>Starting</h2><p class="mu">Its hosted session has started. It shows here, with its first question, once the board is read again, usually within 20 seconds.</p><div><a class="b" href="./?row=${esc(encodeURIComponent(row))}&amp;started=1">Check again</a></div></section></div>`
     return { cls: 'app open', cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${wait}</section>` }
   }
   return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now, { flow })}</section>` }
 }
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
-
-/** `2026-12-08` as `8th Dec 26 (Tue)`. */
-function dayLabel(iso) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  return `${ordinal(d)} ${MONTHS[m - 1]} ${String(y).slice(2)} (${DAYS[date.getDay()]})`
-}
-
-/**
- * How far a day is from today, and its colour: `over` once it has passed
- * (red), `soon` within the week (orange), `later` beyond it (blue).
- */
-function countdown(iso, today) {
-  const at = (s) => {
-    const [y, m, d] = s.split('-').map(Number)
-    return Date.UTC(y, m - 1, d)
-  }
-  const days = Math.round((at(iso) - at(today)) / 86_400_000)
-  if (days < 0) return { words: `${-days}d over`, cls: 'over' }
-  if (days === 0) return { words: 'today', cls: 'soon' }
-  return { words: `${days}d`, cls: days <= 7 ? 'soon' : 'later' }
-}
-
-/**
- * Parked as a calendar (feat-hub-restyle, phase 6, from Reuben's look): every
- * wait with a day, due ones included, under a heading per day, with the date
- * on the left and how far off it is on the right; then the waits on
- * something that has no day. A due wait is a Check, and carries its answers.
- */
-function parkedPlace(model, now = new Date()) {
-  const g = model.groups
-  const today = localDate(now)
-  const all = [...g.needsYou.filter((r) => r.type === 'check'), ...g.parked]
-  const dated = all.filter((r) => r.on).sort((x, y) => (x.on < y.on ? -1 : x.on > y.on ? 1 : 0))
-  // A due Check whose day the engine did not say is still due: it goes first.
-  const undated = all.filter((r) => !r.on)
-  const dueNoDay = undated.filter((r) => r.type === 'check')
-  const rest = undated.filter((r) => r.type !== 'check')
-  const card = (r) =>
-    cardHtml(r, { href: cardHref(r) }) +
-    (r.type === 'check' ? `<div style="display:flex;gap:8px;margin-top:-2px">${answerForm(r, 'yes', 'Yes')}<a class="b" href="${esc(openHref(r))}">Ask later</a></div>` : '')
-  const days = [...new Set(dated.map((r) => r.on))]
-  const heading = (left, right, cls) => `<div class="dh"><span>${left}</span>${right ? `<span class="dn ${cls}">${esc(right)}</span>` : ''}</div>`
-  const calendar =
-    (dueNoDay.length ? `<section class="dg">${heading('Due now', '', '')}<div class="stack g8">${dueNoDay.map(card).join('')}</div></section>` : '') +
-    days
-      .map((day) => {
-        const c = countdown(day, today)
-        return `<section class="dg">${heading(esc(dayLabel(day)), c.words, c.cls)}<div class="stack g8">${dated.filter((r) => r.on === day).map(card).join('')}</div></section>`
-      })
-      .join('')
-  const col = (label, inner, n) =>
-    `<section><div class="ac" style="padding-bottom:10px;font-size:13px"><span class="dot wait" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${n}</span></div>${inner || '<p class="mu sm13">None.</p>'}</section>`
-  const body = all.length
-    ? `<div class="kb k4" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:1160px">${col('By date', calendar, dated.length + dueNoDay.length)}${col('Until something happens', rest.length ? `<div class="stack g8">${rest.map(card).join('')}</div>` : '', rest.length)}</div>`
-    : '<p class="mu">Nothing is parked.</p>'
-  return {
-    cls: 'app',
-    cols: '200px minmax(0,1fr)',
-    body: `<section class="pg"><h1>Parked</h1><p class="mu sm13" style="padding:4px 0 20px">Waiting on something outside. When one is due it also shows in Needs you, as Check.</p>${body}</section>`,
-  }
-}
-
-const AGENT_GROUPS = [
-  ['waiting', 'Waiting on you', 'needs'],
-  ['working', 'Working', 'run'],
-  ['gone', 'Not seen for a while', 'none'],
-]
-
-/**
- * Agents (feat-agent-names, `design/PHubAgents.html`): every session the
- * heartbeats name, waiting first, each with its spec and how long. One on a
- * spec opens that spec's item on Now; one on no spec is a plain box.
- */
-function agentsPlace(model, now = new Date()) {
-  const agents = model.agents || []
-  const card = (a) => {
-    const spec = a.spec ? esc(a.spec) : '<span class="mu">No spec</span>'
-    const place = a.spec ? '' : a.cwd ? `<span class="small mu">${esc(a.project || '')}${a.project ? ' · ' : ''}${esc(a.cwd.split(/[\\/]/).pop())}</span>` : ''
-    const inner =
-      `<span class="ci">${svg(a.state === 'working' ? 'running' : a.state === 'waiting' ? 'idle' : 'parked')}</span>` +
-      `<span class="nn">${sessHtml(a)}${spec}</span><span>${a.project ? `<span class="pb">${esc(a.project)}</span>` : ''}</span>` +
-      `<span class="ss">${place}</span><span class="tt">${agentSlotHtml(a, now)}</span>`
-    const gone = a.state === 'gone'
-      ? `<div><p class="mu sm13">${a.spec ? `Its spec, ${esc(a.spec)}, is not stuck on it: any session can pick it up.` : 'It had no spec, so nothing is stuck. Its terminal tab may be closed.'}</p>${commandHtml(resumeLine(a))}</div>`
-      : ''
-    return a.row ? `<a class="cd${a.state === 'waiting' ? ' hot' : ''}" href="${esc(openHref(a.row))}">${inner}</a>${gone}` : `<div class="cd${a.state === 'gone' ? ' quiet' : ''}">${inner}${gone}</div>`
-  }
-  const sections = AGENT_GROUPS.map(([state, heading, dot]) => {
-    const list = agents.filter((a) => a.state === state)
-    if (!list.length) return ''
-    return `<details open><summary><span class="dot ${dot}" style="width:8px;height:8px"></span>${esc(heading)}<span class="mu">${list.length}</span>${svg('fold')}</summary><div class="stack g8">${list.map(card).join('')}</div></details>`
-  }).join('')
-  const unread = model.agentsUnreadable
-    ? `<section class="state" style="max-width:560px"><h2>The heartbeats could not be read</h2><p class="mu">${esc(cap(model.agentsUnreadable))}. This says nothing about which agents are running.</p></section>`
-    : ''
-  const none = !unread && !agents.length
-    ? `<p class="mu">No agent has been seen. Sessions show here in a project with <span class="mono">session.title: "agent"</span>, once <span class="mono">skitterspec update</span> has registered the heartbeat.</p>`
-    : ''
-  return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Agents</h1>${limitsHtml(model.limits, now)}${unread}${none}<div class="secs">${sections}</div></section>` }
-}
-
-/** Projects on a phone: one line each, saying what it holds. */
-function projectsPlace(model) {
-  const line = (label, href, words, hot, sub = false) =>
-    `<a class="ln2" style="padding:13px 0 13px ${sub ? 20 : 0}px;font-size:${sub ? 15 : 16}px" href="${esc(href)}"><span>${esc(label)}</span><span style="font-size:14px"${hot ? ' class=""' : ' class="mu"'}>${hot ? `<span style="color:var(--needs-ink)">${esc(words)}</span>` : esc(words)}</span></a>`
-  const said = (rows) => {
-    const n = rows.filter((r) => r.group === 'needsYou').length
-    if (n) return [`${n} need${n === 1 ? 's' : ''} you`, true]
-    const run = rows.filter((r) => r.group === 'running').length
-    const park = rows.filter((r) => r.group === 'parked').length
-    return [run ? `${run} running` : park ? `${park} parked` : `${rows.length} in the backlog or done`, false]
-  }
-  const lines = model.projects.map((p) => {
-    const products = productsOf(p.rows)
-    const subs = products.length > 1 ? products.map((k) => line(cap(k), boardHref(p.name, k), ...said(p.rows.filter((r) => r.product === k)), true)) : []
-    return [line(p.name, boardHref(p.name), ...said(p.rows)), ...subs].join('')
-  })
-  const unread = model.cannotTell.map((c) => line(c.project, boardHref(c.project), 'could not be read', false))
-  const all = [...lines, ...unread]
-  return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1 style="padding-bottom:10px">Projects</h1>${all.length ? all.join('') : '<p class="mu">No project has a spec.</p>'}</section>` }
-}
-
-// A project's board: its five groups as columns on a wide screen, folding on
-// a phone (the stylesheet stacks `.kb` below 760px; `details` fold there).
-const BOARD_ORDER = ['backlog', 'parked', 'inProgress', 'running', 'needsYou', 'done']
 
 /**
  * A project's ideas (feat-hub-followups phase 5), with Spec it on a paired
@@ -959,112 +950,15 @@ function ideasHtml(read, action) {
   return `<section class="sec" style="max-width:720px;margin-top:20px"><h3 style="font-weight:500">Ideas <span class="mu">${list.length}</span></h3>${pair}<ul style="list-style:none;margin:0;padding:0">${rows}</ul></section>`
 }
 
-function projectPlace(model, name, product = null) {
-  const unread = model.cannotTell.find((c) => c.project === name)
-  if (unread) return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1>${cannotTellHtml([unread])}</section>` }
-  const p = model.projects.find((x) => x.name === name)
-  if (!p) {
-    return { cls: 'app', cols: '200px minmax(0,1fr)', body: `<section class="pg"><h1>${esc(name)}</h1><section class="state" style="max-width:560px;margin-top:16px"><h2>Nothing here</h2><p class="mu">This project has no spec in flight, or is not one the hub reads.</p></section>${ideasHtml((model.ideas || {})[name], (model.ideaDrive || {})[name])}</section>` }
-  }
-  // Products, where the project has two or more: a pill each, and the board
-  // filtered to the one chosen. A product it does not have shows them all.
-  const products = productsOf(p.rows)
-  const chosen = products.length > 1 && products.includes(product) ? product : null
-  const rows = chosen ? p.rows.filter((r) => r.product === chosen) : p.rows
-  const of = (k) => rows.filter((r) => r.group === k)
-  const badge = (r) => (products.length > 1 && !chosen && r.product ? cap(r.product) : false)
-  const pills =
-    products.length > 1
-      ? `<nav class="pill2" style="margin-left:12px" aria-label="Product"><a${chosen ? '' : ' class="on" aria-current="page"'} href="${esc(boardHref(p.name))}">All</a>${products
-          .map((k) => `<a${chosen === k ? ' class="on" aria-current="page"' : ''} href="${esc(boardHref(p.name, k))}">${esc(cap(k))}</a>`)
-          .join('')}</nav>`
-      : ''
-  const wide = BOARD_ORDER.map(
-    (k) =>
-      `<div><div class="kh"><span class="dot ${DOT[k]}" style="width:8px;height:8px"></span>${esc(HEADING[k])}<span class="mu">${of(k).length}</span></div>` +
-      `<div class="col">${of(k).map((r) => cardHtml(r, { href: cardHref(r), badge: badge(r) })).join('')}</div></div>`,
-  ).join('')
-  const narrow = ['needsYou', 'running', 'inProgress', 'parked', 'done', 'backlog']
-    .map((k) => foldHtml(k, of(k), { open: k === 'needsYou' || k === 'running', card: (r) => cardHtml(r, { href: cardHref(r), badge: badge(r) }) }))
-    .join('')
-  return {
-    cls: 'app',
-    cols: '200px minmax(0,1fr)',
-    body: `<section class="pg"><div class="ac"><a class="b gh only-narrow" href="./?view=projects">${svg('back', 'ic')}</a><h1 style="font-size:20px;line-height:26px">${esc(p.name)}</h1>${pills}</div><div class="kb only-wide">${wide}</div><div class="secs only-narrow" style="padding-top:12px">${narrow}</div>${ideasHtml((model.ideas || {})[p.name], (model.ideaDrive || {})[p.name])}</section>`,
-  }
-}
-
-/**
- * Today: what is to do, doing, done and coming due, then where each project
- * was left. The board is seconds old and the day can be minutes, so the day
- * says its own read time.
- */
-function todayPlace(model, day, { dayAt = null, now = new Date() } = {}) {
-  const g = model.groups
-  const title = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
-  const said = [
-    g.needsYou.length ? `${g.needsYou.length} need${g.needsYou.length === 1 ? 's' : ''} you` : 'Nothing needs you',
-    g.running.length ? `${g.running.length} ${g.running.length === 1 ? 'is' : 'are'} running` : '',
-    model.cannotTell.length ? `${plural(model.cannotTell.length, 'project')} could not be read` : '',
-  ].filter(Boolean).join(', ')
-  const col = (dot, label, rows) =>
-    `<div><div class="kh"><span class="dot ${dot}" style="width:8px;height:8px"></span>${esc(label)}<span class="mu">${rows.length || ''}</span></div>` +
-    `<div class="col">${rows.map((r) => cardHtml(r, { href: cardHref(r) })).join('')}</div></div>`
-  const due = [...g.needsYou.filter((r) => r.type === 'check'), ...g.parked]
-  const board = model.ok
-    ? `<div class="kb k4" style="margin-top:22px">${col('needs', 'To do', g.needsYou.filter((r) => r.type !== 'check'))}${col('run', 'Doing', g.running)}${col('done', 'Done', g.done)}${col('wait', 'Parked', due)}</div>`
-    : ''
-  return {
-    cls: 'app',
-    cols: '200px minmax(0,1fr)',
-    body: `<section class="pg"><h1>${esc(title)}</h1><p class="mu">${esc(said)}.</p>${board}${dayHtml(day, { dayAt, now })}</section>`,
-  }
-}
-
-/** Where each project was left, from the to-do digest. */
-function dayHtml(day, { dayAt = null, now = new Date() } = {}) {
-  const read = dayAt ? ` <span class="mu" style="font-weight:400">read ${esc(timeOf(new Date(dayAt).toISOString()))}</span>` : ''
-  const head = (label) => `<h2 class="h" style="padding-top:28px">${esc(label)}${read}</h2>`
-  if (!day || !day.ok) {
-    const why = day && day.reason ? day.reason : 'the day could not be read'
-    return `${head('Where each project was left')}<section class="state" style="max-width:560px;margin-top:10px"><h2>The day could not be read</h2><p class="mu">${esc(cap(why))}. This says nothing about what was done.</p></section>`
-  }
-  const todo = day.data || {}
-  const projects = Array.isArray(todo.projects) ? todo.projects : []
-  const label = todo.leftOff ? `Left off ${todo.leftOff.label || todo.leftOff.day}` : `Nothing in the last ${todo.lookbackDays || 14} days`
-  if (!projects.length) return `${head(label)}<p class="mu" style="padding-top:6px">No project has a spec open.</p>`
-  const lines = projects
-    .map((p) => {
-      const rows = (p.groups || []).map((g) => {
-        const name = g.spec ? esc(g.spec) : `${esc(g.branch || '(no branch)')}, no spec`
-        const said = [g.left && `left: ${g.left}`, g.inFlight && g.inFlight.detail && `now: ${g.inFlight.detail}`].filter(Boolean).join(' · ')
-        return `<div class="ln2"><span class="mono">${name}</span><span class="mu sm13">${esc(p.name)}</span>${said ? `<p>${esc(said)}</p>` : ''}</div>`
-      })
-      const finished = (p.finished || []).map((f) => `<div class="ln2"><span class="mono">${esc(f)}</span><span class="mu sm13">${esc(p.name)}</span><p>Finished</p></div>`)
-      const blocked = (p.blocked || []).map((b) => `<div class="ln2"><span>${esc(blockedText(b, now))}</span><span class="mu sm13">${esc(p.name)}</span><p>In the way</p></div>`)
-      return [...rows, ...finished, ...blocked].join('')
-    })
-    .join('')
-  const notes = (todo.notes || []).map((n) => `<p class="mu sm13">${esc(n)}</p>`).join('')
-  return `${head(label)}<div style="max-width:784px;padding-top:6px">${lines || '<p class="mu">Nothing open.</p>'}</div>${notes}`
-}
-
 /* ------------------------------------------------------------------ page */
 
-const TITLE = Object.freeze({ now: 'Now', today: 'Today', parked: 'Parked', projects: 'Projects', project: 'Projects', agents: 'Agents' })
-
 /**
- * The whole page.
+ * The whole page: the home (feat-hub-agents-home).
  *
  * @param {object} model  `buildModel`'s answer
  * @param {object} opts
- *   - `view`     `now` (default), `today`, `parked`, `projects`, `project`
- *                or `agents`
- *   - `row`      on Now, the item opened, as `<project>/<spec>`
- *   - `project`  on `project`, the project whose board to draw
- *   - `product`  on `project`, the one product to show, where it has several
- *   - `day`      `readDay`'s answer, for Today
- *   - `dayAt`    when that answer was read (ms): it is older than the board's
+ *   - `row`      the item opened, as `<project>/<spec>`
+ *   - `only`     `today` or `parked`: filter every project's spec list
  *   - `refreshing` a newer read is under way; the page says so
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  */
@@ -1139,8 +1033,7 @@ const POLL_JS = `(function () {
   }, 5000)
 })()`
 
-function renderHubPage(model, { view = 'now', row = null, flow = false, project = null, product = null, day = null, dayAt = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false, phone = null } = {}) {
-  const place = TITLE[view] ? view : 'now'
+function renderHubPage(model, { row = null, flow = false, only = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false, phone = null } = {}) {
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
   const readLine = [
@@ -1151,32 +1044,25 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
     refreshing ? 'Reading again.' : '',
   ].filter(Boolean).join(' ')
   let shape
-  if (!model.ok && place !== 'today') {
+  if (!model.ok) {
     shape = {
       cls: 'app',
       cols: '200px minmax(0,1fr)',
       body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="">Try again</a></div></section></section>`,
     }
-  } else if (place === 'today') shape = todayPlace(model, day, { dayAt, now })
-  else if (place === 'parked') shape = parkedPlace(model, now)
-  else if (place === 'projects') shape = projectsPlace(model)
-  else if (place === 'agents') shape = agentsPlace(model, now)
-  else if (place === 'project') shape = projectPlace(model, project, product)
-  else shape = nowPlace(model, { row, flow, readLine, now, started })
-  // Just paired (feat-hub-hosted-agents): say so where the device lands,
-  // and where the verbs are, since a spec not started is not on Now.
-  if (paired && shape.body.includes('<section class="pg">')) {
-    const note = '<section class="state" style="max-width:560px;margin-bottom:12px"><h2>This device is paired</h2><p class="mu">Open any spec from its project to start, continue or stop a hosted agent on it.</p></section>'
-    shape = { ...shape, body: shape.body.replace('<section class="pg">', `<section class="pg">${note}`) }
+  } else shape = homePlace(model, { row, flow, readLine, now, started, only: ONLY[only] ? only : null })
+  // Just paired (feat-hub-hosted-agents): say so at the top of the list.
+  if (paired) {
+    const note = '<section class="state" style="margin-bottom:12px"><h2>This device is paired</h2><p class="mu">Open any spec to start, continue or stop a hosted agent on it.</p></section>'
+    const at = shape.body.indexOf('<div class="nl"') >= 0 ? shape.body.indexOf('>', shape.body.indexOf('<div class="nl"')) + 1 : shape.body.indexOf('<section class="pg">') + '<section class="pg">'.length
+    shape = { ...shape, body: shape.body.slice(0, at) + note + shape.body.slice(at) }
   }
-  // The bar marks Projects for a project's own board as well.
-  const barPlace = place === 'project' ? 'projects' : place
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${c.needs ? `(${c.needs}) ` : ''}${esc(place === 'project' && project ? project : TITLE[place])}</title>
+<title>${c.needs ? `(${c.needs}) ` : ''}Hub</title>
 <link rel="stylesheet" href="${esc(cssHref)}">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./_icon-180.png">
@@ -1186,8 +1072,8 @@ function renderHubPage(model, { view = 'now', row = null, flow = false, project 
 <meta name="theme-color" content="#0b5fd0">
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, place, { project, product, readLine, phone })}${shape.body}</main>
-${barHtml(model, barPlace)}\n<script>${COPY_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}${place === 'now' || shape.body.includes('data-fit') ? `\n<script>${FIT_JS}</script>` : ''}${place === 'now' && answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, { readLine, phone })}${shape.body}</main>
+<script>${COPY_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
 ${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
 </html>
@@ -1202,4 +1088,4 @@ module.exports = {
   FIT_JS,
   ideasHtml,
   limitsHtml,
-  answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, nowPlace, parkedPlace, projectsPlace, agentsPlace, sinceWords, resumeLine, projectPlace, todayPlace, segsHtml, keyOf, esc, TYPE_WORD }
+  answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, homePlace, needsEntries, sectionId, sinceWords, resumeLine, segsHtml, keyOf, esc, TYPE_WORD }

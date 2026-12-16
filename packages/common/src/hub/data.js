@@ -206,7 +206,16 @@ function buildModel({ board, serverFor = () => null, host = '127.0.0.1', now = n
     }
   }
   applyChecks(model, checks, today || localDate(now))
-  model.projects = [...byProject.entries()].map(([name, rows]) => ({ name, rows }))
+  // EVERY PROJECT READ, rows or none (feat-hub-agents-home): the board's own
+  // list where it sends one, then any project only a row names. An older
+  // engine sends no list, and its projects are the ones its rows name.
+  const listed = Array.isArray(data.projects) ? data.projects.filter((p) => p && typeof p.name === 'string') : []
+  const names = [...new Set([...listed.map((p) => p.name), ...byProject.keys()])]
+  const repoOf = new Map(listed.map((p) => [p.name, typeof p.repo === 'string' ? p.repo : null]))
+  model.projects = names.map((name) => {
+    const rows = byProject.get(name) || []
+    return { name, repo: repoOf.get(name) || rows.map((r) => r.repo).find(Boolean) || null, rows }
+  })
   model.cannotTell = Array.isArray(data.cannotTell) ? data.cannotTell.map((c) => ({ project: c.project, reason: c.reason })) : []
   return model
 }

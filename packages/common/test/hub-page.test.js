@@ -92,7 +92,7 @@ test('a project that cannot be read is named as such, in the sidebar and on its 
   assert.match(html, /There is no telling what is in flight there/)
   assert.match(html, /gamma<span>not read<\/span>/)
   assert.match(html, /Read 10:42\. gamma did not answer\./)
-  assert.match(renderHubPage(m, { view: 'project', project: 'gamma', now: NOW }), /<h2>gamma could not be read<\/h2>/)
+  assert.doesNotMatch(html, /id="p-gamma"/, 'no section of guesses for it')
 })
 
 // The stays-silent pairs: healthy but unusual inputs accuse nobody.
@@ -100,10 +100,9 @@ test('stays silent: no specs in flight is an empty hub, not a failure', () => {
   const m = buildModel({ board: EMPTY(), now: NOW })
   assert.strictEqual(m.ok, true)
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /Nothing needs you\. No spec is in flight\./)
+  assert.match(html, /Nothing needs you\./)
+  assert.match(html, /No project has been seen on this machine yet\./)
   assert.doesNotMatch(html, /could not be read/)
-  assert.match(renderHubPage(m, { view: 'parked', now: NOW }), /Nothing is parked/)
-  assert.match(renderHubPage(m, { view: 'projects', now: NOW }), /No project has a spec/)
 })
 
 test('stays silent: a project with no review server gets cards without links and no warning', () => {
@@ -143,13 +142,13 @@ test('a card opens its item, and the item shows the spec\'s page through the hub
   assert.match(html, /<a class="cd hot on" href="\.\/\?row=alpha%2Ffeat-review" aria-current="true">/)
   assert.match(html, /<iframe class="pv" src="\.\/p\/alpha\/feat-review" title="feat-review, its page"[^>]*><\/iframe>/)
   assert.match(html, /<details class="st"><summary>Start an agent on it/, 'beside a page, the start line folds away')
-  for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
-    const page = renderHubPage(m, { view, project: 'alpha', row: 'alpha/feat-parked', now: NOW })
-    assert.ok(!page.includes(':7760') && !page.includes('/tok/'), `${view}: the project's server and token never reach the browser`)
+  for (const only of [null, 'today', 'parked']) {
+    const page = renderHubPage(m, { only, row: 'alpha/feat-parked', now: NOW })
+    assert.ok(!page.includes(':7760') && !page.includes('/tok/'), `${only}: the project's server and token never reach the browser`)
   }
-  // On a project's board a card opens its item too.
-  assert.match(renderHubPage(m, { view: 'project', project: 'alpha', now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
-  // A parked spec opened from its card is the item, though Now does not list it.
+  // In a project's section a card opens its item too.
+  assert.match(renderHubPage(m, { now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
+  // A parked spec opened from its card is the item.
   assert.match(renderHubPage(m, { row: 'alpha/feat-parked', now: NOW }), /<iframe class="pv" src="\.\/p\/alpha\/feat-parked"/)
 })
 
@@ -202,39 +201,6 @@ test('every value is escaped', () => {
   assert.match(html, /src="\.\/p\/%3Cb%3Ep%3C%2Fb%3E\/feat-%3Cscript%3E"/)
 })
 
-test('the four places are links in a sidebar and a bottom bar, with no script but Copy\'s and the live client', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
-  const { COPY_JS, FIT_JS } = require('../src/hub/page.js')
-  assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS, FIT_JS], 'Copy\'s, and the frame fitter Now always carries (bug-hub-fold-collapses)')
-  const parked = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW })
-  // Copy's rides every page, since a live swap can bring a command onto a
-  // page drawn without one (bug-live-swap-hides-copy).
-  assert.deepStrictEqual(parked.match(/<script[^>]*>/gi), ['<script>', '<script data-events="./_events" data-fragment="./_fragment/">'], 'a page with no command carries Copy\'s and the live client')
-  assert.match(html, /<body class="hub c">/)
-  const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
-  assert.match(sb, /<a class="v on" href="\.\/" aria-current="page">Now<span class="o">2<\/span><\/a>/)
-  assert.match(sb, /<a class="v" href="\.\/_day">Today<\/a>/)
-  assert.match(sb, /<a class="v" href="\.\/\?view=parked">Parked<span class="w2">1 due<\/span><\/a>/)
-  assert.match(sb, /<a class="v" href="\.\/\?project=alpha">alpha<span class="o">1<\/span><\/a>/)
-  const nb = /<nav class="nb" aria-label="Places" data-live="nb">(.*?)<\/nav>/s.exec(html)[1]
-  for (const [href, label] of [['./', 'Now'], ['./_day', 'Today'], ['./?view=parked', 'Parked'], ['./?view=projects', 'Projects']]) {
-    assert.ok(nb.includes(`href="${href}"><svg`) || nb.includes(`aria-current="page" href="${href}"><svg`), label)
-  }
-  assert.match(nb, /Now<em>2<\/em>/)
-  assert.match(html, /<title>\(2\) Now<\/title>/, 'the count is in the title, so a browser tab shows it')
-})
-
-test('Now: Needs you then Running, each a group that folds without script', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
-  const list = /<div class="nl"[^>]*>(.*?)<section class="rd"/s.exec(html)[1]
-  assert.match(list, /<details data-fold="[^"]+" open><summary><span class="dot needs"[^>]*><\/span>Needs you<span class="mu">2<\/span>/)
-  assert.match(list, /<details data-fold="[^"]+" open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
-  assert.ok(list.indexOf('Needs you') < list.indexOf('Running'))
-  assert.doesNotMatch(list, /feat-parked|feat-backlog|bug-fixed/, 'Now lists only what needs you and what is running')
-  assert.match(list, /<span class="ss"><b>Review<\/b>Phase 1 of 3 is built and waits for your verdict\.<\/span>/)
-  assert.match(list, /<a class="cd chk" href="\.\/\?row=beta%2Ffeat-due"><span class="ci"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10v9\.5H3z/)
-})
-
 test('Now: the item is the row the address names, else the first Needs you row', () => {
   const m = buildModel({ board: BOARD, serverFor: up, host: '127.0.0.1', now: NOW })
   const first = renderHubPage(m, { now: NOW })
@@ -277,103 +243,6 @@ test('every command shown has a Copy button over exactly its text', () => {
   assert.match(COPY_JS, /2000/, 'says Copied for two seconds')
 })
 
-const PRODUCTS = {
-  ok: true,
-  data: {
-    groups: {
-      needsYou: [r('ereqs', '/e', 'feat-inbox', 'verdict', 'phase 1 of 2', { type: 'review', sentence: 'x', product: 'ereqs' }), r('ereqs', '/e', 'feat-bids', 'next', 'phase 2 of 3', { type: 'continue', sentence: 'y', product: 'tendering' })],
-      running: [r('ereqs', '/e', 'feat-run', 'building', 'phase 1 of 1', { sentence: 'z', product: 'tendering' })],
-      parked: [],
-      done: [],
-      backlog: [r('solo', '/s', 'feat-solo', 'start', 'backlog', { sentence: 'w' })],
-    },
-    cannotTell: [],
-  },
-}
-
-test('a project with products is split into them: sidebar, badges, list and board', () => {
-  const m = buildModel({ board: PRODUCTS, now: NOW })
-  const now = renderHubPage(m, { now: NOW })
-  const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(now)[1]
-  assert.match(sb, /<a class="v" href="\.\/\?project=ereqs">ereqs<span class="o">2<\/span><\/a><a class="v sb2" href="\.\/\?project=ereqs&amp;product=ereqs">Ereqs<span class="o">1<\/span><\/a><a class="v sb2" href="\.\/\?project=ereqs&amp;product=tendering">Tendering<span class="o">1<\/span><\/a>/)
-  assert.match(now, /<span class="nn">feat-bids<\/span><span class="pb">ereqs Tendering<\/span>/)
-  assert.match(now, /<span class="nn">feat-inbox<\/span><span class="pb">ereqs<\/span>/, 'the product named after its project adds nothing to the badge')
-  const board = renderHubPage(m, { view: 'project', project: 'ereqs', now: NOW })
-  assert.match(board, /<nav class="pill2"[^>]*><a class="on" aria-current="page" href="\.\/\?project=ereqs">All<\/a><a href="\.\/\?project=ereqs&amp;product=ereqs">Ereqs<\/a><a href="\.\/\?project=ereqs&amp;product=tendering">Tendering<\/a><\/nav>/)
-  assert.match(board, /<span class="nn">feat-bids<\/span><span class="pb">Tendering<\/span>/)
-  const tnd = renderHubPage(m, { view: 'project', project: 'ereqs', product: 'tendering', now: NOW })
-  assert.match(tnd, /<a class="on" aria-current="page" href="\.\/\?project=ereqs&amp;product=tendering">Tendering<\/a>/)
-  assert.doesNotMatch(tnd.split('<div class="kb')[1], /feat-inbox/, 'only that product\'s specs')
-  assert.match(tnd, /<a class="v sb2 on" href="\.\/\?project=ereqs&amp;product=tendering" aria-current="page">/)
-  const list = renderHubPage(m, { view: 'projects', now: NOW })
-  assert.match(list, /<a class="ln2" style="padding:13px 0 13px 20px;font-size:15px" href="\.\/\?project=ereqs&amp;product=tendering"><span>Tendering<\/span>/)
-})
-
-test('stays silent: a project with no products, or one product, is not split', () => {
-  const m = buildModel({ board: PRODUCTS, now: NOW })
-  const html = renderHubPage(m, { view: 'project', project: 'solo', now: NOW })
-  assert.doesNotMatch(html, /class="pill2"/)
-  assert.doesNotMatch(html, /sb2[^"]*" href="\.\/\?project=solo&amp;/)
-  const one = { ok: true, data: { groups: { needsYou: [r('x', '/x', 'feat-a', 'next', 'p', { type: 'continue', sentence: 's', product: 'only' })] }, cannotTell: [] } }
-  const page = renderHubPage(buildModel({ board: one, now: NOW }), { view: 'project', project: 'x', product: 'nope', now: NOW })
-  assert.doesNotMatch(page, /class="pill2"|sb2/)
-  assert.match(page, /feat-a/, 'a product the project does not have shows everything')
-})
-
-test('Parked: a calendar by date, due Checks in it, then what waits on something with no day', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'parked', now: NOW })
-  assert.match(html, /<a class="v on" href="\.\/\?view=parked" aria-current="page">Parked/)
-  const cols = html.split('<section><div class="ac"').slice(1)
-  assert.strictEqual(cols.length, 2, 'By date, and Until something happens: no Due now column')
-  assert.match(cols[0], /By date<span class="mu">2<\/span>/)
-  const days = [...cols[0].matchAll(/<div class="dh"><span>([^<]*)<\/span><span class="dn (\w+)">([^<]*)<\/span><\/div>/g)].map((m) => [m[1], m[2], m[3]])
-  assert.deepStrictEqual(days, [['5th Dec 26 (Sat)', 'over', '2d over'], ['11th Dec 26 (Fri)', 'soon', '4d']], 'earliest first; a passed day is red, this week orange')
-  assert.ok(cols[0].indexOf('feat-due') < cols[0].indexOf('feat-parked'))
-  assert.match(cols[0], /value="yes"><button class="b" type="submit">Yes<\/button>/, 'a due Check carries its answers')
-  assert.match(cols[1], /Until something happens<span class="mu">1<\/span>.*feat-held/s)
-  assert.match(html, /<title>\(2\) Parked<\/title>/)
-})
-
-test('a day more than a week off is blue, and today says today', () => {
-  const far = JSON.parse(JSON.stringify(BOARD))
-  far.data.groups.parked[0].on = '2026-12-21'
-  far.data.groups.needsYou[1].on = '2026-12-07'
-  const html = renderHubPage(buildModel({ board: far, now: NOW }), { view: 'parked', now: NOW })
-  assert.match(html, /<span>7th Dec 26 \(Mon\)<\/span><span class="dn soon">today<\/span>/)
-  assert.match(html, /<span>21st Dec 26 \(Mon\)<\/span><span class="dn later">14d<\/span>/)
-})
-
-test('stays silent: a due Check whose day the engine did not say is still listed, first', () => {
-  const noday = JSON.parse(JSON.stringify(BOARD))
-  delete noday.data.groups.needsYou[1].on
-  const html = renderHubPage(buildModel({ board: noday, now: NOW }), { view: 'parked', now: NOW })
-  const cal = html.split('<section><div class="ac"')[1]
-  assert.match(cal, /^.*?<div class="dh"><span>Due now<\/span><\/div>.*feat-due/s)
-  assert.ok(cal.indexOf('feat-due') < cal.indexOf('feat-parked'))
-})
-
-test('a project\'s board: six columns on a wide screen, groups that fold on a phone', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'project', project: 'alpha', now: NOW })
-  const wide = /<div class="kb only-wide">(.*?)<\/div><div class="secs only-narrow"/s.exec(html)[1]
-  const heads = [...wide.matchAll(/<div class="kh">.*?<\/span>(.*?)<span class="mu">(\d+)<\/span>/g)].map((m) => [m[1], Number(m[2])])
-  assert.deepStrictEqual(heads, [['Backlog', 1], ['Parked', 1], ['In progress', 0], ['Running', 0], ['Needs you', 1], ['Done today', 1]])
-  assert.doesNotMatch(wide, /feat-due|feat-build/, 'only this project\'s rows')
-  const narrow = /<div class="secs only-narrow"[^>]*>(.*)<\/div><\/section>/s.exec(html)[1]
-  assert.match(narrow, /<details data-fold="[^"]+" open><summary>.*Needs you/s)
-  assert.match(narrow, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>Backlog/, 'the backlog stays closed')
-  assert.match(html, /<title>\(2\) alpha<\/title>/)
-})
-
-test('Projects, on a phone: one line each, saying what it holds', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'projects', now: NOW })
-  assert.match(html, /<a class="ln2"[^>]*href="\.\/\?project=alpha"><span>alpha<\/span><span style="font-size:14px" class=""><span style="color:var\(--needs-ink\)">1 needs you<\/span>/)
-  assert.match(html, /<nav class="nb" aria-label="Places" data-live="nb">.*<a class="on" aria-current="page" href="\.\/\?view=projects">/s)
-})
-
-test('a project the hub does not know is said so, not drawn as an empty board', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'project', project: 'nobody', now: NOW })
-  assert.match(html, /<h2>Nothing here<\/h2>/)
-})
 
 test('the phase bar is drawn from the board\'s own words, and never guessed', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
@@ -382,55 +251,6 @@ test('the phase bar is drawn from the board\'s own words, and never guessed', ()
   assert.strictEqual(segsHtml({ text: 'backlog · ready', group: 'backlog' }), '')
   assert.strictEqual(segsHtml({ text: 'phase 5 of 3', group: 'running' }), '', 'a count that makes no sense draws nothing')
   assert.strictEqual(segsHtml({ text: '(no spec)', group: 'running' }), '')
-})
-
-const DAY = {
-  ok: true,
-  data: {
-    kind: 'todo',
-    leftOff: { day: '2026-12-04', label: 'Friday 4 December 2026' },
-    todayLabel: 'Monday 7 December 2026',
-    lookbackDays: 14,
-    projects: [
-      {
-        repo: '/a',
-        name: 'alpha',
-        here: false,
-        groups: [{ spec: 'feat-review', branch: 'feat/review', left: 'abc1234 feat(x): add <thing>', prompt: '/spec-next', inFlight: { detail: 'phase 1 of 3', next: 'press a verdict' } }],
-        finished: ['bug-fixed'],
-        today: { commits: 2, moves: 1 },
-        blocked: [{ spec: 'feat-parked', kind: 'parked', where: 'phase 2', text: 'prod logs', until: '2026-12-11' }],
-      },
-    ],
-    notes: ['one transcript could not be read'],
-  },
-}
-
-test('Today: to do, doing, done and parked from the board, then where each project was left, with its own read time', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'today', day: DAY, dayAt: NOW.getTime() - 5 * 60_000, now: NOW })
-  assert.match(html, /<h1>Monday 7 December<\/h1>/)
-  assert.match(html, /2 need you, 1 is running\./)
-  const kb = /<div class="kb k4"[^>]*>(.*?)<h2 class="h"/s.exec(html)[1]
-  const heads = [...kb.matchAll(/<div class="kh">.*?<\/span>(.*?)<span class="mu">/g)].map((m) => m[1])
-  assert.deepStrictEqual(heads, ['To do', 'Doing', 'Done', 'Parked'])
-  assert.match(html, /Left off Friday 4 December 2026 <span class="mu" style="font-weight:400">read 10:37<\/span>/, 'the day says its own read time')
-  assert.match(html, /Read 10:42\./, 'and the board its own')
-  assert.match(html, /left: abc1234 feat\(x\): add &lt;thing&gt; · now: phase 1 of 3/)
-  assert.match(html, /<span class="mono">bug-fixed<\/span><span class="mu sm13">alpha<\/span><p>Finished<\/p>/)
-  assert.match(html, /prod logs/)
-  assert.match(html, /one transcript could not be read/)
-  assert.match(html, /<a class="v on" href="\.\/_day" aria-current="page">Today<\/a>/)
-})
-
-test('a day that could not be read says so, and an empty one is not a failure', () => {
-  const m = buildModel({ board: BOARD, now: NOW })
-  const failed = renderHubPage(m, { view: 'today', day: { ok: false, reason: 'skitterspec todo gave no answer in 300s' }, now: NOW })
-  assert.match(failed, /The day could not be read/)
-  assert.match(failed, /gave no answer in 300s/)
-  const empty = renderHubPage(m, { view: 'today', day: { ok: true, data: { kind: 'todo', leftOff: null, lookbackDays: 14, projects: [], notes: [] } }, now: NOW })
-  assert.match(empty, /Nothing in the last 14 days/)
-  assert.match(empty, /No project has a spec open/)
-  assert.doesNotMatch(empty, /could not be read/)
 })
 
 // --- reading the engine ------------------------------------------------------------
@@ -524,40 +344,34 @@ function get(port, pathname, headers = {}) {
   })
 }
 
-test('the served hub draws the four places and a project, and reads the day only for Today', async () => {
-  let dayReads = 0
+test('the served hub draws the home, reads each project\'s ideas from its own checkout, and never the day', async () => {
+  const asked = []
   let boardReads = 0
-  const run = async (args) => {
+  const run = async (args, opts = {}) => {
+    asked.push([args[0], opts.cwd || null])
     if (args[0] === 'status') {
       boardReads += 1
       return BOARD
     }
-    // A project's page reads its ideas (feat-hub-followups phase 5).
-    if (args[0] === 'idea') return { ok: true, data: { ideas: [] } }
-    dayReads += 1
-    return DAY
+    if (args[0] === 'idea') return opts.cwd === '/a' ? { ok: true, data: { ideas: [{ id: 'x1', title: 'A thought' }] } } : { ok: false, reason: 'the tracker did not answer' }
+    throw new Error(`unexpected ${args.join(' ')}`)
   }
   const server = createHubServer({ token: KEY, render: hubRenderer({ run }) })
   const { port } = await startHubServer(server, { port: 0 })
   try {
-    const status = await get(port, `/${KEY}/`)
-    assert.strictEqual(status.status, 200)
-    assert.match(status.body, /<title>\(2\) Now<\/title>/)
-    assert.match(status.body, /feat-review/)
-    const old = await get(port, `/${KEY}/?view=project`)
-    assert.strictEqual(old.status, 301, 'the first design\'s project view is sent to Projects')
-    assert.strictEqual(old.headers.location, './?view=projects')
-    const projects = await get(port, `/${KEY}/?view=projects`)
-    assert.match(projects.body, /<h1 style="padding-bottom:10px">Projects<\/h1>/)
-    const alpha = await get(port, `/${KEY}/?project=alpha`)
-    assert.match(alpha.body, /<title>\(2\) alpha<\/title>/)
-    const parked = await get(port, `/${KEY}/?view=parked`)
-    assert.match(parked.body, /<h1>Parked<\/h1>/)
-    assert.strictEqual(dayReads, 0, 'the day is not read until it is asked for')
-    const day = await get(port, `/${KEY}/_day`)
-    assert.match(day.body, /Left off Friday 4 December 2026/)
-    await get(port, `/${KEY}/_day`)
-    assert.strictEqual(dayReads, 1, 'the day is cached')
+    const home = await get(port, `/${KEY}/`)
+    assert.strictEqual(home.status, 200)
+    assert.match(home.body, /<title>\(2\) Hub<\/title>/)
+    assert.match(home.body, /feat-review/)
+    const alpha = home.body.split('id="p-alpha"')[1].split('<section class="proj"')[0]
+    assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
+    assert.match(alpha, /A thought/)
+    assert.match(home.body.split('id="p-beta"')[1], /Cannot tell: the tracker did not answer/, 'an unreadable list says so, never none')
+    await get(port, `/${KEY}/?only=parked`)
+    const ideaReads = asked.filter((x) => x[0] === 'idea').map((x) => x[1])
+    assert.deepStrictEqual([...new Set(ideaReads)].sort(), ['/a', '/b'], 'each project read from its own checkout')
+    assert.strictEqual(ideaReads.filter((x) => x === '/a').length, 1, 'a good read is kept; a failed one is tried again')
+    assert.ok(!asked.some((x) => x[0] === 'todo'), 'the day is not read: its hub view is gone')
     assert.strictEqual(boardReads, 1, 'the board is kept between requests')
   } finally {
     server.close()
@@ -604,7 +418,8 @@ test('Ask later moves the Check to Parked until its day, then asks again', () =>
   const before = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-07' })
   assert.ok(!before.groups.needsYou.some((x) => x.spec === 'feat-due'))
   assert.match(before.groups.parked.find((x) => x.spec === 'feat-due').sentence, /Asking again on 2026-12-10\./)
-  assert.match(renderHubPage(before, { view: 'parked', now: NOW }), /<span>10th Dec 26 \(Thu\)<\/span><span class="dn soon">3d<\/span><\/div><div class="stack g8"><a class="cd" href="\.\/\?row=beta%2Ffeat-due"/, 'under the day it will ask again')
+  const parked = /<details data-fold="beta:parked" open>(.*?)<\/details>/s.exec(renderHubPage(before, { only: 'parked', now: NOW }))[1]
+  assert.match(parked, /<a class="cd" href="\.\/\?row=beta%2Ffeat-due">.*Asking again on 2026-12-10\./s, 'in its project\'s Parked, saying the day it will ask again')
   const on = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-10' })
   assert.strictEqual(on.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check', 'its day has come')
 })
@@ -627,7 +442,7 @@ test('a checks file that cannot be read applies nothing and says so in the read 
   const m = buildModel({ board: BOARD, now: NOW, checks: { ok: false, why: 'not JSON' } })
   assert.strictEqual(m.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check')
   const html = renderHubPage(m, { now: NOW })
-  const sb = /<nav class="sb" aria-label="Places" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
+  const sb = /<nav class="sb" aria-label="Hub" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
   assert.match(sb, /Your Check answers cannot be read \(not JSON\), so none is applied\./, 'in the read line, which a phone sees under the list')
 })
 
@@ -936,7 +751,6 @@ test('the opened item and every way to it land on the current item; the poll rid
   const live = renderHubPage(busy, { now: NOW })
   assert.match(live, /<body class="hub c" data-inflight>/)
   assert.match(live, /querySelector\('\.nl'\)/)
-  assert.doesNotMatch(renderHubPage(busy, { view: 'agents', now: NOW }), /querySelector\('\.nl'\)/, 'only Now polls')
 })
 
 test('a served spec with a posted turn: the item is its page, with no hub form beside it', () => {

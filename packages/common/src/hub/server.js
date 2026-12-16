@@ -245,16 +245,15 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // does, so it is drawn exactly as the page around it would draw it.
   if (segments.length === 2 && segments[1] === EVENTS_ROUTE) return { kind: 'events' }
   if (segments.length === 3 && segments[1] === FRAGMENT_ROUTE) return { kind: 'fragment', key: segments[2], ...indexOf(rawQuery) }
-  // The places share the index address, told apart by the query. An
-  // unknown `view` is Now, not an error. `?view=project`, the first design's
-  // matrix, now lives at Projects: it is sent there, so a bookmark still opens.
+  // ONE HOME (feat-hub-agents-home). The old places' addresses are sent to
+  // it, or to the part of it they named, so a saved link still opens.
   if (segments.length === 1) {
-    if (new URLSearchParams(rawQuery || '').get('view') === 'project') return { kind: 'redirect', to: './?view=projects' }
+    const to = oldPlace(rawQuery)
+    if (to) return { kind: 'redirect', to }
     return { kind: 'index', ...indexOf(rawQuery) }
   }
-  // `_day`, not `day`: a leading underscore can never be a spec's name, which
-  // keeps this address free when spec pages arrive beside it.
-  if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'index', view: 'today' }
+  // `_day` was Today: it is the home's Today filter now.
+  if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'redirect', to: './?only=today' }
   if (segments.length === 2 && segments[1] === CSS_ROUTE) return { kind: 'css' }
   if (segments.length === 2 && segments[1] === MANIFEST_ROUTE) return { kind: 'manifest' }
   const icon = segments.length === 2 ? ICON_ROUTE.exec(segments[1]) : null
@@ -262,12 +261,30 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   return { kind: 'notfound' }
 }
 
-/** Which place an index query names: `{ view, project?, product? }`. Pure. */
+/** What an index query asks of the home: `{ view: 'home', only? }`. Pure. */
 function indexOf(rawQuery) {
+  const only = new URLSearchParams(rawQuery || '').get('only')
+  return { view: 'home', ...(only === 'today' || only === 'parked' ? { only } : {}) }
+}
+
+/**
+ * Where an old place's address now goes, or null for the home itself. Pure.
+ * `?view=parked` is the Parked filter; Projects and Agents are the home;
+ * `?project=<p>` is that project's section. The query the page still reads
+ * (`row`, `flow`, `paired`, `started`) goes with it, so an item link or a
+ * just-paired landing keeps what it said.
+ */
+function oldPlace(rawQuery) {
   const q = new URLSearchParams(rawQuery || '')
   const view = q.get('view')
-  if (q.get('project')) return { view: 'project', project: q.get('project'), ...(q.get('product') ? { product: q.get('product') } : {}) }
-  return { view: view === 'parked' || view === 'projects' || view === 'agents' ? view : 'now' }
+  const project = q.get('project')
+  if (!view && !project) return null
+  const keep = new URLSearchParams()
+  if (view === 'parked') keep.set('only', 'parked')
+  for (const k of ['row', 'flow', 'paired', 'started']) if (q.get(k) !== null) keep.set(k, q.get(k))
+  const query = keep.toString()
+  const anchor = project ? `#${require('./page.js').sectionId(project)}` : ''
+  return `./${query ? `?${query}` : ''}${anchor}`
 }
 
 /**
@@ -405,9 +422,9 @@ function hostOf(req) {
 }
 
 /**
- * The server. `render({ view, host, row, project, product })` returns the page's HTML
- * and may be async; `view` is `now`, `today`, `parked`, `projects` or
- * `project`. A render that throws answers 500 and the server stays up.
+ * The server. `render({ view, host, row, only })` returns the page's HTML
+ * and may be async; `view` is always `home` (feat-hub-agents-home). A render
+ * that throws answers 500 and the server stays up.
  */
 // A typed answer's form, URL-encoded: room enough that an answer the project
 // would refuse as too long reaches it and is refused there, in its words.
@@ -508,7 +525,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // Scoped to the host, not the hub's path, so the project's own review
       // page (another port, same host) sends it with an answer or a verdict.
       const cookie = pairing.deviceCookie(r.token)
-      return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?view=projects&paired=1`, 'Set-Cookie': cookie })
+      return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?paired=1`, 'Set-Cookie': cookie })
     }
     // Start, continue or stop a hosted session: same origin, a paired device,
     // a spec and a fixed verb, nothing else. Back to the project's view.
@@ -688,8 +705,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
         // step through Needs you, with a way to skip and a way to stop.
         flow: q.get('flow') === '1',
-        project: route.project || null,
-        product: route.product || null,
+        only: route.only || null,
         paired: Boolean(known),
         token,
         justPaired: q.get('paired') === '1' && Boolean(known),
@@ -889,16 +905,15 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false, names = n
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, cssHref = './_hub.css', stateDir = null, phoneLink = null } = {}) {
-  const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('./data.js')
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.css', stateDir = null, phoneLink = null } = {}) {
+  const { runCli, readBoard, reviewServerFor, buildModel, cached } = require('./data.js')
   const { createForwarder, createVerdictSender, createAnswerSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
   const { renderHubPage } = require('./page.js')
   const exec = run || ((args, opts) => runCli(args, { cwd, ...opts }))
   const board = cached(() => readBoard(exec), { ttlMs: boardTtlMs, stale: true })
-  const day = cached(() => readDay(exec), { ttlMs: dayTtlMs, stale: true })
-  // A project's ideas (feat-hub-followups phase 5), read only for its own
-  // page and kept for five minutes: a tracker-kept list is a network read.
+  // A project's ideas (feat-hub-followups phase 5), kept for five minutes:
+  // a tracker-kept list is a network read.
   const ideaReads = new Map()
   const ideasOf = (repo) => {
     if (!ideaReads.has(repo)) ideaReads.set(repo, cached(() => exec(['idea', 'list', '--json'], { cwd: repo }), { ttlMs: 5 * 60_000, stale: true }))
@@ -949,10 +964,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     }
     return model
   }
-  const render = async ({ view = 'now', host = '127.0.0.1', row = null, flow = false, project = null, product = null, paired = false, token = null, justPaired = false, started = false, grantLinks = false } = {}) => {
+  const render = async ({ host = '127.0.0.1', row = null, flow = false, only = null, paired = false, token = null, justPaired = false, started = false, grantLinks = false } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
-    const [b, d] = await Promise.all([board.get(), view === 'today' ? day.get() : null])
+    const b = await board.get()
     const model = await modelFor({ host, paired, token, read: b })
     // EACH SPEC'S PAIRING CODE, ON THIS REQUEST'S OWN ROWS ONLY
     // (feat-hub-link-pairs). The rows are built per request, so a code never
@@ -964,28 +979,31 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
         if (r && r.repo && (r.served || r.url)) r.pair = await render.grant.codeFor(r.project, r.spec)
       }
     }
-    if (view === 'project' && project) {
-      const p = model.projects.find((x) => x.name === project)
-      const repo = p && p.rows.map((r) => r.repo).find(Boolean)
-      if (repo) {
+    // EVERY PROJECT'S IDEAS (feat-hub-agents-home), each in its own section,
+    // read in parallel from its own checkout and kept for five minutes. One
+    // that cannot be read says so in its section, never "none".
+    model.ideas = {}
+    model.ideaDrive = {}
+    await Promise.all(
+      model.projects.map(async (p) => {
+        if (!p.repo) return
         try {
-          const read = await ideasOf(repo)
+          const read = await ideasOf(p.repo)
           const v = read && read.value
           const list = v && v.ok && v.data && Array.isArray(v.data.ideas) ? v.data.ideas : null
-          model.ideas = { [project]: list ? { ideas: list } : { why: (v && v.reason) || 'the ideas could not be read' } }
+          model.ideas[p.name] = list ? { ideas: list } : { why: (v && v.reason) || 'the ideas could not be read' }
         } catch (error) {
-          model.ideas = { [project]: { why: error.message } }
+          model.ideas[p.name] = { why: error.message }
         }
-        model.ideaDrive = { [project]: paired && token ? `/${token}/_drive/${encodeURIComponent(project)}` : null }
-      }
-    }
-    return renderHubPage(model, { view, row, flow, project, product, day: d ? d.value : null, dayAt: d ? d.at : null, refreshing: b.refreshing || Boolean(d && d.refreshing), cssHref, paired: justPaired, started, phone })
+        model.ideaDrive[p.name] = paired && token ? `/${token}/_drive/${encodeURIComponent(p.name)}` : null
+      }),
+    )
+    return renderHubPage(model, { row, flow, only, refreshing: b.refreshing, cssHref, paired: justPaired, started, phone })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()
   render.warm = () => {
     board.warm()
-    day.warm()
   }
   // A host said a spec's needs or folders changed (feat-hub-live-updates):
   // read the board again in the background, and say so once it is in, so the

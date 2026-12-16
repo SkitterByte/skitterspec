@@ -459,3 +459,13 @@ body.ch-open .newmsg { left:20vw }
   body.ch-open main.thread, body.ch-open .rfoot { margin-right:16px }
 }
 /* ── end Your turn ── */
+
+/* The home (feat-hub-agents-home): Needs you, then a fold per project with
+   its agents, spec groups and ideas inside. A project's own heading is the
+   larger fold; the groups inside it stay the list's small ones. */
+.needs { padding-bottom:8px }
+.c .nl .proj > details > summary { min-height:44px;font-size:15px;font-weight:500;padding:0 4px }
+.proj .pn { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.proj .o { background:var(--needs);color:var(--on-needs);font-size:11px;font-weight:600;min-width:18px;line-height:18px;border-radius:9px;text-align:center;padding:0 5px }
+.proj .pill2 { padding:0 4px }
+.proj > details > .stack > details summary { border-top:0 }

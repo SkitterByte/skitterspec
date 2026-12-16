@@ -74,16 +74,11 @@ test('the state directory is --state-dir, then the env override, then the home f
 // --- the route ---------------------------------------------------------------------
 
 test('the index is the token alone, and anything else is not found', () => {
-  const index = { kind: 'index', view: 'now' }
+  // The old places' addresses, and where they go, are hub-routes.test.js's.
+  const index = { kind: 'index', view: 'home' }
   assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN }), index)
   assert.deepStrictEqual(routeFor(`/${TOKEN}`, { token: TOKEN }), index)
   assert.deepStrictEqual(routeFor(`/${TOKEN}/?x=1`, { token: TOKEN }), index)
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/?view=parked`, { token: TOKEN }), { kind: 'index', view: 'parked' })
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/?view=projects`, { token: TOKEN }), { kind: 'index', view: 'projects' })
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/?project=lsc%20app`, { token: TOKEN }), { kind: 'index', view: 'project', project: 'lsc app' })
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/?view=project`, { token: TOKEN }), { kind: 'redirect', to: './?view=projects' }, 'the first design\'s address still opens')
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/?view=nonsense`, { token: TOKEN }), index, 'an unknown view is the default')
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/_day`, { token: TOKEN }), { kind: 'index', view: 'today' })
   assert.deepStrictEqual(routeFor(`/${TOKEN}/_day/x`, { token: TOKEN }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor('/_day', { token: TOKEN }), { kind: 'notfound' })
   assert.deepStrictEqual(routeFor(`/${TOKEN}/anything`, { token: TOKEN }), { kind: 'notfound' })
@@ -104,7 +99,7 @@ test('a write is refused behind the token, and is only not-found in front of it'
     // Without the token a POST must not confirm that a server is here.
     assert.deepStrictEqual(routeFor('/wrong/', { token: TOKEN, method }), { kind: 'notfound' }, method)
   }
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN, method: 'HEAD' }), { kind: 'index', view: 'now' })
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/`, { token: TOKEN, method: 'HEAD' }), { kind: 'index', view: 'home' })
 })
 
 // --- the settings ------------------------------------------------------------------

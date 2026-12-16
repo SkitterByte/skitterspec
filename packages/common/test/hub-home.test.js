@@ -1,0 +1,175 @@
+'use strict'
+
+/**
+ * The hub's home (feat-hub-agents-home): Needs you across every project,
+ * then a section per project with its agents, its specs by group and its
+ * ideas, every project the board read listed whether or not it has a spec.
+ * `hub-page.test.js` keeps the item, the cards and the reads; `hub-agents`
+ * the agents; `hub-routes` where the old places' addresses go.
+ */
+
+const { test } = require('node:test')
+const assert = require('node:assert')
+
+const { buildModel } = require('../src/hub/data.js')
+const { renderHubPage } = require('../src/hub/page.js')
+const { assembleBoard, boardJson } = require('../src/env/board.js')
+
+const NOW = new Date(2026, 11, 7, 10, 42)
+
+const r = (project, repo, spec, verb, text, extra = {}) => ({ project, repo, spec, verb, command: null, text, ...extra })
+
+// Two projects, every group, as `status --board --all-projects --json` prints it.
+const BOARD = {
+  ok: true,
+  data: {
+    scope: 'all',
+    groups: {
+      needsYou: [
+        r('alpha', '/a', 'feat-review', 'verdict', 'phase 1 of 3 · page waits · press a verdict on its page', { type: 'review', sentence: 'Phase 1 of 3 is built and waits for your verdict.', start: "cd /wt/feat-review && claude '/spec-resume feat-review'" }),
+        r('beta', '/b', 'feat-due', 'due', 'phase 2 of 2 · due: the deploy', { type: 'check', on: '2026-12-05', sentence: 'Its wait should be over: the deploy.', start: "cd /wt/feat-due && claude '/spec-resume feat-due <what happened>'" }),
+      ],
+      running: [r('beta', '/b', 'feat-build', 'building', 'phase 2 of 4 · building — nothing to run yet', { sentence: 'Phase 2 of 4 is being built.' })],
+      parked: [
+        r('alpha', '/a', 'feat-parked', 'parked', 'phase 2 of 3 · waits on prod logs (until 2026-12-11)', { on: '2026-12-11', sentence: 'Waits on prod logs (until 2026-12-11).' }),
+        r('beta', '/b', 'feat-held', 'held', 'phase 1 of 2 · phase 1 waits on feat-x', { sentence: 'Phase 1 waits on feat-x.' }),
+      ],
+      done: [r('alpha', '/a', 'bug-fixed', 'done', 'done today', { sentence: 'Finished today.' })],
+      backlog: [
+        r('alpha', '/a', 'feat-backlog', 'start', 'backlog · ready', { sentence: 'Ready to start.', start: "cd /a && claude '/spec-start feat-backlog'" }),
+        r('beta', '/b', 'feat-backlog-2', 'blocked', 'backlog', { sentence: 'Waits on feat-x.' }),
+      ],
+    },
+    cannotTell: [],
+  },
+}
+
+const EMPTY = () => ({ ok: true, data: { groups: { needsYou: [], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } })
+
+// --- every project, from the board's own list ---------------------------------------
+
+test('the board lists every project it read, rows or none, and names the ones it could not', () => {
+  const board = assembleBoard({
+    projects: [
+      { name: 'busy', repo: '/busy', rows: [{ spec: 'feat-x', found: true, bucket: 'in-progress', next: { verb: 'building', state: 'building', command: null } }], done: [] },
+      { name: 'quiet', repo: '/quiet', rows: [], done: [] },
+      { name: 'gone', repo: '/gone', rows: null, reason: 'its checkout could not be read', done: [] },
+      { name: 'home', repo: '/home', here: true, rows: [], done: [] },
+    ],
+  })
+  assert.deepStrictEqual(board.projects, [{ name: '(here)', repo: '/home' }, { name: 'busy', repo: '/busy' }, { name: 'quiet', repo: '/quiet' }], 'in board order, the empty one too')
+  assert.deepStrictEqual(board.cannotTell, [{ project: 'gone', reason: 'its checkout could not be read' }], 'never listed as an empty project')
+  assert.deepStrictEqual(boardJson(board).projects, board.projects, 'and the JSON carries it')
+})
+
+test('an unreachable project is named in its own words, with no section of guesses', () => {
+  const board = JSON.parse(JSON.stringify(BOARD))
+  board.data.projects = [{ name: 'alpha', repo: '/a' }, { name: 'beta', repo: '/b' }]
+  board.data.cannotTell = [{ project: 'gamma', reason: 'its checkout could not be read' }]
+  const html = renderHubPage(buildModel({ board, now: NOW }), { now: NOW })
+  assert.match(html, /<h2>gamma could not be read<\/h2><p class="mu">Its checkout could not be read\. There is no telling what is in flight there\.<\/p>/)
+  assert.doesNotMatch(html, /id="p-gamma"/)
+  assert.match(html, /gamma did not answer\./)
+})
+
+test('stays silent: an older engine that sends no project list still draws the projects its rows name', () => {
+  const m = buildModel({ board: BOARD, now: NOW })
+  assert.deepStrictEqual(m.projects.map((p) => [p.name, p.repo, p.rows.length]), [['alpha', '/a', 4], ['beta', '/b', 4]])
+})
+
+const PRODUCTS = {
+  ok: true,
+  data: {
+    groups: {
+      needsYou: [r('ereqs', '/e', 'feat-inbox', 'verdict', 'phase 1 of 2', { type: 'review', sentence: 'x', product: 'ereqs' }), r('ereqs', '/e', 'feat-bids', 'next', 'phase 2 of 3', { type: 'continue', sentence: 'y', product: 'tendering' })],
+      running: [r('ereqs', '/e', 'feat-run', 'building', 'phase 1 of 1', { sentence: 'z', product: 'tendering' })],
+      parked: [],
+      done: [],
+      backlog: [r('solo', '/s', 'feat-solo', 'start', 'backlog', { sentence: 'w' })],
+    },
+    cannotTell: [],
+  },
+}
+
+test('the home is the one place: Home and each project in the sidebar, no bar, no script but Copy\'s, the frame fitter and the live client', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
+  const { COPY_JS, FIT_JS } = require('../src/hub/page.js')
+  assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS, FIT_JS], 'Copy\'s, and the frame fitter the item always carries (bug-hub-fold-collapses)')
+  assert.deepStrictEqual(html.match(/<script[^>]*>/gi), ['<script>', '<script>', '<script data-events="./_events" data-fragment="./_fragment/">'])
+  assert.match(html, /<body class="hub c">/)
+  const sb = /<nav class="sb" aria-label="Hub" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
+  assert.match(sb, /<a class="v on" href="\.\/" aria-current="page">Home<span class="o">2<\/span><\/a>/)
+  assert.match(sb, /<a class="v" href="\.\/#p-alpha">alpha<span class="o">1<\/span><\/a>/)
+  assert.match(sb, /<a class="v" href="\.\/#p-beta">beta<span class="o">1<\/span><\/a>/)
+  assert.doesNotMatch(html, /_day|\?view=|\?project=/, 'no link to a place that is gone')
+  assert.doesNotMatch(html, /<nav class="nb"/, 'one place needs no bar')
+  assert.match(html, /<title>\(2\) Hub<\/title>/, 'the count is in the title, so a browser tab shows it')
+})
+
+test('Needs you comes first, across projects, then a section per project', () => {
+  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
+  const list = /<div class="nl"[^>]*>(.*?)<section class="rd"/s.exec(html)[1]
+  const strip = /<section class="needs" aria-label="Needs you">(.*?)<\/section>/s.exec(list)[1]
+  assert.match(strip, /Needs you<span class="mu">2<\/span>/)
+  assert.ok(strip.indexOf('feat-review') >= 0 && strip.indexOf('feat-due') > strip.indexOf('feat-review'), 'the board\'s order where no age says otherwise')
+  assert.match(strip, /<span class="ss"><b>Review<\/b>Phase 1 of 3 is built and waits for your verdict\.<\/span>/)
+  assert.match(strip, /<a class="cd chk" href="\.\/\?row=beta%2Ffeat-due">/, 'a row with no agent opens its spec')
+  assert.ok(list.indexOf('class="needs"') < list.indexOf('id="p-alpha"'))
+  const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(list)[1]
+  const groups = [...alpha.matchAll(/<\/span>([^<]+)<span class="mu">(\d+)<\/span><svg/g)].map((m) => [m[1], Number(m[2])])
+  assert.deepStrictEqual(groups, [['Backlog', 1], ['Parked', 1], ['Done today', 1]], 'its own specs by group, Needs you being the strip')
+  assert.doesNotMatch(alpha, /feat-due|feat-build|feat-held/, 'only this project\'s rows')
+  assert.match(alpha, /<details data-fold="alpha:backlog"><summary>/, 'the backlog stays closed')
+  assert.match(alpha, /<details data-fold="alpha:parked" open><summary>/)
+  assert.match(alpha, /<a href="\.\/\?row=alpha%2Ffeat-backlog"|href="\.\/\?row=alpha%2Ffeat-backlog"/, 'every spec opens its page')
+})
+
+test('a project with a need opens first, and one with nothing in flight folds below', () => {
+  const board = JSON.parse(JSON.stringify(BOARD))
+  board.data.projects = [{ name: 'quiet', repo: '/q' }, { name: 'alpha', repo: '/a' }, { name: 'beta', repo: '/b' }]
+  board.data.groups.needsYou = board.data.groups.needsYou.filter((x) => x.project === 'beta')
+  const html = renderHubPage(buildModel({ board, now: NOW }), { now: NOW })
+  const order = [...html.matchAll(/<section class="proj" id="p-(\w+)"><details data-fold="project:\w+"( open)?>/g)].map((m) => [m[1], Boolean(m[2])])
+  assert.deepStrictEqual(order, [['beta', true], ['alpha', false], ['quiet', false]])
+})
+
+test('stays silent: a project with no agents and an empty backlog is one quiet line, not an empty board', () => {
+  const board = EMPTY()
+  board.data.projects = [{ name: 'quiet', repo: '/q' }]
+  const m = buildModel({ board, now: NOW })
+  assert.deepStrictEqual(m.projects, [{ name: 'quiet', repo: '/q', rows: [] }], 'listed, though nothing names it')
+  const html = renderHubPage(m, { now: NOW })
+  const section = /<section class="proj" id="p-quiet">(.*?)<\/section>/s.exec(html)[1]
+  assert.match(section, /<p class="mu sm13">Nothing in flight\.<\/p>/)
+  assert.doesNotMatch(section, /Agents|Backlog|Running|could not|cannot tell/i)
+  assert.doesNotMatch(html, /class="needs"|<span class="o">/, 'nothing counted')
+})
+
+test('Today and Parked are filters on every project\'s specs, each link keeping its place', () => {
+  const m = buildModel({ board: BOARD, now: NOW })
+  const all = renderHubPage(m, { now: NOW })
+  assert.match(all, /<nav class="pill2" aria-label="Show"><a class="on" aria-current="true" href="\.\/#p-alpha">All<\/a><a href="\.\/\?only=today#p-alpha">Today<\/a><a href="\.\/\?only=parked#p-alpha">Parked<\/a><\/nav>/)
+  const parked = renderHubPage(m, { only: 'parked', now: NOW })
+  const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(parked)[1]
+  assert.match(alpha, /feat-parked/)
+  assert.doesNotMatch(alpha, /feat-backlog|bug-fixed/)
+  assert.match(parked, /<a class="on" aria-current="true" href="\.\/\?only=parked#p-alpha">Parked<\/a>/)
+  assert.match(parked, /Needs you<span class="mu">2<\/span>/, 'a filter never hides what needs you')
+  const today = renderHubPage(m, { only: 'today', now: NOW })
+  assert.match(/<section class="proj" id="p-alpha">(.*?)<\/section>/s.exec(today)[1], /bug-fixed/)
+  assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(today)[1], /feat-build/)
+  assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(parked)[1], /feat-held/)
+  const odd = renderHubPage(m, { only: 'nonsense', now: NOW })
+  assert.match(odd, /<a class="on" aria-current="true" href="\.\/#p-alpha">All<\/a>/, 'an unknown filter is All')
+})
+
+test('a product is a badge on its spec, inside its project', () => {
+  const m = buildModel({ board: PRODUCTS, now: NOW })
+  const html = renderHubPage(m, { now: NOW })
+  assert.match(html, /<span class="nn">feat-bids<\/span><span class="pb">ereqs Tendering<\/span>/, 'in Needs you, the project and product')
+  assert.match(html, /<span class="nn">feat-inbox<\/span><span class="pb">ereqs<\/span>/, 'the product named after its project adds nothing to the badge')
+  const ereqs = /<section class="proj" id="p-ereqs">(.*?)<\/section>/s.exec(html)[1]
+  assert.match(ereqs, /<span class="nn">feat-run<\/span><span class="pb">Tendering<\/span>/, 'in its project, the product alone')
+  assert.doesNotMatch(/<section class="proj" id="p-solo">(.*?)<\/section>/s.exec(html)[1], /class="pb"/, 'a project with no products badges nothing')
+})
+

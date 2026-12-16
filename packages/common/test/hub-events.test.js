@@ -291,7 +291,7 @@ test('the hub serves one section of a page as a fragment', async () => {
   } finally {
     await hub.close()
   }
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/_fragment/k?project=demo`, { token: TOKEN }), { kind: 'fragment', key: 'k', view: 'project', project: 'demo' })
+  assert.deepStrictEqual(routeFor(`/${TOKEN}/_fragment/k?only=parked`, { token: TOKEN }), { kind: 'fragment', key: 'k', view: 'home', only: 'parked' }, 'drawn with the query its page has')
   assert.strictEqual(fragmentOf('<div data-live="x"><div>', 'x'), null, 'an unbalanced section is no fragment')
 })
 
