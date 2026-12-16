@@ -14,7 +14,7 @@ const os = require('node:os')
 const path = require('node:path')
 const http = require('node:http')
 
-const { runCli, readBoard, readDay, reviewServerFor, buildModel, cached } = require('../src/hub/data.js')
+const { runCli, readBoard, reviewServerFor, buildModel, cached } = require('../src/hub/data.js')
 const { renderHubPage } = require('../src/hub/page.js')
 const { createHubServer, startHubServer, hubRenderer, hostOf } = require('../src/hub/server.js')
 
@@ -255,16 +255,15 @@ test('the phase bar is drawn from the board\'s own words, and never guessed', ()
 
 // --- reading the engine ------------------------------------------------------------
 
-test('the board and the day are the CLI\'s own answers, for every project', async () => {
+test('the board is the CLI\'s own answer, for every project', async () => {
   const asked = []
   const run = async (args, opts) => {
     asked.push([args.join(' '), opts.timeoutMs])
     return { ok: true, data: {} }
   }
   await readBoard(run)
-  await readDay(run)
-  assert.deepStrictEqual(asked.map((a) => a[0]), ['status --board --all-projects --json', 'todo --all-projects --json'])
-  assert.ok(asked[1][1] > asked[0][1], 'the day is allowed longer than the board')
+  assert.deepStrictEqual(asked, [['status --board --all-projects --json', 60_000]])
+  assert.strictEqual(require('../src/hub/data.js').readDay, undefined, 'the day digest is a terminal command, not a hub read')
 })
 
 test('an engine that fails, stalls or prints something else is a named cannot-tell', async () => {

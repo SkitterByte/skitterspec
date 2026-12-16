@@ -24,12 +24,12 @@ const { readPid, isAlive } = require('../env/supervise.js')
 
 const BIN = path.join(__dirname, '..', '..', 'bin', 'skitterspec.js')
 
-// Neither read is quick. Measured on the machine this was written on, with
-// four projects and one of them on a mounted VM disk: the board took 26s and
-// the day 249s. So both get generous timeouts, and the server keeps the last
-// answer of each (`cached`) instead of making a reader wait for a new one.
+// The board read is not quick. Measured on the machine this was written on,
+// with four projects and one of them on a mounted VM disk, it took 26s. So it
+// gets a generous timeout, and the server keeps the last answer (`cached`)
+// instead of making a reader wait for a new one. The day digest's read went
+// with the Today place (feat-hub-agents-home): `todo` is a terminal command.
 const BOARD_TIMEOUT_MS = 60_000
-const DAY_TIMEOUT_MS = 600_000
 
 /**
  * Run the engine and parse its JSON. Resolves, never rejects:
@@ -53,7 +53,6 @@ function runCli(args, { cwd, timeoutMs = BOARD_TIMEOUT_MS, execFileImpl = execFi
 }
 
 const readBoard = (run) => run(['status', '--board', '--all-projects', '--json'], { timeoutMs: BOARD_TIMEOUT_MS })
-const readDay = (run) => run(['todo', '--all-projects', '--json'], { timeoutMs: DAY_TIMEOUT_MS })
 
 /**
  * The running review server of one project, or null.
@@ -327,4 +326,4 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
   }
 }
 
-module.exports = { turnOf, runCli, readBoard, readDay, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS, DAY_TIMEOUT_MS }
+module.exports = { turnOf, runCli, readBoard, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS }
