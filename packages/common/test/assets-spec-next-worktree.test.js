@@ -68,7 +68,7 @@ test('the validation says to read the output, not the exit status', () => {
 
 test('the remote-build discipline is spelled out, not implied', () => {
   assert.match(NEXT, /absolute path under it/i)
-  assert.match(NEXT, /cd "<worktreePath>" &&/)
+  assert.match(NEXT, /cd "<buildTree>" &&/)
   assert.match(NEXT, /typecheck and tests/i)
 })
 
@@ -110,7 +110,7 @@ test('a cannot-tell verdict is carried on from, not treated as a failure', () =>
 // a second tree with no discipline and no check, because the flag cannot see it.
 test('the step is inert when standing in the worktree', () => {
   const step = NEXT.slice(NEXT.indexOf('## 4b.'), NEXT.indexOf('## 5.'))
-  assert.match(step, /Only when the resolved worktree is not this session's cwd/)
+  assert.match(step, /Only when the build tree is not this session's cwd/)
   assert.match(step, /no second tree to have written into/i)
   assert.doesNotMatch(step, /Only when this run was given/)
 })
@@ -140,7 +140,7 @@ const SECTION_3 = NEXT.slice(NEXT.indexOf('## 3. Implement the phase'), NEXT.ind
 const SECTION_4B = NEXT.slice(NEXT.indexOf('## 4b.'), NEXT.indexOf('## 5.'))
 
 test('the discipline is conditioned on the two trees, not on the invocation', () => {
-  assert.match(SECTION_3, /compare the worktree against where you are standing/i)
+  assert.match(SECTION_3, /compare the build tree against where you are standing/i)
   assert.match(SECTION_3, /however the spec was resolved/i)
   assert.match(SECTION_3, /rung 4/)
   // The old gating, in both halves. Either one left behind re-opens the gap.
@@ -151,7 +151,9 @@ test('the discipline is conditioned on the two trees, not on the invocation', ()
 test('the comparison is told how to make itself', () => {
   // "Compare the worktree with cwd" is not actionable on its own: two spellings
   // of one tree must not read as two, or the guard fires on the healthy case.
-  assert.match(SECTION_3, /`worktree:` line/)
+  // The build tree is named by `build:` (feat-live-edits-follow): the
+  // worktree, or the primary checkout while the spec is live.
+  assert.match(SECTION_3, /`build:` line/)
   assert.match(SECTION_3, /resolving both paths first/i)
   assert.match(SECTION_3, /symlinked or\s*\n?trailing-slash/i)
 })

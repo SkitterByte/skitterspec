@@ -2,9 +2,9 @@
 github_issue_id: "#623"
 ---
 
-# Phase 3 — Skills build where the live copy is ⬜
+# Phase 3 — Skills build where the live copy is 🔄
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
 
 **Goal:** while a spec is live, `/spec-next`, `/spec-diff` fixes and
 `/spec-resume` write into the primary checkout, so each change hot-reloads.
@@ -12,25 +12,27 @@ Proven by asset tests and a manual round trip.
 
 ## Tasks
 
-- [ ] `spec-next` SKILL.md: take the build target from `build:` / `buildTree`
+- [x] `spec-next` SKILL.md: take the build target from `build:` / `buildTree`
       instead of `worktree:`. Skip `--record-primary` / 4b when `live` is true,
       and name that in `Notes`.
-- [ ] `spec-diff` SKILL.md: fixes take the same target. The `live-on` action
+- [x] `spec-diff` SKILL.md: fixes take the same target. The `live-on` action
       `cd`s into the primary checkout after `live take` succeeds, and confirms
       the move with `spec-env resolve`.
-- [ ] `spec-resume` SKILL.md: enter the `build:` tree, not the worktree, when
+- [x] `spec-resume` SKILL.md: enter the `build:` tree, not the worktree, when
       the spec is live.
-- [ ] Before writing a file matching `live.migrations` while live, run
+- [x] Before writing a file matching `live.migrations` while live, run
       `spec-env live snapshot <spec>` under `refusedReach: "snapshot"`, and
       name the migration in the report's `Notes` row (spec-next and spec-diff).
-- [ ] `isolation.md` and the `/spec-live` docs: say that edits made while live
+- [x] `isolation.md` and the `/spec-live` docs: say that edits made while live
       land on the live copy. Update `docs/reference.html` (`resolve`,
       `live`, `live snapshot`) and run
       `node scripts/docs-freshness.js verify reference`.
-- [ ] Mirror the asset edits into `.claude/skills` with `pnpm build`.
-- [ ] Asset tests: the built skills name `build:`/`buildTree` as the build
+- [x] ~~Mirror the asset edits into `.claude/skills` with `pnpm build`.~~
+      Not this spec's step: this repo's `.claude/skills` is the installed
+      team copy, refreshed by `skitterspec-github update` (see Changelog).
+- [x] Asset tests: the built skills name `build:`/`buildTree` as the build
       target, and `live-on` carries the `cd`.
-- [ ] Run `pnpm build` and `pnpm test`, green.
+- [x] Run `pnpm build` and `pnpm test`, green.
 
 ## Manual steps
 

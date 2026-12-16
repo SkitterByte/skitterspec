@@ -195,13 +195,23 @@ back, and these steps replace §3–§5 below.
    only worth anything if it is true — so say plainly which files you did not
    open. Make the changes, then run the project's typecheck and test commands.
 
-   **First, compare the worktree against where you are standing.** This is the
-   one step here that writes, and §1's first rule resolves by **name** — so
+   **First, compare the build tree against where you are standing.** This is
+   the one step here that writes, and §1's first rule resolves by **name** — so
    editing a tree this session is not standing in is the ordinary case, not an
-   edge one. Take the `worktree:` line from
-   `skitterspec spec-env resolve <spec>` and compare it with cwd, resolving both
-   paths first so a symlinked or trailing-slash spelling of one tree does not
-   read as two. Same tree, and everything below is inert.
+   edge one. Take the `build:` line from
+   `skitterspec spec-env resolve <spec>` (`buildTree` in `--json`) and compare
+   it with cwd, resolving both paths first so a symlinked or trailing-slash
+   spelling of one tree does not read as two.
+   Same tree, and everything below is inert.
+
+   **While the spec is live, `build:` is the primary checkout**, and that is
+   where the fix goes: the running server reloads it as it is saved, so the
+   reader sees it without a commit or a second `/spec-live`. Never take
+   `worktree:` as the target; while live it names the detached worktree, which
+   nothing serves. Before the first file matching `live.migrations` is written
+   there, under `live.refusedReach: "snapshot"` only, run
+   `skitterspec spec-env live snapshot <spec>`. Name any migration written while
+   live in the report's `Notes` row.
 
    **Different trees, and the discipline applies.** Record the baseline before
    the first edit:
@@ -210,10 +220,12 @@ back, and these steps replace §3–§5 below.
    skitterspec spec-env resolve <spec> --record-primary
    ```
 
-   Then every write takes an absolute path under the worktree and every command
-   is prefixed `cd "<worktreePath>" &&` — typecheck and tests included. A single
-   relative path lands the fix in the primary checkout, on the base branch, and
-   nothing about it looks wrong at the time.
+   Then every write takes an absolute path under the build tree and every
+   command is prefixed `cd "<buildTree>" &&` — typecheck and tests included. A
+   single relative path lands the fix in the wrong tree, and nothing about it
+   looks wrong at the time. While live, `--record-primary` records nothing and
+   says why, and step 6's check says `cannot tell` for the same reason. Both
+   are expected.
 
    **This is a write discipline, not a precondition.** It changes *how* this
    step writes, never *whether* it runs — §3 below still holds in full, and a
@@ -414,7 +426,7 @@ still has a decision in front of them and has not made it.
 
 | Action | Do | Then |
 |--------|----|------|
-| `live-on` | commit first (below), then `skitterspec spec-env live take <spec>` | re-render `--branch`, wait again |
+| `live-on` | commit first (below), then `skitterspec spec-env live take <spec>`, then move into the primary checkout (below) | re-render `--branch`, wait again |
 | `allow-network` | `skitterspec spec-env review allow network` | re-render, wait again |
 
 **There is no `allow-remote` either.** It permitted publishing the page as a
@@ -451,6 +463,17 @@ commit lands, so a second one is refused exactly as before, and the gate stays
 **armed** throughout: the phase still owes a verdict and `/spec-next` still
 refuses to build the next one. Nothing is typed to get it — if a commit here is
 still refused, that is the ordinary gate and the exits are the ordinary three.
+
+**Then the session moves to where the work now is.** Once `live take` reports
+the spec live, `cd` into the primary checkout (the `build:` line of
+`skitterspec spec-env resolve <spec>`). Then confirm it: a bare
+`skitterspec spec-env resolve` must name this spec and print `(live — edits
+hot-reload)` on its `build:` line. From here on every fix this session makes,
+and every phase `/spec-next` builds, lands on the live copy. Staying in the
+worktree would leave the session writing into a detached tree that nothing
+serves. That is the loop of commit, `/spec-live off` and `/spec-live` again
+that this move ends. If the confirm names something else, say so in `Notes`
+and carry on: the next writer compares `build:` with its cwd anyway.
 
 **It re-renders `--branch` afterwards**, because the working view is now empty:
 the commit just happened, and the branch range is what still answers "what am I

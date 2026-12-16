@@ -291,10 +291,28 @@ once it is over. Without a provider this is a no-op and nothing below changes.
 
 <!-- seam:spec-next-start -->
 
-**Before building, compare the worktree against where you are standing.** Take
-the `worktree:` line from `skitterspec spec-env resolve <spec>` and compare it
-with this session's cwd, resolving both paths first so a symlinked or
-trailing-slash spelling of one tree does not read as two.
+**Before building, compare the build tree against where you are standing.**
+Take the `build:` line from `skitterspec spec-env resolve <spec>` (`buildTree`
+in `--json`) and compare it with this session's cwd, resolving both paths first
+so a symlinked or trailing-slash spelling of one tree does not read as two.
+
+**`build:` is where this spec's code is written, not always the worktree.**
+It names the worktree, except while the spec is live: `live take`
+detaches the worktree and checks the branch out in the primary checkout, so
+`build:` names the primary checkout and says `(live — edits hot-reload)`. Build
+there. Every edit then reaches the running server as it is saved, and every
+commit advances the branch, so nobody has to commit, release and take the spec
+live again to see a change. An edit made in the detached worktree reaches
+neither. Never take `worktree:` as the build target; it names the worktree on
+disk, live or not.
+
+**Writing a migration while live.** Before the first file matching
+`live.migrations` is written into a live build tree, and only where
+`env.config.json` sets `live.refusedReach: "snapshot"`, run
+`skitterspec spec-env live snapshot <spec>` so `/spec-live off` can still
+restore the database. A take that already snapshotted makes it a no-op. Under
+any other reach the migration simply goes live. Either way, name it in the
+report's `Notes` row: it changes the shared database the running server uses.
 
 Same tree — the ordinary case, since `/spec-start` leaves the session standing
 in it — and the rest of this step is inert.
@@ -311,12 +329,15 @@ Record the baseline before you write anything:
 skitterspec spec-env resolve <spec> --record-primary
 ```
 
+While the spec is live it records nothing and says why, because the primary
+checkout is the build tree then. That is expected, not a failure.
+
 Then build as below, with one discipline on top.
-**The session is not standing in the worktree**, so every write takes an
+**The session is not standing in the build tree**, so every write takes an
 absolute path under it and every command
-is prefixed `cd "<worktreePath>" &&` — typecheck and tests included. A single
-relative path lands the work in the primary checkout, on the base branch, and
-nothing about it looks wrong at the time. Step 4b is what catches it.
+is prefixed `cd "<buildTree>" &&` — typecheck and tests included. A single
+relative path lands the work in the wrong tree, and nothing about it looks
+wrong at the time. Step 4b is what catches it.
 
 Then build it, following the project rules in `.claude/rules/*.md` and `CLAUDE.md`:
 
@@ -385,7 +406,10 @@ question: would each step see this run's code from the state the run leaves
 behind, uncommitted, in this worktree? Sometimes yes: a check that runs from
 the worktree itself, or a daemon started from it. Often no: a step on the
 running dev server, the shared host, or the base branch needs a commit,
-`/spec-live` or a land first. Write the answer into the `Why` row in one
+`/spec-live` or a land first. **While the spec is live it is usually yes:**
+the build tree is the primary checkout, so the running dev server already
+serves this run's uncommitted code, and steps on it need no commit and no
+second `/spec-live`. Write the answer into the `Why` row in one
 clause, for example *the hub runs from the worktree, so the steps need
 nothing first*. **When you cannot tell, treat it as needing an action**
 (`.claude/rules/negative-checks.md` rule 4). Steps that may not work are
@@ -584,7 +608,7 @@ a mirror lag a whole spec behind. Without a provider this is a no-op.
 
 ## 4b. Prove nothing leaked into the primary checkout
 
-**Only when the resolved worktree is not this session's cwd** — the same
+**Only when the build tree is not this session's cwd** — the same
 comparison step 3 made, and it holds however the spec was resolved. Standing in
 the worktree there is no second tree to have written into, so this step does not
 apply and there is nothing to check.
@@ -610,6 +634,8 @@ skitterspec spec-env resolve <spec> --assert-primary-clean
   A path that appeared is not proof of who put it there.
 - **"cannot tell"** — no baseline, or one from another spec. It exits 0 and
   claims nothing; say so in one line and carry on. An absence is not evidence.
+- **"cannot tell — primary is the build tree while <spec> is live"**: the
+  build was meant to write there. Say nothing about it.
 
 ## 5. Render the page, arm the gate, then wait for the verdict
 

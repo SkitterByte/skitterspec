@@ -48,8 +48,14 @@ overlay instead reuses the dev server you already have running. `/spec-live <spe
 landing), frees it from its worktree, and checks it out
 **in the primary checkout**, so the running server hot-reloads it. The checked-out branch is the
 lock, so only one spec is live at a time. `/spec-live off` hands the checkout
-back. Fixes made while live commit straight onto the branch, and
-`/spec-complete` knows about live specs and lands them.
+back. `/spec-complete` knows about live specs and lands them.
+
+**While a spec is live, its work is written in the primary checkout.**
+`spec-env resolve <spec>` says so on its `build:` line (`buildTree` in
+`--json`), and every skill that writes code takes its target from there, never
+from `worktree:`. Fixes and new phases then reach the running server as they
+are saved, and commits advance the branch, so a change is never a reason to
+release and take the spec live again.
 
 - It is for **testing** a code-only spec, not for starting work, and no
   lifecycle skill invokes it.
@@ -57,9 +63,14 @@ back. Fixes made while live commit straight onto the branch, and
   shared database. `live.refusedReach` names how this project reaches one. Under
   `live.refusedReach: "snapshot"`, the migrations refusal instead offers to
   snapshot the database before the take, and every hand-back restores it.
+- A migration **written while live** is not refused: it goes live like any
+  other edit. `live status` and the page's `live:` line name it
+  (`migrations changed since take`). Under `refusedReach: "snapshot"` a skill
+  runs `spec-env live snapshot <spec>` before writing the first one, so the
+  hand-back still restores the database.
 - `live.afterSwitch` entries (`{ run, when }`) run in the primary checkout after
   taking and after releasing. The engine runs them itself.
-- The engine is `skitterspec spec-env live <take|release|abort|status>`.
+- The engine is `skitterspec spec-env live <take|release|abort|status|snapshot>`.
 
 ## Authoring a spec off the base branch
 

@@ -123,8 +123,15 @@ in **1b**: run both from the primary checkout, then the commands `up` prints,
 then its `then` line with the `cd` in front. A copy read from anywhere else
 still refuses, because there the work may really be out of reach.
 
-**When `commands` is empty, the worktree is there.** `cd` into `worktree.path`
-unless the session is already standing in it.
+**When `commands` is empty, the worktree is there.** `cd` into the `build:`
+line of `skitterspec spec-env resolve <spec>` unless the session is already
+standing in it. That is `worktree.path`, except while the spec is live: then
+`build:` names the primary checkout, which holds the branch and serves it, and
+`(live — edits hot-reload)` says so. Work there, so every change reaches the
+running server without a commit or a second `/spec-live`. Before writing the
+first file matching `live.migrations` there, under
+`live.refusedReach: "snapshot"` only, run
+`skitterspec spec-env live snapshot <spec>`.
 
 **Then confirm the move landed.** `skitterspec spec-env resolve` with no
 argument must name this spec, the same positive signal `/spec-start` asks for.

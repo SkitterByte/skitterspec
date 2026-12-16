@@ -336,8 +336,10 @@ test('a page published before the retirement is still named at teardown', () => 
 const ACT = SKILL.slice(SKILL.indexOf('4. **On the go-ahead'), SKILL.indexOf('## 2a. An approved pass'))
 
 test('the writing step compares the worktree against where you stand', () => {
-  assert.match(ACT, /compare the worktree against where you are standing/i)
-  assert.match(ACT, /`worktree:` line/)
+  assert.match(ACT, /compare the build tree against where you are standing/i)
+  // `build:`, not `worktree:` — while live the build tree is the primary
+  // checkout (feat-live-edits-follow).
+  assert.match(ACT, /`build:` line/)
   assert.match(ACT, /resolving both\s*\n?\s*paths first/i)
   // Named as ordinary, not exceptional: a reader who thinks this is an edge
   // case skips the comparison on the path it is actually for.

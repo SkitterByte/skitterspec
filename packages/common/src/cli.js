@@ -10460,6 +10460,9 @@ async function specEnvLiveTake(dir, config, specArg, flags = {}) {
   out.push('')
   out.push(`  primary:   now on ${receipt.branch} (was ${base} @ ${receipt.baseMainCommit.slice(0, 7)})`)
   out.push(`  worktree:  ${spec.worktreePath} (detached — branch handed to the primary checkout)`)
+  // Where the work goes from here, so a session that typed `/spec-live`
+  // learns it without asking: edits in the detached worktree reach nothing.
+  out.push(`  build in:  ${dir} (edits hot-reload; commits advance ${receipt.branch})`)
   if (onto !== base) out.push(`  rebased:   onto ${onto} (PR landing — the remote base)`)
   if (receipt.snapshot) out.push(`  snapshot:  ${receipt.snapshot.path} (restored on release)`)
   // After the receipt, so a failed command leaves a switch that `release` and

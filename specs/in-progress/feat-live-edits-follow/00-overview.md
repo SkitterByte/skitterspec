@@ -123,7 +123,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Engine: live-aware build tree, leak check, gate | ✅ | [01-engine-build-tree.md](01-engine-build-tree.md) |
 | 2 | Migrations while live: report and snapshot | ✅ | [02-migrations-while-live.md](02-migrations-while-live.md) |
-| 3 | Skills build where the live copy is | ⬜ | [03-skills-follow-live.md](03-skills-follow-live.md) |
+| 3 | Skills build where the live copy is | 🔄 | [03-skills-follow-live.md](03-skills-follow-live.md) |
 
 ## Open questions
 
@@ -141,3 +141,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   edits to a migration the branch already had, which a list of names misses.
 - 2026-12-16 — `specpage-live.test.js`'s sidecar-watch test fails in the full
   suite on `main` too, so it predates this spec. It is not touched here.
+- 2026-12-16 — Phase 3: `.claude/skills` here is the installed team copy
+  (5.6.0), refreshed by `skitterspec-github update` and not by `pnpm build`.
+  So the asset sources are edited and the mirror task is dropped. `live take`
+  also prints a `build in:` line, so a session that typed `/spec-live` sees
+  where to build. Three older asset tests pinned the `worktree:` wording;
+  they now assert `build:`.
