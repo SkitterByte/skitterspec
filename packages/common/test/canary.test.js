@@ -157,6 +157,17 @@ test('command: an unknown argument is refused with the usage', async () => {
  * One real run: a temp HOME and temp dir of its own, so anything written
  * outside the scratch project shows up as a file where none belongs.
  */
+test('isDead: a stall the host held is dead; one it is resuming is not', () => {
+  const at = '2026-01-01T00:00:10.000Z'
+  assert.strictEqual(canary.isDead({ state: 'stalled', stall: { at, resumed: true }, endedAt: at }), true)
+  // The first stall, between the stamp and the resume: an older endedAt only.
+  assert.strictEqual(canary.isDead({ state: 'stalled', stall: { at, resumed: true }, endedAt: '2026-01-01T00:00:01.000Z' }), false)
+  assert.strictEqual(canary.isDead({ state: 'stalled', stall: { at, resumed: true } }), false)
+  assert.strictEqual(canary.isDead({ state: 'working' }), false)
+  assert.strictEqual(canary.isDead({ state: 'interrupted' }), true)
+  assert.strictEqual(canary.isDead(null), false)
+})
+
 async function realRun({ stub = '', limits = {} } = {}) {
   const root = tmp()
   const home = path.join(root, 'home')
@@ -197,7 +208,9 @@ test('run: a phase that never comes fails, keeps the transcript, and still tears
   const r = await realRun({ stub: 'stop-after-1' })
   assert.strictEqual(r.code, 1)
   assert.strictEqual(r.result.failure.expected, 'phase 2 committed')
-  assert.match(r.result.failure.seen, /session ended, 1 phase committed/)
+  // The host resumes the first stall and holds the second (feat-run-stall-watchdog).
+  assert.match(r.result.failure.seen, /session stalled.*, 1 phase committed/)
+  assert.match(r.result.failure.why, /cannot reach it now/)
   assert.ok(fs.existsSync(r.result.failure.transcript), 'the transcript is kept')
   assert.ok(r.result.failure.transcript.startsWith(path.join(r.hub, 'canary')))
   assert.deepStrictEqual(walk(r.scratchRoot), [], 'the scratch project was torn down')

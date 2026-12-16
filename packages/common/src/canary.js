@@ -57,6 +57,23 @@ const STEPS = Object.freeze([
 // A session in one of these will not reach any later state by itself.
 const DEAD = new Set(['failed', 'stopped', 'interrupted'])
 
+/**
+ * Whether a session is held for a person and will not move on its own.
+ * `stalled` is two things: the first stall in a run is resumed by the host
+ * at once, and the second is held (feat-run-stall-watchdog decision 2). The
+ * held one is the one the host stamps `endedAt` on at the stall's own time.
+ * WHAT WOULD FOOL THIS: a host that stopped stamping `endedAt` on a held
+ * stall. Then this reads as not dead, and the canary fails at the step's
+ * limit instead of at once: slower, never a wrong pass.
+ */
+function isDead(session) {
+  if (!session) return false
+  if (DEAD.has(session.state)) return true
+  if (session.state !== 'stalled') return false
+  const st = session.stall
+  return Boolean(st && st.at && session.endedAt && session.endedAt >= st.at)
+}
+
 /** Which steps an observation proves, by index. Pure. */
 function reachedBy(obs) {
   const s = obs.session
@@ -78,7 +95,7 @@ function reachedBy(obs) {
 /** What an observation shows, in words, for a failure line. Pure. */
 function describe(obs) {
   const s = obs.session
-  const parts = [s ? `session ${s.state}${s.wait ? ` on ${s.wait.kind}` : ''}${s.error ? ` (${s.error})` : ''}` : 'no session']
+  const parts = [s ? `session ${s.state}${s.wait ? ` on ${s.wait.kind}` : ''}${s.error ? ` (${s.error})` : ''}${s.state === 'stalled' && s.stall && s.stall.reason ? ` (${s.stall.reason})` : ''}` : 'no session']
   const n = (obs.phases || []).length
   parts.push(`${n} phase${n === 1 ? '' : 's'} committed`)
   if (obs.pressed) parts.push(`verdict ${obs.passState || 'sent'}`)
@@ -109,7 +126,7 @@ async function follow({ observe, onReach = async () => {}, steps = STEPS, limits
     }
     if (at >= steps.length) break
     const limit = limits[steps[at].id] || steps[at].limitMs
-    const dead = obs.session && DEAD.has(obs.session.state)
+    const dead = isDead(obs.session)
     const ended = obs.session && obs.session.state === 'ended' && !reached.has(at)
     if (dead || ended || now() - from > limit) {
       return { ok: false, states, failure: { expected: steps[at].id, seen: describe(obs), why: dead || ended ? 'the session cannot reach it now' : `not within ${Math.round(limit / 1000)}s` } }
@@ -481,4 +498,4 @@ async function canaryCommand(args, { out = process.stdout, engine, hubDir, env =
   return result.ok ? 0 : 1
 }
 
-module.exports = { canaryCommand, runCanary, follow, reachedBy, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }
+module.exports = { canaryCommand, runCanary, follow, reachedBy, isDead, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }
