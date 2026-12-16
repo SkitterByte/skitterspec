@@ -1,18 +1,18 @@
 {
-  "issue": "1533be0d29597accfa0937e431022ecaef138cc8",
+  "issue": "cb31c7dcbdb1fd47f8a426e7480336caf33eb9c6",
   "issueFields": {
-    "description": "d76b5771a120f494dc0548e060ad6ce8b728f8fe",
+    "description": "8e22e15562aecf9d139d670b290c43ab2c27ee39",
     "state": "d49a92cbdeee6dc3536e539fa47da98528634fa1",
-    "descriptionStream": "3bb1473411eaaa9cdb86b880ef55ed5e3a04d17b"
+    "descriptionStream": "bc2172370aa3a48efb8f11a8135600a7cce73ee0"
   },
   "subIssues": {
     "#621": "9a9ff8a6a25c11afe8188a6ae6236dc286d6efdd",
     "#622": "da225bc959cd4112f94134adea52464c8674d3eb",
-    "#623": "2db1281e542a83eb9204025285af6b2fa80f46dd"
+    "#623": "652799dab648876f1407c077dbed7769379a6fb8"
   },
   "subIssueStreams": {
     "#621": "2eb6308a7e99c668275d1c52ad9a450c2a528380",
     "#622": "80fdc45dd5dca93e7faa9127a6bfa2cea0df4c7a",
-    "#623": "6f06fdc9d05f626fbba57caddb5840d3d5e94a24"
+    "#623": "1c2190f90ebb828048bbb9c253d726d0d3e1d0fa"
   }
 }

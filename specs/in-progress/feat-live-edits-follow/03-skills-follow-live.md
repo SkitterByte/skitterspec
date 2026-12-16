@@ -2,9 +2,9 @@
 github_issue_id: "#623"
 ---
 
-# Phase 3 — Skills build where the live copy is 🔄
+# Phase 3 — Skills build where the live copy is ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** while a spec is live, `/spec-next`, `/spec-diff` fixes and
 `/spec-resume` write into the primary checkout, so each change hot-reloads.
@@ -32,11 +32,25 @@ Proven by asset tests and a manual round trip.
       team copy, refreshed by `skitterspec-github update` (see Changelog).
 - [x] Asset tests: the built skills name `build:`/`buildTree` as the build
       target, and `live-on` carries the `cd`.
+- [x] Add an end-to-end round-trip test (`live-round-trip.test.js`).
 - [x] Run `pnpm build` and `pnpm test`, green.
 
-## Manual steps
+## Self-checks
 
-- [ ] Put a spec live, ask for a change from its review page, and watch it reload
-  - Where: a project with a dev server and a spec in flight
-  - Why a person: only a person can see the running app reload in a browser
-  - Result: the change shows without a commit or a second `/spec-live`
+- [x] The live round trip holds end to end: an edit at `build:` is served
+      uncommitted, a commit there moves the branch, and a write into the
+      detached worktree is never served
+
+  ```sh
+  node --test packages/common/test/live-round-trip.test.js
+  ```
+
+  - Expect: prints fail 0
+
+## Notes
+
+The in-project check (a real dev server, a fix requested from the review page,
+the browser reloading) is deferred to after the release, by the operator's call
+on 2026-12-16. The self-check above proves the engine half of the loop. What it
+cannot prove is a session following the skill prose, which needs the released
+skills installed in a project.

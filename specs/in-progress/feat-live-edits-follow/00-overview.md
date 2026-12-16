@@ -35,27 +35,26 @@ where that is.
 ## Acceptance criteria
 
 - While a spec is live, `spec-env resolve <spec>` names the primary checkout
-  as the tree to build in, and says that it is live (proven by a
-  `cli-spec-env-resolve-live` test: text `build:` line and json
+  as the tree to build in, and says that it is live (proven by
+  `env-live-build-tree.test.js`: text `build:` line and json
   `buildTree`/`live: true`).
 - When the spec is not live, `build:` equals `worktree:` and nothing else
   changes (proven by the same test's not-live case).
 - `--record-primary` / `--assert-primary-clean` don't report live edits as a
   leak. They say `primary is the build tree while live` and exit 0 (proven by
-  a stays-silent test in `env-building` or the resolve test).
+  a stays-silent test in `env-live-build-tree.test.js`).
 - The review gate still refuses `git commit` on the spec's branch in the
-  primary checkout while a phase owes a verdict (proven by a `review-gate`
-  hook test committing from the primary checkout on a live branch).
+  primary checkout while a phase owes a verdict (proven by
+  `env-live-build-tree.test.js`, running the hook from the primary checkout).
 - A migration added while live is written to the live copy, and `live status`
   and the review page's `live:` line say `migrations changed since take` (proven by
-  a `cli-spec-env-live` test that adds a migration-glob file after take).
+  `cli-spec-env-live-edits.test.js`, which adds a migration file after take).
 - Under `live.refusedReach: "snapshot"`, with no snapshot taken at take,
   `spec-env live snapshot <spec>` stores one on the receipt that release later
-  restores (proven by a `cli-spec-env-live-snapshot` test).
+  restores (proven by `cli-spec-env-live-edits.test.js`).
 - The skills build in the `build:` tree. After a `live-on` press the session
-  `cd`s to the primary checkout (proven by an asset test that the built
-  skills name `build:`/`buildTree` and no longer take `worktree:` as the build
-  target).
+  `cd`s to the primary checkout (proven by `assets-live-build-tree.test.js`, and end to end by
+  `live-round-trip.test.js`).
 
 ## Decisions
 
@@ -123,7 +122,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Engine: live-aware build tree, leak check, gate | ✅ | [01-engine-build-tree.md](01-engine-build-tree.md) |
 | 2 | Migrations while live: report and snapshot | ✅ | [02-migrations-while-live.md](02-migrations-while-live.md) |
-| 3 | Skills build where the live copy is | 🔄 | [03-skills-follow-live.md](03-skills-follow-live.md) |
+| 3 | Skills build where the live copy is | ✅ | [03-skills-follow-live.md](03-skills-follow-live.md) |
 
 ## Open questions
 
@@ -147,3 +146,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   also prints a `build in:` line, so a session that typed `/spec-live` sees
   where to build. Three older asset tests pinned the `worktree:` wording;
   they now assert `build:`.
+- 2026-12-16 — Phase 3's manual browser check moved to after the release,
+  at the operator's call. It is replaced by a self-check, `live-round-trip.test.js`,
+  which drives take, a write at `build:`, a live server and release end to end.
+- 2026-12-16 — Follow-up surfaced: after release, put a spec live in a project
+  with a dev server and confirm a page-requested fix reloads with no re-take.
