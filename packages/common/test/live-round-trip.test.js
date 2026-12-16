@@ -35,6 +35,10 @@ function scaffold() {
   git(dir, 'init', '-q')
   git(dir, 'config', 'user.email', 'test@example.com')
   git(dir, 'config', 'user.name', 'Test')
+  // The take checks feat/alpha out in this repo, and a Windows runner's global
+  // core.autocrlf=true would write `phase one\r\n` there. Line endings are not
+  // what this test is about, so pin them off.
+  git(dir, 'config', 'core.autocrlf', 'false')
   fs.mkdirSync(path.join(dir, 'specs', '.core'), { recursive: true })
   fs.writeFileSync(
     path.join(dir, 'specs', '.core', 'env.config.json'),
