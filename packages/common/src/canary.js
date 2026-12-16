@@ -525,7 +525,7 @@ function reportLines(result) {
  * `engine` is the CLI entry to install into the scratch project; `hubDir`
  * is where the result is kept. `limits` and `pollMs` are for tests.
  */
-async function runCanary({ engine, hubDir, claude = null, drill = null, keep = false, env = process.env, tmpRoot = os.tmpdir(), version = null, limits = {}, pollMs = 500, now = () => Date.now() }) {
+async function runCanary({ engine, hubDir, claude = null, drill = null, scheduled = false, keep = false, env = process.env, tmpRoot = os.tmpdir(), version = null, limits = {}, pollMs = 500, now = () => Date.now() }) {
   const startedAt = new Date(now()).toISOString()
   const t0 = now()
   const scratch = scratchPaths(tmpRoot)
@@ -627,6 +627,9 @@ async function runCanary({ engine, hubDir, claude = null, drill = null, keep = f
     engineVersion: version,
     stub: Boolean(claude),
     drill: drill || null,
+    // Started by the hub on `hub.canary.every`, not by a person (phase 3): a
+    // failure of one is a need on the hub.
+    scheduled: Boolean(scheduled),
     startedAt,
     endedAt: new Date(now()).toISOString(),
     durationMs: now() - t0,
@@ -646,10 +649,11 @@ async function runCanary({ engine, hubDir, claude = null, drill = null, keep = f
 async function canaryCommand(args, { out = process.stdout, engine, hubDir, env = process.env, version = null, tmpRoot = os.tmpdir(), limits = {}, pollMs = 500 } = {}) {
   const say = (s) => out.write(s)
   const [sub, ...rest] = args
-  const flags = { json: false, keep: false, claude: null, drill: null }
+  const flags = { json: false, keep: false, claude: null, drill: null, scheduled: false }
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--json') flags.json = true
     else if (rest[i] === '--keep') flags.keep = true
+    else if (rest[i] === '--scheduled' && sub === 'run') flags.scheduled = true
     else if (rest[i] === '--claude' && sub === 'run') flags.claude = rest[(i += 1)] || null
     else if (rest[i] === '--drill' && sub === 'run') {
       flags.drill = rest[(i += 1)] || null
@@ -686,7 +690,7 @@ async function canaryCommand(args, { out = process.stdout, engine, hubDir, env =
     return 1
   }
   if (!flags.json) say(`skitterspec canary: building a scratch project and running ${TOY} on auto${flags.claude ? ` with ${flags.claude}` : ' with a real claude session'}${flags.drill ? `, with the ${flags.drill} drill` : ''}\n`)
-  const result = await runCanary({ engine, hubDir, claude: flags.claude, drill: flags.drill, keep: flags.keep, env, tmpRoot, version, limits, pollMs })
+  const result = await runCanary({ engine, hubDir, claude: flags.claude, drill: flags.drill, scheduled: flags.scheduled, keep: flags.keep, env, tmpRoot, version, limits, pollMs })
   if (flags.json) say(JSON.stringify(result, null, 2) + '\n')
   else for (const l of reportLines(result)) say(l + '\n')
   return result.ok ? 0 : 1

@@ -754,6 +754,33 @@ function docsStaleAdvisory(root = ROOT) {
   }
 }
 
+/**
+ * The canary line (feat-run-canary decision 5): when the loop was last
+ * proven on this machine, and on which version. `version` is the skitterspec
+ * version at HEAD, the code this release ships; a pass on any other version
+ * says "not run on <version>".
+ *
+ * ADVISORY, AS docsStaleAdvisory IS: it never changes the exit code, and a
+ * result it cannot read says the canary has not run, never that it failed.
+ */
+function canaryAdvisory({ hubDir = null, version = null } = {}) {
+  try {
+    const { canaryView, canaryLine } = require('../packages/common/src/hub/canary.js')
+    const { hubStateDir } = require('../packages/common/src/hub/server.js')
+    return [canaryLine(canaryView(hubDir || hubStateDir()), { version })]
+  } catch (err) {
+    return [`canary: cannot tell — ${String((err && err.message) || err).split('\n')[0]}`]
+  }
+}
+
+function skitterspecVersion(root = ROOT) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(root, 'packages', 'skitterspec', 'package.json'), 'utf8')).version || null
+  } catch {
+    return null
+  }
+}
+
 function main(argv) {
   const opts = parseArgs(argv)
   if (opts.help || !opts.pkg || !opts.bump) {
@@ -780,6 +807,7 @@ function main(argv) {
   console.log(formatPlan(plan))
   console.log('')
   for (const line of docsStaleAdvisory()) console.log(line)
+  for (const line of canaryAdvisory({ version: skitterspecVersion() })) console.log(line)
   console.log('')
 
   if (level === 'plan') {
@@ -819,6 +847,7 @@ module.exports = {
   verifyFailureMessage,
   parseArgs,
   docsStaleAdvisory,
+  canaryAdvisory,
 }
 
 // Run the CLI only when invoked directly (keeps the helpers importable).

@@ -836,3 +836,23 @@ test('a single package parses and plans exactly as before', () => {
 test('a comma list parses into packages', () => {
   assert.deepStrictEqual(parseArgs(['node', 'release.js', 'skitterspec, skitterspec-github', 'minor']).pkgs, ['skitterspec', 'skitterspec-github'])
 })
+
+const { canaryAdvisory } = require('./release.js')
+
+test('canaryAdvisory: the last canary, and "not run on" for another version (feat-run-canary)', () => {
+  const hub = fs.mkdtempSync(path.join(os.tmpdir(), 'release-canary-'))
+  assert.deepStrictEqual(canaryAdvisory({ hubDir: hub, version: '5.9.0' }), ['canary: not run on this machine — skitterspec canary run'])
+  const { writeResult } = require('../packages/common/src/canary.js')
+  const at = new Date().toISOString()
+  writeResult(hub, { version: 1, ok: true, engineVersion: '5.9.0', stub: false, startedAt: at, endedAt: at, states: [], failure: null })
+  assert.match(canaryAdvisory({ hubDir: hub, version: '5.9.0' })[0], /^canary: canary passed just now on 5\.9\.0$/)
+  assert.match(canaryAdvisory({ hubDir: hub, version: '5.10.0' })[0], /^canary: not run on 5\.10\.0 — the last pass was on 5\.9\.0/)
+})
+
+test('canaryAdvisory cannot block a release: an unreadable store reads as not run', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'release-canary-')), 'not-a-dir')
+  fs.writeFileSync(file, 'x')
+  const lines = canaryAdvisory({ hubDir: file, version: '5.9.0' })
+  assert.strictEqual(lines.length, 1)
+  assert.match(lines[0], /^canary: (not run|cannot tell)/)
+})

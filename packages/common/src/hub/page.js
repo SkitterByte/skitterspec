@@ -229,6 +229,21 @@ function limitsHtml(limits, now = new Date()) {
   return `<div class="usage" role="group" aria-label="Plan limits" style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:2px 0 12px">${win('5h', limits.fiveHour)}${win('7d', limits.sevenDay)}</div>`
 }
 
+/**
+ * The last canary (feat-run-canary phase 3): one line under the limits, its
+ * result, age and the engine it ran on. A failure names the state it waited
+ * for and links nothing: the transcript is on this machine, named by
+ * `skitterspec canary status`. A scheduled failure is a need, so it is
+ * drawn as one and counted.
+ */
+function canaryHtml(view) {
+  if (!view) return ''
+  const { canaryLine } = require('./canary.js')
+  const text = canaryLine(view).replace(/^canary: /, '')
+  if (view.need) return `<p class="sm13 canary need" role="status" style="padding:0 0 12px"><strong>Canary failed.</strong> ${esc(text.replace(/^.*? FAILED /, ''))} Run <span class="mono">skitterspec canary status</span> for the transcript.</p>`
+  return `<p class="mu sm13 canary" style="padding:0 0 12px">Canary: ${esc(text)}</p>`
+}
+
 /** The command that brings a gone session back, in the directory it was in. */
 function resumeLine(a) {
   return `${a.cwd ? `cd ${shellWord(a.cwd)} && ` : ''}claude --resume ${shellWord(a.session)}`
@@ -327,7 +342,7 @@ function cannotTellHtml(list) {
 function counts(model) {
   const g = model.groups
   const waiting = (model.agents || []).filter((a) => a.state === 'waiting').length
-  return { needs: g.needsYou.length, due: g.needsYou.filter((r) => r.type === 'check').length, parked: g.parked.length, waiting }
+  return { needs: g.needsYou.length + (model.canary && model.canary.need ? 1 : 0), due: g.needsYou.filter((r) => r.type === 'check').length, parked: g.parked.length, waiting }
 }
 
 /**
@@ -924,7 +939,7 @@ function homePlace(model, { row = null, flow = false, readLine = '', now = new D
     : ''
   const none = !model.projects.length && !model.cannotTell.length ? '<p class="mu">No project has been seen on this machine yet.</p>' : ''
   const list =
-    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Hub</h1>${limitsHtml(model.limits, now)}${strip}` +
+    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Hub</h1>${limitsHtml(model.limits, now)}${canaryHtml(model.canary)}${strip}` +
     `<div class="secs">${sections}${others}</div>${cannotTellHtml(model.cannotTell)}${unreadAgents}${none}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
   // JUST STARTED FROM THE HUB (feat-hub-followups phase 5): a spec Spec it
   // created is not on the board until its next read, so its item says so,
@@ -1123,4 +1138,5 @@ module.exports = {
   FIT_JS,
   ideasHtml,
   limitsHtml,
+  canaryHtml,
   answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, homePlace, needsEntries, sectionId, sinceWords, resumeLine, segsHtml, keyOf, esc, TYPE_WORD }

@@ -887,6 +887,17 @@ through to a documented conservative default; see the field notes below.
   // against an hourly limit. An entry that is neither shape is dropped and
   // REPORTED on stderr; it cannot be caught by the unknown-key check, because
   // this default is an array. Default: [].
+  // `hub.canary.every` (feat-run-canary) has this machine's hub run
+  // `skitterspec canary run` on an interval: "24h", "90m" or "7d", an hour
+  // at least. The canary is the machine's, not the project's (it runs the
+  // hub's engine in a scratch project of its own), so the shortest interval
+  // any project on the machine sets is the one used, re-read every minute.
+  // One run at a time. A scheduled run that fails is a need on the hub.
+  // Every run spends a real claude session's tokens, so null, the default,
+  // runs nothing.
+  "hub": {
+    "canary": { "every": null }
+  },
   "review": {
     "reader": "detect",
     "servePort": "auto",

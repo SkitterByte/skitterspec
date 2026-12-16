@@ -396,7 +396,10 @@ const DEFAULT_CONFIG = Object.freeze({
   // own page shows both always. An integer 1–100; anything else keeps 80.
   // `relay` (feat-hosted-hub-relay-reach-the): send this project's hub rows to
   // the machine's self-hosted relay. Only a literal `true` opts in.
-  hub: Object.freeze({ usageWarnAt: 80, relay: false }),
+  // `canary.every` (feat-run-canary): how often this machine's hub runs
+  // `skitterspec canary run`, as "24h", "90m" or "7d", an hour at least. The
+  // shortest any project sets wins. Null, the default, runs nothing.
+  hub: Object.freeze({ usageWarnAt: 80, relay: false, canary: Object.freeze({ every: null }) }),
   // Live overlay (`spec-env live`). `migrations` is a list of globs marking
   // migration files; a branch that changes any of them is treated as stateful and
   // `live take` refuses it (code-only v1). Default: none (nothing is stateful).
@@ -1013,6 +1016,7 @@ function mergeConfig(base, parsed) {
     const n = parsed.hub.usageWarnAt
     if (Number.isInteger(n) && n >= 1 && n <= 100) base.hub.usageWarnAt = n
     if (parsed.hub.relay === true) base.hub.relay = true
+    if (isObject(parsed.hub.canary) && require('../hub/canary.js').parseEvery(parsed.hub.canary.every)) base.hub.canary = { every: parsed.hub.canary.every.trim() }
   }
 
   // HOSTED SESSIONS. Read since feat-run-canary: until then this key was

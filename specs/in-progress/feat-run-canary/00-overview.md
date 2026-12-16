@@ -84,7 +84,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | The canary run | ✅ | [01-canary-run.md](01-canary-run.md) |
 | 2 | The stall and host drills | ✅ | [02-drills.md](02-drills.md) |
-| 3 | On the hub, in the release plan, and on a schedule | ⬜ | [03-surface-and-schedule.md](03-surface-and-schedule.md) |
+| 3 | On the hub, in the release plan, and on a schedule | ✅ | [03-surface-and-schedule.md](03-surface-and-schedule.md) |
 
 ## Open questions
 
@@ -119,3 +119,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   started from this engine), not on `spec-env sandbox`. The stall drill's
   kill uses the sandbox's pid-and-start-time check, so it signals only the
   session's own process.
+- 2026-12-16 — Phase 3: `hub.canary.every` is a project key, but the
+  canary is the machine's, so the hub uses the shortest interval any
+  registered project sets, an hour at least, re-read every minute. Only a
+  run the hub started (`--scheduled`) is a need when it fails: a run a
+  person started failed in front of them. A stand-in run is named as one,
+  never as a pass of the loop.
+- 2026-12-16 — Phase 3: `feat-needs-push` has not landed, so a scheduled
+  failure is a need on the hub page and in its count, and not yet a push.

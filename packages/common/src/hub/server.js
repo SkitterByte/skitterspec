@@ -936,6 +936,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     // request for the same reason: an age is what a stale read gets wrong.
     const { readUsage, joinUsage } = require('./usage.js')
     joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
+    // The last canary (feat-run-canary phase 3), read each request: its age.
+    model.canary = stateDir ? require('./canary.js').canaryView(stateDir) : null
     // A Steps row's open manual steps, read from its worktree each request,
     // so a step ticked a moment ago is gone (feat-manual-steps-inline).
     const { stepsForRow } = require('../env/manual.js')
@@ -1254,6 +1256,20 @@ if (require.main === module) {
       })
   // Pairing a device with the relay from this hub's page (phase 3).
   render.relayPair = relay.client ? () => relay.client.pair() : null
+  // The canary on a schedule (feat-run-canary phase 3): only where a project
+  // sets `hub.canary.every`, re-read every tick so a config change needs no
+  // restart, one run at a time, as its own process from this hub's engine.
+  if (!quiet) {
+    const hc = require('./canary.js')
+    const engine = path.join(__dirname, '..', '..', 'bin', 'skitterspec.js')
+    const scheduler = hc.createCanaryScheduler({
+      every: () => hc.canaryEvery(require('../projects.js').list()),
+      last: () => hc.canaryView(stateDir),
+      run: () => hc.spawnCanary(engine, { env: { ...process.env, SKITTERSPEC_HUB_DIR: stateDir } }),
+      log: (line) => process.stderr.write(`hub: ${line}\n`),
+    })
+    setInterval(() => scheduler.tick(), 60_000).unref()
+  }
   if (relay.client) events.retain()
   if (render.hostChanged) {
     render.onBoard = () => {
