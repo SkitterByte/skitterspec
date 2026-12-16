@@ -442,7 +442,7 @@ test('a checks file that cannot be read applies nothing and says so in the read 
   const m = buildModel({ board: BOARD, now: NOW, checks: { ok: false, why: 'not JSON' } })
   assert.strictEqual(m.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check')
   const html = renderHubPage(m, { now: NOW })
-  const sb = /<nav class="sb" aria-label="Hub" data-live="sb">(.*?)<\/nav>/s.exec(html)[1]
+  const sb = /<nav class="sb" aria-label="Hub" data-live="sb"[^>]*>(.*?)<\/nav>/s.exec(html)[1]
   assert.match(sb, /Your Check answers cannot be read \(not JSON\), so none is applied\./, 'in the read line, which a phone sees under the list')
 })
 

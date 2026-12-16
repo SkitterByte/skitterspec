@@ -85,7 +85,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Home renderer and old-route redirects | ✅ | [01-home.md](01-home.md) |
-| 2 | Live badges, phone layout, docs | ⬜ | [02-badges-phone-docs.md](02-badges-phone-docs.md) |
+| 2 | Live badges, phone layout, docs | 🔄 | [02-badges-phone-docs.md](02-badges-phone-docs.md) |
 
 ## Open questions
 

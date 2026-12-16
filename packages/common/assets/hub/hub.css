@@ -142,12 +142,6 @@
 .ln2 p { font-size:13px;color:var(--muted);grid-column:1 }
 .st3 { background:var(--sunken);border-radius:10px;padding:14px 18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:28px;font-size:13px;align-items:start }
 .st3 div span { display:block;color:var(--muted);font-size:12px }
-.nb { position:relative;margin-top:auto;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--ground) }
-.c .nb a { min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:16px;color:var(--muted);text-decoration:none;position:relative }
-.nb svg { width:21px;height:21px }
-.c .nb a.on { color:var(--ink) }
-.nb .on svg { color:var(--accent) }
-.nb em { font-style:normal;position:absolute;top:5px;left:calc(50% + 7px);background:var(--needs);color:var(--on-needs);font-size:11px;font-weight:600;min-width:16px;line-height:16px;border-radius:8px;text-align:center;padding:0 4px }
 .c details summary { list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line) }
 .c details summary::-webkit-details-marker { display:none }
 .c details summary svg { width:14px;height:14px;color:var(--muted);margin-left:auto }
@@ -187,7 +181,6 @@
 .cd .segs, .cd>div { grid-column:2/-1!important }
 .kb:not(.k4) .cd .ss, .kb:not(.k4) .cd .tt { grid-column:2/-1 }
 .v .w2 { color:var(--wait-ink);font-weight:600 }
-.nb em.wt { background:var(--wait);color:#1b1300 }
 .cd.chk .ci, .cd.chk .ss b { color:var(--wait-ink) }
 .rc { width:13px;height:13px;color:var(--accent);vertical-align:-2px;margin-left:6px }
 .rc+code { margin-left:3px!important }
@@ -240,7 +233,7 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 
 /* Wide screens: the sidebar, never the bottom bar or a phone-only heading. */
 @media not all and (max-width: 760px) {
-  .nb, .only-narrow { display:none!important }
+  .only-narrow { display:none!important }
   .sb { position:sticky;top:0;height:100vh;overflow-y:auto }
 }
 
@@ -276,7 +269,6 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
   .c .ac { flex-wrap:wrap }
   .app { grid-template-columns:minmax(0,1fr)!important }
   .sb, .only-wide { display:none!important }
-  .nb { position:sticky;bottom:0 }
   /* One column: the list, or the item opened from it, never both. */
   .app.open .nl, .app:not(.open) .rd { display:none }
   .hub.c .kb { grid-template-columns:minmax(0,1fr)!important;gap:0 }
@@ -469,3 +461,14 @@ body.ch-open .newmsg { left:20vw }
 .proj .o { background:var(--needs);color:var(--on-needs);font-size:11px;font-weight:600;min-width:18px;line-height:18px;border-radius:9px;text-align:center;padding:0 5px }
 .proj .pill2 { padding:0 4px }
 .proj > details > .stack > details summary { border-top:0 }
+
+/* The home on a phone (feat-hub-agents-home phase 2): one column that never
+   scrolls sideways at 375px, and every tap target at least 44px. A long spec
+   or project name wraps or ellipsises inside its card rather than widening it. */
+.nl, .needs, .proj, .proj details, .proj .stack { min-width:0 }
+.c .cd .nn { overflow-wrap:anywhere }
+@media (max-width: 760px) {
+  .c .nl .secs summary, .c .nl .needs summary { min-height:44px;font-size:14px }
+  .c .proj .pill2 a { min-height:44px;display:inline-flex;align-items:center;padding:0 14px }
+  .c .proj .pill2 { flex-wrap:wrap }
+}

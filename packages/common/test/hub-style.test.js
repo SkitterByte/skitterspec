@@ -155,8 +155,8 @@ test('the page links the one stylesheet and carries class="hub c" on its body', 
 })
 
 test('the page names no colour of its own: the palette is the design\'s', () => {
-  for (const view of ['now', 'today', 'parked', 'projects', 'project']) {
-    const html = renderHubPage(buildModel({ board: EMPTY }), { view, project: 'x' })
+  for (const view of [null, 'today', 'parked']) {
+    const html = renderHubPage(buildModel({ board: EMPTY }), { only: view })
     assert.doesNotMatch(html, /<style/i, `${view}: the page has no style block of its own`)
     const inline = [...html.matchAll(/style="([^"]*)"/g)].map((m) => m[1]).join(';')
     assert.doesNotMatch(inline, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i, `${view}: an inline style names a colour only through a token`)
@@ -182,4 +182,32 @@ test('style: the fit script re-fits as the framed page grows (question cards arr
   const { FIT_JS } = require('../src/hub/page.js')
   assert.match(FIT_JS, /new ResizeObserver\(fit\)\.observe\(d\.body\)/)
   assert.match(FIT_JS, /f\.style\.height=h\+'px'/)
+})
+
+// feat-hub-agents-home phase 2: the home on a phone. One column, no sideways
+// scroll at 375px, and every tap target at least 44px.
+test('phone: the home is one column, its tap targets are 44px, and nothing it draws is wider than a 375px screen', () => {
+  const phone = RULES.split(/@media \(max-width: 760px\)/).slice(1).join('\n')
+  const min = (selector) => {
+    const all = [...blocks(phone), ...blocks(RULES)].filter((b) => b.selector.split(',').map((x) => x.trim()).includes(selector))
+    const px = all.map((b) => (b.body.match(/min-height\s*:\s*(\d+)px/) || [])[1]).filter(Boolean).map(Number)
+    return px.length ? Math.max(...px) : 0
+  }
+  for (const target of ['.c .nl .secs summary', '.c .nl .needs summary', '.c .proj .pill2 a', '.c .nl .proj > details > summary', '.c .cd', '.hub .b']) {
+    assert.ok(min(target) >= 44, `${target} is at least 44px tall on a phone`)
+  }
+  assert.match(phone, /\.app \{ grid-template-columns:minmax\(0,1fr\)!important \}/, 'one column')
+  assert.match(phone, /\.sb, \.only-wide \{ display:none!important \}/, 'the sidebar folds away')
+  assert.match(RULES, /\.nl, \.needs, \.proj, \.proj details, \.proj \.stack \{ min-width:0 \}/, 'no section is pushed wider than the screen by its content')
+  assert.match(RULES, /\.c \.cd \.nn \{ overflow-wrap:anywhere \}/, 'a long spec name wraps inside its card')
+  const board = { ok: true, data: { groups: { needsYou: [{ project: 'a-project-with-a-long-name', repo: '/r', spec: 'feat-a-spec-name-long-enough-to-push-a-phone-sideways-if-it-could', verb: 'verdict', type: 'review', text: '', sentence: 's' }], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } }
+  const html = renderHubPage(buildModel({ board }), {})
+  for (const m of html.matchAll(/style="([^"]*)"/g)) {
+    for (const w of m[1].matchAll(/(?:^|;)\s*(?:min-)?width\s*:\s*(\d+)px/g)) assert.ok(Number(w[1]) <= 343, `an inline width of ${w[1]}px fits a 375px screen`)
+  }
+})
+
+test('stays silent: the wide layout keeps its sidebar, list and item, and no phone bar is left behind', () => {
+  assert.doesNotMatch(RULES, /\.nb\b/, 'the bottom bar went with the places')
+  assert.match(RULES, /\.app \{ display:grid;grid-template-columns:200px 392px minmax\(0,1fr\);flex:1 \}/)
 })

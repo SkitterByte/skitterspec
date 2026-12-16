@@ -172,6 +172,7 @@ function iconFor(r) {
 
 const { ageWords } = require('./agents.js')
 const { donutSvg, contextDonut } = require('./usage.js')
+const { faviconHref } = require('./icon.js')
 
 // What each agent state is called on a chip (feat-agent-names). A gone
 // agent is never called working (decision 7).
@@ -343,8 +344,12 @@ function sidebarHtml(model, { readLine = '', phone = null } = {}) {
     return `<a class="v" href="./#${esc(sectionId(p.name))}">${esc(p.name)}${tail}</a>`
   }
   const unread = model.cannotTell.map((x) => `<a class="v" href="./">${esc(x.project)}<span>not read</span></a>`).join('')
+  // The tab's count rides on this section (feat-hub-agents-home phase 2):
+  // the title and icon it should carry, which BADGE_JS copies to the tab
+  // whenever a live update swaps the section in.
+  const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
   return (
-    `<nav class="sb" aria-label="Hub" data-live="sb">` +
+    `<nav class="sb" aria-label="Hub" data-live="sb" data-title="${esc(title)}" data-icon="${esc(faviconHref(c.needs))}">` +
     `<a class="v on" href="./" aria-current="page">Home${c.needs ? `<span class="o">${c.needs}</span>` : ''}</a>` +
     `<div class="cap">Projects</div>${model.projects.map(entry).join('')}${unread}` +
     phoneHtml(phone) +
@@ -990,6 +995,26 @@ const ONE_TAP_JS = `(function () {
 })()`
 
 /**
+ * The tab follows the count (feat-hub-agents-home phase 2). A live update
+ * swaps the sidebar, which carries the title and icon the page would be
+ * drawn with now; this copies both to the tab. The live client re-reads
+ * the sections on every `needs` event, so the count moves with no reload.
+ * Dependency-free; with script off the tab is as current as the last load.
+ */
+const BADGE_JS = `(function () {
+  function sync() {
+    var sb = document.querySelector('[data-live="sb"][data-title]')
+    if (!sb) return
+    var t = sb.getAttribute('data-title')
+    if (t && document.title !== t) document.title = t
+    var href = sb.getAttribute('data-icon'), icon = document.querySelector('link[rel="icon"]')
+    if (href && icon && icon.getAttribute('href') !== href) icon.setAttribute('href', href)
+  }
+  document.addEventListener('live:swap', sync)
+  sync()
+})()`
+
+/**
  * Is any answer in flight on this hub (feat-turn-page decision 5)? Sent,
  * picked up, being replied to, or not picked up yet: each can change by
  * itself, so the list is worth reading again. Pure.
@@ -1063,6 +1088,7 @@ function renderHubPage(model, { row = null, flow = false, only = null, refreshin
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${c.needs ? `(${c.needs}) ` : ''}Hub</title>
+<link rel="icon" type="image/svg+xml" href="${esc(faviconHref(c.needs))}">
 <link rel="stylesheet" href="${esc(cssHref)}">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./_icon-180.png">
@@ -1073,7 +1099,7 @@ function renderHubPage(model, { row = null, flow = false, only = null, refreshin
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, { readLine, phone })}${shape.body}</main>
-<script>${COPY_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
+<script>${COPY_JS}</script>\n<script>${BADGE_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
 ${liveScript({ events: './_events', fragment: './_fragment/' })}
 </body>
 </html>
@@ -1081,6 +1107,7 @@ ${liveScript({ events: './_events', fragment: './_fragment/' })}
 }
 
 module.exports = {
+  BADGE_JS,
   phoneHtml,
   turnCard,
   answersInFlight,

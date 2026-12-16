@@ -122,4 +122,26 @@ function manifest() {
   }
 }
 
-module.exports = { SIZES, iconPng, manifest, encodePng, crc32 }
+// tokens.css: --needs and --on-needs, light theme.
+const NEEDS = '#b8430a'
+const ON_NEEDS = '#ffffff'
+const hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+
+/**
+ * The tab's icon (feat-hub-agents-home phase 2): the four tiles, and where
+ * something needs you, a badge with how many over them. Nine and over is
+ * `9+`, which is as much as a 16px tab can carry. Pure.
+ */
+function faviconSvg(count = 0) {
+  const n = Number.isInteger(count) && count > 0 ? count : 0
+  const tiles = [[8, 8], [17, 8], [8, 17], [17, 17]].map(([x, y]) => `<rect x="${x}" y="${y}" width="7" height="7" rx="1.5" fill="${hex(ON_ACCENT)}"/>`).join('')
+  const badge = n
+    ? `<circle cx="23" cy="9" r="9" fill="${NEEDS}"/><text x="23" y="13" font-family="sans-serif" font-size="${n > 9 ? 9 : 12}" font-weight="700" text-anchor="middle" fill="${ON_NEEDS}">${n > 9 ? '9+' : n}</text>`
+    : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${hex(ACCENT)}"/>${tiles}${badge}</svg>`
+}
+
+/** The icon as a `data:` address, for a `<link rel="icon">`. Pure. */
+const faviconHref = (count) => `data:image/svg+xml,${encodeURIComponent(faviconSvg(count))}`
+
+module.exports = { SIZES, iconPng, manifest, encodePng, crc32, faviconSvg, faviconHref }
