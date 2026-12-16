@@ -65,6 +65,11 @@ test('/spec-cancel offers --force as the other half, and forbids taking it alone
   const s = read('spec-cancel')
   assert.match(s, /or accept the loss/)
   assert.match(s, /skitterspec spec-env down <name> --force/)
+  // bug-forced-down-branch: --force keeps an unlanded branch, so the skill
+  // must not promise the commits go, and the -D stays the person's call.
+  assert.doesNotMatch(s, /its commits go/)
+  assert.match(s, /the branch stays as the last copy/)
+  assert.match(s, /Run the `-D` only when\n   the person says to drop the commits too/)
   assert.match(s, /Never reach for `--force` yourself either/)
   assert.match(s, /the choice is\n   a decision about someone's work, and it is theirs/)
 })

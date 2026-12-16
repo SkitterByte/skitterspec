@@ -3331,7 +3331,7 @@ function specEnvDown(dir, config, specArg, flags) {
   if (plan.blocked) {
     process.stdout.write(
       `spec-env down: blocked — ${plan.reason}.\n` +
-        'Re-run with --force to tear down anyway (destroys the worktree).\n',
+        'Re-run with --force to tear down anyway (removes the worktree; an unlanded branch is kept).\n',
     )
     return
   }
@@ -3377,6 +3377,14 @@ function specEnvDown(dir, config, specArg, flags) {
   // reversible-ish, while this reaches a shared remote. The skills ask before
   // running it; a project that never wants to be asked sets
   // `teardown.deleteRemoteBranch: "always"`, which folds it in above instead.
+  // Not a command: a forced teardown of unlanded, unpushed work keeps the
+  // branch as the last copy of its commits (bug-forced-down-branch). The -D
+  // is named so the person can end it, and is never in `run these:`.
+  if (plan.keptBranch) {
+    out.push('')
+    out.push(`  branch kept: ${plan.keptBranch.branch} — the only copy of its unlanded commits`)
+    out.push(`    to delete it too: ${plan.keptBranch.deleteWith}`)
+  }
   if (plan.remoteCommands && plan.remoteCommands.length) {
     out.push('')
     out.push('  remote branch — confirm with the user first:')

@@ -129,13 +129,30 @@ test('branch delete stays -d for a branch that has NOT landed', () => {
   assert.ok(removeIdx < deleteIdx, 'worktree remove precedes branch delete')
 })
 
-test('--force on an unlanded branch still plans -d, so git refuses it', () => {
-  // --force overrides OUR guards, never git's. Forcing teardown of work that was
-  // never landed removes the worktree and then stops at the branch, which is the
-  // point: the commits are still reachable from the branch ref.
+test('--force on an unlanded, unpushed branch keeps the branch and says so', () => {
+  // --force overrides OUR guards, never the branch: forcing teardown of work
+  // that was never landed removes the worktree and leaves the branch as the
+  // last copy of its commits (bug-forced-down-branch). It used to plan a
+  // `git branch -d` that git was certain to refuse, so the plan's last line
+  // read as a failure.
   const p = planDown(spec(), config(), { force: true }, CTX({ dirty: true, unpushed: true }))
   assert.strictEqual(p.blocked, false)
-  assert.ok(p.commands.some((c) => c === 'git branch -d feat/thing'))
+  assert.deepStrictEqual(p.commands, ['git worktree remove --force /wt/thing'])
+  assert.deepStrictEqual(p.keptBranch, { branch: 'feat/thing', deleteWith: 'git branch -D feat/thing' })
+})
+
+test('stays silent: --force on a landed branch still -D deletes it, nothing kept', () => {
+  const p = planDown(spec(), config(), { force: true }, CTX({ dirty: true, unpushed: true, merged: true }))
+  assert.ok(p.commands.includes('git branch -D feat/thing'))
+  assert.strictEqual(p.keptBranch, null)
+})
+
+test('stays silent: --force on an unlanded but pushed branch keeps -d, nothing kept', () => {
+  // Its commits are on the remote, so -d is git's to answer: it deletes a
+  // branch that matches its upstream and refuses one that has moved past it.
+  const p = planDown(spec(), config(), { force: true }, CTX({ dirty: true, unpushed: false }))
+  assert.ok(p.commands.includes('git branch -d feat/thing'))
+  assert.strictEqual(p.keptBranch, null)
 })
 
 test('the delete flag and the unpushed guard read the same landed verdict', () => {

@@ -23,7 +23,7 @@ const { shellPath } = require('./project.js')
  * @param {object} flags { force }
  * @param {object} ctx   { worktreeState: { dirty, unpushed, merged, reachableFromTag,
  *                     carried, remoteBranch } }
- * @returns {object} { blocked, reason, commands, remoteCommands }
+ * @returns {object} { blocked, reason, commands, remoteCommands, keptBranch }
  */
 function planDown(spec, config, flags, ctx) {
   const { worktreeState = {} } = ctx || {}
@@ -117,10 +117,24 @@ function planDown(spec, config, flags, ctx) {
   // `reachableFromTag` is the same argument for a hotfix: never an ancestor of
   // base, but its head is captured by the deploy tag.
   //
-  // Everything else keeps `-d`, so a forced teardown of a genuinely unlanded
-  // branch fails loudly and the skill relays it rather than -D-ing.
+  // Everything else keeps `-d`, except the one case where git's answer is
+  // already known: an unlanded branch with unpushed commits. There the branch
+  // is the last copy of its commits, so the plan KEEPS it — no delete at all —
+  // and says so, naming the `-D` that would end it (bug-forced-down-branch).
+  // Planning a `-d` there put a command git was certain to refuse at the
+  // bottom of `run these:`, which read as a failed teardown, and a skill
+  // promised the commits would go when they were designed to stay.
+  //
+  // `unpushed` is the positive signal; anything else — pushed, or a state the
+  // caller could not read — keeps `-d`, which is git's to answer and never
+  // destroys an unmerged branch.
+  let keptBranch = null
   if (spec.branch) {
-    commands.push(`git branch ${landed ? '-D' : '-d'} ${spec.branch}`)
+    if (!landed && worktreeState.unpushed === true) {
+      keptBranch = { branch: spec.branch, deleteWith: `git branch -D ${spec.branch}` }
+    } else {
+      commands.push(`git branch ${landed ? '-D' : '-d'} ${spec.branch}`)
+    }
   }
 
   // --- delete the branch on the remote (planned, never run here) ---
@@ -197,6 +211,7 @@ function planDown(spec, config, flags, ctx) {
     reason: null,
     commands,
     remoteCommands,
+    keptBranch,
   }
 }
 
@@ -206,6 +221,7 @@ function blocked(reason) {
     reason,
     commands: [],
     remoteCommands: [],
+    keptBranch: null,
   }
 }
 

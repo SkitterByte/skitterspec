@@ -200,9 +200,14 @@ only ordering that survives.
    publish it first — keeps the work reachable, then re-run /spec-cancel:
      git -C <worktreePath> push -u origin <branch>
 
-   or accept the loss (the worktree and its commits go):
+   or accept the loss — the worktree goes, the branch stays as the last copy:
      skitterspec spec-env down <name> --force
    ```
+
+   **A forced teardown keeps an unlanded branch.** Its plan removes the
+   worktree and prints `branch kept:` with the `git branch -D` that would end
+   it, never as one of `run these:`. Relay that line. Run the `-D` only when
+   the person says to drop the commits too: it is the step that loses them.
 
    **Print the push; never run it.** Publishing abandoned work to a shared
    remote is the same unasked-for act this workflow took out of `/spec-start`,
