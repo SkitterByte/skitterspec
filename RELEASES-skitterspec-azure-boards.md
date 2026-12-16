@@ -5,6 +5,31 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.8.0 — 16 Dec 2026
+
+**Highlights:** Changes made while a spec is live now land on the running copy straight away, so you no longer commit, /spec-live off and /spec-live again to see a fix or the next phase.
+
+### Env
+- **Fixed** — Forcing a teardown of work that never landed no longer ends in a failed branch delete. The branch is kept as the last copy of its commits, and the command to delete it is shown.
+
+### Hub
+- **New** — The hub's browser tab now shows how many things need you, in its title and as a badge on its icon, and updates the moment that changes. The hub is also easier to use one-handed on a phone.
+- **New** — The hub now opens on one page: everything that needs you across your projects, then each project's agents and specs, each a tap from its page. Old Now, Today, Parked, Projects and Agents links still open, landing on the matching part of the new page.
+
+### Live
+- **New** — Changes made while a spec is live now land on the running copy straight away, so you no longer commit, /spec-live off and /spec-live again to see a fix or the next phase.
+- **New** — While a spec is live, live status and its review page now list any migration changed since it went live, and live snapshot can save the database first so /spec-live off still restores it.
+- **New** — spec-env resolve now says where a spec's work should be written, and names your main checkout while the spec is live there.
+
+### Review
+- **Fixed** — The live spec page now catches up within 15 seconds when macOS misses a file-watch event, instead of showing stale answers until something else changes.
+
+### Steps
+- **Fixed** — Manual steps now show on the spec page on Windows, where git checks specs out with CRLF line endings.
+
+### Turn
+- **Fixed** — When a phase that stopped at its manual steps comes back for its review, the spec page's thread now offers the verdict instead of showing the review as already answered.
+
 ## 5.7.0 — 16 Dec 2026
 
 **Highlights:**
