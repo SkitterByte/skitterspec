@@ -36,6 +36,17 @@ const indentWidth = (line) => line.length - line.trimStart().length
 
 // Every line inside a fenced block, the fences included. A closer is a bare
 // marker of the opener's character, at least as long.
+/**
+ * A phase file's text with LF line endings. Git on Windows checks a spec out
+ * with CRLF under core.autocrlf (the GitHub runners' default), and every
+ * parser here reads line by line: a `\r` left on each line hid every step.
+ * A file written back from this text is LF; git's own normalisation on add
+ * means the diff shows only the lines that changed.
+ */
+function readPhaseText(file) {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n')
+}
+
 function fenceMask(lines) {
   const mask = new Array(lines.length).fill(false)
   let open = null
@@ -192,7 +203,7 @@ function manualSteps(specDir, { phase = null } = {}) {
     if (phase !== null && n !== Number(phase)) continue
     let text
     try {
-      text = fs.readFileSync(path.join(specDir, name), 'utf8')
+      text = readPhaseText(path.join(specDir, name))
     } catch {
       return null
     }
@@ -475,7 +486,7 @@ function applyResults(specDir, pasted, { phase = null, now = new Date() } = {}) 
   if (found === null) return null
   if (!found.phase) return { phase: null, ok: [], ticked: [], skipped: [], failed: [], unrun: [], evidence: null }
   const file = path.join(specDir, found.phase.file)
-  const before = fs.readFileSync(file, 'utf8')
+  const before = readPhaseText(file)
   const open = found.steps.map((s) => s.n)
   const r = readResults(pasted, open)
   // Only steps that were open are ticked; an `ok` for a step already ticked
@@ -794,7 +805,7 @@ function guide(specDir) {
   for (const name of names) {
     let text
     try {
-      text = fs.readFileSync(path.join(specDir, name), 'utf8')
+      text = readPhaseText(path.join(specDir, name))
     } catch {
       return null
     }
@@ -849,7 +860,7 @@ function openSteps(specDir) {
   for (const name of names) {
     let text
     try {
-      text = fs.readFileSync(path.join(specDir, name), 'utf8')
+      text = readPhaseText(path.join(specDir, name))
     } catch {
       return null
     }
@@ -909,6 +920,7 @@ function guideNeedsReader(g) {
 }
 
 module.exports = {
+  readPhaseText,
   _sectionOpeners: sectionOpeners,
   _fenceAt: fenceAt,
   guide,

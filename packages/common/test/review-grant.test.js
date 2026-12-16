@@ -72,7 +72,8 @@ test('grant: one live code per spec, reused until it lapses or is revoked', () =
     assert.strictEqual(a.minted, true)
     assert.match(a.code, /^[0-9a-f]{32}$/)
     assert.deepStrictEqual(grant.ensureGrant(out, 'feat-x', 2000), { code: a.code, minted: false })
-    assert.strictEqual(fs.statSync(grant.grantPath(out)).mode & 0o777, 0o600)
+    // Windows has no POSIX modes to assert.
+    if (process.platform !== 'win32') assert.strictEqual(fs.statSync(grant.grantPath(out)).mode & 0o777, 0o600)
     // Lapsed: a new one.
     const b = grant.ensureGrant(out, 'feat-x', 1000 + grant.GRANT_TTL_MS + 1)
     assert.strictEqual(b.minted, true)

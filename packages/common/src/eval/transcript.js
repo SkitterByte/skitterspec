@@ -217,7 +217,8 @@ function transcriptFolders(root, dirs) {
 
 function inside(cwd, dirs) {
   if (typeof cwd !== 'string') return false
-  return dirs.filter(Boolean).some((d) => cwd === d || cwd.startsWith(d + path.sep))
+  // Either separator: Windows takes `/` as well as its own `\\`.
+  return dirs.filter(Boolean).some((d) => cwd === d || cwd.startsWith(d + path.sep) || cwd.startsWith(d + '/'))
 }
 
 /**

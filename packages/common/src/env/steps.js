@@ -332,7 +332,7 @@ function tickPassedSteps(specDir, store, fileOf) {
     const file = path.join(specDir, name)
     let text
     try {
-      text = fs.readFileSync(file, 'utf8')
+      text = manual.readPhaseText(file)
     } catch {
       continue
     }
@@ -419,7 +419,7 @@ function applySteps(specDir, outPath, specFolder, { now = new Date() } = {}) {
     const file = name ? path.join(specDir, name) : null
     let text = null
     try {
-      text = file ? fs.readFileSync(file, 'utf8') : null
+      text = file ? require('./manual.js').readPhaseText(file) : null
     } catch {}
     let next = null
     let why = null

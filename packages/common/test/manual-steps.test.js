@@ -104,6 +104,24 @@ test('finds the first unfinished phase with open steps, numbered as the file rea
   }
 })
 
+// A CRLF CHECKOUT reads the same as an LF one (bug-windows-ci-red). Git on
+// Windows checks a spec out with CRLF under core.autocrlf, the GitHub runners'
+// default, and a phase read line by line then found no steps at all.
+test('a phase checked out with CRLF line endings has the same steps as with LF', () => {
+  const crlf = (t) => t.replace(/\n/g, '\r\n')
+  const lf = specWith([PHASE(1, '🔄', STEPS), PHASE(2, '⬜', STEPS)])
+  const cr = specWith([crlf(PHASE(1, '🔄', STEPS)), crlf(PHASE(2, '⬜', STEPS))])
+  try {
+    assert.deepStrictEqual(manual.manualSteps(cr.dir), manual.manualSteps(lf.dir))
+    assert.deepStrictEqual(manual.guide(cr.dir), manual.guide(lf.dir))
+    assert.deepStrictEqual(manual.openSteps(cr.dir), manual.openSteps(lf.dir))
+    assert.strictEqual(manual.openSteps(cr.dir).length, 8)
+  } finally {
+    lf.cleanup()
+    cr.cleanup()
+  }
+})
+
 test('stays silent on a phase with no section, and on every step ticked', () => {
   const s = specWith([PHASE(1, '🔄', '## Notes\n\n- [ ] by hand: check the page\n'), PHASE(2, '⬜', '## Manual steps\n\n- [x] done\n')])
   try {

@@ -65,8 +65,9 @@ test('procStart: a pid nobody can read, and Windows, are null', () => {
   assert.strictEqual(sandbox.procStart(123, { run: () => ({ status: 1, stdout: '' }) }), null)
   assert.strictEqual(sandbox.procStart(123, { platform: 'win32', run: () => ({ status: 0, stdout: 'x' }) }), null)
   assert.strictEqual(sandbox.procStart(0), null)
-  assert.strictEqual(sandbox.procStart(123, { run: () => ({ status: 0, stdout: ' Mon Dec 14 10:00:00 2026\n' }) }), 'Mon Dec 14 10:00:00 2026')
-  assert.ok(sandbox.procStart(process.pid), 'this process has a start time')
+  assert.strictEqual(sandbox.procStart(123, { platform: 'linux', run: () => ({ status: 0, stdout: ' Mon Dec 14 10:00:00 2026\n' }) }), 'Mon Dec 14 10:00:00 2026')
+  // A real start time exists only off Windows, where procStart answers null by design.
+  if (process.platform !== 'win32') assert.ok(sandbox.procStart(process.pid), 'this process has a start time')
 })
 
 
@@ -98,7 +99,8 @@ test('host start: a claude option wins over host.claude, and stays out of the co
     assert.strictEqual(config.host.claude, '/usr/bin/claude')
   } finally {
     try { await command.hostCommand(['stop', '--state-dir', dir], { out: { write: () => {} }, project: dir, config }) } catch {}
-    fs.rmSync(dir, { recursive: true, force: true })
+    // Windows holds the folder briefly after the failed start exits (EPERM).
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
 

@@ -105,7 +105,8 @@ test('down removes the container, closes Funnel and unsets the address, keeping 
 })
 
 test('the relay source is the installed package, else this monorepo, else none', () => {
-  const pkg = path.join('/i', 'node_modules', 'skitterspec')
+  // Resolved, as relaySource resolves it: on Windows `/i` gains a drive.
+  const pkg = path.resolve('/i', 'node_modules', 'skitterspec')
   const installed = relaySource(path.join(pkg, 'src'), { exists: (p) => p === path.join(pkg, 'src', 'relay', 'Dockerfile') })
   assert.deepEqual(installed, { context: pkg, dockerfile: path.join('src', 'relay', 'Dockerfile') })
   assert.equal(relaySource('/nowhere/src', { exists: () => false }), null)

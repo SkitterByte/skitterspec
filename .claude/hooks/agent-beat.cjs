@@ -326,7 +326,8 @@ function activityOf(payload) {
   if (name === 'Bash' || name === 'PowerShell') target = input.description || ''
   else if (typeof file === 'string' && file) {
     const rel = cwd && path.isAbsolute(file) ? path.relative(cwd, file) : file
-    target = rel && !rel.startsWith('..') ? rel : path.basename(file)
+    // The hub shows `/` on every OS: Windows' path.relative answers with `\\`.
+    target = rel && !rel.startsWith('..') ? rel.split(path.sep).join('/') : path.basename(file)
   } else target = input.description || input.pattern || input.query || input.url || ''
   return { name, target: oneLine(target) || null }
 }
