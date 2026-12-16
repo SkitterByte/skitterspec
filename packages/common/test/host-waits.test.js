@@ -59,6 +59,7 @@ function fixture({ max = 3, sessionsJson = null, engine = {} } = {}) {
   const waits = []
   const answers = { resolve: { ok: true, worktree: '/wt/x' }, gate: { state: 'clear' }, turn: { turn: null }, ask: { questions: [] }, ...engine }
   const host = createHost(stateDir, {
+    existsImpl: () => true, // the resolved worktrees are fakes
     exec: async (args) => {
       const key = args[1] === 'review' && args[2] === 'gate' ? 'gate' : args[1] === 'turn' ? 'turn' : args[1] === 'ask' ? 'ask' : 'resolve'
       return { stdout: JSON.stringify(typeof answers[key] === 'function' ? answers[key](args) : answers[key]) }

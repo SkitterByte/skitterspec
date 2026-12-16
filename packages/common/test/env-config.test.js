@@ -798,3 +798,16 @@ test('land: its keys are known to the unknown-key report', () => {
   )
   assert.deepStrictEqual(unknown, ['land.prr'])
 })
+
+test('host: claude, maxSessions and permissions are read; a wrong shape keeps its default (feat-run-canary)', () => {
+  const dir = tmpDir()
+  writeEnvConfig(dir, { host: { claude: ' /opt/claude ', maxSessions: 1, permissions: { allow: ['^npm test$', 7], deny: 'nope' } } })
+  const { config } = loadEnvConfig(dir)
+  assert.strictEqual(config.host.claude, '/opt/claude')
+  assert.strictEqual(config.host.maxSessions, 1)
+  assert.deepStrictEqual(config.host.permissions, { allow: ['^npm test$'], deny: [] })
+  writeEnvConfig(dir, { host: { claude: '', maxSessions: 0 } })
+  const again = loadEnvConfig(dir).config
+  assert.strictEqual(again.host.claude, null)
+  assert.strictEqual(again.host.maxSessions, 3)
+})

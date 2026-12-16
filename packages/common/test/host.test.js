@@ -34,6 +34,24 @@ test('verbs: unknown verbs, prototype keys and free text are refused', () => {
   assert.strictEqual(verbs.parseRun('idea:x y', 'spec').ok, false)
 })
 
+test('verbs: start and next take a run flag, checked against a fixed set (feat-run-canary)', () => {
+  assert.deepStrictEqual(verbs.parseRun('feat-x', 'start', { auto: true, then: 'pause' }), { ok: true, verb: 'start', target: 'feat-x', run: { auto: true, then: 'pause' } })
+  assert.deepStrictEqual(verbs.parseRun('feat-x', 'next', { auto: true }), { ok: true, verb: 'next', target: 'feat-x', run: { auto: true, then: null } })
+  // No flags asked, or both undefined (as the route passes them): no run, same shape as before.
+  assert.deepStrictEqual(verbs.parseRun('feat-x', 'start', { auto: undefined, then: undefined }), { ok: true, verb: 'start', target: 'feat-x' })
+  assert.strictEqual(verbs.parseRun('feat-x', 'complete', { auto: true }).ok, false, 'complete takes no run flag')
+  assert.strictEqual(verbs.parseRun('feat-x', 'start', { auto: 'yes' }).ok, false)
+  assert.strictEqual(verbs.parseRun('feat-x', 'start', { then: 'pause' }).ok, false, 'then needs auto')
+  assert.strictEqual(verbs.parseRun('feat-x', 'start', { auto: true, then: 'pause; push' }).ok, false)
+  assert.strictEqual(verbs.promptFor('start', 'feat-x', { auto: true, then: 'pause' }), '/spec-start feat-x --auto --then pause')
+  assert.strictEqual(verbs.promptFor('next', 'feat-x', { auto: true, then: null }), '/spec-next --auto')
+})
+
+test('session: a .js stand-in for claude runs through node', () => {
+  assert.deepStrictEqual(session.commandFor('/s/stub.js', ['-p']), { file: process.execPath, args: ['/s/stub.js', '-p'] })
+  assert.deepStrictEqual(session.commandFor('claude', ['-p']), { file: 'claude', args: ['-p'] })
+})
+
 test('verbs: prompts are fixed by the verb', () => {
   assert.strictEqual(verbs.promptFor('start', 'feat-x'), '/spec-start feat-x')
   assert.strictEqual(verbs.promptFor('next', 'feat-x'), '/spec-next')
@@ -213,7 +231,13 @@ test('session: records the session id, writes the transcript, ends when told to'
 // ---- the daemon ----------------------------------------------------------------
 
 test('place: next needs a worktree; start and resume may use the primary checkout; spec always does', () => {
-  assert.deepStrictEqual(placeFor('next', '/p', { ok: true, worktree: '/w' }), { ok: true, cwd: '/w', worktree: '/w' })
+  const there = { exists: () => true }
+  assert.deepStrictEqual(placeFor('next', '/p', { ok: true, worktree: '/w' }, there), { ok: true, cwd: '/w', worktree: '/w' })
+  // resolve names the worktree a spec would have before it has one: a start
+  // stands in the primary checkout until it exists, and next refuses.
+  const absent = { exists: () => false }
+  assert.deepStrictEqual(placeFor('start', '/p', { ok: true, worktree: '/w' }, absent), { ok: true, cwd: '/p', worktree: null })
+  assert.strictEqual(placeFor('next', '/p', { ok: true, worktree: '/w' }, absent).ok, false)
   assert.strictEqual(placeFor('next', '/p', { ok: true, worktree: null }).ok, false)
   assert.deepStrictEqual(placeFor('start', '/p', { ok: true, worktree: null }), { ok: true, cwd: '/p', worktree: null })
   assert.deepStrictEqual(placeFor('spec', '/p', null), { ok: true, cwd: '/p', worktree: null })
@@ -232,6 +256,7 @@ async function daemon(opts = {}) {
   const started = []
   let finish
   const host = createHost(stateDir, {
+    existsImpl: () => true, // the resolved worktrees are fakes
     exec: async () => ({ stdout: JSON.stringify({ ok: true, worktree: '/wt/x' }) }),
     runSessionImpl: (o) => { started.push(o); return new Promise((r) => (finish = r)) },
   })
@@ -264,6 +289,18 @@ test('daemon: starts one session per spec in its worktree, with the verb\'s fixe
     assert.strictEqual((await d.req('POST', '/run', { target: 'feat-x', verb: 'resume' })).status, 409)
     const list = await (await d.req('GET', '/sessions')).json()
     assert.strictEqual(list.sessions[0].state, 'working')
+  } finally {
+    d.close()
+  }
+})
+
+test('daemon: a start can carry --auto --then, and nothing else', async () => {
+  const d = await daemon()
+  try {
+    assert.strictEqual((await d.req('POST', '/run', { target: 'feat-x', verb: 'start', auto: true, then: 'push; rm' })).status, 400)
+    const r = await d.req('POST', '/run', { target: 'feat-x', verb: 'start', auto: true, then: 'pause' })
+    assert.strictEqual(r.status, 202)
+    assert.strictEqual(d.started[0].prompt, '/spec-start feat-x --auto --then pause')
   } finally {
     d.close()
   }

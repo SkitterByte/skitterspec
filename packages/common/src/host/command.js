@@ -8,7 +8,8 @@
  *                              one session
  *   host status [--json]       the host and its sessions
  *   host run <target> <verb>   start a session: a spec and start|next|resume|
- *                              complete|pr, or idea:<id> and spec
+ *                              complete|pr, or idea:<id> and spec; start and
+ *                              next take --auto [--then pause|push|pr]
  *   host agents [--json]       this project's agents, each proven by its process
  *   host specs [--json]        every spec, grouped by whether an agent holds it
  *
@@ -127,11 +128,13 @@ function call(cfg, method, route, body) {
 
 async function hostCommand(args, { out = process.stdout, project, config = {}, engine = process.argv[1], env = process.env, addresses = [], isTailnet = () => false, hubDir = null, claude = null } = {}) {
   const say = (s) => out.write(s)
-  const flags = { json: false, stateDir: null }
+  const flags = { json: false, stateDir: null, auto: undefined, then: undefined }
   const rest = []
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--json') flags.json = true
     else if (args[i] === '--state-dir') flags.stateDir = args[(i += 1)]
+    else if (args[i] === '--auto') flags.auto = true
+    else if (args[i] === '--then') flags.then = args[(i += 1)]
     else rest.push(args[i])
   }
   const sub = rest[0]
@@ -257,10 +260,13 @@ async function hostCommand(args, { out = process.stdout, project, config = {}, e
   // run
   const [, target, verb] = rest
   if (!target || !verb || rest.length > 3) {
-    say('skitterspec host run <target> <verb> — a spec or idea:<id>, and one verb; nothing else\n')
+    say('skitterspec host run <target> <verb> [--auto [--then pause|push|pr]] — a spec or idea:<id>, and one verb; nothing else\n')
     return 1
   }
-  const r = await call(cfg, 'POST', '/run', { target, verb })
+  const body = { target, verb }
+  if (flags.auto !== undefined) body.auto = flags.auto
+  if (flags.then !== undefined) body.then = flags.then
+  const r = await call(cfg, 'POST', '/run', body)
   if (r.status !== 202) {
     say(`skitterspec host: refused — ${(r.json && r.json.error) || `status ${r.status}`}\n`)
     return 1

@@ -743,6 +743,13 @@ Usage:
                               <start|next|resume|complete|pr>, or run
                               idea:<id> spec. Fixed verbs only (--state-dir,
                               --json).
+  skitterspec canary run [--claude <path>] [--keep] [--json]
+                              A real end-to-end run: a scratch project, its own
+                              host, and the toy spec built on auto by a real
+                              claude session, each state timed. Spends tokens,
+                              so a person runs it. --claude takes a stand-in.
+  skitterspec canary status [--json]
+                              The last canary result on this machine, and when.
   skitterspec agent <cmd>     This session's spec, for the hub. bind <spec> says
                               this session works it (refused while another
                               running session holds it), unbind releases it,
@@ -11551,6 +11558,18 @@ async function run(argv) {
     const hostDir = primaryAnchor(process.cwd(), gitReader(process.cwd())).dir
     const { config } = loadEnvConfig(hostDir)
     process.exitCode = await require('./host/command.js').hostCommand(rest, { project: hostDir, config, addresses: offerableLanAddresses(), isTailnet: isTailnetAddress })
+    return
+  }
+
+  if (cmd === 'canary') {
+    // A real end-to-end run in a scratch project (feat-run-canary). The
+    // engine installed there is this one, by its resolved entry.
+    let engine = process.argv[1]
+    try {
+      engine = fs.realpathSync(engine)
+    } catch {}
+    const { hubStateDir } = require('./hub/server.js')
+    process.exitCode = await require('./canary.js').canaryCommand(rest, { engine, hubDir: hubStateDir(), version: pkg.version })
     return
   }
 

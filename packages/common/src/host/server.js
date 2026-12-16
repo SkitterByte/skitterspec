@@ -53,17 +53,24 @@ function sameSecret(a, b) {
 
 /**
  * Where a verb's session stands. `{ ok, cwd, worktree }` or `{ ok: false, why }`.
- * `resolved` is `spec-env resolve <spec> --json` (null for an idea). Pure.
+ * `resolved` is `spec-env resolve <spec> --json` (null for an idea). Pure but
+ * for `exists`.
+ *
+ * `resolve` names the worktree a spec WOULD have before it has one, so the
+ * path is asked about on disk: a backlog spec's `start` stands in the primary
+ * checkout, where `/spec-start` provisions it. Taking the path as read sent
+ * every hosted start of a backlog spec into a folder that did not exist, and
+ * the spawn failed (found by feat-run-canary).
  *
  * WHAT WOULD FOOL THIS: a worktree left behind by a declined teardown still
  * resolves, so a finished spec could be started again here. The verbs it
  * would run (`/spec-start`, `/spec-next`) refuse a completed spec themselves.
  */
-function placeFor(verb, project, resolved) {
+function placeFor(verb, project, resolved, { exists = fs.existsSync } = {}) {
   const where = VERBS[verb].where
   if (where === 'primary') return { ok: true, cwd: project, worktree: null }
   if (!resolved || !resolved.ok) return { ok: false, why: 'the engine cannot find that spec here' }
-  if (resolved.worktree) return { ok: true, cwd: resolved.worktree, worktree: resolved.worktree }
+  if (resolved.worktree && exists(resolved.worktree)) return { ok: true, cwd: resolved.worktree, worktree: resolved.worktree }
   if (where === 'either') return { ok: true, cwd: project, worktree: null }
   return { ok: false, why: `it has no worktree, and ${verb} would build in the primary checkout` }
 }
@@ -202,7 +209,7 @@ function messagesPrompt(messages) {
 
 const INBOX_EVERY_MS = 2000
 
-function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date(), hubDir = null, watch = false, readRosterImpl = roster.readRoster, scanFoldersImpl = scanFolders, scanBranchesImpl = scanBranches, keepAliveMs = KEEP_ALIVE_MS } = {}) {
+function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, gitImpl, now = () => new Date(), hubDir = null, watch = false, readRosterImpl = roster.readRoster, scanFoldersImpl = scanFolders, scanBranchesImpl = scanBranches, keepAliveMs = KEEP_ALIVE_MS, existsImpl = fs.existsSync } = {}) {
   const cfg = readJson(path.join(stateDir, 'host.json'), null)
   if (!cfg || !cfg.project || !cfg.control) throw new Error(`${stateDir}/host.json is missing or unreadable — start the host with skitterspec host start`)
   const run = exec || ((args) => bridge.runEngine(args, { cwd: cfg.project, entry: cfg.engine }))
@@ -414,8 +421,8 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     return { ok: true, spec, worktree: m[1] }
   }
 
-  async function start(target, verb) {
-    const p = parseRun(target, verb)
+  async function start(target, verb, flags = null) {
+    const p = parseRun(target, verb, flags)
     if (!p.ok) return { status: 400, body: { error: p.why } }
     // An idea becomes a spec before its session starts, and the session is
     // kept under that spec's name, so its waits, questions and hub row are
@@ -434,7 +441,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     }
     let resolved = null
     if (VERBS[p.verb].target === 'spec') resolved = await json(['spec-env', 'resolve', p.target, '--json'])
-    const place = placeFor(p.verb, cfg.project, resolved)
+    const place = placeFor(p.verb, cfg.project, resolved, { exists: existsImpl })
     if (!place.ok) return { status: 404, body: { error: place.why } }
     // A fresh verb is a fresh session: `resume` of a spec carries the old id
     // only when its last session was interrupted mid-turn.
@@ -443,7 +450,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     const carry = cur && RESUMABLE.has(cur.state) && p.verb === 'resume' ? cur.sessionId || null : null
     sessions.set(p.target, { target: p.target, verb: p.verb, cwd: place.cwd, worktree: place.worktree, sessionId: carry, state: 'queued', startedAt: now().toISOString() })
     save()
-    enqueue({ target: p.target, verb: p.verb, prompt: promptFor(p.verb, p.target), resume: carry })
+    enqueue({ target: p.target, verb: p.verb, prompt: promptFor(p.verb, p.target, p.run || null), resume: carry })
     const state = sessions.get(p.target).state
     return { status: 202, body: { target: p.target, verb: p.verb, cwd: place.cwd, state } }
   }
@@ -695,9 +702,11 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
         } catch {
           return reply(400, { error: 'not JSON' })
         }
-        const allowed = req.url === '/run' ? ['target', 'verb'] : ['target']
-        if (Object.keys(b).some((k) => !allowed.includes(k))) return reply(400, { error: `${allowed.join(' and ')} only — no free text reaches a session` })
-        const r = req.url === '/run' ? await start(b.target, b.verb) : stop(String(b.target || ''))
+        // `auto` and `then` are run flags on the verb (feat-run-canary),
+        // each checked against a fixed set by parseRun: still no free text.
+        const allowed = req.url === '/run' ? ['target', 'verb', 'auto', 'then'] : ['target']
+        if (Object.keys(b).some((k) => !allowed.includes(k))) return reply(400, { error: `${allowed.join(', ')} only — no free text reaches a session` })
+        const r = req.url === '/run' ? await start(b.target, b.verb, { auto: b.auto, then: b.then }) : stop(String(b.target || ''))
         return reply(r.status, r.body)
       }
       return reply(404, { error: 'not found' })

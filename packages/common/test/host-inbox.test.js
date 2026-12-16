@@ -31,6 +31,7 @@ function fixture({ sessionsJson = null } = {}) {
   const waits = []
   const answers = { resolve: { ok: true, worktree: '/wt/x' }, gate: { state: 'armed', armedAt: '2026-01-01T00:00:00.000Z' }, turn: { turn: null }, ask: { questions: [] } }
   const host = createHost(stateDir, {
+    existsImpl: () => true, // the resolved worktrees are fakes
     hubDir,
     exec: async (args) => {
       const key = args[1] === 'review' && args[2] === 'gate' ? 'gate' : args[1] === 'turn' ? 'turn' : args[1] === 'ask' ? 'ask' : 'resolve'

@@ -82,7 +82,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The canary run | ⬜ | [01-canary-run.md](01-canary-run.md) |
+| 1 | The canary run | ✅ | [01-canary-run.md](01-canary-run.md) |
 | 2 | The stall and host drills | ⬜ | [02-drills.md](02-drills.md) |
 | 3 | On the hub, in the release plan, and on a schedule | ⬜ | [03-surface-and-schedule.md](03-surface-and-schedule.md) |
 
@@ -96,3 +96,14 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-14 — Now waits on `feat-run-self-checks phase 3` too: the drills
   run on its sandbox host, never the operator's. The watchdog's live drill
   (stall twice, then resume) is this spec's to run, not a manual step.
+- 2026-12-16 — Phase 1: the env config never parsed `host` (documented,
+  defaulted, ignored), so `host.claude` could not name a stand-in. It is
+  read now, which also makes `host.permissions` and `host.maxSessions`
+  take effect where a project already set them.
+- 2026-12-16 — Phase 1: a hosted `start` of a spec with no worktree yet
+  stood in the path `resolve` names before provisioning, which does not
+  exist, so the spawn failed. `placeFor` now asks the disk and starts it in
+  the primary checkout. Found by the canary's first run.
+- 2026-12-16 — Phase 1: the scratch install is a forwarding shim (the JS
+  entry the hooks look for, and a `.bin` shim on PATH), not a package
+  install, and `canary run` is listed person-only: it spends tokens.

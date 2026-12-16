@@ -41,6 +41,15 @@ function mcpConfigFor(approveConfigFile) {
   return { mcpServers: { [SERVER]: { command: process.execPath, args: [path.join(__dirname, 'approve.js'), approveConfigFile] } } }
 }
 
+/**
+ * How to run `claude`: a `.js` stand-in (the canary's `--claude`) through this
+ * node, since Windows cannot execute one directly; anything else as itself.
+ * Pure.
+ */
+function commandFor(claude, args) {
+  return /\.[cm]?js$/i.test(claude) ? { file: process.execPath, args: [claude, ...args] } : { file: claude, args }
+}
+
 const userMessage = (text) => JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n'
 
 /**
@@ -58,7 +67,8 @@ function runSession({ claude = 'claude', cwd, prompt, resume = null, stateDir, s
   fs.mkdirSync(path.dirname(transcript), { recursive: true })
   const log = fs.createWriteStream(transcript, { flags: 'a' })
 
-  const child = spawnImpl(claude, claudeArgs({ mcpConfig: mcpFile, resume }), { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  const cmd = commandFor(claude, claudeArgs({ mcpConfig: mcpFile, resume }))
+  const child = spawnImpl(cmd.file, cmd.args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
   let sessionId = resume
   let buf = ''
   let ending = false
@@ -123,4 +133,4 @@ function runSession({ claude = 'claude', cwd, prompt, resume = null, stateDir, s
   return done
 }
 
-module.exports = { claudeArgs, mcpConfigFor, runSession, userMessage, SERVER }
+module.exports = { claudeArgs, commandFor, mcpConfigFor, runSession, userMessage, SERVER }

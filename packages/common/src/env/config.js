@@ -562,6 +562,7 @@ function defaults() {
     update: { ...DEFAULT_CONFIG.update },
     session: { ...DEFAULT_CONFIG.session },
     hub: { ...DEFAULT_CONFIG.hub },
+    host: { maxSessions: DEFAULT_CONFIG.host.maxSessions, permissions: { allow: [], deny: [] }, claude: null },
     live: { migrations: [], afterSwitch: [], refusedReach: null, snapshot: null, restore: null, host: '127.0.0.1' },
     hotfix: { ...DEFAULT_CONFIG.hotfix, targets: [] },
   }
@@ -1012,6 +1013,19 @@ function mergeConfig(base, parsed) {
     const n = parsed.hub.usageWarnAt
     if (Number.isInteger(n) && n >= 1 && n <= 100) base.hub.usageWarnAt = n
     if (parsed.hub.relay === true) base.hub.relay = true
+  }
+
+  // HOSTED SESSIONS. Read since feat-run-canary: until then this key was
+  // documented and never parsed, so `host.claude` was silently ignored. A
+  // value of the wrong shape keeps its default.
+  if (isObject(parsed.host)) {
+    const n = parsed.host.maxSessions
+    if (Number.isInteger(n) && n >= 1) base.host.maxSessions = n
+    if (typeof parsed.host.claude === 'string' && parsed.host.claude.trim()) base.host.claude = parsed.host.claude.trim()
+    const perms = parsed.host.permissions
+    if (isObject(perms)) {
+      for (const k of ['allow', 'deny']) if (Array.isArray(perms[k])) base.host.permissions[k] = perms[k].filter((x) => typeof x === 'string' && x)
+    }
   }
 
   if (isObject(parsed.update) && typeof parsed.update.detect === 'boolean') base.update.detect = parsed.update.detect
