@@ -24,9 +24,8 @@ Get the value from the engine. Never read it off a spec by hand:
 Bare, it answers **from the branch**, which is correct when you commit that
 branch's own work. That is nearly always.
 
-**`/spec` closes the usual way in** for a mismatch. Where isolation is
-configured, it writes each new spec in that spec's own worktree, so the branch
-and the commit's subject match and the **bare** command is then correct.
+**`/spec` closes the usual way in** for a mismatch: under isolation it
+writes each new spec in its own worktree, so the **bare** command is correct.
 
 **Without isolation the split is still real.** A spec written part-way through
 another spec lands on the branch you are standing on, so name it instead:
@@ -57,12 +56,7 @@ that branch and is cancelled along with it.
   ends with `(cherry picked from commit <sha>)`, after `Refs:`. That line is
   expected: it names the hotfix commit the change came from. Leave it.
 
-Under PR landing, every trailer survives a merge commit. A squash keeps them
-only if the squash message keeps the commit bodies. For a squashed
-integration-to-release merge, point `spec-sync released <range>` at the
-integration branch.
-
 ---
 
-Why the trailer exists, and how each merge style treats it:
+Why the trailer exists, and how each merge style (squash included) treats it:
 [docs/rationale/commit-trailers.md](https://github.com/SkitterByte/skitterspec/blob/main/docs/rationale/commit-trailers.md).

@@ -15,6 +15,12 @@
  *
  * Measured on a fresh install from each BUILT distribution (`pnpm build`), so
  * the provider's own commit-trailers.md is counted where it ships.
+ *
+ * Measured with PATH emptied, so every `{{exec}}` renders its longest form
+ * (`npx -p <package> <bin>`). With PATH live, a machine with the CLIs
+ * installed globally renders the bare command and measures ~80 chars less:
+ * the Mac passed a budget the Linux container, and a host without a global
+ * install, were over.
  */
 
 const { test } = require('node:test')
@@ -36,16 +42,28 @@ for (const dist of DISTS) {
     const lib = require(src)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-budget-'))
     const orig = process.stdout.write
+    const { PATH, Path } = process.env
     process.stdout.write = () => true
+    process.env.PATH = ''
+    delete process.env.Path
     try {
       await lib.init({ dir, force: false, claudeMd: true, mode: 'init' })
     } finally {
       process.stdout.write = orig
+      if (PATH === undefined) delete process.env.PATH
+      else process.env.PATH = PATH
+      if (Path !== undefined) process.env.Path = Path
     }
     const { rows, total } = lib.alwaysLoaded(dir)
-    fs.rmSync(dir, { recursive: true, force: true })
     // A positive precondition: an empty measure would pass trivially.
     assert.ok(rows.some((r) => r.path.endsWith('spec-planning.md')), 'the core rule was measured')
+    // The worst case was measured: a provider's trailer rule names its bin
+    // through `npx -p`, not the bare command a global install would give.
+    if (dist !== 'skitterspec') {
+      const trailers = fs.readFileSync(path.join(dir, '.claude', 'rules', 'commit-trailers.md'), 'utf8')
+      assert.match(trailers, /npx -p @skitterbyte\//, 'measured with the npx -p form')
+    }
+    fs.rmSync(dir, { recursive: true, force: true })
     assert.ok(
       total <= BUDGET,
       `${total} chars always loaded, over the ${BUDGET} budget:\n` +

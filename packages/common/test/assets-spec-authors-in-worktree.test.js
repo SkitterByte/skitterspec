@@ -171,7 +171,7 @@ test('spec-env stage keeps its scope: the spec documents, never its code', () =>
 
 test('commit-trailers.md says the bare ref is now correct for a new spec', () => {
   assert.match(TRAILERS, /`\/spec` closes the usual way in/)
-  assert.match(TRAILERS, /the \*\*bare\*\* command is then correct/)
+  assert.match(TRAILERS, /the \*\*bare\*\* command is correct/)
   // The accident is still an accident.
   assert.match(TRAILERS, /still the thing to avoid/)
   assert.doesNotMatch(
