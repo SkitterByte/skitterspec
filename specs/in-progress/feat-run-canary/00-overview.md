@@ -127,3 +127,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   never as a pass of the loop.
 - 2026-12-16 — Phase 3: `feat-needs-push` has not landed, so a scheduled
   failure is a need on the hub page and in its count, and not yet a push.
+- 2026-12-16 — Auto run ended on pause: phases 1 to 3 built and committed
+  (`7afdbb0c`, `53930d11`, `7d7df1f4`, with `59fee5ae` after the rebase),
+  one stop for the rebase, compacted once during phase 2. The real-session
+  steps of phases 1 and 2 are still open.
