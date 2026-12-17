@@ -108,3 +108,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   it, so it needs a paired device or this machine. A spec with no posted
   turn opens on its thread while a control is offered, so a working auto run
   can be paused. Pause is offered only in an auto run.
+- 2026-12-17 — Phase 2, review round 1: a hosted Stop sent the host's
+  `/stop` a note it refuses, so the process was never ended. It now sends
+  the target alone, the note rides on the hold, and the host keeps a hold
+  that is already there. A host that does not end the process is reported.
+- 2026-12-17 — Auto run: phases 1 and 2 built (2aee0fa4, 920a513d,
+  a75d6494), each reviewed in two rounds; it ended on `pause` with phase 2's
+  two manual steps open. No compaction.
