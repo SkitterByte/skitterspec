@@ -75,3 +75,5 @@ introduced). `agentWait` (`packages/common/src/agentwait.js`) took a single
   passes it.
 - 2026-12-17 — Fixed: the wait watches every spec the session is on; tests
   green.
+- 2026-12-17 — Completed; fix done, tests green. index and review pages
+  re-read against the `review-wait.md` change and stamped.
