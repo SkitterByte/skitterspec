@@ -63,7 +63,7 @@ const DELIVERED_SUFFIX = '.delivered'
 const SAFE_ID = /^[0-9]{13}-[0-9a-f]{8}$/
 const WAITS_DIR = 'waits'
 const HOLDS_DIR = 'holds'
-const RELEASE_RE = /\b(?:skitterspec|cli\.js)["']?\s+agent\s+release\b/
+const RELEASE_RE = /(?:^|[;&|(`]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:pnpm|npx|yarn|bunx)\s+(?:exec\s+)?|node\s+)?(?:"[^"]*"|'[^']*'|\S*?)(?:skitterspec|cli\.js|skitterspec\.js)["']?\s+agent\s+release\b/m
 
 function done() {
   process.exit(0)

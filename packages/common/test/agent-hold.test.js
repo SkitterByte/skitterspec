@@ -155,13 +155,15 @@ test('hook: a held session stops, handed no message and asked for no wait', () =
 test('hook: no session may run agent release, held or not (decision 5)', () => {
   const s = scratch()
   try {
-    for (const command of ['skitterspec agent release feat-x', 'pnpm exec skitterspec agent release s', 'node "/x/cli.js" agent release feat-x']) {
+    for (const command of ['skitterspec agent release feat-x', 'pnpm exec skitterspec agent release s', 'node "/x/cli.js" agent release feat-x', 'cd /x && skitterspec agent release a', 'X=1 /usr/local/bin/skitterspec agent release a']) {
       const out = JSON.parse(runHook(pre(OTHER, command), s).stdout).hookSpecificOutput
       assert.strictEqual(out.permissionDecision, 'deny', command)
       assert.match(out.permissionDecisionReason, /only a person may lift it/)
     }
-    // Words, not the verb: a grep for them runs.
-    assert.strictEqual(runHook(pre(OTHER, 'grep -n "agent release" src/cli.js'), s).stdout, '')
+    // Words, not the verb: a grep, an echo or a commit message naming them runs.
+    for (const command of ['grep -n "agent release" src/cli.js', 'echo skitterspec agent release', 'git commit -m "a person runs skitterspec agent release"']) {
+      assert.strictEqual(runHook(pre(OTHER, command), s).stdout, '', command)
+    }
   } finally {
     s.cleanup()
   }

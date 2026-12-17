@@ -133,12 +133,15 @@ function stopText(hold) {
 
 // A Bash command that lifts a hold (decision 5): the engine's `agent release`
 // verb, reached through `skitterspec` (bare, `pnpm exec`, `npx`) or
-// `node …/cli.js`. Only the verb being RUN matches, so a grep for the words
-// is not refused. WHAT WOULD FOOL THIS: the hold file removed by hand
+// `node …/cli.js`. Only the verb being RUN matches: it must start a command
+// (the line's start, or after `;`, `&&`, `|`, `(`, a backtick or `$(`,
+// past any `VAR=x` and a path), so a grep for the words, an `echo` of them
+// or a commit message naming them is not refused. WHAT WOULD FOOL THIS: the
+// verb run as `bash -c '…'` or `xargs`, the hold file removed by hand
 // (`rm`), or the engine reached by another path; the CLI refuses inside a
 // Claude session as well, and the hook does not read intent into every
 // command.
-const RELEASE_RE = /\b(?:skitterspec|cli\.js)["']?\s+agent\s+release\b/
+const RELEASE_RE = /(?:^|[;&|(`]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:pnpm|npx|yarn|bunx)\s+(?:exec\s+)?|node\s+)?(?:"[^"]*"|'[^']*'|\S*?)(?:skitterspec|cli\.js|skitterspec\.js)["']?\s+agent\s+release\b/m
 
 /** Is this the environment of a Claude Code session? Pure. */
 function inClaudeSession(env = process.env) {
