@@ -355,10 +355,10 @@ test('the served hub draws the home, reads each project\'s ideas from its own ch
     if (args[0] === 'idea') return opts.cwd === '/a' ? { ok: true, data: { ideas: [{ id: 'x1', title: 'A thought' }] } } : { ok: false, reason: 'the tracker did not answer' }
     throw new Error(`unexpected ${args.join(' ')}`)
   }
-  const server = createHubServer({ token: KEY, render: hubRenderer({ run }) })
+  const server = createHubServer({ render: hubRenderer({ run }) })
   const { port } = await startHubServer(server, { port: 0 })
   try {
-    const home = await get(port, `/${KEY}/`)
+    const home = await get(port, `/`)
     assert.strictEqual(home.status, 200)
     assert.match(home.body, /<title>\(2\) Hub<\/title>/)
     assert.match(home.body, /feat-review/)
@@ -366,7 +366,7 @@ test('the served hub draws the home, reads each project\'s ideas from its own ch
     assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
     assert.match(alpha, /A thought/)
     assert.match(home.body.split('id="p-beta"')[1], /Cannot tell: the tracker did not answer/, 'an unreadable list says so, never none')
-    await get(port, `/${KEY}/?only=parked`)
+    await get(port, `/?only=parked`)
     const ideaReads = asked.filter((x) => x[0] === 'idea').map((x) => x[1])
     assert.deepStrictEqual([...new Set(ideaReads)].sort(), ['/a', '/b'], 'each project read from its own checkout')
     assert.strictEqual(ideaReads.filter((x) => x === '/a').length, 1, 'a good read is kept; a failed one is tried again')
@@ -733,12 +733,13 @@ test('the opened item and every way to it land on the current item; the poll rid
   const item = itemHtml(row, quiet.groups.needsYou, NOW)
   assert.match(item, /<iframe class="pv" src="\.\/p\/alpha\/feat-t\?tab=turn"/)
   // Only the header and the thread (feat-hub-thread phase 7): what is asked
-  // is the thread's, never said twice; the ways to start or pair are under ⋯.
+  // is the thread's, never said twice; the way to start one is under ⋯, and
+  // with no start command there is no ⋯ (nothing to pair, feat-hub-easy-access).
   assert.match(item, /<div class="rh th">/)
   assert.match(item, /<span class="tag">alpha<\/span><h1 class="mono">feat-t<\/h1>/)
   assert.match(item, />About this spec<\/a>/)
-  assert.match(item, /<details class="more"><summary class="b gh" aria-label="More">⋯<\/summary>/)
-  assert.match(item, /skitterspec host pair/)
+  assert.doesNotMatch(item, /<details class="more">/)
+  assert.doesNotMatch(item, /host pair|Pair a device/)
   assert.doesNotMatch(item, /Which group\?/, 'the question is the thread\'s to show')
   assert.doesNotMatch(item, /class="segs"|Next for you|Go on/, 'no progress strip, no Next banner')
   // The arrows lead to each row's item on Now, which opens its page the same way.

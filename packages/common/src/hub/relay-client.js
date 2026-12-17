@@ -12,7 +12,7 @@
  * its rows, its group counts, its cannot-tell line and its name. And of an
  * opted-in row only the fields the page draws are copied — never a local
  * path (`repo`, `worktree`, an agent's `cwd`), a start command, the hub's
- * drive address (which carries its token), or a session id. A field added to
+ * drive address, or a session id. A field added to
  * the row later stays home until someone adds it here on purpose.
  *
  * IT NEVER SLOWS THE LOCAL HUB. Every push is its own timer on a model the

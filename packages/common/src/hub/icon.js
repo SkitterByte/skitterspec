@@ -102,12 +102,12 @@ function iconPng(size) {
 }
 
 /**
- * The manifest, served from `/<token>/manifest.webmanifest`, so every URL in
- * it is relative to the tokened address.
+ * The manifest, served from `/manifest.webmanifest`, so every URL in it is
+ * relative to the hub's bare address (feat-hub-easy-access).
  *
- * `start_url` IS the tokened address, deliberately: iOS gives a home-screen
- * web app its own cookie store, apart from Safari's, so an icon that started
- * at the bare address would open on a 404 however well Safari was paired.
+ * iOS gives a home-screen web app its own cookie store, apart from Safari's,
+ * so an icon on a LAN device asks for the hub password once more; over the
+ * tailnet it opens with nothing asked.
  */
 function manifest() {
   return {

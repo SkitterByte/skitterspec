@@ -19,9 +19,9 @@
  * read at render time. Nothing here asserts a state it has not read. A
  * read that fails offers fewer controls, never a wrong one.
  *
- * PAIRED ONLY. The route that takes a control is not one a link grant admits
- * (`serve.js`, `hub/server.js`): like the run-mode toggle, it changes how a
- * run behaves, which is more than answering a review.
+ * WHOEVER IS IN. The route that takes a control is behind the one access
+ * rule (`hub/access.js`) on both servers, like every other write: like the
+ * run-mode toggle, it changes how a run behaves.
  */
 
 const CONTROLS = Object.freeze({

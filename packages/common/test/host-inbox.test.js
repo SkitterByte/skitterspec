@@ -5,7 +5,7 @@
  * session's messages are queued under its claude session id: a live one gets
  * them on its stream-json input when its turn ends, a waiting one is woken by
  * them, and one with no process gets them in the prompt that resumes it. The
- * agent page offers a box to a paired device and lists each message as queued,
+ * agent page offers a box to whoever is in and lists each message as queued,
  * then delivered.
  */
 
@@ -135,21 +135,20 @@ test('no process: a resumed session gets what was queued in its resume prompt', 
 
 const agent = { name: 'SKS 2', session: SID, state: 'working', at: new Date().toISOString(), ageMs: 1 }
 
-test('page: a paired device gets the box; an unpaired one is told how to pair', () => {
-  const paired = messagesHtml({ agent, paired: true, action: './SKS%202/message' })
+test('page: whoever sees the page gets the box; with no action there is no form and no pairing line', () => {
+  const html = messagesHtml({ agent, action: './SKS%202/message' })
   // The thread's own reply box, in queue mode (feat-hub-thread decision 9).
-  assert.match(paired, /<form class="rbox q" method="post" action="\.\/SKS%202\/message" data-reply>/)
-  assert.match(paired, /<textarea[^>]*name="note"/)
-  const unpaired = messagesHtml({ agent, paired: false })
-  assert.doesNotMatch(unpaired, /<form/)
-  assert.match(unpaired, /skitterspec host pair/)
+  assert.match(html, /<form class="rbox q" method="post" action="\.\/SKS%202\/message" data-reply>/)
+  assert.match(html, /<textarea[^>]*name="note"/)
+  const bare = messagesHtml({ agent })
+  assert.doesNotMatch(bare, /<form/)
+  assert.doesNotMatch(bare, /pair/i)
 })
 
 test('page: each message reads queued until taken, then delivered, newest first', () => {
   const now = new Date('2026-01-02T03:10:00Z')
   const html = messagesHtml({
     agent,
-    paired: true,
     now,
     messages: [
       { id: '1', at: '2026-01-02T03:00:00Z', text: 'first <b>', from: 'phone', deliveredAt: '2026-01-02T03:01:00Z' },
@@ -164,9 +163,9 @@ test('page: each message reads queued until taken, then delivered, newest first'
 })
 
 test('page: a gone agent has no box; the receipt says queued', () => {
-  assert.strictEqual(messagesHtml({ agent: { ...agent, state: 'gone' }, paired: true }), '')
-  assert.match(messagesHtml({ agent, paired: true, sentMessage: true }), /Queued\. It reads it after its next tool call/)
-  const page = renderAgentPage({ project: 'acme', name: 'SKS 2', agent: { ...agent, project: 'acme', machine: null, proven: 'yes' }, paired: true, messageAction: './SKS%202/message' })
+  assert.strictEqual(messagesHtml({ agent: { ...agent, state: 'gone' } }), '')
+  assert.match(messagesHtml({ agent, sentMessage: true }), /Queued\. It reads it after its next tool call/)
+  const page = renderAgentPage({ project: 'acme', name: 'SKS 2', agent: { ...agent, project: 'acme', machine: null, proven: 'yes' }, messageAction: './SKS%202/message' })
   assert.match(page, /<h2 class="t-head">Messages<\/h2>/)
   assert.ok(page.indexOf('data-live="agent-body"') < page.indexOf('Messages</h2>'), 'the box is outside the live body')
 })

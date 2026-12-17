@@ -98,23 +98,22 @@ test('needsOf: an open question is owed, so an idle tab is waiting, not stalled'
 
 // ---- the card ------------------------------------------------------------------
 
-const RESUME = { paired: true, spec: 'feat-x', messageAction: '/t/agent/p/SKS%201/message', driveAction: '/t/_drive/p' }
+const RESUME = { spec: 'feat-x', messageAction: '/agent/p/SKS%201/message', driveAction: '/_drive/p' }
 
 test('card: a tab is resumed by an inbox /spec-next; a hosted session by the resume verb', () => {
   const tab = stalledNeedHtml({ source: 'tab', reason: 'idle' }, { resume: RESUME })
-  assert.match(tab, /action="\/t\/agent\/p\/SKS%201\/message"/)
+  assert.match(tab, /action="\/agent\/p\/SKS%201\/message"/)
   assert.match(tab, /name="text" value="\/spec-next"/)
   const hosted = stalledNeedHtml({ source: 'hosted', reason: 'error' }, { resume: RESUME })
-  assert.match(hosted, /action="\/t\/_drive\/p"/)
+  assert.match(hosted, /action="\/_drive\/p"/)
   assert.match(hosted, /name="target" value="feat-x"/)
   assert.match(hosted, /name="verb" value="resume"/)
 })
 
-test('card: an unpaired device gets no Resume, only how to pair', () => {
-  const html = stalledNeedHtml({ source: 'tab', reason: 'idle' }, { resume: { ...RESUME, paired: false } })
+test('STAYS SILENT: with nowhere to post there is no Resume and no pairing line', () => {
+  const html = stalledNeedHtml({ source: 'tab', reason: 'idle' })
   assert.doesNotMatch(html, /<form/)
-  assert.match(html, /host pair/)
-  assert.doesNotMatch(stalledNeedHtml({ source: 'tab', reason: 'idle' }), /<form/)
+  assert.doesNotMatch(html, /pair/i)
 })
 
 test('card: a stall being resumed by the host offers no button', () => {

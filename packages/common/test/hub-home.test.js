@@ -223,15 +223,15 @@ test('served, a fragment of the sidebar carries the count as it is now', async (
   let board = EMPTY()
   const run = async (args) => (args[0] === 'status' ? board : { ok: true, data: { ideas: [] } })
   const HUB = 'f'.repeat(32) // a made-up hub path segment
-  const server = createHubServer({ token: HUB, render: hubRenderer({ run, boardTtlMs: 0 }) })
+  const server = createHubServer({ render: hubRenderer({ run, boardTtlMs: 0 }) })
   const { port } = await startHubServer(server, { port: 0 })
   const get = (p) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: p }, (res) => { let t = ''; res.on('data', (d) => (t += d)); res.on('end', () => resolve(t)) }).on('error', reject))
   try {
-    assert.match(await get(`/${HUB}/_fragment/sb`), /data-title="Hub"/)
+    assert.match(await get(`/_fragment/sb`), /data-title="Hub"/)
     board = BOARD
     let part = ''
     for (let i = 0; i < 20 && !/data-title="\(2\) Hub"/.test(part); i += 1) {
-      part = await get(`/${HUB}/_fragment/sb`)
+      part = await get(`/_fragment/sb`)
       if (!/\(2\)/.test(part)) await new Promise((r) => setTimeout(r, 25))
     }
     assert.match(part, /data-title="\(2\) Hub"/, 'what the live client swaps in names the new count')

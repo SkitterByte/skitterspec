@@ -99,15 +99,16 @@ test('host: an idea that is not waiting, or a plan it cannot read, starts nothin
   }
 })
 
-test('page: ideas with Spec it on a paired device, and how to pair on one that is not', () => {
+test('page: ideas with Spec it where there is an action, and the bare list where there is none', () => {
   const read = { ideas: [{ identifier: '#427', title: 'Full reject loop', url: 'https://example.invalid/427' }, { id: 'k9', title: 'A file idea' }] }
-  const paired = ideasHtml(read, '/h/_drive/alpha')
+  const paired = ideasHtml(read, '/_drive/alpha')
   assert.match(paired, /<h3 style="font-weight:500">Ideas <span class="mu">2<\/span><\/h3>/)
-  assert.match(paired, /<form method="post" action="\/h\/_drive\/alpha"[^>]*><input type="hidden" name="target" value="#427"><input type="hidden" name="verb" value="spec"><button class="b" type="submit">Spec it<\/button>/)
+  assert.match(paired, /<form method="post" action="\/_drive\/alpha"[^>]*><input type="hidden" name="target" value="#427"><input type="hidden" name="verb" value="spec"><button class="b" type="submit">Spec it<\/button>/)
   assert.match(paired, /name="target" value="idea:k9"/)
   const not = ideasHtml(read, null)
   assert.doesNotMatch(not, /Spec it/)
-  assert.match(not, /skitterspec host pair/)
+  assert.doesNotMatch(not, /pair/i, 'no "pair this device" line: whoever sees the page is in')
+  assert.match(not, /Full reject loop/)
 })
 
 test('stays silent: no ideas draws nothing, and an unreadable list says cannot tell, never none', () => {
@@ -127,10 +128,10 @@ test('hub: each project\'s section lists its ideas, read from that project', asy
     return BOARD
   }
   const HUB = 'c'.repeat(32) // a made-up hub path segment
-  const server = createHubServer({ token: HUB, render: hubRenderer({ run }) })
+  const server = createHubServer({ render: hubRenderer({ run }) })
   const { port } = await startHubServer(server, { port: 0 })
   try {
-    const html = await (await fetch(`http://127.0.0.1:${port}/${HUB}/`)).text()
+    const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
     const alpha = html.split('id="p-alpha"')[1]
     assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
     assert.match(alpha, /#9<\/span> Nine/)

@@ -67,7 +67,7 @@ test('pair with no relay configured says so', async (t) => {
 
 test("the hub's relay-pair route is a page on GET and a write on POST only", () => {
   const tok = '0123456789abcdef0123456789abcdef'
-  assert.equal(routeFor(`/${tok}/_relay-pair`, { token: tok, method: 'GET' }).kind, 'relay-pair-page')
-  assert.equal(routeFor(`/${tok}/_relay-pair`, { token: tok, method: 'POST' }).kind, 'relay-pair')
-  assert.equal(routeFor(`/${tok}/_relay-pair`, { token: tok, method: 'PUT' }).kind, 'method')
+  assert.equal(routeFor(`/_relay-pair`, { method: 'GET' }).kind, 'relay-pair-page')
+  assert.equal(routeFor(`/_relay-pair`, { method: 'POST' }).kind, 'relay-pair')
+  assert.equal(routeFor(`/_relay-pair`, { method: 'PUT' }).kind, 'method')
 })

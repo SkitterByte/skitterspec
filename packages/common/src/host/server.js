@@ -9,8 +9,8 @@
  *
  * Bound to 127.0.0.1 only, and every request carries the control secret from
  * the state directory, so only someone who can read this person's files can
- * drive it. The hub reaches it in phase 4 through paired device tokens; this
- * server never faces the network.
+ * drive it. The hub reaches it in phase 4, for whoever its access rule lets
+ * in (`hub/access.js`); this server never faces the network.
  *
  * The state directory holds `host.json` (project, engine entry, port, control
  * secret, written by `host start`) and `sessions.json`, the list a restart
@@ -476,7 +476,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     // (feat-run-stall-watchdog): its Resume continues it, not a fresh one.
     // So is a stopped one (feat-hub-run-controls decision 4).
     const carry = cur && RESUMABLE.has(cur.state) && p.verb === 'resume' ? cur.sessionId || null : null
-    // Starting from the hub is a person's act, from a paired device: it is
+    // Starting from the hub is a person's act, from a device that is in: it is
     // the Resume that lifts a hold. Lifted before the launch, or the
     // session's own hook would refuse its first tool call.
     release(p.target)

@@ -49,7 +49,6 @@ const { primaryAnchor, attachProject, projectName, repoRootOf, prefixOf, fromRep
 const { specDocsIn, classifyDirtyTree, dirtyPaths, treeReader } = require('./classify.js')
 const { liveStateFor } = require('./live.js')
 const { preferRemoteBase } = require('./host.js')
-const { redeemGrant, grantAllows, grantCookie, PARAM: grantParam } = require('./grant.js')
 const { ROUTE: TADA_ROUTE, renderServedTada } = require('../tada/serve.js')
 const {
   rawGitReader,
@@ -119,8 +118,8 @@ function routeFor(url, { token = null } = {}) {
     if (segments[1] === 'reply') return { kind: 'reply', spec: segments[0] }
     if (segments[1] === 'attach') return { kind: 'attach', spec: segments[0] }
     // THE CONTROL ROUTE (feat-hub-run-controls): Pause, Stop and Resume from
-    // the reply box. POST-only, and NOT one a link grant admits: like the
-    // run-mode toggle, it changes how a run behaves.
+    // the reply box. POST-only, like the run-mode toggle: it changes how a
+    // run behaves.
     if (segments[1] === 'control') return { kind: 'control', spec: segments[0] }
     // THE TURN (feat-turn-engine): the agent's ordered list, read as JSON by
     // the spec page and the hub. A read; a POST here is not a route.
@@ -1125,7 +1124,7 @@ function specAgentLinkFor(dir, config, spec, { host = null } = {}) {
     const hub = readHubSettings(stateDir)
     if (agent && hub.settings && host) {
       const project = projectName(config) || path.basename(dir)
-      href = `http://${host}:${hub.settings.port}/${hub.settings.token}/agent/${encodeURIComponent(project)}/${encodeURIComponent(agent.name)}`
+      href = `http://${host}:${hub.settings.port}/agent/${encodeURIComponent(project)}/${encodeURIComponent(agent.name)}`
     }
     return agentLinkHtml(agent, href)
   } catch {
@@ -1398,7 +1397,7 @@ function recordedButtons(dir, spec) {
 /**
  * The spec page's line for a run that stopped early (feat-run-stall-watchdog):
  * why, and where Resume is. The page itself resumes nothing: a write into a
- * session goes through the hub, which checks the device is paired. Any read
+ * session goes through the hub, which asks its access rule. Any read
  * that fails draws nothing. The reason quotes a session, so it is escaped.
  */
 function stalledNoticeFor(dir, config, spec) {
@@ -1826,7 +1825,7 @@ function streamChanges(req, res, spec, watch) {
   return true
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, control = null, attach = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, control = null, attach = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1880,32 +1879,6 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     if (!who.in) {
       if (req.method === 'GET' || req.method === 'HEAD') return send(401, access.loginPage({ action: `${base}_login`, next: String(req.url || ''), password: who.password }))
       return send(403, 'log in first: open this page in this browser and enter the hub password', 'text/plain; charset=utf-8')
-    }
-
-    // A LINK THAT PAIRS THE BROWSER OPENING IT (feat-review-link-pairs). The
-    // links a session prints carry `?pair=<code>`. A good code sets a cookie
-    // that admits this browser's writes to THIS spec; the redirect then takes
-    // the code out of the address bar and the history. A bad code gets the
-    // same redirect and no cookie, so the page still opens to read and the
-    // route says nothing about which specs have a grant.
-    if (req.method === 'GET' && route.kind === 'spec' && route.spec) {
-      const [pathPart, queryPart] = String(req.url || '').split('?')
-      const query = new URLSearchParams(queryPart || '')
-      if (query.has(grantParam)) {
-        const code = query.get(grantParam)
-        query.delete(grantParam)
-        let granted = null
-        try {
-          granted = grant ? grant.redeem(route.spec, code) : null
-        } catch {
-          granted = null
-        }
-        const rest = query.toString()
-        return send(303, '', 'text/plain; charset=utf-8', {
-          location: pathPart + (rest ? `?${rest}` : ''),
-          ...(granted ? { 'set-cookie': grantCookie(route.spec, granted) } : {}),
-        })
-      }
     }
 
     // AN ANSWER TO A QUESTION (feat-spec-page-questions). The token admits it,
@@ -2002,8 +1975,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     }
 
     // A RUN CONTROL (feat-hub-run-controls): Pause, Stop or Resume, with the
-    // note typed beside it. Paired only (above: not a grantable route). A
-    // form post (script off) goes back to the thread; JSON gets JSON.
+    // note typed beside it. A form post (script off) goes back to the thread; JSON gets JSON.
     if (route.kind === 'control') {
       if (req.method !== 'POST' || !control) return send(404, 'not found', 'text/plain; charset=utf-8')
       const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
@@ -2461,23 +2433,6 @@ function serverHooks(dir, config) {
       }
       return specPageFor(dir, config, one, { ...opts, others })
     },
-    // THE LINK'S GRANT (feat-review-link-pairs), read per request like every
-    // other sidecar. A spec this server cannot resolve has none, and
-    // `review.pairByLink: false` turns the whole thing off.
-    grant: {
-      redeem: (folder, code) => {
-        if (config.review && config.review.pairByLink === false) return null
-        const one = resolveOne(folder)
-        if (!one) return null
-        const r = redeemGrant(reviewOutPath(dir, one.folder, null), one.folder, code)
-        return r.ok ? r.token : null
-      },
-      allows: (folder, cookie) => {
-        if (config.review && config.review.pairByLink === false) return false
-        const one = resolveOne(folder)
-        return one ? grantAllows(reviewOutPath(dir, one.folder, null), one.folder, cookie) : false
-      },
-    },
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
     reply: (folder, body) => receiveReply(dir, config, resolveOne(folder), body),
@@ -2617,7 +2572,7 @@ if (require.main === module) {
   // `dir` is the project folder the CLI anchored on; re-derive where it sits in
   // its repo so worktree paths resolve beside the repo, as the CLI's do.
   attachProject(config, primaryAnchor(dir, trimmedGitReader(dir)))
-  // The hub's pairings decide which other devices may write (phase 3).
+  // The hub's state directory holds the password one login covers both with.
   const server = createReviewServer({ ...serverHooks(dir, config), token, pairsDir: require('../hub/server.js').hubStateDir() })
   startReviewServer(server, { port, host }).then(
     () => {},

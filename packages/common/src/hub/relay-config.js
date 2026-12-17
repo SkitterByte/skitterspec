@@ -8,7 +8,7 @@
  *   <repo>/specs/.core/env.config.json  hub.relay: true   per project, committed
  *
  * Its own file, not a key in the hub's `settings.json`: that file is rewritten
- * whole by `hub rotate` and `ensureHubSettings`, which would drop it.
+ * whole by `ensureHubSettings`, which would drop it.
  *
  * THE SECRET'S VALUE IS NEVER STORED HERE. `secretEnv` is the NAME of the
  * environment variable that holds it (`tokenEnv`-style), which the operator

@@ -64,28 +64,28 @@ function get(port, url) {
 async function hub() {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-check-'))
   const render = hubRenderer({ run: async () => BOARD, stateDir })
-  const server = createHubServer({ token: HUB, render })
+  const server = createHubServer({ render })
   const { port } = await startHubServer(server, { port: 0 })
   return { server, port, stateDir }
 }
 
-test('the route: a POST only, behind the token', () => {
-  assert.deepStrictEqual(routeFor(`/${HUB}/check/beta/feat-due`, { token: HUB, method: 'POST' }), { kind: 'check', project: 'beta', spec: 'feat-due' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/check/beta/feat-due`, { token: HUB }), { kind: 'method' }, 'a GET never writes')
-  assert.deepStrictEqual(routeFor(`/wrong/check/beta/feat-due`, { token: HUB, method: 'POST' }), { kind: 'notfound' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/check/beta`, { token: HUB, method: 'POST' }), { kind: 'method' })
+test("the route: a POST only, at the bare address", () => {
+  assert.deepStrictEqual(routeFor(`/check/beta/feat-due`, { method: 'POST' }), { kind: 'check', project: 'beta', spec: 'feat-due' })
+  assert.deepStrictEqual(routeFor(`/check/beta/feat-due`), { kind: 'method' }, 'a GET never writes')
+  assert.deepStrictEqual(routeFor(`/wrong/check/beta/feat-due`, { method: 'POST' }), { kind: 'notfound' }, 'an old token path is not found')
+  assert.deepStrictEqual(routeFor(`/check/beta`, { method: 'POST' }), { kind: 'method' })
 })
 
 test('each answer is kept in the hub\'s state and sends the reader back to the item', async () => {
   const h = await hub()
   try {
-    const yes = await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'yes' })
+    const yes = await post(h.port, `/check/beta/feat-due`, { answer: 'yes' })
     assert.strictEqual(yes.status, 303)
-    assert.strictEqual(yes.location, `/${HUB}/?row=beta%2Ffeat-due`)
+    assert.strictEqual(yes.location, `/?row=beta%2Ffeat-due`)
     assert.strictEqual(readChecks(h.stateDir).checks['beta/feat-due'].answer, 'yes')
-    const page = await get(h.port, `/${HUB}/?row=beta%2Ffeat-due`)
+    const page = await get(h.port, `/?row=beta%2Ffeat-due`)
     assert.match(page.body, /Ready to carry on/, 'the page draws what was said')
-    const undo = await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'undo' })
+    const undo = await post(h.port, `/check/beta/feat-due`, { answer: 'undo' })
     assert.strictEqual(undo.status, 303)
     assert.deepStrictEqual(readChecks(h.stateDir).checks, {})
   } finally {
@@ -96,10 +96,10 @@ test('each answer is kept in the hub\'s state and sends the reader back to the i
 test('a bad answer, an unknown spec or one that is not a Check is refused, and nothing is written', async () => {
   const h = await hub()
   try {
-    assert.strictEqual((await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'later', until: 'soon' })).status, 400)
-    assert.strictEqual((await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'maybe' })).status, 400)
-    assert.strictEqual((await post(h.port, `/${HUB}/check/nobody/feat-x`, { answer: 'yes' })).status, 404)
-    const review = await post(h.port, `/${HUB}/check/alpha/feat-review`, { answer: 'stop' })
+    assert.strictEqual((await post(h.port, `/check/beta/feat-due`, { answer: 'later', until: 'soon' })).status, 400)
+    assert.strictEqual((await post(h.port, `/check/beta/feat-due`, { answer: 'maybe' })).status, 400)
+    assert.strictEqual((await post(h.port, `/check/nobody/feat-x`, { answer: 'yes' })).status, 404)
+    const review = await post(h.port, `/check/alpha/feat-review`, { answer: 'stop' })
     assert.strictEqual(review.status, 409)
     assert.match(review.body, /not waiting on a check/)
     assert.ok(!fs.existsSync(path.join(h.stateDir, 'checks.json')), 'no answer was kept')
@@ -111,10 +111,10 @@ test('a bad answer, an unknown spec or one that is not a Check is refused, and n
 test('an answer from another site is refused; one from the hub\'s own page is taken', async () => {
   const h = await hub()
   try {
-    const foreign = await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'yes' }, { origin: 'http://evil.example' })
+    const foreign = await post(h.port, `/check/beta/feat-due`, { answer: 'yes' }, { origin: 'http://evil.example' })
     assert.strictEqual(foreign.status, 403)
     assert.ok(!fs.existsSync(path.join(h.stateDir, 'checks.json')))
-    const own = await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'yes' }, { origin: `http://127.0.0.1:${h.port}` })
+    const own = await post(h.port, `/check/beta/feat-due`, { answer: 'yes' }, { origin: `http://127.0.0.1:${h.port}` })
     assert.strictEqual(own.status, 303)
   } finally {
     h.server.close()
@@ -125,11 +125,11 @@ test('a corrupt checks file is reported and kept, never written over', async () 
   const h = await hub()
   try {
     fs.writeFileSync(path.join(h.stateDir, 'checks.json'), '{ hand edit')
-    const out = await post(h.port, `/${HUB}/check/beta/feat-due`, { answer: 'yes' })
+    const out = await post(h.port, `/check/beta/feat-due`, { answer: 'yes' })
     assert.strictEqual(out.status, 409)
     assert.match(out.body, /cannot be read/)
     assert.strictEqual(fs.readFileSync(path.join(h.stateDir, 'checks.json'), 'utf-8'), '{ hand edit')
-    const page = await get(h.port, `/${HUB}/`)
+    const page = await get(h.port, `/`)
     assert.match(page.body, /Your Check answers cannot be read/)
   } finally {
     h.server.close()

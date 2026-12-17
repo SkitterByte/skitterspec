@@ -2,7 +2,7 @@
 
 /**
  * The agent page (feat-agent-feed phase 1): one page per agent, at
- * `/<hub token>/agent/<project>/<name>`, answering "what is this agent doing,
+ * `/agent/<project>/<name>`, answering "what is this agent doing,
  * and does it need me?".
  *
  * THE TOP SAYS WHO IT IS: project, spec, phase, state, context used, session
@@ -182,15 +182,13 @@ function cardHead(n, now) {
  * A run that stopped early (feat-run-stall-watchdog): why, and Resume. A
  * hosted session is resumed by its host (`_drive`, the fixed `resume` verb);
  * a CLI tab is sent `/spec-next` through its inbox, which its `agent wait`
- * wakes on. Both need a paired device, as every write into a session does.
- * The reason quotes a session's own error text, so it is escaped. Pure.
+ * wakes on. Whoever sees the page is in, so both are offered
+ * (feat-hub-easy-access). The reason quotes a session's own error text, so it is escaped. Pure.
  */
 function stalledNeedHtml(n, { resume = null } = {}) {
   const why = `<p class="msg-text">${esc(n.reason || 'The run stopped with phases left.')}</p>`
   if (n.resuming) return `${why}<p class="muted small">The host is resuming it once on its own. If it stops again, Resume appears here.</p>`
-  if (!resume || !resume.paired) {
-    return `${why}<p class="muted small">To resume it from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>`
-  }
+  if (!resume) return why
   const fields = n.source === 'tab' ? { text: '/spec-next' } : { target: resume.spec, verb: 'resume' }
   const action = n.source === 'tab' ? resume.messageAction : resume.driveAction
   if (!action) return why
@@ -308,19 +306,18 @@ const AGENT_CSS = `
  *   receipt    what the last answer sent from here became, or null
  */
 /**
- * The message box and what was sent (feat-agent-inbox phase 3). A paired
- * device gets a box; any reader sees each message as queued until the
- * session takes it, then delivered. Newest first, the last ten. Pure.
+ * The message box and what was sent (feat-agent-inbox phase 3). Every reader
+ * is in (feat-hub-easy-access), so every reader gets the box, and sees each
+ * message as queued until the session takes it, then delivered. Newest first, the last ten. Pure.
  */
-function messagesHtml({ agent, messages = [], paired = false, action = '', sentMessage = false, now = new Date(), controls = [], controlAction = '' }) {
+function messagesHtml({ agent, messages = [], action = '', sentMessage = false, now = new Date(), controls = [], controlAction = '' }) {
   if (!agent || agent.state === 'gone') return ''
   const page = require('../env/specpage.js')
   const name = agent.name || 'this agent'
   // THE SAME REPLY BOX AS THE THREAD (decision 9), in its queue mode: a
   // message for the agent's inbox, read after its current reply.
-  const box = paired
-    ? page.replyBoxHtml(null, { agentName: name, replyAction: action, noChanges: true, controls, controlAction }, { queue: true, idle: true })
-    : '<p class="muted small">To message this agent from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>'
+  // No action, no form: a page drawn without one only lists what was sent.
+  const box = !action ? '' : page.replyBoxHtml(null, { agentName: name, replyAction: action, noChanges: true, controls, controlAction }, { queue: true, idle: true })
   const said = sentMessage ? '<p class="state receipt" role="status">Queued. It reads it after its next tool call.</p>' : ''
   const rows = messages
     .slice(-10)
@@ -335,7 +332,7 @@ function messagesHtml({ agent, messages = [], paired = false, action = '', sentM
   return `<section class="stack g8 msgbox"><h2 class="t-head">Messages</h2>${said}${box}${list}</section>`
 }
 
-function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], paired = false, messageAction = '', sentMessage = false, controls = [], controlAction = '' }) {
+function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], messageAction = '', sentMessage = false, controls = [], controlAction = '' }) {
   const { specCss } = require('../env/specpage.js')
   const parts = []
   if (!agent) {
@@ -377,7 +374,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     } else if (needs && needs.needs.length) {
       const n = needs.needs.length
       body.push(`<h2 class="t-head" data-live="needs-count">${n === 1 ? 'It needs one thing from you' : `It needs ${n} things from you, oldest first`}</h2>`)
-      body.push(needsHtml(needs.needs, { action, diffHref, passId, now, resume: { paired, spec: agent.spec, messageAction, driveAction: `${hubHref}_drive/${encodeURIComponent(project)}` } }))
+      body.push(needsHtml(needs.needs, { action, diffHref, passId, now, resume: { spec: agent.spec, messageAction, driveAction: `${hubHref}_drive/${encodeURIComponent(project)}` } }))
       const review = needs.needs.find((n) => n.kind === 'review')
       if (review) body.push(verdictBarHtml(review, { action, passId }))
     } else {
@@ -398,7 +395,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     // before the anchor instead (\`data-live-merge\`), never over the typing.
     parts.push(`<main class="stack g16 pad" data-live="agent-body" data-live-merge="data-need-id">${body.join('')}<span data-live-anchor></span></main>`)
     // OUTSIDE the live body, so a swap never takes a half-typed message with it.
-    const msgs = messagesHtml({ agent, messages, paired, action: messageAction, sentMessage, now, controls, controlAction })
+    const msgs = messagesHtml({ agent, messages, action: messageAction, sentMessage, now, controls, controlAction })
     if (msgs) parts.push(`<div class="pad">${msgs}</div>`)
   }
   const title = agent ? `${agent.name}${agent.spec ? ` · ${agent.spec}` : ''}` : name

@@ -4,7 +4,7 @@
  * A spec's pages, through the hub (feat-hub-restyle, decision 3 and phase 5).
  *
  * The hub serves each project's review pages at its own address,
- * `/<hub token>/p/<project>/<path…>`, by asking that project's review server
+ * `/p/<project>/<path…>`, by asking that project's review server
  * over loopback. One address and one look for the reader; the page and every
  * check on it stay the project server's.
  *

@@ -177,7 +177,7 @@ test('the parser reads events across chunks and skips keep-alives', () => {
 
 async function hubWith(discover, opts = {}) {
   const events = createEventHub({ discover, rescanMs: 50, retryMs: 50, ...opts })
-  const server = createHubServer({ token: TOKEN, events, render: async () => '<main><section data-live="now"><p>hi</p><section>inner</section></section></main>' })
+  const server = createHubServer({ events, render: async () => '<main><section data-live="now"><p>hi</p><section>inner</section></section></main>' })
   const port = await listen(server)
   return { events, server, port, close: async () => (events.close(), await shut(server)) }
 }
@@ -190,8 +190,8 @@ test('the hub fans a host event out to its browsers, tagged with the project, in
   await h.host.refresh()
   const hub = await hubWith(() => [{ project: h.stateDir, port: hostPort, control: 'c0ntrol' }])
   try {
-    const one = subscribe(hub.port, `/${TOKEN}/_events`)
-    const two = subscribe(hub.port, `/${TOKEN}/_events`)
+    const one = subscribe(hub.port, `/_events`)
+    const two = subscribe(hub.port, `/_events`)
     for (const b of [one, two]) await b.until((ev) => ev.some((e) => e.type === 'roster'))
     assert.strictEqual(one.events.find((e) => e.type === 'roster').data.repo, h.stateDir)
     state = 'idle'
@@ -214,8 +214,8 @@ test('the hub refuses its event stream without the read token', async () => {
     const s = subscribe(hub.port, `/${'b'.repeat(32)}/_events`)
     assert.strictEqual(await s.status_(), 404)
     s.close()
-    assert.deepStrictEqual(routeFor(`/${TOKEN}/_events`, { token: TOKEN }), { kind: 'events' })
-    assert.deepStrictEqual(routeFor(`/${TOKEN}/_events`, { token: TOKEN, method: 'POST' }), { kind: 'method' })
+    assert.deepStrictEqual(routeFor(`/_events`), { kind: 'events' })
+    assert.deepStrictEqual(routeFor(`/_events`, { method: 'POST' }), { kind: 'method' })
   } finally {
     await hub.close()
   }
@@ -232,7 +232,7 @@ test('a host whose stream drops is subscribed to again', async () => {
   const port = await listen(fake)
   const hub = await hubWith(() => [{ project: '/p', port, control: 'x' }])
   try {
-    const s = subscribe(hub.port, `/${TOKEN}/_events`)
+    const s = subscribe(hub.port, `/_events`)
     await s.until((ev) => ev.some((e) => e.data.n === 2))
     assert.ok(connects >= 2)
     s.close()
@@ -245,7 +245,7 @@ test('a host whose stream drops is subscribed to again', async () => {
 test('a hub with no host sends no events and stays quiet', async () => {
   const hub = await hubWith(() => [])
   try {
-    const s = subscribe(hub.port, `/${TOKEN}/_events`)
+    const s = subscribe(hub.port, `/_events`)
     assert.strictEqual(await s.status_(), 200)
     await sleep(200)
     assert.deepStrictEqual(s.events, [])
@@ -262,7 +262,7 @@ test('the hub holds no host stream once its last browser leaves', async () => {
   const port = await listen(fake)
   const hub = await hubWith(() => [{ project: '/p', port, control: 'x' }])
   try {
-    const s = subscribe(hub.port, `/${TOKEN}/_events`)
+    const s = subscribe(hub.port, `/_events`)
     await s.status_()
     await sleep(50)
     assert.strictEqual(hub.events.subs.size, 1)
@@ -283,15 +283,15 @@ test('the hub serves one section of a page as a fragment', async () => {
       res.on('data', (d) => (t += d))
       res.on('end', () => r({ status: res.statusCode, text: t }))
     }))
-    const ok = await get(`/${TOKEN}/_fragment/now`)
+    const ok = await get(`/_fragment/now`)
     assert.strictEqual(ok.status, 200)
     assert.strictEqual(ok.text, '<section data-live="now"><p>hi</p><section>inner</section></section>')
-    assert.strictEqual((await get(`/${TOKEN}/_fragment/nope`)).status, 404)
+    assert.strictEqual((await get(`/_fragment/nope`)).status, 404)
     assert.strictEqual((await get(`/${'b'.repeat(32)}/_fragment/now`)).status, 404)
   } finally {
     await hub.close()
   }
-  assert.deepStrictEqual(routeFor(`/${TOKEN}/_fragment/k?only=parked`, { token: TOKEN }), { kind: 'fragment', key: 'k', view: 'home', only: 'parked' }, 'drawn with the query its page has')
+  assert.deepStrictEqual(routeFor(`/_fragment/k?only=parked`), { kind: 'fragment', key: 'k', view: 'home', only: 'parked' }, 'drawn with the query its page has')
   assert.strictEqual(fragmentOf('<div data-live="x"><div>', 'x'), null, 'an unbalanced section is no fragment')
 })
 

@@ -7,8 +7,8 @@
  *
  * While the file is there, the `agent-inbox` hook refuses every tool call
  * the session makes and lets it stop without asking for a wait, and the host
- * launches nothing for it. Lifting it is a person's: the hub's Resume from a
- * paired device, or `skitterspec agent release` typed in a terminal. A Claude
+ * launches nothing for it. Lifting it is a person's: the hub's Resume, or
+ * `skitterspec agent release` typed in a terminal. A Claude
  * session running the release is refused (decision 5), by the hook and by the
  * command itself.
  *

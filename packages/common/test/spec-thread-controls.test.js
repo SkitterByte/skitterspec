@@ -220,8 +220,8 @@ test('served: from this machine a control is applied and answered as JSON', asyn
 })
 
 test('hub: a control POST is proxied to the spec, as a reply is; any other write below it is not', () => {
-  assert.strictEqual(hubRouteFor('/T/p/proj/feat-x/control', { token: 'T', method: 'POST' }).kind, 'proxy')
-  assert.strictEqual(hubRouteFor('/T/p/proj/feat-x/controls', { token: 'T', method: 'POST' }).kind, 'method')
+  assert.strictEqual(hubRouteFor('/p/proj/feat-x/control', { method: 'POST' }).kind, 'proxy')
+  assert.strictEqual(hubRouteFor('/p/proj/feat-x/controls', { method: 'POST' }).kind, 'method')
 })
 
 test('receiveControl: a spec it cannot resolve is a 404', async () => {

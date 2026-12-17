@@ -2852,9 +2852,9 @@ __REVIEW_TABS__
               text || 'It answered ' + res.status + ' without saying why.',
             )
           } else if (res.status === 403) {
-            // AN UNPAIRED DEVICE (feat-hub-followups phase 3). The server's
-            // text says how to pair; the pass is kept, so it sends once paired.
-            sendFailed(json, verdict, 'Not sent — this device is not paired.', text || 'Pair it from the machine, then send again.')
+            // A BROWSER THAT IS NOT IN (feat-hub-easy-access). The server's
+            // text says to log in; the pass is kept, so it sends once logged in.
+            sendFailed(json, verdict, 'Not sent — this browser is not logged in.', text || 'Log in with the hub password in this browser, then send again.')
           } else {
             sendFailed(
               json,

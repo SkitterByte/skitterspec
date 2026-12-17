@@ -4,7 +4,8 @@
  * Who may use the hub and the review pages (feat-hub-easy-access). One rule,
  * asked once per request, and the answer is all or nothing:
  *
- *   this machine        a loopback peer                        in
+ *   this machine        a loopback peer, or one whose address  in
+ *                       is the socket's own local address
  *   the tailnet         arrived on this machine's Tailscale     in
  *                       address, or through `tailscale serve`
  *   a login             the login cookie, valid for the         in
@@ -125,6 +126,13 @@ const loginCookie = (value) => `${COOKIE}=${value}; Path=/; Max-Age=${COOKIE_MAX
  */
 function decide({ localAddress = null, remoteAddress = null, door = null, cookie = null } = {}, stateDir, { fsImpl = fs } = {}) {
   if (isLoopback(remoteAddress)) return { in: true, via: 'machine' }
+  // THIS MACHINE AT ITS OWN NETWORK ADDRESS: a browser here opening
+  // http://<its LAN IP>:7790/ arrives from that same address. WHAT WOULD FOOL
+  // THIS: a peer spoofing the server's own address as its source. It cannot
+  // finish the TCP handshake that way, because the replies to that address
+  // stay on this machine, so no request from it ever reaches the route.
+  const here = plain(localAddress)
+  if (here && here === plain(remoteAddress)) return { in: true, via: 'machine' }
   if (door === 'tailnet' || isTailnetAddress(localAddress)) return { in: true, via: 'tailnet' }
   const rec = readPassword(stateDir, { fsImpl })
   const have = cookieValue(cookie)

@@ -86,7 +86,7 @@ function readText(text) {
   const banner = (BANNERS.find((b) => b.re.test(s)) || {}).kind || null
   const verdicts = [...s.matchAll(VERDICT_RE)].map((m) => m[1])
   const where = WHERE_RE.exec(s)
-  // The query is dropped: a `?pair=` code is a credential, and no score needs it.
+  // The query is dropped: a link code or token is a credential, and no score needs it.
   const links = [...new Set((s.match(URL_RE) || []).map((u) => u.replace(/[.,;:]+$/, '').replace(/[?#].*$/, '')))]
   const linked = links.map((u) => REVIEW_LINK_RE.exec(u)).find(Boolean)
   return {

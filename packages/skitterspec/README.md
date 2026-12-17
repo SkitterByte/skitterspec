@@ -286,7 +286,6 @@ All optional, in `specs/.core/env.config.json`:
 |-----|---------|------|
 | `review.serve` | `"always"` | whether a render stands the local server up. `"never"` gives you a `file://` page, whose buttons copy a command instead of sending |
 | `review.allowNetwork` | `true` | whether that server binds every interface, so the page opens on your phone and over your tailnet |
-| `review.pairByLink` | `true` | whether a printed review link pairs the browser that opens it, for that one spec's verdict, answers and steps until the review is answered; `false` leaves `skitterspec host pair` as the only way |
 | `review.viaHub` | `true` | whether a printed review stack opens the hub on the spec (starting the hub when it is down); `false` prints the review server's own links |
 | `review.required` | `true` | whether a finished phase owes a verdict |
 | `review.commitWith` | `"/commit"` | the skill a committing verdict hands off to |

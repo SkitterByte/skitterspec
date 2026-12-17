@@ -93,7 +93,7 @@ test('address: the hub at the host the reader used, the project and the name', (
   process.env.SKITTERSPEC_HUB_DIR = d
   try {
     const html = specAgentLinkFor('/repo', { project: { name: 'proj' } }, spec, { host: '100.1.2.3' })
-    assert.ok(html.includes(`href="http://100.1.2.3:7790/${HUB_TOKEN}/agent/proj/SKS%202"`), html)
+    assert.ok(html.includes(`href="http://100.1.2.3:7790/agent/proj/SKS%202"`), html)
   } finally {
     if (was === undefined) delete process.env.SKITTERSPEC_HUB_DIR
     else process.env.SKITTERSPEC_HUB_DIR = was
@@ -149,7 +149,7 @@ test('the served spec page carries the agent line, on every tab', async () => {
   try {
     for (const tab of ['summary', 'history']) {
       const html = await (await fetch(`http://127.0.0.1:${addr.port}/tok123/feat-alpha?tab=${tab}`)).text()
-      assert.ok(html.includes(`href="http://127.0.0.1:7790/${HUB_TOKEN}/agent/proj/SKS%202"`), `${tab} links the agent`)
+      assert.ok(html.includes(`href="http://127.0.0.1:7790/agent/proj/SKS%202"`), `${tab} links the agent`)
       assert.match(html, /Agent: SKS 2 →/)
     }
   } finally {

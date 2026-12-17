@@ -13,8 +13,7 @@ const { findCli, selfFromCli, MAC_APP_CLI } = require('../src/hub/tailnet.js')
 const { hubTiers, formatTiers } = require('../src/hub/server.js')
 const { hubCommand } = require('../src/hub/command.js')
 
-const TOKEN = 'a'.repeat(32)
-const SETTINGS = { token: TOKEN, port: 7790, host: '0.0.0.0' }
+const SETTINGS = { port: 7790, host: '0.0.0.0' }
 const LAN = '192.168.0.9'
 const TAIL = '100.100.1.1'
 const isTailnet = (a) => a.startsWith('100.')
@@ -93,10 +92,10 @@ test('off macOS the label is the hostname\'s first part', async () => {
 test('hubTiers leads the tailnet with its name, and the network with its IP', () => {
   const tiers = hubTiers({ settings: SETTINGS, addresses: [LAN, TAIL], isTailnet, names: { lan: 'Studio.local', tailnet: 'studio.tail1.ts.net' } })
   // Chrome on Android cannot resolve `.local`, so it never leads.
-  assert.strictEqual(tiers[1].url, `http://${LAN}:7790/${TOKEN}/`)
-  assert.deepStrictEqual(tiers[1].alternates, [{ url: `http://Studio.local:7790/${TOKEN}/`, label: 'Apple devices' }])
-  assert.strictEqual(tiers[2].url, `http://studio.tail1.ts.net:7790/${TOKEN}/`)
-  assert.deepStrictEqual(tiers[2].alternates, [{ url: `http://${TAIL}:7790/${TOKEN}/`, label: 'tailnet' }])
+  assert.strictEqual(tiers[1].url, `http://${LAN}:7790/`)
+  assert.deepStrictEqual(tiers[1].alternates, [{ url: `http://Studio.local:7790/`, label: 'Apple devices' }])
+  assert.strictEqual(tiers[2].url, `http://studio.tail1.ts.net:7790/`)
+  assert.deepStrictEqual(tiers[2].alternates, [{ url: `http://${TAIL}:7790/`, label: 'tailnet' }])
   const lines = formatTiers(tiers)
   assert.strictEqual(lines.length, 5)
   assert.match(lines[2], /^ {4}also: {2}http:\/\/Studio\.local:7790\/.*\(Apple devices\)$/)
@@ -127,9 +126,9 @@ test('hub url --json carries the names and their alternates', async () => {
   })
   assert.strictEqual(code, 0)
   const tiers = JSON.parse(text).tiers
-  assert.strictEqual(tiers[1].url, `http://${LAN}:7790/${TOKEN}/`)
-  assert.strictEqual(tiers[1].alternates[0].url, `http://Studio.local:7790/${TOKEN}/`)
-  assert.strictEqual(tiers[2].url, `http://${TAIL}:7790/${TOKEN}/`)
+  assert.strictEqual(tiers[1].url, `http://${LAN}:7790/`)
+  assert.strictEqual(tiers[1].alternates[0].url, `http://Studio.local:7790/`)
+  assert.strictEqual(tiers[2].url, `http://${TAIL}:7790/`)
 })
 
 test('a resolver that throws costs the names, never the command', async () => {

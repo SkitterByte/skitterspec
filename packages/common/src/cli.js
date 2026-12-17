@@ -315,7 +315,6 @@ const {
   grantPermit,
   permitHonoured,
 } = require('./env/review.js')
-const { handedTiers, revokeGrant } = require('./env/grant.js')
 const {
   ENDINGS,
   parseRunHeader,
@@ -701,11 +700,11 @@ Usage:
                               waiting and gates armed, and today so far. Same
                               scope as tada (--here, --all-projects), --json,
                               --page [--summary <recap.md>].
-  skitterspec hub <start|stop|status|url|rotate>
-                              One page for every project on this machine, at a
-                              link that survives a restart (--port, --host,
+  skitterspec hub <start|stop|status|url>
+                              One page for every project on this machine, at
+                              the bare http://<machine>:7790/ (--port, --host,
                               --state-dir, --json). url prints local, network
-                              and remote; rotate mints a new link.
+                              and remote.
   skitterspec hub tailnet <on|off|status>
                               The hub at your tailnet's HTTPS address, through
                               tailscale serve (--https-port when 443's / is
@@ -7362,7 +7361,7 @@ async function reshowStack(dir, config, spec, out) {
   const up = readRunningReviewServer(dir, cfg)
   const served = up ? reviewServedUrls(up, offerableLanAddresses(), spec.folder) : null
   const reader = resolveReader(cfg, process.env, process.platform)
-  const direct = handedTiers(cfg, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config: cfg, reader }), out, spec.folder)
+  const direct = reviewTierStack({ served, fileUrl: reviewFileUrl(out), config: cfg, reader })
   // The same hub stack the render printed; a re-show starts nothing.
   const viaHub = await hubStackFor(dir, cfg, spec.folder, { served, directTiers: direct, reader, start: false })
   const tiers = viaHub.tiers || direct
@@ -8867,12 +8866,6 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       // A corrupt gate is left exactly as it is. It already reads as
       // cannot-tell everywhere, so it refuses nothing — there is no obligation
       // to clear, and writing over it would lose the log it holds.
-
-      // THE REVIEW WAS ANSWERED, so the link that let a browser answer it is
-      // spent (feat-review-link-pairs). Outside the gate's branch on purpose:
-      // a project with `review.required: false` never arms, and its links
-      // must end too. The next render mints a new one.
-      revokeGrant(out)
     }
   }
 
@@ -9175,9 +9168,8 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
 
   // ONE STACK for both outputs, so `--json` and the text cannot disagree about
   // which tiers exist — or which one is hidden.
-  // The network links carry this spec's pairing code (feat-review-link-pairs).
-  // Only here, on what is printed: the page's own payload was built above.
-  const directTiers = handedTiers(config, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config, reader }), out, spec.folder)
+  // Bare links (feat-hub-easy-access): who may write is the access rule's.
+  const directTiers = reviewTierStack({ served, fileUrl: reviewFileUrl(out), config, reader })
   // THE HUB IS THE DOOR (feat-hub-is-the-door): the printed stack opens the
   // hub on this spec; `direct` keeps the review server's own tiers for tooling.
   const viaHub = await hubStackFor(dir, config, spec.folder, { served, directTiers, reader })

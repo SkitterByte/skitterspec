@@ -3,7 +3,7 @@
 /**
  * The agent inbox (feat-agent-inbox phase 1): a message typed for an agent is
  * queued on its machine, handed to the session by the PostToolUse hook after
- * its next tool call, and marked delivered. A paired device sends it; a gone
+ * its next tool call, and marked delivered. Whoever is in sends it; a gone
  * agent is refused; an empty inbox says nothing.
  */
 
@@ -18,13 +18,11 @@ const inbox = require('../src/hub/inbox.js')
 const SCRIPT = path.join(__dirname, '..', 'assets', 'hooks', 'agent-inbox.cjs')
 const hook = require(SCRIPT)
 const beatHook = require('../assets/hooks/agent-beat.cjs')
-const pairing = require('../src/host/pairing.js')
 const { HOOKS, hooksFor } = require('../src/env/hooks.js')
 const { createHubServer, startHubServer, routeFor } = require('../src/hub/server.js')
 const { agentCommand } = require('../src/agentcmd.js')
 
 const SESSION = '0b6c2d7e-1111-4222-8333-444455556666'
-const T = 'c'.repeat(32)
 
 function scratch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-inbox-'))
@@ -243,28 +241,26 @@ test('cli: agent inbox send queues, agent inbox lists it for the session', () =>
   }
 })
 
-// ── the hub route: paired only, refusing a gone agent ──────────────────────
+// ── the hub route: whoever is in, refusing a gone agent ──────────────────────
 
 test('route: agent/<project>/<name>/message is a POST only', () => {
-  assert.deepStrictEqual(routeFor(`/${T}/agent/acme/SKS%202/message`, { token: T, method: 'POST' }), { kind: 'agent-message', project: 'acme', name: 'SKS 2' })
-  assert.strictEqual(routeFor(`/${T}/agent/acme/SKS%202/message`, { token: T }).kind, 'method')
+  assert.deepStrictEqual(routeFor(`/agent/acme/SKS%202/message`, { method: 'POST' }), { kind: 'agent-message', project: 'acme', name: 'SKS 2' })
+  assert.strictEqual(routeFor(`/agent/acme/SKS%202/message`).kind, 'method')
 })
 
 async function hubWith(pairsDir, message) {
-  const server = createHubServer({ token: T, pairsDir, agent: { page: async () => '', send: async () => ({ ok: true }), message }, addressOf: () => '127.0.0.1' })
+  const server = createHubServer({ pairsDir, agent: { page: async () => '', send: async () => ({ ok: true }), message }, addressOf: () => '127.0.0.1' })
   const addr = await startHubServer(server, { port: 0, host: '127.0.0.1' })
-  return { server, url: `http://127.0.0.1:${addr.port}/${T}/agent/acme/SKS%202/message` }
+  return { server, url: `http://127.0.0.1:${addr.port}/agent/acme/SKS%202/message` }
 }
 
 const form = (body, cookie) => ({ method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) }, body })
 
 test('hub: a gone agent is refused with the reason', async () => {
   const { dir, cleanup } = scratch()
-  const m = pairing.mintPairing(dir, 'phone')
-  const cookie = `${pairing.COOKIE}=${pairing.redeem(dir, m.code).token}`
   const { server, url } = await hubWith(dir, async () => ({ ok: false, status: 409, why: 'SKS 2 is gone — start it again before sending it a message' }))
   try {
-    const res = await fetch(url, form('text=hello', cookie))
+    const res = await fetch(url, form('text=hello'))
     assert.strictEqual(res.status, 409)
     assert.match(await res.text(), /SKS 2 is gone/)
   } finally {

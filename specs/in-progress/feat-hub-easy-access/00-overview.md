@@ -123,7 +123,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | One access rule and a login, on the hub and the review server | ✅ | [01-access-and-login.md](01-access-and-login.md) |
-| 2 | Bare addresses; pairing and grants removed | ⬜ | [02-bare-addresses.md](02-bare-addresses.md) |
+| 2 | Bare addresses; pairing and grants removed | ✅ | [02-bare-addresses.md](02-bare-addresses.md) |
 | 3 | Projects by name | ⬜ | [03-project-names.md](03-project-names.md) |
 
 ## Open questions
@@ -144,4 +144,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   nothing asked, and the login page then the password over Wi-Fi.
 - 2026-12-17 — Follow-up surfaced: `agent wait` writes no wait stamp, so
   the hub says "Not picked up after 2m" on every review an agent session
-  waits on; not in scope here.
+  waits on; not in scope here (fixed since as `bug-agent-wait-no-stamp`).
+- 2026-12-17 — Phase 2: this machine also covers its own network address
+  (a request whose remote address is the socket's local address), found
+  when the Mac's browser on 192.168.0.241 was asked for the password.
+  Review servers keep their own path token; only the hub's is gone. The
+  relay's device pairing is a different door and stays. `review.pairByLink`
+  is a retired config key, so old configs are not flagged.

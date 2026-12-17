@@ -37,7 +37,6 @@
  */
 
 const { stepsPanelHtml } = require('../env/manual.js')
-const { withCode } = require('../env/grant.js')
 const { addDays, nextMonday } = require('./state.js')
 const { liveScript } = require('../live.js')
 
@@ -421,12 +420,8 @@ function checkHtml(r, now) {
 /** The page's own address inside the hub, for a spec with a served page. */
 // A spec with a posted turn opens at its current item, so every way into the
 // item (a card, the arrows, a `?row=` link from elsewhere) lands there.
-// A LINK TO A SPEC'S PAGE CARRIES ITS PAIRING CODE where the row has one
-// (feat-hub-link-pairs): `r.pair` is set only on a page drawn for a device
-// that could not otherwise write, so the browser that follows the link can
-// answer that spec. A row with none gets the plain address.
-const withPair = (href, r) => (r && r.pair ? withCode(href, r.pair) : href)
-const pageSrc = (r) => withPair(`./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}${r.turn ? '?tab=turn' : ''}`, r)
+// The plain address, always: whoever sees the hub is in (feat-hub-easy-access).
+const pageSrc = (r) => `./p/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}${r.turn ? '?tab=turn' : ''}`
 
 /**
  * The previous and next Needs you items, in list order, as links: moving
@@ -506,7 +501,7 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   const said = turnCard(r)
   // A SPEC WITH A THREAD CARRIES ONLY ITS HEADER AND THE THREAD (phase 7):
   // project, name, one meta line, About this spec, and a ⋯ menu holding the
-  // ways to start an agent or pair a device. What the item is, and the
+  // way to start an agent. What the item is, and the
   // answer to it, are the thread's; the hub says neither a second time.
   if (turnPage) {
     // The phase line is the engine's own words ("phase 3 of 5"), read as the
@@ -519,11 +514,12 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
       a ? esc(a.name || a.session.slice(0, 8)) : '',
       waitAt ? `waiting on you ${esc(shortSince(waitAt, now))}` : r.turn && r.turn.current && !st ? 'waiting on you' : '',
     ].filter(Boolean)
-    const menu =
-      `<details class="more"><summary class="b gh" aria-label="More">⋯</summary><div class="menu">` +
-      (r.start ? `<div class="sec"><h3>Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>` : '') +
-      `<div class="sec"><h3>Pair a device</h3><p class="mu">So a phone can answer without a link: at this machine, run this and open the link it prints on the phone.</p>${commandHtml('skitterspec host pair')}</div>` +
-      '</div></details>'
+    // An empty menu is no menu: with no start command there is nothing under ⋯.
+    const menu = r.start
+      ? `<details class="more"><summary class="b gh" aria-label="More">⋯</summary><div class="menu">` +
+        `<div class="sec"><h3>Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>` +
+        '</div></details>'
+      : ''
     return (
       `<div class="rh th"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Home</a>` +
       `<div class="a"><span class="tag">${esc(r.project)}</span><h1 class="mono">${esc(r.spec)}</h1>${arrowsHtml(r, needs)}<a class="b gh about" href="${esc(pageSrc(r).replace('?tab=turn', '?tab=summary'))}" target="_self">About this spec</a>${menu}</div>` +
@@ -554,9 +550,9 @@ const FIT_JS = `document.addEventListener('load',function(e){var f=e.target;if(!
 
 const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
 
-// HOSTED SESSIONS (feat-hub-hosted-agents phase 4). A paired device gets the
-// fixed verbs as plain form posts to `_drive/<project>`; an unpaired one gets
-// one line saying how to pair. A session already working, queued or waiting
+// HOSTED SESSIONS (feat-hub-hosted-agents phase 4). The page gets the fixed
+// verbs as plain form posts to `_drive/<project>`; a row with no drive action
+// says only the session's state. A session already working, queued or waiting
 // on the reader offers Stop instead of a second start.
 const HOSTED_WORD = Object.freeze({ working: 'working', queued: 'queued', waiting: 'waiting on you', interrupted: 'interrupted', ended: 'ended', stopped: 'stopped', failed: 'failed', stalled: 'stopped early' })
 const VERB_WORD = Object.freeze({ start: 'Start', next: 'Next phase', resume: 'Resume', complete: 'Complete', pr: 'Open PR' })
@@ -578,13 +574,9 @@ function hostedHtml(r) {
   const early = h && (h.state === 'stalled' || h.state === 'failed') ? String((h.stall && h.stall.reason) || h.error || '').slice(0, 200) : ''
   const line = h ? `<p class="mu">Hosted session${h.sessionId ? ` <span class="mono">${esc(h.sessionId.slice(0, 8))}</span>` : ''}: ${esc(state)}${h.wait ? ` (${esc(h.wait.kind)})` : ''}${early ? ` \u2014 ${esc(early)}` : ''}.</p>` : ''
   // A relay's row (feat-hosted-hub-relay-reach-the): no session can be driven
-  // from there, so it says the session's state and nothing about pairing.
-  if (r.relayed) return h ? `<div class="sec">${line}</div>` : ''
-  if (!r.drive) {
-    const verbs = verbsFor(r)
-    if (!h && !verbs.length) return ''
-    return `<div class="sec">${line}<p class="mu sm13">To start an agent on it from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p></div>`
-  }
+  // from there, so it says the session's state and nothing more. Nor can a
+  // row drawn with no drive action.
+  if (r.relayed || !r.drive) return h ? `<div class="sec">${line}</div>` : ''
   const form = (fields, label, cls = 'b') =>
     `<form method="post" action="${esc(r.drive.action)}" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${cls}" type="submit">${esc(label)}</button></form>`
   const buttons = h && BUSY.has(h.state)
@@ -657,7 +649,7 @@ function questionsHtml(r) {
   // and is answered on the relay while its page is served at the machine.
   const atHome = r.relayed && r.localServed
   const onPage = r.url
-    ? `<a class="b" href="${esc(withPair(`${r.url}?tab=questions`, r))}" target="_top">Answer on its page</a>`
+    ? `<a class="b" href="${esc(`${r.url}?tab=questions`)}" target="_top">Answer on its page</a>`
     : atHome
       ? '<p class="mu">Answer it on its page, at the machine.</p>'
       : '<p class="mu">Its page is not being served, so answer in its terminal tab.</p>'
@@ -700,7 +692,7 @@ function answerHtml(r, q) {
     `<textarea class="ta" id="${esc(field)}" name="text" rows="2"></textarea>` +
     (q.free ? `<div><button class="b p" type="submit" name="option" value="">Send${options.length ? ' your own words' : ''}</button></div>` : '') +
     '</div>'
-  const narrow = q.free && r.url ? `<p class="only-narrow"><a class="b" href="${esc(withPair(`${r.url}?tab=questions`, r))}" target="_top">${options.length ? 'Answer in your own words on its page' : 'Answer on its page'}</a></p>` : ''
+  const narrow = q.free && r.url ? `<p class="only-narrow"><a class="b" href="${esc(`${r.url}?tab=questions`)}" target="_top">${options.length ? 'Answer in your own words on its page' : 'Answer on its page'}</a></p>` : ''
   const form = `<form method="post" action="${esc(forwardAction(r))}" class="stack g8" data-one-tap>${hidden}${options.length ? `<div class="stack g8">${buttons}</div>` : ''}${typed}</form>`
   // A free-text question with no options is only a form on a wide screen.
   return options.length ? `${form}${narrow}` : `<div class="only-wide">${form}</div>${narrow}`
@@ -767,7 +759,7 @@ const NEXT_JS = `(function () {
 function stepsLinkHtml(r) {
   const n = r.manual && Array.isArray(r.manual.steps) ? r.manual.steps.length : 0
   if (!n || !r.url) return ''
-  return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(withPair(`${r.url}?tab=steps`, r))}" target="_top">Work them on its page</a></section>`
+  return `<section class="sec"><h3 style="font-weight:500">${n === 1 ? 'A manual step waits for you' : `${n} manual steps wait for you`}</h3><a class="b" href="${esc(`${r.url}?tab=steps`)}" target="_top">Work them on its page</a></section>`
 }
 
 /*
@@ -954,10 +946,10 @@ function homePlace(model, { row = null, flow = false, readLine = '', now = new D
 }
 
 /**
- * A project's ideas (feat-hub-followups phase 5), with Spec it on a paired
- * device: it posts the idea to the project's host, which names the spec,
- * provisions its worktree and starts a hosted /spec there. An unpaired device
- * sees the list and how to pair. An unreadable list says so, never "none".
+ * A project's ideas (feat-hub-followups phase 5), with Spec it: it posts the
+ * idea to the project's host, which names the spec, provisions its worktree
+ * and starts a hosted /spec there. With no action the list is drawn alone.
+ * An unreadable list says so, never "none".
  */
 function ideasHtml(read, action) {
   if (!read) return ''
@@ -974,8 +966,7 @@ function ideasHtml(read, action) {
       return `<li class="ac" style="justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)"><span><span class="mu mono sm13">${esc(handle(x))}</span> ${title}</span>${button}</li>`
     })
     .join('')
-  const pair = action ? '' : '<p class="mu sm13">To spec one from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>'
-  return `<section class="sec" style="max-width:720px;margin-top:20px"><h3 style="font-weight:500">Ideas <span class="mu">${list.length}</span></h3>${pair}<ul style="list-style:none;margin:0;padding:0">${rows}</ul></section>`
+  return `<section class="sec" style="max-width:720px;margin-top:20px"><h3 style="font-weight:500">Ideas <span class="mu">${list.length}</span></h3><ul style="list-style:none;margin:0;padding:0">${rows}</ul></section>`
 }
 
 /* ------------------------------------------------------------------ page */
@@ -1081,7 +1072,7 @@ const POLL_JS = `(function () {
   }, 5000)
 })()`
 
-function renderHubPage(model, { row = null, flow = false, only = null, refreshing = false, cssHref = './_hub.css', now = new Date(), paired = false, started = false, phone = null } = {}) {
+function renderHubPage(model, { row = null, flow = false, only = null, refreshing = false, cssHref = './_hub.css', now = new Date(), started = false, phone = null } = {}) {
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
   const readLine = [
@@ -1099,12 +1090,6 @@ function renderHubPage(model, { row = null, flow = false, only = null, refreshin
       body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="">Try again</a></div></section></section>`,
     }
   } else shape = homePlace(model, { row, flow, readLine, now, started, only: ONLY[only] ? only : null })
-  // Just paired (feat-hub-hosted-agents): say so at the top of the list.
-  if (paired) {
-    const note = '<section class="state" style="margin-bottom:12px"><h2>This device is paired</h2><p class="mu">Open any spec to start, continue or stop a hosted agent on it.</p></section>'
-    const at = shape.body.indexOf('<div class="nl"') >= 0 ? shape.body.indexOf('>', shape.body.indexOf('<div class="nl"')) + 1 : shape.body.indexOf('<section class="pg">') + '<section class="pg">'.length
-    shape = { ...shape, body: shape.body.slice(0, at) + note + shape.body.slice(at) }
-  }
   return `<!doctype html>
 <html lang="en">
 <head>

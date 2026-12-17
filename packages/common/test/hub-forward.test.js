@@ -51,7 +51,7 @@ async function hub({ port, token = PROJ, repos = { alpha: '/a' }, timeoutMs }) {
     serverFor: (repo) => (repo === '/a' && port ? { port, token, loopbackOnly: true } : null),
     ...(timeoutMs ? { timeoutMs } : {}),
   })
-  const server = createHubServer({ token: HUB, forward })
+  const server = createHubServer({ forward })
   const addr = await startHubServer(server, { port: 0 })
   return { server, port: addr.port }
 }
@@ -59,13 +59,13 @@ async function hub({ port, token = PROJ, repos = { alpha: '/a' }, timeoutMs }) {
 const PAGE = (spec) => `<!doctype html><title>${spec}</title><a href="/${PROJ}/${spec}?branch=1">whole spec</a><a href="/${PROJ}">index</a><script>var t = "${PROJ}"</script>`
 
 test('the route: reads below a project, and a POST only to a spec\'s own page', () => {
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x?branch=1`, { token: HUB }), { kind: 'proxy', project: 'alpha', path: ['feat-x'], query: 'branch=1' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/run`, { token: HUB }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'run'], query: '' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x`, { token: HUB, method: 'POST' }).kind, 'proxy')
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/run/mode`, { token: HUB, method: 'POST' }), { kind: 'method' }, 'one write, and only that one')
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x`, { token: HUB, method: 'DELETE' }), { kind: 'method' })
-  assert.deepStrictEqual(routeFor(`/wrong/p/alpha/feat-x`, { token: HUB, method: 'POST' }), { kind: 'notfound' }, 'without the token a write confirms nothing')
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha`, { token: HUB }), { kind: 'notfound' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x?branch=1`), { kind: 'proxy', project: 'alpha', path: ['feat-x'], query: 'branch=1' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/run`), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'run'], query: '' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x`, { method: 'POST' }).kind, 'proxy')
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/run/mode`, { method: 'POST' }), { kind: 'method' }, 'one write, and only that one')
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x`, { method: 'DELETE' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/wrong/p/alpha/feat-x`, { method: 'POST' }), { kind: 'notfound' }, 'without the token a write confirms nothing')
+  assert.deepStrictEqual(routeFor(`/p/alpha`), { kind: 'notfound' })
 })
 
 test('a spec\'s page is forwarded behind the hub\'s token and nothing answers in front of it', async () => {
@@ -75,7 +75,7 @@ test('a spec\'s page is forwarded behind the hub\'s token and nothing answers in
   })
   const h = await hub({ port: p.port })
   try {
-    const ok = await call(h.port, `/${HUB}/p/alpha/feat-x?branch=1`)
+    const ok = await call(h.port, `/p/alpha/feat-x?branch=1`)
     assert.strictEqual(ok.status, 200)
     assert.match(ok.body, /<title>feat-x<\/title>/)
     assert.deepStrictEqual(p.seen.map((x) => x.url), [`/${PROJ}/feat-x?branch=1`], 'the project\'s token is added on the way out')
@@ -95,10 +95,10 @@ test('the project\'s token never reaches the browser: links come back at the hub
   })
   const h = await hub({ port: p.port })
   try {
-    const page = await call(h.port, `/${HUB}/p/alpha/feat-x`)
+    const page = await call(h.port, `/p/alpha/feat-x`)
     assert.ok(!page.body.includes(PROJ), 'no copy of the project token')
-    assert.match(page.body, new RegExp(`href="/${HUB}/p/alpha/feat-x\\?branch=1"`))
-    assert.match(page.body, new RegExp(`href="/${HUB}/p/alpha"`))
+    assert.match(page.body, new RegExp(`href="/p/alpha/feat-x\\?branch=1"`))
+    assert.match(page.body, new RegExp(`href="/p/alpha"`))
   } finally {
     h.server.close()
     p.server.close()
@@ -118,13 +118,13 @@ test('a verdict pressed inside the hub is forwarded untouched, and the project\'
   const h = await hub({ port: p.port })
   try {
     const sent = JSON.stringify({ verdict: 'commit', note: 'looks <good>' })
-    const out = await call(h.port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: sent })
+    const out = await call(h.port, `/p/alpha/feat-x`, { method: 'POST', body: sent })
     assert.strictEqual(out.status, 200)
     assert.deepStrictEqual(JSON.parse(out.body), { code: '123456', echoed: 'commit' })
     assert.deepStrictEqual(p.seen, [{ method: 'POST', url: `/${PROJ}/feat-x`, body: sent }], 'the body is the browser\'s, byte for byte')
-    const deep = await call(h.port, `/${HUB}/p/alpha/feat-x/run/mode`, { method: 'POST', body: '{}' })
+    const deep = await call(h.port, `/p/alpha/feat-x/run/mode`, { method: 'POST', body: '{}' })
     assert.strictEqual(deep.status, 405)
-    const big = await call(h.port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: 'x'.repeat(1_000_001) })
+    const big = await call(h.port, `/p/alpha/feat-x`, { method: 'POST', body: 'x'.repeat(1_000_001) })
     assert.strictEqual(big.status, 413)
     assert.strictEqual(p.seen.length, 1, 'neither reached the project')
   } finally {
@@ -140,7 +140,7 @@ test('the project\'s refusal is passed on, not hidden', async () => {
   })
   const h = await hub({ port: p.port })
   try {
-    const out = await call(h.port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{"verdict":"nonsense"}' })
+    const out = await call(h.port, `/p/alpha/feat-x`, { method: 'POST', body: '{"verdict":"nonsense"}' })
     assert.strictEqual(out.status, 422)
     assert.strictEqual(out.body, 'verdict must be one of …')
   } finally {
@@ -153,7 +153,7 @@ test('a project the board does not name is not found, and nothing is asked', asy
   const p = await project((req, res) => res.end('should not be asked'))
   const h = await hub({ port: p.port })
   try {
-    assert.strictEqual((await call(h.port, `/${HUB}/p/nobody/feat-x`)).status, 404)
+    assert.strictEqual((await call(h.port, `/p/nobody/feat-x`)).status, 404)
     assert.strictEqual(p.seen.length, 0)
   } finally {
     h.server.close()
@@ -165,11 +165,11 @@ test('a server that is not running, refuses or stalls is cannot tell, never an e
   // Not running: no settings or no live pid.
   const none = await hub({ port: null })
   try {
-    const out = await call(none.port, `/${HUB}/p/alpha/feat-x`)
+    const out = await call(none.port, `/p/alpha/feat-x`)
     assert.strictEqual(out.status, 502)
     assert.match(out.body, /Its page is not being served/)
     assert.match(out.body, /skitterspec spec-env review serve --host 0\.0\.0\.0/)
-    assert.match(out.body, new RegExp(`href="/${HUB}/_hub\\.css"`), 'drawn in the hub\'s own stylesheet')
+    assert.match(out.body, new RegExp(`href="/_hub\\.css"`), 'drawn in the hub\'s own stylesheet')
   } finally {
     none.server.close()
   }
@@ -179,7 +179,7 @@ test('a server that is not running, refuses or stalls is cannot tell, never an e
   await new Promise((r) => gone.server.close(r))
   const refused = await hub({ port })
   try {
-    const out = await call(refused.port, `/${HUB}/p/alpha/feat-x`)
+    const out = await call(refused.port, `/p/alpha/feat-x`)
     assert.strictEqual(out.status, 502)
     assert.match(out.body, /could not be reached/)
   } finally {
@@ -189,7 +189,7 @@ test('a server that is not running, refuses or stalls is cannot tell, never an e
   const slow = await project(() => {})
   const stalled = await hub({ port: slow.port, timeoutMs: 100 })
   try {
-    const out = await call(stalled.port, `/${HUB}/p/alpha/feat-x`)
+    const out = await call(stalled.port, `/p/alpha/feat-x`)
     assert.strictEqual(out.status, 502)
     assert.match(out.body, /gave no answer in 0s/)
   } finally {
@@ -206,7 +206,7 @@ test('stays silent: a healthy page that is empty is passed on as it is', async (
   })
   const h = await hub({ port: p.port })
   try {
-    const out = await call(h.port, `/${HUB}/p/alpha/feat-x`)
+    const out = await call(h.port, `/p/alpha/feat-x`)
     assert.strictEqual(out.status, 200)
     assert.strictEqual(out.body, '')
   } finally {
@@ -218,7 +218,7 @@ test('stays silent: a healthy page that is empty is passed on as it is', async (
 test('a project name in the cannot-tell page is escaped', async () => {
   const h = await hub({ port: null, repos: { '<b>x</b>': '/a' } })
   try {
-    const out = await call(h.port, `/${HUB}/p/${encodeURIComponent('<b>x</b>')}/feat-x`)
+    const out = await call(h.port, `/p/${encodeURIComponent('<b>x</b>')}/feat-x`)
     assert.strictEqual(out.status, 502)
     assert.ok(!out.body.includes('<b>x</b>'))
     assert.match(out.body, /&lt;b&gt;x&lt;\/b&gt;/)
@@ -231,16 +231,16 @@ test('a project name in the cannot-tell page is escaped', async () => {
 // hub is the second write the hub passes on, and the page's redirect back to
 // its Questions tab comes back on the hub's address, never the project's token.
 test('the answer and step routes are forwarded, and nothing else two segments deep is', () => {
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'answer'], query: '' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/answer`, { method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'answer'], query: '' })
   // phase 5: a manual step's result or press, sent from the page's Steps tab.
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/step`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'step'], query: '' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/step`, { method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'step'], query: '' })
   // feat-hub-thread: the thread's one reply box.
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/reply`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'reply'], query: '' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/reply`, { method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'reply'], query: '' })
   // phase 5: a screenshot sent with a reply; reading one back is a GET, as any read is.
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/attach`, { token: HUB, method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'attach'], query: '' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/attach/img-0123456789abcdef.png`, { token: HUB, method: 'POST' }), { kind: 'method' }, 'nothing is written to a stored image')
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/other`, { token: HUB, method: 'POST' }), { kind: 'method' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/p/alpha/feat-x/answer/x`, { token: HUB, method: 'POST' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/attach`, { method: 'POST' }), { kind: 'proxy', project: 'alpha', path: ['feat-x', 'attach'], query: '' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/attach/img-0123456789abcdef.png`, { method: 'POST' }), { kind: 'method' }, 'nothing is written to a stored image')
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/other`, { method: 'POST' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/p/alpha/feat-x/answer/x`, { method: 'POST' }), { kind: 'method' })
 })
 
 test('a form answer through the hub is forwarded, and its redirect points back into the hub', async () => {
@@ -252,7 +252,7 @@ test('a form answer through the hub is forwarded, and its redirect points back i
   try {
     const out = await new Promise((resolve, reject) => {
       const body = 'id=q1&option=left'
-      const req = http.request({ host: '127.0.0.1', port: h.port, path: `/${HUB}/p/alpha/feat-x/answer`, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) } }, (res) => {
+      const req = http.request({ host: '127.0.0.1', port: h.port, path: `/p/alpha/feat-x/answer`, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) } }, (res) => {
         res.resume()
         res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location }))
       })
@@ -261,7 +261,7 @@ test('a form answer through the hub is forwarded, and its redirect points back i
       req.end()
     })
     assert.strictEqual(out.status, 303)
-    assert.strictEqual(out.location, `/${HUB}/p/alpha/feat-x?tab=questions`)
+    assert.strictEqual(out.location, `/p/alpha/feat-x?tab=questions`)
     assert.deepStrictEqual(p.seen.map((s) => [s.method, s.url, s.body]), [['POST', `/${PROJ}/feat-x/answer`, 'id=q1&option=left']])
   } finally {
     h.server.close()
@@ -289,7 +289,7 @@ async function verdictHub({ port, token = PROJ, row = ROW }) {
   const serverFor = (repo) => (repo === '/a' && port ? { port, token, loopbackOnly: true } : null)
   const forward = createForwarder({ repoOf, serverFor })
   const verdict = createVerdictSender({ repoOf, serverFor, forward, rowOf: async (p, s) => (row && p === row.project && s === row.spec ? row : null) })
-  const server = createHubServer({ token: HUB, forward, verdict })
+  const server = createHubServer({ forward, verdict })
   const addr = await startHubServer(server, { port: 0 })
   return { server, port: addr.port, verdict }
 }
@@ -308,10 +308,10 @@ function press(port, path, body, headers = {}) {
 }
 
 test('the verdict route: a POST, and only a POST, to one spec', () => {
-  assert.deepStrictEqual(routeFor(`/${HUB}/_forward/alpha/feat-x`, { token: HUB, method: 'POST' }), { kind: 'verdict', project: 'alpha', spec: 'feat-x' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/_forward/alpha/feat-x`, { token: HUB, method: 'GET' }), { kind: 'method' })
-  assert.deepStrictEqual(routeFor(`/${HUB}/_forward/alpha`, { token: HUB, method: 'POST' }), { kind: 'method' })
-  assert.deepStrictEqual(routeFor(`/x/_forward/alpha/feat-x`, { token: HUB, method: 'POST' }), { kind: 'notfound' })
+  assert.deepStrictEqual(routeFor(`/_forward/alpha/feat-x`, { method: 'POST' }), { kind: 'verdict', project: 'alpha', spec: 'feat-x' })
+  assert.deepStrictEqual(routeFor(`/_forward/alpha/feat-x`, { method: 'GET' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/_forward/alpha`, { method: 'POST' }), { kind: 'method' })
+  assert.deepStrictEqual(routeFor(`/x/_forward/alpha/feat-x`, { method: 'POST' }), { kind: 'notfound' })
 })
 
 test('a verdict pressed on the hub is claimed by the waiting agent exactly as one pressed on the spec page', async () => {
@@ -333,9 +333,9 @@ test('a verdict pressed on the hub is claimed by the waiting agent exactly as on
   const { port: pport } = await startHubServer(proj, { port: 0 })
   const h = await verdictHub({ port: pport })
   try {
-    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
+    const res = await press(h.port, `/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
     assert.strictEqual(res.status, 303)
-    assert.strictEqual(res.location, `/${HUB}/?row=${encodeURIComponent('alpha/feat-x')}&flow=1`, 'back to its row, on to Next for you')
+    assert.strictEqual(res.location, `/?row=${encodeURIComponent('alpha/feat-x')}&flow=1`, 'back to its row, on to Next for you')
     const held = readPending(out, 'feat-x').pending.passes
     assert.strictEqual(held.length, 1)
     const claimed = claimPending(readPending(out, 'feat-x').pending, held[0].code)
@@ -343,7 +343,7 @@ test('a verdict pressed on the hub is claimed by the waiting agent exactly as on
     const parsed = validateNotesBlob(claimed.pass.blob, 'feat-x')
     assert.deepStrictEqual([parsed.verdict, parsed.phase, parsed.passId, parsed.comments.length], ['commit-continue', 2, 'hub-0123abcd', 0])
     // A second press of the same form is the same press, not a second pass.
-    await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
+    await press(h.port, `/_forward/alpha/feat-x`, 'verdict=commit-continue&passId=hub-0123abcd')
     assert.strictEqual(readPending(out, 'feat-x').pending.passes.length, 1)
   } finally {
     h.server.close()
@@ -359,7 +359,7 @@ test('with the project\'s review server down, the hub sends nothing and names th
     assert.strictEqual(out.ok, false)
     assert.strictEqual(out.kind, 'down')
     assert.strictEqual(out.command, 'skitterspec spec-env review serve --host 0.0.0.0')
-    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit')
+    const res = await press(h.port, `/_forward/alpha/feat-x`, 'verdict=commit')
     assert.strictEqual(res.status, 303, 'back to the row, which says it was not sent')
   } finally {
     h.server.close()
@@ -404,7 +404,7 @@ test('a verdict the row does not offer, or a spec the board does not name, asks 
       const out = await h.verdict({ project: 'alpha', spec: 'feat-x', verdict })
       assert.deepStrictEqual([out.ok, out.kind, out.status], [false, 'refused', 409], String(verdict))
     }
-    assert.strictEqual((await press(h.port, `/${HUB}/_forward/alpha/feat-nobody`, 'verdict=commit')).status, 404)
+    assert.strictEqual((await press(h.port, `/_forward/alpha/feat-nobody`, 'verdict=commit')).status, 404)
     assert.strictEqual(p.seen.length, 0, 'the project was never asked')
   } finally {
     h.server.close()
@@ -416,7 +416,7 @@ test('a verdict from another site is refused, and nothing is asked', async () =>
   const p = await project((req, res) => res.end('{}'))
   const h = await verdictHub({ port: p.port })
   try {
-    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'verdict=commit', { origin: 'http://evil.example' })
+    const res = await press(h.port, `/_forward/alpha/feat-x`, 'verdict=commit', { origin: 'http://evil.example' })
     assert.strictEqual(res.status, 403)
     assert.strictEqual(p.seen.length, 0)
   } finally {
@@ -459,7 +459,7 @@ async function answerHub({ port, row = QROW }) {
   const serverFor = (repo) => (repo === '/a' && port ? { port, token: PROJ, loopbackOnly: true } : null)
   const forward = createForwarder({ repoOf, serverFor })
   const answerTo = createAnswerSender({ repoOf, serverFor, forward, rowOf: async (p, s) => (row && p === row.project && s === row.spec ? row : null) })
-  const server = createHubServer({ token: HUB, forward, answerTo })
+  const server = createHubServer({ forward, answerTo })
   const addr = await startHubServer(server, { port: 0 })
   return { server, port: addr.port, answerTo }
 }
@@ -468,9 +468,9 @@ test('an option answered on the hub is recorded by the project exactly as one fr
   const p = await asking()
   const h = await answerHub({ port: p.port })
   try {
-    const res = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, 'id=q1&option=keep&text=')
+    const res = await press(h.port, `/_forward/alpha/feat-x`, 'id=q1&option=keep&text=')
     assert.strictEqual(res.status, 303)
-    assert.strictEqual(res.location, `/${HUB}/?row=${encodeURIComponent('alpha/feat-x')}&flow=1`)
+    assert.strictEqual(res.location, `/?row=${encodeURIComponent('alpha/feat-x')}&flow=1`)
     const q = ask.readQuestions(p.out, 'feat-x').store.questions[0]
     assert.deepStrictEqual([q.answer.option, q.answer.text, q.answer.via, q.answer.claimedAt], ['keep', null, 'page', null], 'waiting for the agent to claim it')
     assert.match(q.answer.code, /^\d{6}$/)
@@ -503,11 +503,11 @@ test('typed text is forwarded as typed, and an oversized answer is refused by th
     assert.deepStrictEqual([refused.ok, refused.kind, refused.why], [false, 'refused', `the answer is longer than ${ask.MAX_ANSWER} characters`])
     // Through the hub's own route: the form is let through, and the refusal is
     // the project's, not the hub's.
-    const viaRoute = await press(h.port, `/${HUB}/_forward/alpha/feat-x`, new URLSearchParams({ id: 'q1', option: '', text: tooLong }).toString())
+    const viaRoute = await press(h.port, `/_forward/alpha/feat-x`, new URLSearchParams({ id: 'q1', option: '', text: tooLong }).toString())
     assert.strictEqual(viaRoute.status, 303)
     assert.strictEqual(ask.readQuestions(p.out, 'feat-x').store.questions[0].answer, null, 'nothing recorded')
     // Past the hub's own bound, nothing is read further or sent.
-    assert.strictEqual((await press(h.port, `/${HUB}/_forward/alpha/feat-x`, `id=q1&text=${'y'.repeat(70_000)}`)).status, 413)
+    assert.strictEqual((await press(h.port, `/_forward/alpha/feat-x`, `id=q1&text=${'y'.repeat(70_000)}`)).status, 413)
     const typed = 'Keep them, but <flag> each one'
     const ok = await h.answerTo({ project: 'alpha', spec: 'feat-x', id: 'q1', text: typed })
     assert.strictEqual(ok.ok, true)

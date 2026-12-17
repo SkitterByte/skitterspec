@@ -319,11 +319,11 @@ test('findAgent: by name and project, the live session ahead of a gone one', () 
 
 test('route: GET reads the page, POST answers, anything else is refused', () => {
   const T = 'a'.repeat(32)
-  assert.deepStrictEqual(routeFor(`/${T}/agent/proj/SKS%202`, { token: T }), { kind: 'agent', project: 'proj', name: 'SKS 2', sent: false })
-  assert.strictEqual(routeFor(`/${T}/agent/proj/SKS%202?sent=1`, { token: T }).sent, true)
-  assert.strictEqual(routeFor(`/${T}/agent/proj/SKS%202`, { token: T, method: 'POST' }).kind, 'agent-send')
-  assert.strictEqual(routeFor(`/${T}/agent/proj/SKS%202`, { token: T, method: 'DELETE' }).kind, 'method')
-  assert.strictEqual(routeFor('/nope/agent/proj/SKS%202', { token: T }).kind, 'notfound')
+  assert.deepStrictEqual(routeFor(`/agent/proj/SKS%202`), { kind: 'agent', project: 'proj', name: 'SKS 2', sent: false })
+  assert.strictEqual(routeFor(`/agent/proj/SKS%202?sent=1`).sent, true)
+  assert.strictEqual(routeFor(`/agent/proj/SKS%202`, { method: 'POST' }).kind, 'agent-send')
+  assert.strictEqual(routeFor(`/agent/proj/SKS%202`, { method: 'DELETE' }).kind, 'method')
+  assert.strictEqual(routeFor('/nope/agent/proj/SKS%202').kind, 'notfound')
 })
 
 test('route: the hub serves the page and sends an answer back to it', async () => {
@@ -342,12 +342,12 @@ test('route: the hub serves the page and sends an answer back to it', async () =
   })
   const addr = await startHubServer(server, { port: 0, host: '127.0.0.1' })
   try {
-    const base = `http://127.0.0.1:${addr.port}/${T}/agent/proj/SKS%202`
+    const base = `http://127.0.0.1:${addr.port}/agent/proj/SKS%202`
     const page = await (await fetch(base)).text()
     assert.strictEqual(page, '<p>proj/SKS 2/false</p>')
     const res = await fetch(base, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'need=step&phase=1&step=1&kind=done' })
     assert.strictEqual(res.status, 303)
-    assert.strictEqual(res.headers.get('location'), `/${T}/agent/proj/SKS%202?sent=1`)
+    assert.strictEqual(res.headers.get('location'), `/agent/proj/SKS%202?sent=1`)
     assert.deepStrictEqual(sent, [{ project: 'proj', name: 'SKS 2', form: { need: 'step', phase: '1', step: '1', kind: 'done' } }])
   } finally {
     await new Promise((r) => server.close(r))
@@ -598,7 +598,7 @@ test('thread: with the spec served, its needs are answered in the spec\'s thread
   const p = project()
   try {
     const needs = needsMod.readNeeds(p.dir, p.config, p.spec)
-    const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 2', agent: agent({ state: 'waiting' }), needs: { ok: true, ...needs }, action: './SKS%202', threadHref: '../../p/proj/feat-alpha?tab=turn&pair="x"', passId: 'hub-1', paired: true, messageAction: './SKS%202/message' }))
+    const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 2', agent: agent({ state: 'waiting' }), needs: { ok: true, ...needs }, action: './SKS%202', threadHref: '../../p/proj/feat-alpha?tab=turn&pair="x"', passId: 'hub-1', messageAction: './SKS%202/message' }))
     assert.match(html, /<iframe class="thread-frame" src="\.\.\/\.\.\/p\/proj\/feat-alpha\?tab=turn&amp;pair=&quot;x&quot;" title="feat-alpha, its thread"/, 'escaped')
     assert.doesNotMatch(html, /class="vbar"|name="verdict"|>Done<|data-need-id="[^"]+"/, 'no verdict bar, no Done, no need card')
     const forms = html.match(/<form\b/g) || []
@@ -616,14 +616,14 @@ test('thread: each message sent here carries its receipt, escaped', () => {
     { id: 'm1', at: '2026-12-15T10:00:00Z', text: 'skip <the> docs', deliveredAt: '2026-12-15T10:01:00Z' },
     { id: 'm2', at: '2026-12-15T10:05:00Z', text: 'and this', deliveredAt: null },
   ]
-  const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent(), needs: { ok: true, needs: [], unreadable: [] }, messages: msgs, paired: true, messageAction: './SKS%201/message' }))
+  const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent(), needs: { ok: true, needs: [], unreadable: [] }, messages: msgs, messageAction: './SKS%201/message' }))
   assert.match(html, /skip &lt;the&gt; docs/)
   assert.match(html, /<li class="msg you" data-message-id="m2"><div class="bub"><p class="msg-text">and this<\/p><\/div><div class="rcpt small" role="status" aria-live="polite">.*Queued, not interrupting/)
   assert.match(html, /<li class="msg you" data-message-id="m1">.*Picked up/)
 })
 
 test('thread: stays silent: an agent with no spec keeps only a message box', () => {
-  const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent({ spec: null }), needs: null, paired: true, messageAction: './SKS%201/message' }))
+  const html = markup(ap.renderAgentPage({ project: 'proj', name: 'SKS 1', agent: agent({ spec: null }), needs: null, messageAction: './SKS%201/message' }))
   assert.doesNotMatch(html, /thread-frame|class="vbar"/)
   assert.strictEqual((html.match(/<form\b/g) || []).length, 1)
 })

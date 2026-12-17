@@ -341,10 +341,6 @@ const DEFAULT_CONFIG = Object.freeze({
     servePort: 'auto',
     serve: 'always',
     allowNetwork: true,
-    // A printed review link pairs the browser that opens it, for that spec's
-    // page only (feat-review-link-pairs). `false` leaves pairing at the
-    // machine (`skitterspec host pair`) as the only way.
-    pairByLink: true,
     // The printed stack opens the hub on the spec (feat-hub-is-the-door).
     // `false` prints the review server's own links, as before.
     viaHub: true,
@@ -486,8 +482,10 @@ function isObject(value) {
 // That tier is gone, and `remote` is the tailnet on `allowNetwork`'s switch
 // (feat-tailnet-remote-tier). `session.colour` turned the title's square off;
 // squares gave way to codes (feat-product-colours), and its `false` is read as
-// `session.code: false`.
-const RETIRED_KEYS = new Set(['review.allowRemote', 'session.colour'])
+// `session.code: false`. `review.pairByLink` put a pairing code on printed
+// links; links are bare now, and one access rule decides who may write
+// (feat-hub-easy-access).
+const RETIRED_KEYS = new Set(['review.allowRemote', 'session.colour', 'review.pairByLink'])
 
 // Keys RETIRED WITH A NOTICE: still never reported as unknown, for the reason
 // above, but the feature behind them went away and a reader still setting one
@@ -986,7 +984,6 @@ function mergeConfig(base, parsed) {
     // Same shape as the two above: a non-boolean leaves the default standing, so
     // a typo cannot quietly widen a bind.
     assign(base.review, parsed.review, 'allowNetwork', 'boolean')
-    assign(base.review, parsed.review, 'pairByLink', 'boolean')
     assign(base.review, parsed.review, 'viaHub', 'boolean')
     // An entry that is neither shape is DROPPED rather than refused, like every
     // other value here — but unlike the scalars above there is no default for it

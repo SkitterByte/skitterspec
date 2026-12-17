@@ -4,7 +4,8 @@
  * The hub's address for one spec (feat-hub-is-the-door, decisions 1 to 4).
  *
  * Every page link the workflow hands out opens the hub on the spec it is
- * about: `/<hub token>/?row=<project>/<spec>`. The hub frames that spec's own
+ * about: the bare `/?row=<project>/<spec>`, with no token and no code
+ * (feat-hub-easy-access). The hub frames that spec's own
  * page and draws its one next action, and a verdict pressed there is forwarded
  * to the project's review server (`hub/forward.js`), so the same pending store
  * and the same `review wait` hear it.

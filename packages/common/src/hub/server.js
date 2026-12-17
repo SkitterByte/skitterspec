@@ -7,8 +7,9 @@
  * Every other server here belongs to a project and mints a token per start
  * (`env/serve.js`). The hub belongs to no project and is meant to be
  * bookmarked, on this machine and on a phone, so its state lives in a
- * machine-level directory (`~/.skitterspec/hub/`) and its token is minted
- * ONCE and kept.
+ * machine-level directory (`~/.skitterspec/hub/`) and its address is the bare
+ * `http://<machine>:<port>/`, with no token in it (feat-hub-easy-access): who
+ * may use it is `access.js`'s one rule, asked on every request.
  *
  * READ-ONLY BUT FOR ONE FORWARD, AND THAT IS ENFORCED HERE rather than left
  * to the page: every request that is not a GET or a HEAD is refused before
@@ -36,7 +37,6 @@ const SETTINGS_FILE = 'settings.json'
 const ENGINE_FILE = 'hub-engine.json'
 const DEFAULT_PORT = 7790
 const DEFAULT_HOST = '0.0.0.0'
-const TOKEN_SHAPE = /^[0-9a-f]{32}$/
 const DAY_ROUTE = '_day'
 const CSS_ROUTE = '_hub.css'
 // `p`, not a word: the index's own places are all query strings, so this
@@ -45,7 +45,6 @@ const PROXY_ROUTE = 'p'
 const CHECK_ROUTE = 'check'
 // A leading underscore can never be a spec's or a project's place name.
 const FORWARD_ROUTE = '_forward'
-const PAIR_ROUTE = '_pair'
 // The login page and its form (feat-hub-easy-access).
 const LOGIN_ROUTE = '_login'
 const DRIVE_ROUTE = '_drive'
@@ -58,14 +57,10 @@ const AGENT_ROUTE = 'agent'
 const MESSAGE_ROUTE = 'message'
 const MANIFEST_ROUTE = 'manifest.webmanifest'
 const ICON_ROUTE = /^_icon-(\d+)\.png$/
-// The pairing cookie (feat-hub-address): its value is the token itself, so
-// rotating the token ends every pairing and the hub keeps no state for it.
-const COOKIE_NAME = 'hub'
-// 400 days, the most a browser keeps a cookie for.
-const COOKIE_MAX_AGE = 400 * 24 * 60 * 60
+// Every first path segment the hub answers to, the icons aside.
+const KNOWN_FIRST = new Set([DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, MANIFEST_ROUTE])
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
-const { grantCookie, withCode, PARAM: GRANT_PARAM } = require('../env/grant.js')
 
 /**
  * Where the hub keeps its settings, pid and log. `override` is `--state-dir`,
@@ -78,22 +73,15 @@ function hubStateDir({ override = null, env = process.env, home = os.homedir() }
 }
 
 /**
- * 128 bits from `crypto`. The review server's token is 48, and is replaced on
- * every start; this one may sit in a bookmark for months, so the longer life is
- * paid for with a longer token.
- */
-function mintHubToken() {
-  return crypto.randomBytes(16).toString('hex')
-}
-
-/**
  * Read the settings file. Three states, never two: absent, readable, corrupt.
  *
- * WHAT WOULD FOOL THIS: a file that parses but carries no usable token — an
- * empty object, a hand edit, a half-written file — is `corrupt`, not `absent`.
- * Reading it as absent would mint a new token over it, which silently kills
- * every bookmark; refusing costs one command (`hub rotate --force` is not
- * offered: deleting the file is the deliberate act).
+ * A `token` a hub from before feat-hub-easy-access wrote is read past and
+ * never used: the address has no token in it now.
+ *
+ * WHAT WOULD FOOL THIS: a file that parses but is not an object (a hand edit,
+ * a half-written file) is `corrupt`, not `absent`. Reading it as absent would
+ * write fresh settings over it and lose the port a bookmark names; refusing
+ * costs one deliberate act, deleting the file.
  */
 function readHubSettings(stateDir) {
   const file = path.join(stateDir, SETTINGS_FILE)
@@ -110,13 +98,13 @@ function readHubSettings(stateDir) {
   } catch (error) {
     return { present: true, corrupt: true, settings: null, file, why: `not JSON (${error.message})` }
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !TOKEN_SHAPE.test(String(parsed.token || ''))) {
-    return { present: true, corrupt: true, settings: null, file, why: 'it holds no token' }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { present: true, corrupt: true, settings: null, file, why: 'it is not a settings object' }
   }
   const port = Number.isInteger(parsed.port) && parsed.port > 0 && parsed.port < 65536 ? parsed.port : DEFAULT_PORT
   const host = typeof parsed.host === 'string' && parsed.host ? parsed.host : DEFAULT_HOST
   const tailnetPort = Number.isInteger(parsed.tailnetPort) && parsed.tailnetPort > 0 && parsed.tailnetPort < 65536 && parsed.tailnetPort !== port ? parsed.tailnetPort : tailnetPortFor(port)
-  return { present: true, corrupt: false, settings: { token: parsed.token, port, host, tailnetPort }, file }
+  return { present: true, corrupt: false, settings: { port, host, tailnetPort }, file }
 }
 
 /**
@@ -131,50 +119,42 @@ function writeHubSettings(stateDir, settings) {
   fs.mkdirSync(stateDir, { recursive: true })
   const file = path.join(stateDir, SETTINGS_FILE)
   const tailnetPort = settings.tailnetPort || tailnetPortFor(settings.port)
-  fs.writeFileSync(file, JSON.stringify({ token: settings.token, port: settings.port, host: settings.host, tailnetPort }, null, 2) + '\n', { mode: 0o600 })
+  fs.writeFileSync(file, JSON.stringify({ port: settings.port, host: settings.host, tailnetPort }, null, 2) + '\n', { mode: 0o600 })
   return file
 }
 
 /**
- * The settings to run with: the ones on disk, or freshly minted ones when
- * there are none. `port` and `host` override what is stored and are kept.
+ * The settings to run with: the ones on disk, or the defaults when there are
+ * none. `port` and `host` override what is stored and are kept.
  *
  * A corrupt file is cannot-tell and nothing is written
  * (`.claude/rules/negative-checks.md` rule 4): `{ ok: false, reason }`.
  */
-function ensureHubSettings(stateDir, { port = null, host = null, mint = mintHubToken } = {}) {
+function ensureHubSettings(stateDir, { port = null, host = null } = {}) {
   const read = readHubSettings(stateDir)
   if (read.corrupt) {
-    return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it; a new token would break every saved link` }
+    return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it; new settings could move the port every saved link names` }
   }
-  const base = read.settings || { token: mint(), port: DEFAULT_PORT, host: DEFAULT_HOST }
+  const base = read.settings || { port: DEFAULT_PORT, host: DEFAULT_HOST }
   const nextPort = port || base.port
   // A stored tailnet door follows a port change only when it would clash.
   const tailnetPort = base.tailnetPort && base.tailnetPort !== nextPort ? base.tailnetPort : tailnetPortFor(nextPort)
-  const settings = { token: base.token, port: nextPort, host: host || base.host, tailnetPort }
+  const settings = { port: nextPort, host: host || base.host, tailnetPort }
   const changed = !read.settings || settings.port !== base.port || settings.host !== base.host
   if (changed) writeHubSettings(stateDir, settings)
   return { ok: true, settings, minted: !read.settings, changed, file: read.file }
 }
 
-/** Replace the token and nothing else. The old link stops working, on purpose. */
-function rotateHubToken(stateDir, { mint = mintHubToken } = {}) {
-  const read = readHubSettings(stateDir)
-  if (read.corrupt) return { ok: false, reason: `${read.file} cannot be read (${read.why}) — fix or delete it first` }
-  const base = read.settings || { port: DEFAULT_PORT, host: DEFAULT_HOST }
-  const settings = { token: mint(), port: base.port, host: base.host, tailnetPort: base.tailnetPort || tailnetPortFor(base.port) }
-  writeHubSettings(stateDir, settings)
-  return { ok: true, settings, file: read.file }
-}
-
 /**
  * Parse a request into what to serve. PURE.
  *
- * The token is checked BEFORE the method, so a POST without it is `notfound`
- * like any other probe: answering 405 there would confirm a server is here to
- * whoever is scanning ports, which is the one thing the token withholds.
+ * THE HUB IS AT `/` (feat-hub-easy-access decision 6). There is no token in
+ * the path: who may use it is `access.js`'s rule, asked by the server before
+ * any route is served. An old `/<token>/…` link is an unknown first segment
+ * and answers 404, as the user chose: a token that granted nothing would only
+ * confuse.
  */
-function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
+function routeFor(url, { method = 'GET' } = {}) {
   const [rawPath, rawQuery] = String(url || '/').split('?')
   let segments
   try {
@@ -183,12 +163,10 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
     return { kind: 'notfound' }
   }
   const verb = String(method || 'GET').toUpperCase()
-  // THE BARE ADDRESS, for a browser paired once (feat-hub-address). A read of
-  // `/` carrying the pairing cookie is sent on to the tokened address; every
-  // other bare request stays the plain 404, so a port scan still learns
-  // nothing. Only a read: the cookie never admits a write.
-  if (segments.length === 0 && (verb === 'GET' || verb === 'HEAD') && sameSecret(cookie, token)) return { kind: 'bare' }
-  if (!token || segments[0] !== token) return { kind: 'notfound' }
+  // An unknown first segment is not found, whatever the method: an old
+  // `/<token>/…` link, a POST to one included, never reads as a 405 that
+  // says a route is here.
+  if (segments.length && !KNOWN_FIRST.has(segments[0]) && !ICON_ROUTE.test(segments[0])) return { kind: 'notfound' }
   // A project's pages, through the hub (phase 5): any read below the
   // project, and a POST only to a spec's own page, which is its verdict, or
   // to its answer route (feat-spec-page-questions), which is a question's, or
@@ -196,53 +174,48 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // its reply route (feat-hub-thread), which is the thread's reply box, or
   // its attach route (phase 5), a screenshot sent with a reply, or its
   // control route (feat-hub-run-controls), Pause, Stop or Resume.
-  if (segments[1] === PROXY_ROUTE && segments.length >= 4) {
-    const route = { kind: 'proxy', project: segments[2], path: segments.slice(3), query: rawQuery || '' }
+  if (segments[0] === PROXY_ROUTE && segments.length >= 3) {
+    const route = { kind: 'proxy', project: segments[1], path: segments.slice(2), query: rawQuery || '' }
     if (verb === 'GET' || verb === 'HEAD') return route
     if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && (route.path[1] === 'answer' || route.path[1] === 'step' || route.path[1] === 'reply' || route.path[1] === 'attach' || route.path[1] === 'control')))) return route
     return { kind: 'method' }
   }
   // A Check's answer (phase 6): a POST, and only a POST. A GET here would be
   // a link that writes, which a prefetch or a crawler could press.
-  if (segments[1] === CHECK_ROUTE && segments.length === 4) {
-    return verb === 'POST' ? { kind: 'check', project: segments[2], spec: segments[3] } : { kind: 'method' }
+  if (segments[0] === CHECK_ROUTE && segments.length === 3) {
+    return verb === 'POST' ? { kind: 'check', project: segments[1], spec: segments[2] } : { kind: 'method' }
   }
-  // PAIRING AND DRIVING (feat-hub-hosted-agents phase 4). `_pair?code=` is a
-  // GET because it is a link opened on the phone; it spends a one-time code
-  // and sets a device cookie. `_drive/<project>` starts, continues or stops a
-  // hosted session, and is a POST only, like every write here.
-  if (segments.length === 2 && segments[1] === LOGIN_ROUTE) {
+  // The login (feat-hub-easy-access): the one route a device that is out may
+  // use. `_drive/<project>` starts, continues or stops a hosted session, and
+  // is a POST only, like every write here.
+  if (segments.length === 1 && segments[0] === LOGIN_ROUTE) {
     if (verb !== 'GET' && verb !== 'HEAD' && verb !== 'POST') return { kind: 'method' }
     return { kind: 'login', next: new URLSearchParams(rawQuery || '').get('next') || '' }
   }
-  if (segments.length === 2 && segments[1] === PAIR_ROUTE) {
-    if (verb !== 'GET') return { kind: 'method' }
-    return { kind: 'pair', code: new URLSearchParams(rawQuery || '').get('code') || '' }
-  }
   // Pair a device with this machine's relay (feat-hosted-hub-relay-reach-the):
-  // a GET shows the button, a POST mints the code. Writes here need this
-  // machine or a paired device, like every write on the hub.
-  if (segments.length === 2 && segments[1] === RELAY_PAIR_ROUTE) {
+  // a GET shows the button, a POST mints the code. The relay's own door, and
+  // nothing to do with who may use the hub.
+  if (segments.length === 1 && segments[0] === RELAY_PAIR_ROUTE) {
     if (verb === 'GET' || verb === 'HEAD') return { kind: 'relay-pair-page' }
     return verb === 'POST' ? { kind: 'relay-pair' } : { kind: 'method' }
   }
-  if (segments[1] === DRIVE_ROUTE && segments.length === 3) {
-    return verb === 'POST' ? { kind: 'drive', project: segments[2] } : { kind: 'method' }
+  if (segments[0] === DRIVE_ROUTE && segments.length === 2) {
+    return verb === 'POST' ? { kind: 'drive', project: segments[1] } : { kind: 'method' }
   }
   // A verdict pressed on a hub row (feat-hub-verdicts): a POST, and only a
   // POST, for the same reason as a Check's.
-  if (segments[1] === FORWARD_ROUTE && segments.length === 4) {
-    return verb === 'POST' ? { kind: 'verdict', project: segments[2], spec: segments[3] } : { kind: 'method' }
+  if (segments[0] === FORWARD_ROUTE && segments.length === 3) {
+    return verb === 'POST' ? { kind: 'verdict', project: segments[1], spec: segments[2] } : { kind: 'method' }
   }
   // An agent's page (feat-agent-feed): read with a GET, and a POST is an
   // answer to one of its needs, forwarded to the project's own routes.
   // A message typed for an agent (feat-agent-inbox): a POST only, queued in
   // that session's inbox for its next tool call.
-  if (segments[1] === AGENT_ROUTE && segments.length === 5 && segments[4] === MESSAGE_ROUTE) {
-    return verb === 'POST' ? { kind: 'agent-message', project: segments[2], name: segments[3] } : { kind: 'method' }
+  if (segments[0] === AGENT_ROUTE && segments.length === 4 && segments[3] === MESSAGE_ROUTE) {
+    return verb === 'POST' ? { kind: 'agent-message', project: segments[1], name: segments[2] } : { kind: 'method' }
   }
-  if (segments[1] === AGENT_ROUTE && segments.length === 4) {
-    const route = { kind: 'agent', project: segments[2], name: segments[3], sent: new URLSearchParams(rawQuery || '').get('sent') === '1' }
+  if (segments[0] === AGENT_ROUTE && segments.length === 3) {
+    const route = { kind: 'agent', project: segments[1], name: segments[2], sent: new URLSearchParams(rawQuery || '').get('sent') === '1' }
     if (verb === 'GET' || verb === 'HEAD') return route
     return verb === 'POST' ? { ...route, kind: 'agent-send' } : { kind: 'method' }
   }
@@ -250,20 +223,20 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // LIVE UPDATES (feat-hub-live-updates phase 1): the event stream, and one
   // section of a place as HTML. The fragment takes the same query its page
   // does, so it is drawn exactly as the page around it would draw it.
-  if (segments.length === 2 && segments[1] === EVENTS_ROUTE) return { kind: 'events' }
-  if (segments.length === 3 && segments[1] === FRAGMENT_ROUTE) return { kind: 'fragment', key: segments[2], ...indexOf(rawQuery) }
+  if (segments.length === 1 && segments[0] === EVENTS_ROUTE) return { kind: 'events' }
+  if (segments.length === 2 && segments[0] === FRAGMENT_ROUTE) return { kind: 'fragment', key: segments[1], ...indexOf(rawQuery) }
   // ONE HOME (feat-hub-agents-home). The old places' addresses are sent to
   // it, or to the part of it they named, so a saved link still opens.
-  if (segments.length === 1) {
+  if (segments.length === 0) {
     const to = oldPlace(rawQuery)
     if (to) return { kind: 'redirect', to }
     return { kind: 'index', ...indexOf(rawQuery) }
   }
   // `_day` was Today: it is the home's Today filter now.
-  if (segments.length === 2 && segments[1] === DAY_ROUTE) return { kind: 'redirect', to: './?only=today' }
-  if (segments.length === 2 && segments[1] === CSS_ROUTE) return { kind: 'css' }
-  if (segments.length === 2 && segments[1] === MANIFEST_ROUTE) return { kind: 'manifest' }
-  const icon = segments.length === 2 ? ICON_ROUTE.exec(segments[1]) : null
+  if (segments.length === 1 && segments[0] === DAY_ROUTE) return { kind: 'redirect', to: './?only=today' }
+  if (segments.length === 1 && segments[0] === CSS_ROUTE) return { kind: 'css' }
+  if (segments.length === 1 && segments[0] === MANIFEST_ROUTE) return { kind: 'manifest' }
+  const icon = segments.length === 1 ? ICON_ROUTE.exec(segments[0]) : null
   if (icon) return { kind: 'icon', size: Number(icon[1]) }
   return { kind: 'notfound' }
 }
@@ -278,8 +251,8 @@ function indexOf(rawQuery) {
  * Where an old place's address now goes, or null for the home itself. Pure.
  * `?view=parked` is the Parked filter; Projects and Agents are the home;
  * `?project=<p>` is that project's section. The query the page still reads
- * (`row`, `flow`, `paired`, `started`) goes with it, so an item link or a
- * just-paired landing keeps what it said.
+ * (`row`, `flow`, `started`) goes with it, so an item link keeps what it
+ * said.
  */
 function oldPlace(rawQuery) {
   const q = new URLSearchParams(rawQuery || '')
@@ -288,7 +261,7 @@ function oldPlace(rawQuery) {
   if (!view && !project) return null
   const keep = new URLSearchParams()
   if (view === 'parked') keep.set('only', 'parked')
-  for (const k of ['row', 'flow', 'paired', 'started']) if (q.get(k) !== null) keep.set(k, q.get(k))
+  for (const k of ['row', 'flow', 'started']) if (q.get(k) !== null) keep.set(k, q.get(k))
   const query = keep.toString()
   const anchor = project ? `#${require('./page.js').sectionId(project)}` : ''
   return `./${query ? `?${query}` : ''}${anchor}`
@@ -326,57 +299,23 @@ function fragmentOf(html, key) {
   return null
 }
 
-/** Two secrets equal, compared in constant time. Either missing is false. */
-function sameSecret(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && crypto.timingSafeEqual(x, y)
-}
-
-/** The pairing cookie's value from a request, or null. */
-function pairingOf(req) {
-  const raw = String((req.headers && req.headers.cookie) || '')
-  for (const part of raw.split(';')) {
-    const i = part.indexOf('=')
-    if (i < 0) continue
-    if (part.slice(0, i).trim() === COOKIE_NAME) return part.slice(i + 1).trim()
-  }
-  return null
-}
-
 /**
  * THE TAILNET DOOR (decision 10). `tailscale serve` proxies the tailnet's
  * HTTPS address to a listener of the hub's own on `127.0.0.1:<tailnetPort>`,
  * and to nothing else. So every request on that listener came from another
  * device, over HTTPS, even though its socket says loopback. This is the
- * address the write check is given for it: never loopback, so an answer or a
- * verdict sent through the tailnet HTTPS link needs a paired device, exactly
- * as one sent to the tailnet IP does.
+ * address the access rule is given for it: never loopback, and the door
+ * itself is what makes it the tailnet (`access.js`).
  *
  * Trust comes from WHICH LISTENER took the request, never from a header:
  * `X-Forwarded-*` and `Tailscale-User-Login` are both things a client can
  * send for itself.
  *
  * WHAT WOULD FOOL THIS: a process on this machine that connects to the
- * tailnet port is treated as another device. That errs toward refusing (it
- * is asked to pair), never toward trusting a stranger.
+ * tailnet port is treated as a tailnet device. Both are in, so nothing is
+ * lost either way.
  */
 const TAILNET_DOOR_ADDRESS = 'tailscale-serve'
-
-/**
- * The Set-Cookie header that pairs this browser with the hub.
- *
- * `SameSite=Lax`, not `Strict`. Strict was tried first and failed on a
- * phone (2026-12-09): a link opened from another app (a chat app's Chrome
- * Custom Tab) counts as cross-site, so Chrome left the cookie off and the bare
- * address answered 404. Lax sends it on any top-level GET, which is the only
- * thing the cookie is for. The cookie never admits a write (`routeFor`), so
- * a cross-site POST gains nothing from Lax either.
- */
-function pairingHeader(token, { secure = false } = {}) {
-  return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
-}
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -437,7 +376,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ token, render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, grant = null, door = 'main', addressOf = null } = {}) {
+function createHubServer({ render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
   // `door: 'tailnet'` is the listener `tailscale serve` proxies to (decision 10).
   const tailnetDoor = door === 'tailnet'
   const whoFrom = addressOf || (tailnetDoor ? () => TAILNET_DOOR_ADDRESS : (req) => req.socket && req.socket.remoteAddress)
@@ -447,16 +386,14 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
       res.end(req.method === 'HEAD' ? undefined : body)
     }
-    const route = routeFor(req.url, { token, method: req.method, cookie: pairingOf(req) })
-    const pairing = require('../host/pairing.js')
+    const route = routeFor(req.url, { method: req.method })
     // ONE ACCESS RULE (feat-hub-easy-access): this machine, the tailnet, or a
     // login is in, and in is everything; anything else gets the login page.
-    // `device()` keeps its old shape for the routes below: in is a device.
     const access = require('./access.js')
     const who = access.decide(access.peerOf(req, { door: tailnetDoor ? 'tailnet' : null, remoteAddress: whoFrom(req) }), pairsDir)
-    const device = () => (who.in ? { name: who.via === 'machine' ? 'this machine' : who.via } : null)
+    // Who sent a message, as the agent's inbox records it.
+    const from = who.via === 'machine' ? 'this machine' : who.via || 'unknown'
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
-    if (route.kind === 'bare') return send(302, '', 'text/plain; charset=utf-8', { Location: `/${token}/` })
     if (route.kind === 'manifest') {
       return send(200, JSON.stringify(require('./icon.js').manifest(), null, 2), 'application/manifest+json; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     }
@@ -469,15 +406,15 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
     // THE LOGIN, the one route a device that is out may use.
-    const loginAction = `/${token}/${LOGIN_ROUTE}`
+    const loginAction = `/${LOGIN_ROUTE}`
     if (route.kind === 'login') {
-      if (req.method === 'GET' || req.method === 'HEAD') return send(who.in ? 303 : 200, who.in ? '' : access.loginPage({ action: loginAction, next: route.next || '', password: who.password !== false }), 'text/html; charset=utf-8', who.in ? { Location: access.safeNext(route.next, `/${token}/`) } : {})
+      if (req.method === 'GET' || req.method === 'HEAD') return send(who.in ? 303 : 200, who.in ? '' : access.loginPage({ action: loginAction, next: route.next || '', password: who.password !== false }), 'text/html; charset=utf-8', who.in ? { Location: access.safeNext(route.next, '/') } : {})
       if (!sameOrigin(req)) return send(403, 'the login must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
       const body = await readLimited(req, 2048)
       if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       const form = new URLSearchParams(body)
       const out = access.login(pairsDir, form.get('password') || '', { who: String(whoFrom(req) || 'unknown'), limiter: loginLimiter })
-      const next = access.safeNext(form.get('next'), `/${token}/`)
+      const next = access.safeNext(form.get('next'), '/')
       if (!out.ok) return send(out.status, access.loginPage({ action: loginAction, next, password: out.status !== 403 || access.readPassword(pairsDir) !== null, why: out.why }))
       return send(303, '', 'text/plain; charset=utf-8', { Location: next, 'Set-Cookie': out.cookie })
     }
@@ -485,47 +422,17 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       if (req.method === 'GET' || req.method === 'HEAD') return send(401, access.loginPage({ action: loginAction, next: String(req.url || ''), password: who.password }))
       return send(403, 'log in first: open the hub in this browser and enter the password\n', 'text/plain; charset=utf-8')
     }
-    // Every write from another device needs it paired (feat-hub-followups
-    // phase 3): an answer, a verdict, a step, a Check. Driving asks for a
-    // paired device even from here, as it always has.
-    // A SPEC'S LINK MAY CARRY ITS PAIRING CODE (feat-hub-link-pairs). The hub
-    // trades it for the same cookie the project's own server sets, then sends
-    // the browser to the same address without it, so the code leaves the
-    // address bar and is never forwarded. A bad code gets the same redirect
-    // and no cookie: the page still opens to read, and the route says nothing
-    // about which specs have a grant.
-    const grants = grant || (render && render.grant) || null
-    // A page drawn for a device that could not write gets each spec's code on
-    // its links (phase 2). This machine and a paired device need none, so
-    // none is minted for them.
-    // Nobody in needs a link code: in is everything (feat-hub-easy-access).
-    const needsGrant = () => false
-    if (req.method === 'GET' && route.kind === 'proxy' && route.path.length === 1) {
-      const query = new URLSearchParams(route.query || '')
-      if (query.has(GRANT_PARAM)) {
-        const code = query.get(GRANT_PARAM)
-        query.delete(GRANT_PARAM)
-        const spec = route.path[0]
-        const bought = grants ? await grants.redeem(route.project, spec, code) : null
-        const rest = query.toString()
-        return send(303, '', 'text/plain; charset=utf-8', {
-          Location: String(req.url || '').split('?')[0] + (rest ? `?${rest}` : ''),
-          ...(bought ? { 'Set-Cookie': grantCookie(spec, bought) } : {}),
-        })
-      }
-    }
     if (route.kind === 'proxy') return proxy(route)
-    if (route.kind === 'pair') return pair(route)
     if (route.kind === 'relay-pair-page' || route.kind === 'relay-pair') return relayPair(route)
     // The relay's pairing code, minted on this machine's page and shown once.
     async function relayPair(route) {
       const mint = render && render.relayPair
       const page = (title, body) =>
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/${token}/${CSS_ROUTE}"></head>` +
-        `<body class="hub c"><main class="app"><section class="pg"><section class="state" style="max-width:560px">${body}<p><a class="b" href="/${token}/">Back to the hub</a></p></section></section></main></body></html>\n`
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/${CSS_ROUTE}"></head>` +
+        `<body class="hub c"><main class="app"><section class="pg"><section class="state" style="max-width:560px">${body}<p><a class="b" href="/">Back to the hub</a></p></section></section></main></body></html>\n`
       if (!mint) return send(200, page('Relay', '<h2>No relay is running</h2><p class="mu">Set <span class="mono">relay.url</span> with /spec-settings, set its secret variable in your own terminal, and restart the hub.</p>'))
       if (route.kind === 'relay-pair-page') {
-        return send(200, page('Pair with the relay', `<h2>Pair a device with the relay</h2><p class="mu">Mints a one-time code to type on the relay's pairing page. It works once, for five minutes.</p><form method="post" action="/${token}/${RELAY_PAIR_ROUTE}"><button class="b p" type="submit">Pair</button></form>`))
+        return send(200, page('Pair with the relay', `<h2>Pair a device with the relay</h2><p class="mu">Mints a one-time code to type on the relay's pairing page. It works once, for five minutes.</p><form method="post" action="/${RELAY_PAIR_ROUTE}"><button class="b p" type="submit">Pair</button></form>`))
       }
       if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
       const out = await mint()
@@ -534,24 +441,12 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       return send(200, page('Pairing code', `<h2>Type this code on the relay</h2><p style="font-size:28px;letter-spacing:4px" class="mono">${esc(out.code)}</p><p class="mu">At <a href="${esc(out.url)}">${esc(out.url)}</a>, within ${out.minutes} minutes. It works once.</p>`))
     }
     if (route.kind === 'drive') return driveIt(route)
-    // A phone opening the link `skitterspec host pair` printed: the one-time
-    // code becomes a device cookie, never shown.
-    function pair(route) {
-      if (!pairsDir) return send(404, 'not found\n', 'text/plain; charset=utf-8')
-      const r = pairing.redeem(pairsDir, route.code)
-      if (!r.ok) return send(403, `${r.why}\n`, 'text/plain; charset=utf-8')
-      // Scoped to the host, not the hub's path, so the project's own review
-      // page (another port, same host) sends it with an answer or a verdict.
-      const cookie = pairing.deviceCookie(r.token)
-      return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?paired=1`, 'Set-Cookie': cookie })
-    }
-    // Start, continue or stop a hosted session: same origin, a paired device,
-    // a spec and a fixed verb, nothing else. Back to the project's view.
+    // Start, continue or stop a hosted session: same origin, a spec and a
+    // fixed verb, nothing else. Back to the project's view.
     async function driveIt(route) {
       const driveWith = drive || (render && render.drive)
       if (!driveWith || !pairsDir) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
       if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
-      if (!device()) return send(403, 'this device is not paired — run skitterspec host pair at the machine and open the link it prints\n', 'text/plain; charset=utf-8')
       const body = await readLimited(req, 1024)
       if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       const form = new URLSearchParams(body)
@@ -562,29 +457,26 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
         // An idea comes back as the spec it became (phase 5).
         const fresh = out.target && out.target !== form.get('target') ? '&started=1' : ''
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${encodeURIComponent(`${route.project}/${out.target || form.get('target')}`)}${fresh}` })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${encodeURIComponent(`${route.project}/${out.target || form.get('target')}`)}${fresh}` })
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
     }
     if (route.kind === 'agent-message') return message(route)
     // Free text into a session that can run code (feat-agent-inbox decision
-    // 1): same origin, and a PAIRED device even from this machine, as driving
-    // asks. The hub's read link alone is refused.
+    // 1): same origin only; whoever got this far is in (feat-hub-easy-access).
     async function message(route) {
       const with_ = agent || (render && render.agent)
       if (!with_ || !with_.message || !pairsDir) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
       if (!sameOrigin(req)) return send(403, 'the message must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
-      const dev = device()
-      if (!dev) return send(403, `${pairing.NOT_PAIRED}\n`, 'text/plain; charset=utf-8')
       const body = await readLimited(req, MAX_ANSWER_FORM_BYTES)
       if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       const form = new URLSearchParams(body)
       if ([...form.keys()].some((k) => k !== 'text')) return send(400, 'a message is its text only\n', 'text/plain; charset=utf-8')
       try {
-        const out = await with_.message({ project: route.project, name: route.name, text: form.get('text') || form.get('note'), from: dev.name })
+        const out = await with_.message({ project: route.project, name: route.name, text: form.get('text') || form.get('note'), from })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
-        const back = `/${token}/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?message=queued`
+        const back = `/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?message=queued`
         return send(303, '', 'text/plain; charset=utf-8', { Location: back })
       } catch (error) {
         return send(500, `message failed: ${error.message}\n`, 'text/plain; charset=utf-8')
@@ -602,7 +494,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       try {
         await with_.send({ project: route.project, name: route.name, form: new URLSearchParams(body) })
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?sent=1` })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?sent=1` })
       } catch (error) {
         return send(500, `send failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -622,7 +514,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         const out = await answerTo({ project: route.project, spec: route.spec, answer: form.get('answer'), until: form.get('until') })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
         const row = encodeURIComponent(`${route.project}/${route.spec}`)
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}` })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${row}` })
       } catch (error) {
         return send(500, `answer failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -652,7 +544,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         // Taken: on to Next for you (decision 6). Anything else: back to the
         // row, which says what happened.
         const row = encodeURIComponent(`${route.project}/${route.spec}`)
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/${token}/?row=${row}${out.ok ? '&flow=1' : ''}` })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${row}${out.ok ? '&flow=1' : ''}` })
       } catch (error) {
         return send(500, `verdict failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -675,8 +567,8 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
           method: req.method,
           headers: req.headers || {},
           body,
-          prefix: `/${token}/${PROXY_ROUTE}/${encodeURIComponent(route.project)}/`,
-          cssHref: `/${token}/${CSS_ROUTE}`,
+          prefix: `/${PROXY_ROUTE}/${encodeURIComponent(route.project)}/`,
+          cssHref: `/${CSS_ROUTE}`,
         })
         if (out.stream) {
           res.writeHead(out.status, { 'Content-Type': out.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
@@ -700,7 +592,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       try {
         // Read here, not in the route: it changes what is drawn, never which page.
         const sentMessage = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('message') === 'queued'
-        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, paired: Boolean(device()), sentMessage, grantLinks: needsGrant() }))
+        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, sentMessage }))
       } catch (error) {
         return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -714,7 +606,6 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // Which item Now opens. Read here, not in the route: it changes what
     // is drawn, never which page is asked for.
     const q = new URLSearchParams(String(req.url || '').split('?')[1] || '')
-    const known = device()
     const draw = () =>
       render({
         view: route.view,
@@ -724,11 +615,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
         // step through Needs you, with a way to skip and a way to stop.
         flow: q.get('flow') === '1',
         only: route.only || null,
-        paired: Boolean(known),
-        token,
-        justPaired: q.get('paired') === '1' && Boolean(known),
         started: q.get('started') === '1',
-        grantLinks: needsGrant(),
       })
     if (route.kind === 'fragment') {
       try {
@@ -739,14 +626,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       }
     }
     try {
-      // A device paired before the cookie went host-wide holds one scoped to
-      // this hub's path, which a review page never sees: re-issue it host-wide
-      // on its next visit, so nobody has to pair again (phase 3).
-      // Every page answer also sets the link cookie (feat-hub-address), so the
-      // bare address opens the hub in this browser from now on.
-      const cookies = [pairingHeader(token, { secure: tailnetDoor })]
-      if (known) cookies.push(pairing.deviceCookie(pairing.tokenFromCookie(req.headers.cookie)))
-      return send(200, await draw(), 'text/html; charset=utf-8', { 'Set-Cookie': cookies })
+      return send(200, await draw())
     } catch (error) {
       return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
     }
@@ -756,8 +636,8 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
 /**
  * A write came from the hub's own page: its Origin (or, without one, its
  * Referer) names the host it was sent to. A request with neither is a script
- * or a tool, not a browser on another site, and is let through: the token in
- * the path is what admits it either way.
+ * or a tool, not a browser on another site, and is let through: the access
+ * rule is what admits it either way.
  */
 function sameOrigin(req) {
   const h = req.headers || {}
@@ -874,13 +754,14 @@ function phoneLinkReader(settings, { ttlMs = 10 * 60_000, now = Date.now } = {})
  * never has to work out why a link is missing.
  */
 function hubTiers({ settings, addresses = [], isTailnet = () => false, names = null, tailnetHttps = null }) {
-  const at = (address) => `http://${address}:${settings.port}/${settings.token}/`
+  // Bare addresses (feat-hub-easy-access): no token, no code.
+  const at = (address) => `http://${address}:${settings.port}/`
   // The tailnet HTTPS address (phase 4) leads, and only once `serveStatus`
   // has proven it on: its `url` is `https://<name>[:port]/`. It works with
   // the hub on loopback too, since the tailnet door is loopback by design.
   const tiers = []
   if (tailnetHttps && tailnetHttps.state === 'on' && tailnetHttps.url) {
-    tiers.push({ tier: 'tailnet-https', url: `${tailnetHttps.url}${settings.token}/`, label: 'tailnet HTTPS' })
+    tiers.push({ tier: 'tailnet-https', url: tailnetHttps.url, label: 'tailnet HTTPS' })
   }
   tiers.push({ tier: 'local', url: at('127.0.0.1') })
   if (isLoopbackHost(settings.host)) {
@@ -940,7 +821,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
   // The model every place is drawn from, with what each request joins to it.
   // Split out of `render` so the relay client (feat-hosted-hub-relay-reach-the)
   // sends exactly what the page draws, never a second reading of it.
-  const modelFor = async ({ host = '127.0.0.1', paired = false, token = null, read = null } = {}) => {
+  // `drive` is a page drawn for a reader: the relay's model offers no form.
+  const modelFor = async ({ host = '127.0.0.1', drive = false, read = null } = {}) => {
     const b = read || (await board.get())
     const checks = stateDir ? readChecks(stateDir) : null
     const model = buildModel({ board: b.value, serverFor: reviewServerFor, host, now: new Date(b.at), checks, today: require('./state.js').localDate() })
@@ -961,15 +843,15 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     const { stepsForRow } = require('../env/manual.js')
     for (const r of Object.values(model.groups || {}).flat()) r.manual = stepsForRow(r)
     // Hosted sessions (feat-hub-hosted-agents phase 4): each row's session, read
-    // from its project's host record every request, and whether this device
-    // may drive. The forms post to `_drive/<project>`.
+    // from its project's host record every request. The forms post to
+    // `_drive/<project>`; whoever sees the page is in (feat-hub-easy-access).
     const { sessionsFor } = require('../host/drive.js')
     const hosted = new Map()
     for (const r of Object.values(model.groups || {}).flat()) {
       if (!r.repo) continue
       if (!hosted.has(r.repo)) hosted.set(r.repo, sessionsFor(r.repo))
       r.hosted = hosted.get(r.repo).sessions[r.spec] || null
-      r.drive = paired && token ? { action: `/${token}/_drive/${encodeURIComponent(r.project)}` } : null
+      r.drive = drive ? { action: `/_drive/${encodeURIComponent(r.project)}` } : null
     }
     // Running means proven running (feat-agent-liveness phase 3): the rest of
     // the board's running rows are in progress with no live agent on them.
@@ -984,21 +866,11 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     }
     return model
   }
-  const render = async ({ host = '127.0.0.1', row = null, flow = false, only = null, paired = false, token = null, justPaired = false, started = false, grantLinks = false } = {}) => {
+  const render = async ({ host = '127.0.0.1', row = null, flow = false, only = null, started = false } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const b = await board.get()
-    const model = await modelFor({ host, paired, token, read: b })
-    // EACH SPEC'S PAIRING CODE, ON THIS REQUEST'S OWN ROWS ONLY
-    // (feat-hub-link-pairs). The rows are built per request, so a code never
-    // reaches a page drawn for anyone else, and `render.model` (what the
-    // relay sends) never asks for them. A project that turned it off, or
-    // whose store cannot be written, leaves the plain link.
-    if (grantLinks && render.grant) {
-      for (const r of Object.values(model.groups || {}).flat()) {
-        if (r && r.repo && (r.served || r.url)) r.pair = await render.grant.codeFor(r.project, r.spec)
-      }
-    }
+    const model = await modelFor({ host, drive: true, read: b })
     // EVERY PROJECT'S IDEAS (feat-hub-agents-home), each in its own section,
     // read in parallel from its own checkout and kept for five minutes. One
     // that cannot be read says so in its section, never "none".
@@ -1015,10 +887,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
         } catch (error) {
           model.ideas[p.name] = { why: error.message }
         }
-        model.ideaDrive[p.name] = paired && token ? `/${token}/_drive/${encodeURIComponent(p.name)}` : null
+        model.ideaDrive[p.name] = `/_drive/${encodeURIComponent(p.name)}`
       }),
     )
-    return renderHubPage(model, { row, flow, only, refreshing: b.refreshing, cssHref, paired: justPaired, started, phone })
+    return renderHubPage(model, { row, flow, only, refreshing: b.refreshing, cssHref, started, phone })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()
@@ -1056,10 +928,8 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     return row ? row.repo : null
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
-  // The review link's grant, honoured on the hub's own door (feat-hub-link-pairs).
-  render.grant = require('./grant.js').createHubGrant({ repoOf })
   render.drive = require('../host/drive.js').createDriver({ repoOf })
-  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir , grant: render.grant })
+  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir })
   // A verdict pressed on a row: checked against the board's row, sent through
   // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
   // a receipt, not state: the project's pending store is the record, and a
@@ -1135,7 +1005,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
  * The receipt is held IN MEMORY for a few minutes: the project's store is the
  * record, and a restart forgets only the line that said so.
  */
-function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null, grant = null }) {
+function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null }) {
   const ap = require('./agentpage.js')
   const needsOf = readNeeds || ap.createNeedsReader({ exec })
   const sendNeed = ap.createNeedSender({ repoOf, serverFor: reviewServerFor, forward })
@@ -1150,7 +1020,7 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
     return model
   }
-  const page = async ({ project, name, host = '127.0.0.1', sent = false, paired = false, sentMessage = false, grantLinks = false }) => {
+  const page = async ({ project, name, host = '127.0.0.1', sent = false, sentMessage = false }) => {
     const model = await modelFor(host)
     const agent = ap.findAgent(model, project, name)
     const row = agent && agent.row
@@ -1160,10 +1030,7 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     }
     const base = '../../'
     const specPlain = agent && agent.spec ? `${base}p/${encodeURIComponent(project)}/${encodeURIComponent(agent.spec)}` : null
-    // The spec's pairing code on its links, for a device that could not
-    // otherwise write (feat-hub-link-pairs).
-    const pairCode = specPlain && grantLinks && grant ? await grant.codeFor(project, agent.spec) : null
-    const specHref = specPlain ? withCode(specPlain, pairCode) : null
+    const specHref = specPlain
     const key = `${project}/${name}`
     const r = receipts.get(key)
     const receipt = sent && r && Date.now() - r.atMs < RECEIPT_MS ? r : null
@@ -1175,20 +1042,19 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       needs,
       phase: ap.phaseOf(row, needs),
       specHref,
-      diffHref: specPlain ? withCode(`${specPlain}?tab=review`, pairCode) : null,
-      threadHref: specPlain ? withCode(`${specPlain}?tab=turn`, pairCode) : null,
+      diffHref: specPlain ? `${specPlain}?tab=review` : null,
+      threadHref: specPlain ? `${specPlain}?tab=turn` : null,
       action: `./${encodeURIComponent(name)}`,
       receipt,
       passId: `hub-${require('node:crypto').randomBytes(8).toString('hex')}`,
       hubHref: base,
       // The messages sent to this session (feat-agent-inbox phase 3).
       messages: agent && stateDir ? require('./inbox.js').listMessages(stateDir, agent.session) : [],
-      paired,
       messageAction: `./${encodeURIComponent(name)}/message`,
       sentMessage,
       // THE RUN CONTROLS (feat-hub-run-controls), as the spec's thread offers
-      // them, posted through the proxy to its control route: paired only.
-      controls: paired && agent && agent.state !== 'gone' && agent.spec && row && row.repo ? controlsOnAgent(row.repo, agent) : [],
+      // them, posted through the proxy to its control route.
+      controls: agent && agent.state !== 'gone' && agent.spec && row && row.repo ? controlsOnAgent(row.repo, agent) : [],
       controlAction: specPlain ? `${specPlain}/control` : '',
     })
   }
@@ -1237,8 +1103,8 @@ function formatTiers(tiers) {
 }
 
 // Entry point: run detached by the CLI with the state directory as its one
-// argument. The settings are read here, at start, so a rotate is a rewrite of
-// the file followed by a restart.
+// argument. The settings are read here, at start, so a port change is a
+// rewrite of the file followed by a restart.
 if (require.main === module) {
   const stateDir = process.argv[2]
   if (!stateDir) {
@@ -1308,10 +1174,10 @@ if (require.main === module) {
       if (relay.client) relay.client.changed()
     }
   }
-  const server = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events })
+  const server = createHubServer({ render, css: sheet.text, pairsDir: stateDir, events })
   // The tailnet door (decision 10): the same hub, on loopback only, for
   // `tailscale serve` to proxy to. Everything on it is another device.
-  const tailnetDoor = createHubServer({ token: read.settings.token, render, css: sheet.text, pairsDir: stateDir, events, door: 'tailnet' })
+  const tailnetDoor = createHubServer({ render, css: sheet.text, pairsDir: stateDir, events, door: 'tailnet' })
   // Start both reads now, so the first page opened is not the one that waits.
   if (!quiet) render.warm()
   startHubServer(server, { port: read.settings.port, host: read.settings.host }).then(
@@ -1378,22 +1244,16 @@ module.exports = {
   DEFAULT_HOST,
   SETTINGS_FILE,
   hubStateDir,
-  mintHubToken,
   readHubSettings,
   ensureHubSettings,
-  rotateHubToken,
   routeFor,
   fragmentOf,
   EVENTS_ROUTE,
   FRAGMENT_ROUTE,
   AGENT_ROUTE,
   agentPages,
-  sameSecret,
-  pairingOf,
-  pairingHeader,
   tailnetPortFor,
   TAILNET_DOOR_ADDRESS,
-  COOKIE_NAME,
   renderPlaceholder,
   createHubServer,
   hubRenderer,

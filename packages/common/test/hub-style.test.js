@@ -109,14 +109,14 @@ test('stays silent: a stylesheet that cannot be read is an empty one, not a fail
   assert.match(sheet.href, /^\.\/_hub\.css\?v=[0-9a-f]{10}$/)
 })
 
-test('the stylesheet answers behind the token and not in front of it', async () => {
-  assert.deepStrictEqual(routeFor(`/${KEY}/${CSS_ROUTE}?v=abc`, { token: KEY }), { kind: 'css' })
-  assert.deepStrictEqual(routeFor(`/${CSS_ROUTE}`, { token: KEY }), { kind: 'notfound' })
-  assert.deepStrictEqual(routeFor(`/${KEY}/${CSS_ROUTE}`, { token: KEY, method: 'POST' }), { kind: 'method' })
+test('the stylesheet answers at the bare address, and an old token path does not', async () => {
+  assert.deepStrictEqual(routeFor(`/${CSS_ROUTE}?v=abc`), { kind: 'css' })
+  assert.deepStrictEqual(routeFor(`/${KEY}/${CSS_ROUTE}`), { kind: 'notfound' })
+  assert.deepStrictEqual(routeFor(`/${CSS_ROUTE}`, { method: 'POST' }), { kind: 'method' })
 
   const sheet = hubCss()
   let renders = 0
-  const server = createHubServer({ token: KEY, css: sheet.text, render: () => String((renders += 1)) })
+  const server = createHubServer({ css: sheet.text, render: () => String((renders += 1)) })
   const { port } = await startHubServer(server, { port: 0 })
   const get = (p) =>
     new Promise((resolve, reject) => {
@@ -129,12 +129,12 @@ test('the stylesheet answers behind the token and not in front of it', async () 
         .on('error', reject)
     })
   try {
-    const ok = await get(`/${KEY}/${CSS_ROUTE}?v=abc`)
+    const ok = await get(`/${CSS_ROUTE}?v=abc`)
     assert.strictEqual(ok.status, 200)
     assert.match(ok.headers['content-type'], /^text\/css/)
     assert.match(ok.headers['cache-control'], /max-age=86400/)
     assert.strictEqual(ok.body, sheet.text)
-    assert.strictEqual((await get(`/${CSS_ROUTE}`)).status, 404)
+    assert.strictEqual((await get(`/${KEY}/${CSS_ROUTE}`)).status, 404, 'an old token path')
     assert.strictEqual(renders, 0, 'serving the stylesheet renders no page')
   } finally {
     server.close()

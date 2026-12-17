@@ -1,7 +1,7 @@
 'use strict'
 
 /**
- * `skitterspec hub <start|stop|status|url|rotate>` (feat-hub-page, phase 2),
+ * `skitterspec hub <start|stop|status|url>` (feat-hub-page, phase 2),
  * and `hub tailnet <on|off|status>` (feat-hub-address, phase 4).
  *
  * The pidfile in the state directory is the single source of truth for
@@ -17,11 +17,11 @@ const path = require('node:path')
 
 const { startProcess, stopProcess, readPid, isAlive } = require('../env/supervise.js')
 const { portsInUseOn, waitListening } = require('../env/ports.js')
-const { hubStateDir, readHubSettings, ensureHubSettings, rotateHubToken, hubTiers, formatTiers, phoneLink } = require('./server.js')
+const { hubStateDir, readHubSettings, ensureHubSettings, hubTiers, formatTiers, phoneLink } = require('./server.js')
 
 const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
-  'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n' +
+  'Usage: skitterspec hub <start|stop|status|url> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n' +
   '       skitterspec hub tailnet <on|off|status> [--https-port <n>]   (a person runs this; it changes Tailscale)\n' +
   '       skitterspec hub relay <status|pair> [--json]\n' +
   '       skitterspec hub password [--clear]   (a person runs this, in their own terminal)\n'
@@ -161,7 +161,7 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
   if (sub === 'password') return passwordCommand(flags, { say, ask, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (sub === 'relay') return relayCommand(extra[0] || null, flags, { say, env, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (sub === 'tailnet') return tailnetCommand(extra[0] || null, flags, { say, env, tailscale, stateDir: hubStateDir({ override: flags.stateDir, env }) })
-  if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {
+  if (!sub || !['start', 'stop', 'status', 'url'].includes(sub)) {
     say(USAGE)
     return sub ? 1 : 0
   }
@@ -238,27 +238,6 @@ async function hubCommand(args, { out = process.stdout, addresses = [], isTailne
       return 0
     }
     report(pid ? `running (pid ${pid})` : 'not running — skitterspec hub start', read.settings, { running: Boolean(pid), pid })
-    return 0
-  }
-
-  if (sub === 'rotate') {
-    const wasRunning = runningPid(stateDir)
-    const rotated = rotateHubToken(stateDir)
-    if (!rotated.ok) {
-      say(`skitterspec hub: ${rotated.reason}\n`)
-      return 1
-    }
-    if (wasRunning) {
-      await stopProcess(proc, { rootDir: stateDir })
-      const started = await startHub(stateDir, rotated.settings, procEnv)
-      if (started.error) {
-        say(`skitterspec hub: token rotated, but ${started.error}\n`)
-        return 1
-      }
-      report(`token rotated; restarted (pid ${started.pid}). Old links no longer open.`, rotated.settings, { running: true, pid: started.pid, rotated: true })
-      return 0
-    }
-    report('token rotated. Old links no longer open.', rotated.settings, { running: false, rotated: true })
     return 0
   }
 
@@ -340,7 +319,8 @@ async function tailnetCommand(verb, flags, { say, tailscale, stateDir }) {
     }
     settings = ensured.settings
   }
-  const link = (url) => `${url}${settings.token}/`
+  // The bare address (feat-hub-easy-access): the tailnet's own, as it is.
+  const link = (url) => url
   const running = Boolean(runningPid(stateDir))
   const notRunning = running ? '' : '  the hub is not running — skitterspec hub start\n'
 
@@ -461,7 +441,7 @@ async function relayPair({ say, stateDir, env, fetchImpl, readStored = undefined
   const found = require('../relay-secret.js').resolveSecret(read.config.secretEnv, { env, ...(readStored ? { read: readStored } : {}) })
   const value = found.value
   if (!value) {
-    say(`skitterspec hub relay: no relay secret here ($${read.config.secretEnv} unset, none stored${found.why ? `: ${found.why}` : ''}), so no code was minted — store one with skitterspec relay secret set, or press Pair on the hub's page at /<hub token>/_relay-pair\n`)
+    say(`skitterspec hub relay: no relay secret here ($${read.config.secretEnv} unset, none stored${found.why ? `: ${found.why}` : ''}), so no code was minted — store one with skitterspec relay secret set, or press Pair on the hub's page at /_relay-pair\n`)
     return 1
   }
   const client = createRelayClient({ url: read.config.url, secret: value, machine: { id: 'pairing' }, getModel: async () => null, ...(fetchImpl ? { fetchImpl } : {}) })

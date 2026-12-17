@@ -179,11 +179,11 @@ test('stays silent: off with someone else on / runs nothing', async () => {
 })
 
 test('hubTiers: tailnet HTTPS leads only when proven on, even with the hub on loopback', () => {
-  const settings = { token: 'a'.repeat(32), port: 7790, host: '0.0.0.0', tailnetPort: DOOR }
+  const settings = { port: 7790, host: '0.0.0.0', tailnetPort: DOOR }
   const on = { state: 'on', url: `https://${NAME}/` }
   const tiers = hubTiers({ settings, addresses: ['192.168.0.9'], tailnetHttps: on })
-  assert.deepStrictEqual(tiers[0], { tier: 'tailnet-https', url: `https://${NAME}/${settings.token}/`, label: 'tailnet HTTPS' })
-  assert.strictEqual(phoneLink(tiers), `https://${NAME}/${settings.token}/`)
+  assert.deepStrictEqual(tiers[0], { tier: 'tailnet-https', url: `https://${NAME}/`, label: 'tailnet HTTPS' })
+  assert.strictEqual(phoneLink(tiers), `https://${NAME}/`)
   const loop = hubTiers({ settings: { ...settings, host: '127.0.0.1' }, tailnetHttps: on })
   assert.strictEqual(loop[0].tier, 'tailnet-https')
   for (const st of [null, { state: 'off' }, { state: 'cannot-tell', why: 'x' }]) {
@@ -205,7 +205,7 @@ test('hub url: a serve status that cannot tell leaves the output unchanged; on p
     assert.strictEqual(await url(async () => ({ state: 'cannot-tell', why: 'x' })), plain)
     assert.strictEqual(await url(async () => { throw new Error('boom') }), plain)
     const on = await url(async (s) => ({ state: 'on', url: `https://${NAME}/`, seen: s.tailnetPort }))
-    assert.match(on.split('\n')[1], new RegExp(`^  tailnet-https: https://${NAME.replace(/\./g, '\\.')}/[0-9a-f]{32}/ \\(tailnet HTTPS\\)$`))
+    assert.match(on.split('\n')[1], new RegExp(`^  tailnet-https: https://${NAME.replace(/\./g, '\\.')}/ \\(tailnet HTTPS\\)$`))
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

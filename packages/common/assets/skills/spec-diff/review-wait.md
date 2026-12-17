@@ -41,7 +41,7 @@ never by where the reader is:
 | `network` | the hub's LAN URL, for a phone on the same wifi | the hub is bound to loopback, or the machine has no network address |
 | `remote` | the hub's tailnet URL, labelled `(tailnet)` | the hub is bound to loopback, or the machine has no tailnet address |
 
-**Every tier opens the hub on the spec** (`/<hub token>/?row=<project>/<spec>`),
+**Every tier opens the hub on the spec** (the bare `/?row=<project>/<spec>`),
 not the project's review server. The hub frames the spec's page and forwards
 a verdict pressed there to the review server, so the wait hears it exactly as
 before. When the hub could not be started, the engine prints the review

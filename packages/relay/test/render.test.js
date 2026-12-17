@@ -139,15 +139,18 @@ test('the page never reloads itself under the reader, text box or not', () => {
   assert.doesNotMatch(html, /http-equiv="refresh"/)
 })
 
-test("a relay row names no local pairing: the hub's host pair line stays home", () => {
+test('a relay row names no pairing, and neither does the local hub any more', () => {
   const model = modelWith(ROWS)
   model.groups.needsYou[0].worktree = '/w/alpha'
   model.groups.needsYou[0].hosted = { verb: 'next', state: 'working', wait: null }
   const html = renderRelayPage({ snapshots: [snap('m1', 'Laptop', model)], now: NOW })
   assert.doesNotMatch(html, /host pair/)
   assert.match(html, /Hosted session: working/)
+  // Device pairing is gone (feat-hub-easy-access): a row with no drive action
+  // says the session's state on the local hub too, and nothing about pairing.
   const local = renderHubPage(model, { now: NOW })
-  assert.match(local, /host pair/)
+  assert.doesNotMatch(local, /host pair/)
+  assert.match(local, /Hosted session: working/)
 })
 
 test('what the hub page links to is served or answered in words, never a bare not found', async (t) => {

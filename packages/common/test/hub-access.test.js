@@ -38,13 +38,13 @@ async function hub(dir, from, { door = 'main' } = {}) {
   const got = []
   const render = async () => '<html>THE HUB acme</html>'
   const agent = { page: async () => '<html>agent</html>', send: async () => ({ ok: true }), message: async (m) => (got.push(m), { ok: true }) }
-  const server = createHubServer({ token: HUB, render, pairsDir: dir, agent, addressOf: () => from, door })
+  const server = createHubServer({ render, pairsDir: dir, agent, addressOf: () => from, door })
   const { port } = await startHubServer(server, { port: 0, host: '127.0.0.1' })
   return { server, port, got }
 }
 
 async function loginCookie(port, password) {
-  const res = await request(port, { method: 'POST', url: `/${HUB}/_login`, body: `password=${encodeURIComponent(password)}&next=/${HUB}/`, headers: form })
+  const res = await request(port, { method: 'POST', url: `/_login`, body: `password=${encodeURIComponent(password)}&next=/`, headers: form })
   return { res, cookie: String(res.headers['set-cookie'] || '').split(';')[0] }
 }
 
@@ -57,6 +57,14 @@ test('decide: this machine and the tailnet are in, the LAN is out', () => {
   assert.deepStrictEqual(access.decide({ localAddress: 'fd7a:115c:a1e0::1', remoteAddress: 'fd7a:115c:a1e0::2' }, dir), { in: true, via: 'tailnet' })
   assert.deepStrictEqual(access.decide({ door: 'tailnet', remoteAddress: 'tailscale-serve' }, dir), { in: true, via: 'tailnet' })
   assert.deepStrictEqual(access.decide({ localAddress: '192.168.0.241', remoteAddress: LAN }, dir), { in: false, password: false })
+  // This machine at its own LAN address is this machine (feat-hub-easy-access phase 2).
+  assert.deepStrictEqual(access.decide({ localAddress: '192.168.0.241', remoteAddress: '192.168.0.241' }, dir), { in: true, via: 'machine' })
+  assert.deepStrictEqual(access.decide({ localAddress: '::ffff:192.168.0.241', remoteAddress: '192.168.0.241' }, dir), { in: true, via: 'machine' })
+  // STAYS SILENT: another device on the same subnet is still out, and an
+  // empty address on either side matches nothing.
+  assert.deepStrictEqual(access.decide({ localAddress: '192.168.0.241', remoteAddress: '192.168.0.242' }, dir), { in: false, password: false })
+  assert.deepStrictEqual(access.decide({ localAddress: '', remoteAddress: '' }, dir), { in: false, password: false })
+  assert.deepStrictEqual(access.decide({ localAddress: null, remoteAddress: null }, dir), { in: false, password: false })
   // A tailnet-shaped SOURCE on the LAN interface is still the LAN.
   assert.deepStrictEqual(access.decide({ localAddress: '192.168.0.241', remoteAddress: '100.64.0.7' }, dir), { in: false, password: false })
   assert.strictEqual(access.isTailnetAddress('100.128.0.1'), false)
@@ -115,12 +123,12 @@ test('hub: a LAN device gets only the login page, for reads and writes alike', a
   const dir = tmp()
   const { server, port, got } = await hub(dir, LAN)
   try {
-    const page = await request(port, { url: `/${HUB}/` })
+    const page = await request(port, { url: `/` })
     assert.strictEqual(page.status, 401)
     assert.doesNotMatch(page.body, /THE HUB|acme/)
     assert.match(page.body, /No password is set/)
     assert.match(page.body, /skitterspec hub password/)
-    const msg = await request(port, { method: 'POST', url: `/${HUB}/agent/acme/SKS%202/message`, body: 'text=hi', headers: form })
+    const msg = await request(port, { method: 'POST', url: `/agent/acme/SKS%202/message`, body: 'text=hi', headers: form })
     assert.strictEqual(msg.status, 403)
     assert.strictEqual(got.length, 0)
     // With no password the login takes nothing.
@@ -135,17 +143,17 @@ test('hub: a LAN device that logs in can read and write everything', async () =>
   access.setPassword(dir, 'correct horse')
   const { server, port, got } = await hub(dir, LAN)
   try {
-    assert.match((await request(port, { url: `/${HUB}/` })).body, /type="password"/)
+    assert.match((await request(port, { url: `/` })).body, /type="password"/)
     const wrong = await loginCookie(port, 'nope')
     assert.strictEqual(wrong.res.status, 403)
     assert.match(wrong.res.body, /not right/)
     const { res, cookie } = await loginCookie(port, 'correct horse')
     assert.strictEqual(res.status, 303)
-    assert.strictEqual(res.headers.location, `/${HUB}/`)
-    const page = await request(port, { url: `/${HUB}/`, headers: { cookie } })
+    assert.strictEqual(res.headers.location, `/`)
+    const page = await request(port, { url: `/`, headers: { cookie } })
     assert.strictEqual(page.status, 200)
     assert.match(page.body, /THE HUB/)
-    const msg = await request(port, { method: 'POST', url: `/${HUB}/agent/acme/SKS%202/message`, body: 'text=hi', headers: { ...form, cookie } })
+    const msg = await request(port, { method: 'POST', url: `/agent/acme/SKS%202/message`, body: 'text=hi', headers: { ...form, cookie } })
     assert.strictEqual(msg.status, 303)
     assert.deepStrictEqual(got.map((m) => m.from), ['login'])
   } finally {
@@ -157,8 +165,8 @@ test('hub: this machine and the tailnet door write with no cookie', async () => 
   for (const [from, door, name] of [['127.0.0.1', 'main', 'this machine'], ['tailscale-serve', 'tailnet', 'tailnet']]) {
     const { server, port, got } = await hub(tmp(), from, { door })
     try {
-      assert.strictEqual((await request(port, { url: `/${HUB}/` })).status, 200, door)
-      const msg = await request(port, { method: 'POST', url: `/${HUB}/agent/acme/SKS%202/message`, body: 'text=hi', headers: form })
+      assert.strictEqual((await request(port, { url: `/` })).status, 200, door)
+      const msg = await request(port, { method: 'POST', url: `/agent/acme/SKS%202/message`, body: 'text=hi', headers: form })
       assert.strictEqual(msg.status, 303, door)
       assert.deepStrictEqual(got.map((m) => m.from), [name])
     } finally {
