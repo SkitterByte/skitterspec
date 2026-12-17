@@ -153,15 +153,16 @@ test('the home trades no code, and a verdict through the hub reaches the review 
   const port = (await startHubServer(hubServer, { port: 0 })).port
   try {
     const { code } = grant.ensureGrant(out('feat-x'), 'feat-x', Date.now())
-    // The home buys nothing with a code: who may write is the hub's own rule.
+    // The home buys nothing with a code: who may write is the hub's own rule
+    // (feat-hub-easy-access), and a LAN device is out until it logs in.
     const home = await call(port, `/${HUB}/?row=alpha%2Ffeat-x&pair=${code}`)
-    assert.notStrictEqual(home.status, 303)
+    assert.strictEqual(home.status, 401)
     assert.ok(!(home.headers['set-cookie'] || []).some((c) => c.startsWith(`${grant.cookieName('feat-x')}=`)), 'no grant cookie')
-    // The spec page's own trade is unchanged, and a press rides the proxy.
-    const opened = await call(port, `/${HUB}/p/alpha/feat-x?pair=${code}`)
-    assert.strictEqual(opened.status, 303)
-    const cookie = String((opened.headers['set-cookie'] || [])[0] || '').split(';')[0]
-    assert.match(cookie, new RegExp(`^${grant.cookieName('feat-x')}=`))
+    const refused = await call(port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{"verdict":"commit"}' })
+    assert.strictEqual(refused.status, 403)
+    // Logged in, a press rides the proxy to the review server's own route.
+    require('../src/hub/access.js').setPassword(path.join(dir, 'state'), 'correct horse')
+    const cookie = require('../src/hub/access.js').login(path.join(dir, 'state'), 'correct horse').cookie.split(';')[0]
     const pressed = await call(port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{"verdict":"commit"}', headers: { cookie } })
     assert.strictEqual(pressed.status, 200)
     assert.deepStrictEqual(seen.map((s) => [s.method, s.url]), [['POST', `/${PROJ}/feat-x`]], 'the same route the review page posts to')
