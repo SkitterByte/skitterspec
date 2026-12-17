@@ -57,21 +57,27 @@ test('the hook returns at once on a start, and the engine names the session behi
   try {
     fs.mkdirSync(path.join(p.dir, 'specs', '.core'), { recursive: true })
     fs.writeFileSync(path.join(p.dir, 'specs', '.core', 'env.config.json'), JSON.stringify({ session: { title: 'agent' } }))
-    // A slow stand-in for the engine: it records what it was asked, a second later.
+    // A slow stand-in for the engine: it records what it was asked, four
+    // seconds later.
+    //
+    // NOT A STOPWATCH (bug-agent-names-start-timing). The hook's own node
+    // start is most of its wall time, and under a loaded suite that alone
+    // passed the old 900ms limit. What "did not wait" means is that the hook
+    // was back before the engine was done, so that is what is asserted: the
+    // marker is not there yet when the hook returns. A hook that waited would
+    // find it written, however slow or fast the machine.
     const marker = path.join(hub.dir, 'asked.txt')
     const fake = path.join(hub.dir, 'engine.js')
-    fs.writeFileSync(fake, `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ')), 1000)\n`)
-    const started = Date.now()
+    fs.writeFileSync(fake, `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ')), 4000)\n`)
     const r = spawnSync(process.execPath, [HOOK], {
       input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's1', cwd: p.dir }),
       encoding: 'utf8',
       env: { PATH: process.env.PATH, HOME: hub.dir, CLAUDE_PROJECT_DIR: p.dir, SKITTERSPEC_HUB_DIR: hub.dir, SKITTERSPEC_BIN: fake },
     })
-    const took = Date.now() - started
     assert.strictEqual(r.status, 0)
     assert.strictEqual(r.stdout, '')
-    assert.ok(took < 900, `the hook took ${took}ms; it must not wait on the engine`)
-    for (let i = 0; i < 40 && !fs.existsSync(marker); i++) await new Promise((res) => setTimeout(res, 100))
+    assert.ok(!fs.existsSync(marker), 'the hook returned only after the engine had finished; it must not wait on it')
+    for (let i = 0; i < 100 && !fs.existsSync(marker); i++) await new Promise((res) => setTimeout(res, 100))
     assert.strictEqual(fs.readFileSync(marker, 'utf8'), `agent name --session s1 --dir ${p.dir}`)
   } finally {
     p.cleanup()
