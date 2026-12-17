@@ -495,7 +495,7 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   // phase 5), so the hub links there; the panel stays only where no page is.
   const steps = turnPage ? '' : r.served ? stepsLinkHtml(r) : stepsPanelHtml(r.spec, r.manual)
   const asked = turnPage ? '' : questionsHtml(r)
-  const hosted = hostedHtml(r)
+  const hosted = hostedHtml(r) + assignHtml(r)
   const said = turnCard(r)
   // A SPEC WITH A THREAD CARRIES ONLY ITS HEADER AND THE THREAD (phase 7):
   // project, name, one meta line, About this spec, and a ⋯ menu holding the
@@ -584,6 +584,26 @@ function hostedHtml(r) {
       : verbsFor(r).map((v, i) => form({ target: r.spec, verb: v }, VERB_WORD[v], i === 0 ? 'b pri' : 'b')).join(' ')
   if (!line && !buttons) return ''
   return `<section class="sec"><h3 style="font-weight:500">Hosted agent</h3>${line}<div class="ac" style="gap:8px;flex-wrap:wrap">${buttons}</div></section>`
+}
+// ASSIGN TO AN IDLE AGENT (feat-hub-assign). Only agents the hub proved idle
+// are listed; a pending assignment says how it is going instead; a hub that
+// cannot write offers no names it could not send to. With nobody idle, nothing is
+// offered here (phase 2 adds the ways to get another agent).
+const ASSIGNING_WORD = Object.freeze({ assigning: 'assigning…', 'didnt-take': "didn't take — it has not picked the spec up" })
+function assignHtml(r) {
+  const a = r.assign
+  if (!a) return ''
+  if (a.pending && a.pending.state === 'assigning') return `<section class="sec"><p class="mu" data-assign="pending">Assigned to <strong class="mono">${esc(a.pending.name || 'an agent')}</strong>: assigning…</p></section>`
+  const tookNot = a.pending ? `<p class="mu" data-assign="didnt-take">Assigned to <strong class="mono">${esc(a.pending.name || 'an agent')}</strong>: ${esc(ASSIGNING_WORD['didnt-take'])}.</p>` : ''
+  if (!a.agents.length) return tookNot ? `<section class="sec">${tookNot}</section>` : ''
+  if (!a.action) return tookNot ? `<section class="sec">${tookNot}</section>` : ''
+  const options = a.agents.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
+  return (
+    `<section class="sec"><h3 style="font-weight:500">Assign to an idle agent</h3>${tookNot}` +
+    `<form method="post" action="${esc(a.action)}" class="ac" style="gap:8px;flex-wrap:wrap"><input type="hidden" name="spec" value="${esc(r.spec)}">` +
+    `<select name="agent" aria-label="Agent">${options}</select><button class="b pri" type="submit">Assign</button></form>` +
+    `<p class="mu sm13">It runs <span class="mono">${esc(a.verb)}</span>.</p></section>`
+  )
 }
 const forwardAction = (r) => `./_forward/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
 

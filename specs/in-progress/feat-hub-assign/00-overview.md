@@ -44,8 +44,8 @@ session every time, and never reuse an agent that is already there.
   worth of guesswork (proven by `hub-assign.test.js`).
 - An agent can release its spec from its page ("Unassign"), which unbinds
   it and leaves the spec where it is (proven by `hub-assign.test.js`).
-- Assigning needs a paired device, checked by the shared helper from
-  `feat-hub-followups` (proven by `hub-assign.test.js`).
+- Assigning comes only from the hub's own page: a POST from another origin
+  is refused, as a message is (proven by `hub-assign.test.js`).
 
 ## Decisions
 
@@ -76,7 +76,7 @@ follows once it registers.
 
 | Surface | Change | Detail |
 |---------|--------|--------|
-| Endpoint | add | hub+host `POST /assign` `{ spec, agent }`, `POST /unassign` (paired) |
+| Endpoint | add | hub+host `POST /assign` `{ spec, agent }`, `POST /unassign` (same origin) |
 | Route/UI | add | Assign on spec rows, Unassign on the agent page, "+ Agent" |
 | Business rule | add | one spec per agent; idle and unbound only; spec held once |
 
@@ -87,7 +87,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Assign and unassign through the inbox | ⬜ | [01-assign.md](01-assign.md) |
+| 1 | Assign and unassign through the inbox | 🔄 | [01-assign.md](01-assign.md) |
 | 2 | No free agent: + Agent and the new-tab command | ⬜ | [02-new-agent.md](02-new-agent.md) |
 
 ## Open questions
@@ -98,3 +98,15 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-10 — Spec created.
 - 2026-12-10 — Waits on `feat-hub-followups` for the shared pairing helper.
+- 2026-12-17 — Phase 1: `/assign` lives on the hub (`_assign/<project>`,
+  `agent/<project>/<name>/unassign`), not the host, beside the inbox
+  message route it reuses; the host serves hosted sessions only. New
+  `hub/assign.js`; host/ files untouched.
+- 2026-12-17 — Idle also requires an armed `agent wait`, so the message
+  wakes the tab rather than sitting until its next prompt. Unassign also
+  queues an inbox note telling the agent to stop working the spec.
+- 2026-12-18 — Rebased onto main's bare hub addresses (`fe046be2`, no
+  tokens or pairing). The paired-device check is gone: assign and unassign
+  are same-origin only, like a message, and whoever reaches the hub is in
+  (feat-hub-easy-access). The unpaired → 403 test became a cross-origin
+  → 403 test, and the row's "pair this device" line was dropped.

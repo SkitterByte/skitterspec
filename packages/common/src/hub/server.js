@@ -55,10 +55,14 @@ const FRAGMENT_ROUTE = '_fragment'
 const AGENT_ROUTE = 'agent'
 // A message for one agent (feat-agent-inbox): `agent/<project>/<name>/message`.
 const MESSAGE_ROUTE = 'message'
+// Assign a spec to an idle agent (feat-hub-assign): `_assign/<project>`, and
+// release one from its page: `agent/<project>/<name>/unassign`.
+const ASSIGN_ROUTE = '_assign'
+const UNASSIGN_ROUTE = 'unassign'
 const MANIFEST_ROUTE = 'manifest.webmanifest'
 const ICON_ROUTE = /^_icon-(\d+)\.png$/
 // Every first path segment the hub answers to, the icons aside.
-const KNOWN_FIRST = new Set([DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, MANIFEST_ROUTE])
+const KNOWN_FIRST = new Set([DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -214,8 +218,16 @@ function routeFor(url, { method = 'GET' } = {}) {
   if (segments[0] === AGENT_ROUTE && segments.length === 4 && segments[3] === MESSAGE_ROUTE) {
     return verb === 'POST' ? { kind: 'agent-message', project: segments[1], name: segments[2] } : { kind: 'method' }
   }
+  // An assignment is a message the hub writes (feat-hub-assign): a POST only,
+  // and same origin, as a message is.
+  if (segments[0] === AGENT_ROUTE && segments.length === 4 && segments[3] === UNASSIGN_ROUTE) {
+    return verb === 'POST' ? { kind: 'unassign', project: segments[1], name: segments[2] } : { kind: 'method' }
+  }
+  if (segments[0] === ASSIGN_ROUTE && segments.length === 2) {
+    return verb === 'POST' ? { kind: 'assign', project: segments[1] } : { kind: 'method' }
+  }
   if (segments[0] === AGENT_ROUTE && segments.length === 3) {
-    const route = { kind: 'agent', project: segments[1], name: segments[2], sent: new URLSearchParams(rawQuery || '').get('sent') === '1' }
+    const route = { kind: 'agent', project: segments[1], name: segments[2], sent: new URLSearchParams(rawQuery || '').get('sent') === '1', ...(new URLSearchParams(rawQuery || '').get('unassigned') === '1' ? { unassigned: true } : {}) }
     if (verb === 'GET' || verb === 'HEAD') return route
     return verb === 'POST' ? { ...route, kind: 'agent-send' } : { kind: 'method' }
   }
@@ -482,6 +494,34 @@ function createHubServer({ render = renderPlaceholder, css = '', forward = null,
         return send(500, `message failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
     }
+    if (route.kind === 'assign' || route.kind === 'unassign') return assignIt(route)
+    // Assign a spec, or release an agent from one (feat-hub-assign): same
+    // origin only, as a message is, because the verb it queues runs in a
+    // session; whoever got this far is in (feat-hub-easy-access). A spec and
+    // an agent's name only; the verb is the hub's, never the form's.
+    async function assignIt(route) {
+      const with_ = render && render.assignment
+      if (!with_ || !pairsDir) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, 1024)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      const allowed = route.kind === 'assign' ? ['spec', 'agent'] : []
+      if ([...form.keys()].some((k) => !allowed.includes(k))) return send(400, 'a spec and an agent only — no free text reaches a session\n', 'text/plain; charset=utf-8')
+      try {
+        if (route.kind === 'unassign') {
+          const out = await with_.unassign({ project: route.project, name: route.name, from })
+          if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+          return send(303, '', 'text/plain; charset=utf-8', { Location: `/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?unassigned=1` })
+        }
+        const spec = form.get('spec') || ''
+        const out = await with_.assign({ project: route.project, spec, name: form.get('agent') || '', from })
+        if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${encodeURIComponent(`${route.project}/${spec}`)}` })
+      } catch (error) {
+        return send(500, `assign failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
     if (route.kind === 'agent-send') return sendNeed(route)
     // An answer from the agent page (feat-agent-feed): same origin only, then
     // back to the page, which says what became of it. The project's server
@@ -592,7 +632,7 @@ function createHubServer({ render = renderPlaceholder, css = '', forward = null,
       try {
         // Read here, not in the route: it changes what is drawn, never which page.
         const sentMessage = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('message') === 'queued'
-        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, sentMessage }))
+        return send(200, await with_.page({ project: route.project, name: route.name, host: hostOf(req), sent: route.sent, sentMessage, unassigned: Boolean(route.unassigned) }))
       } catch (error) {
         return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -856,6 +896,9 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     // Running means proven running (feat-agent-liveness phase 3): the rest of
     // the board's running rows are in progress with no live agent on them.
     splitRunning(model)
+    // Who may be assigned what (feat-hub-assign), read each request: the
+    // pending records and the waits are ages too.
+    require('./assign.js').joinAssign(model, { stateDir, waitArmed: waitArmedFor(stateDir), action: (project) => `/${ASSIGN_ROUTE}/${encodeURIComponent(project)}` })
     // What a verdict pressed here became (feat-hub-verdicts, decision 5).
     for (const r of Object.values(model.groups || {}).flat()) {
       r.sent = sentFor(`${r.project}/${r.spec}`)
@@ -929,6 +972,20 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
   render.drive = require('../host/drive.js').createDriver({ repoOf })
+  // Assignments (feat-hub-assign), judged against a model read fresh for the
+  // request, never a cached one: an idle agent is a matter of seconds.
+  render.assignment = {
+    assign: async ({ project, spec, name, from }) => {
+      const model = await modelFor()
+      const out = require('./assign.js').assign(stateDir, model, { project, spec, name, from, waitArmed: waitArmedFor(stateDir) })
+      if (out.ok && board.invalidate) board.invalidate()
+      return out
+    },
+    unassign: async ({ project, name, from }) => {
+      const model = await modelFor()
+      return require('./assign.js').unassign(stateDir, model, { project, name, from })
+    },
+  }
   render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir })
   // A verdict pressed on a row: checked against the board's row, sent through
   // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
@@ -1018,9 +1075,11 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     joinAgents(model, stateDir ? readBeats(stateDir) : null, new Date(), { proof: proofFor(stateDir) })
     const { readUsage, joinUsage } = require('./usage.js')
     joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
+    // Each agent's pending assignment (feat-hub-assign), for its page to say.
+    require('./assign.js').joinAssign(model, { stateDir })
     return model
   }
-  const page = async ({ project, name, host = '127.0.0.1', sent = false, sentMessage = false }) => {
+  const page = async ({ project, name, host = '127.0.0.1', sent = false, sentMessage = false, unassigned = false }) => {
     const model = await modelFor(host)
     const agent = ap.findAgent(model, project, name)
     const row = agent && agent.row
@@ -1056,6 +1115,10 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       // them, posted through the proxy to its control route.
       controls: agent && agent.state !== 'gone' && agent.spec && row && row.repo ? controlsOnAgent(row.repo, agent) : [],
       controlAction: specPlain ? `${specPlain}/control` : '',
+      // Release it from its spec (feat-hub-assign): only for a live agent
+      // that is bound or being assigned.
+      unassignAction: agent && agent.state !== 'gone' && (agent.bound || agent.assignment) ? `./${encodeURIComponent(name)}/unassign` : '',
+      unassigned,
     })
   }
   // Never throws: a cannot-tell offers no control.
@@ -1089,6 +1152,18 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     return out.ok ? { ok: true, message: out.message } : { ok: false, status: 400, why: out.why }
   }
   return { page, send, message }
+}
+
+/** Is an `agent wait` armed for a session on this machine? Never throws. */
+function waitArmedFor(stateDir) {
+  return (session) => {
+    if (!stateDir) return false
+    try {
+      return Boolean(require('../agentwait.js').armedWait(stateDir, session))
+    } catch {
+      return false
+    }
+  }
 }
 
 /** The tiers as the lines the CLI prints. */

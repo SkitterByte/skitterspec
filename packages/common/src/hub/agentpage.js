@@ -332,7 +332,25 @@ function messagesHtml({ agent, messages = [], action = '', sentMessage = false, 
   return `<section class="stack g8 msgbox"><h2 class="t-head">Messages</h2>${said}${box}${list}</section>`
 }
 
-function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], messageAction = '', sentMessage = false, controls = [], controlAction = '' }) {
+const ASSIGN_WORD = Object.freeze({ assigning: 'assigning…', 'didnt-take': "didn't take — it has not picked the spec up" })
+
+/**
+ * The agent's assignment and the way to release it (feat-hub-assign). The
+ * pending state is the hub's record, said until the beat carries the spec;
+ * Unassign is offered for a bound or assigned agent.
+ */
+function assignmentHtml(agent, { action = '', unassigned = false } = {}) {
+  const p = agent && agent.assignment
+  const line = p ? `<p class="muted" data-live="assignment">Assigned <span class="mono">${esc(p.spec)}</span>: ${esc(ASSIGN_WORD[p.state] || p.state)}.</p>` : ''
+  const done = unassigned ? '<p class="state receipt" role="status">Unassigned. The spec is where it was.</p>' : ''
+  const form = action
+    ? `<form method="post" action="${esc(action)}"><button class="btn" type="submit">Unassign</button></form><p class="small muted">Releases ${esc(agent.bound || (p && p.spec) || 'its spec')} and leaves it where it is.</p>`
+    : ''
+  if (!line && !done && !form) return ''
+  return `<section class="stack g8">${done}${line}${form}</section>`
+}
+
+function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], messageAction = '', sentMessage = false, controls = [], controlAction = '', unassignAction = '', unassigned = false }) {
   const { specCss } = require('../env/specpage.js')
   const parts = []
   if (!agent) {
@@ -397,6 +415,8 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     // OUTSIDE the live body, so a swap never takes a half-typed message with it.
     const msgs = messagesHtml({ agent, messages, action: messageAction, sentMessage, now, controls, controlAction })
     if (msgs) parts.push(`<div class="pad">${msgs}</div>`)
+    const assigned = assignmentHtml(agent, { action: unassignAction, unassigned })
+    if (assigned) parts.push(`<div class="pad">${assigned}</div>`)
   }
   const title = agent ? `${agent.name}${agent.spec ? ` · ${agent.spec}` : ''}` : name
   return `<!doctype html>
