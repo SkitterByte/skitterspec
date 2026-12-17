@@ -126,7 +126,7 @@ function describe(obs) {
  * `mark(id)` records what the drill did among the states. An `onReach` that
  * throws a `DrillFailure` fails the run with that failure.
  */
-async function follow({ observe, onReach = async () => {}, drill = null, steps = STEPS, limits = {}, pollMs = 500, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+async function follow({ observe, onReach = async () => {}, onState = () => {}, drill = null, steps = STEPS, limits = {}, pollMs = 500, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const states = []
   let from = now()
   let last = from
@@ -135,6 +135,7 @@ async function follow({ observe, onReach = async () => {}, drill = null, steps =
   const push = (id, extra = {}) => {
     const t = now()
     states.push({ id, at: new Date(t).toISOString(), ms: t - last, ...extra })
+    onState(states[states.length - 1])
     last = t
     return t
   }
@@ -157,6 +158,10 @@ async function follow({ observe, onReach = async () => {}, drill = null, steps =
     if (drill) {
       const f = await drill.tick(obs, mark)
       if (f) return fail(f)
+    }
+    if (obs.question) {
+      const q = obs.question
+      return fail({ expected: steps[at].id, seen: `the session asked "${q.text}"${q.detail ? ` (${q.detail})` : ''}`, why: 'nobody answers a question in a canary run' })
     }
     const limit = limits[steps[at].id] || steps[at].limitMs
     const dead = isDead(obs.session)
@@ -349,6 +354,7 @@ function scratchPaths(tmpRoot) {
     project,
     hub: path.join(root, 'hub'),
     host: path.join(root, 'host'),
+    worktrees: path.join(root, 'project-wt'),
     engineShim: path.join(project, 'node_modules', '@skitterbyte', 'skitterspec', 'bin', 'skitterspec.js'),
   }
 }
@@ -365,6 +371,47 @@ function installEngine(scratch, engine) {
   fs.mkdirSync(bin, { recursive: true })
   fs.writeFileSync(path.join(bin, 'skitterspec'), `#!/bin/sh\nexec "${process.execPath}" "${scratch.engineShim}" "$@"\n`, { mode: 0o755 })
   fs.writeFileSync(path.join(bin, 'skitterspec.cmd'), `@"${process.execPath}" "${scratch.engineShim}" %*\r\n`)
+}
+
+// What an auto build of the toy spec needs, and nothing wider. The host sends
+// every permission prompt to the page as a question, and nobody answers one
+// in a canary run, so a tool this list lacks stops the run (openQuestion).
+const ALLOW = Object.freeze([
+  'Read', 'Glob', 'Grep', 'Edit', 'Write',
+  'Bash(skitterspec:*)', 'Bash(git:*)', 'Bash(node:*)', 'Bash(npm:*)', 'Bash(pnpm:*)',
+  'Bash(cd:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(mkdir:*)', 'Bash(pwd)',
+])
+
+/**
+ * Give the scratch project's sessions the allow list a real project keeps in
+ * its own `.claude/settings.json`, and the worktree folder, which sits
+ * outside the project the session starts in. Merged into what init wrote.
+ */
+function allowBuild(scratch) {
+  const file = path.join(scratch.project, '.claude', 'settings.json')
+  const cfg = readJson(file) || {}
+  fs.mkdirSync(scratch.worktrees, { recursive: true })
+  const perms = cfg.permissions || {}
+  cfg.permissions = {
+    ...perms,
+    allow: [...new Set([...(perms.allow || []), ...ALLOW])],
+    additionalDirectories: [...new Set([...(perms.additionalDirectories || []), fs.realpathSync(scratch.worktrees)])],
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n')
+}
+
+/**
+ * The first question the session posted that nobody answered, or null. A
+ * canary run answers none, so one is a stop: a permission the allow list
+ * lacks, or a decision the toy spec left open.
+ * WHAT WOULD FOOL THIS: a questions file the engine moved or renamed. Then
+ * nothing is found and the run fails at the step's limit instead: slower,
+ * never a wrong pass.
+ */
+function openQuestion(project) {
+  const q = readJson(path.join(project, '.spec-env', 'reviews', `${TOY}.questions.json`))
+  return ((q && q.questions) || []).find((x) => x && !x.answer) || null
 }
 
 /**
@@ -386,6 +433,7 @@ async function buildScratch(scratch, { engine, claude, env, reviewPort, git = 'g
     await step('git config', git, ['config', 'commit.gpgsign', 'false'])
     installEngine(scratch, engine)
     await step('skitterspec init', process.execPath, [scratch.engineShim, 'init', '--isolation', '--yes'], { input: '' })
+    allowBuild(scratch)
     fs.copyFileSync(path.join(ASSET, 'project', 'package.json'), path.join(p, 'package.json'))
     fs.mkdirSync(path.join(p, '.claude', 'rules'), { recursive: true })
     fs.copyFileSync(path.join(ASSET, 'project', 'conventions.md'), path.join(p, '.claude', 'rules', 'project-conventions.md'))
@@ -525,7 +573,7 @@ function reportLines(result) {
  * `engine` is the CLI entry to install into the scratch project; `hubDir`
  * is where the result is kept. `limits` and `pollMs` are for tests.
  */
-async function runCanary({ engine, hubDir, claude = null, drill = null, scheduled = false, keep = false, env = process.env, tmpRoot = os.tmpdir(), version = null, limits = {}, pollMs = 500, now = () => Date.now() }) {
+async function runCanary({ engine, hubDir, claude = null, drill = null, scheduled = false, keep = false, env = process.env, tmpRoot = os.tmpdir(), version = null, limits = {}, pollMs = 500, now = () => Date.now(), onState = () => {} }) {
   const startedAt = new Date(now()).toISOString()
   const t0 = now()
   const scratch = scratchPaths(tmpRoot)
@@ -578,7 +626,7 @@ async function runCanary({ engine, hubDir, claude = null, drill = null, schedule
               const s = await request({ port: reviewPort, method: 'GET', route: `/${token}/${TOY}?pass=${code}` })
               passState = (s.json && s.json.state) || null
             }
-            return { session, phases, pressed: Boolean(code), passState, bucket: bucketOf(scratch.project) }
+            return { session, phases, pressed: Boolean(code), passState, bucket: bucketOf(scratch.project), question: openQuestion(scratch.project) }
           }
           // Decision 2: the press goes through the page's own route, as a
           // person's would. Never the stores directly.
@@ -613,7 +661,7 @@ async function runCanary({ engine, hubDir, claude = null, drill = null, schedule
             if (r.status === 200 && r.json && r.json.code) code = r.json.code
             else throw new Error(`the review page refused the verdict (${r.status}): ${String(r.text).trim()}`)
           }
-          outcome = await follow({ observe, onReach, drill: drilling, limits, pollMs, now })
+          outcome = await follow({ observe, onReach, onState, drill: drilling, limits, pollMs, now })
         }
       }
     }
@@ -690,10 +738,13 @@ async function canaryCommand(args, { out = process.stdout, engine, hubDir, env =
     return 1
   }
   if (!flags.json) say(`skitterspec canary: building a scratch project and running ${TOY} on auto${flags.claude ? ` with ${flags.claude}` : ' with a real claude session'}${flags.drill ? `, with the ${flags.drill} drill` : ''}\n`)
-  const result = await runCanary({ engine, hubDir, claude: flags.claude, drill: flags.drill, scheduled: flags.scheduled, keep: flags.keep, env, tmpRoot, version, limits, pollMs })
+  // A real run takes minutes, so say each state as it comes: silence reads
+  // as a hang. The report below still lists them all with their times.
+  const onState = flags.json ? () => {} : (st) => say(`  … ${st.id}\n`)
+  const result = await runCanary({ engine, hubDir, claude: flags.claude, drill: flags.drill, scheduled: flags.scheduled, keep: flags.keep, env, tmpRoot, version, limits, pollMs, onState })
   if (flags.json) say(JSON.stringify(result, null, 2) + '\n')
   else for (const l of reportLines(result)) say(l + '\n')
   return result.ok ? 0 : 1
 }
 
-module.exports = { canaryCommand, runCanary, follow, reachedBy, isDead, stallDrill, hostDrill, DrillFailure, transcriptHasToolCall, killSession, DRILLS, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }
+module.exports = { canaryCommand, runCanary, follow, allowBuild, openQuestion, ALLOW, reachedBy, isDead, stallDrill, hostDrill, DrillFailure, transcriptHasToolCall, killSession, DRILLS, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }

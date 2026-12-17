@@ -107,6 +107,51 @@ test('follow: a session that ended early fails at once', async () => {
   assert.match(r.failure.why, /cannot reach it/)
 })
 
+test('follow: each state is told as it is reached, in order', async () => {
+  const s = scripted(HAPPY)
+  const told = []
+  const r = await canary.follow({ ...s, pollMs: 100, onState: (st) => told.push(st.id) })
+  assert.strictEqual(r.ok, true)
+  assert.deepStrictEqual(told, r.states.map((x) => x.id))
+})
+
+test('follow: a question the session asked fails at once, quoting it', async () => {
+  const q = { id: 'q1', text: 'Allow Read?', detail: '/x/00-overview.md', answer: null }
+  const s = scripted([{ session: { state: 'working' }, phases: [], bucket: 'backlog', question: q }])
+  const r = await canary.follow({ ...s, pollMs: 1000 })
+  assert.strictEqual(r.ok, false)
+  assert.strictEqual(r.failure.expected, 'phase 1 committed')
+  assert.match(r.failure.seen, /asked "Allow Read\?" \(\/x\/00-overview\.md\)/)
+  assert.match(r.failure.why, /nobody answers/)
+  assert.ok(s.now() < 5000, 'no limit was waited out')
+})
+
+test('openQuestion: an unanswered question is found; an answered one, or none, says nothing', () => {
+  const dir = tmp()
+  assert.strictEqual(canary.openQuestion(dir), null, 'no questions file')
+  const file = path.join(dir, '.spec-env', 'reviews', `${canary.TOY}.questions.json`)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ questions: [{ id: 'q1', text: 'A?', answer: { option: 'a' } }] }))
+  assert.strictEqual(canary.openQuestion(dir), null, 'answered')
+  fs.writeFileSync(file, JSON.stringify({ questions: [{ id: 'q1', text: 'A?', answer: { option: 'a' } }, { id: 'q2', text: 'B?', answer: null }] }))
+  assert.strictEqual(canary.openQuestion(dir).id, 'q2')
+})
+
+test('allowBuild: merges the allow list and the worktree folder into what init wrote', () => {
+  const root = tmp()
+  const scratch = { project: path.join(root, 'project'), worktrees: path.join(root, 'project-wt') }
+  const file = path.join(scratch.project, '.claude', 'settings.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ hooks: { PreToolUse: [] }, permissions: { allow: ['Read', 'Bash(make:*)'] } }))
+  canary.allowBuild(scratch)
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.deepStrictEqual(cfg.hooks, { PreToolUse: [] }, 'the hooks init wrote are kept')
+  assert.ok(cfg.permissions.allow.includes('Bash(make:*)'), 'an existing entry is kept')
+  for (const a of canary.ALLOW) assert.ok(cfg.permissions.allow.includes(a), a)
+  assert.strictEqual(cfg.permissions.allow.filter((a) => a === 'Read').length, 1, 'no duplicates')
+  assert.deepStrictEqual(cfg.permissions.additionalDirectories, [fs.realpathSync(scratch.worktrees)])
+})
+
 test('results: the last 30 are kept, transcripts with them, and status reads the newest', () => {
   const hub = tmp()
   for (let i = 0; i < 32; i++) {

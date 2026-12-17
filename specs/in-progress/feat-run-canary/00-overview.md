@@ -131,3 +131,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   (`7afdbb0c`, `53930d11`, `7d7df1f4`, with `59fee5ae` after the rebase),
   one stop for the rebase, compacted once during phase 2. The real-session
   steps of phases 1 and 2 are still open.
+- 2026-12-17 — The first real canary run hung: the host routes every
+  permission prompt to the page, and the scratch project had no allow
+  list, so its first Read waited on a question nobody answers. The
+  scratch project now gets a narrow allow list (and the worktree folder),
+  an open question fails the run at once, quoting it, and each state is
+  printed as it is reached. Completion held until the real runs pass.
+- 2026-12-17 — Follow-up surfaced: the real session's scratch project
+  shows on the operator's own hub, since the hub finds projects a claude
+  session ran in; not in scope here.
