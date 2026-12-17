@@ -68,3 +68,4 @@ _No external surface changes — internal refactor only._
   is a reading, so any missing/failed/timeout re-runs the reviewers; test
   green. The whole set re-runs rather than just the one reviewer: a review
   spent again costs less than a run told it was never reviewed.
+- 2026-12-17 — Completed; fix done, the failing test green.
