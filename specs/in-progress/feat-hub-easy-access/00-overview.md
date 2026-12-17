@@ -122,7 +122,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | One access rule and a login, on the hub and the review server | 🔄 | [01-access-and-login.md](01-access-and-login.md) |
+| 1 | One access rule and a login, on the hub and the review server | ✅ | [01-access-and-login.md](01-access-and-login.md) |
 | 2 | Bare addresses; pairing and grants removed | ⬜ | [02-bare-addresses.md](02-bare-addresses.md) |
 | 3 | Projects by name | ⬜ | [03-project-names.md](03-project-names.md) |
 
@@ -140,3 +140,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   pairing or grant gating on the servers were deleted (`hub-grant.test.js`
   whole, cases in seven others); `hub-access.test.js` and
   `review-access.test.js` cover the same routes under the new rule.
+- 2026-12-17 — Phase 1 checked on the phone: in over the tailnet with
+  nothing asked, and the login page then the password over Wi-Fi.
+- 2026-12-17 — Follow-up surfaced: `agent wait` writes no wait stamp, so
+  the hub says "Not picked up after 2m" on every review an agent session
+  waits on; not in scope here.

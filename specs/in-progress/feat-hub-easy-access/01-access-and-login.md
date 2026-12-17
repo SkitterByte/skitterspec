@@ -2,9 +2,9 @@
 github_issue_id: "#641"
 ---
 
-# Phase 1 — One access rule and a login, on the hub and the review server 🔄
+# Phase 1 — One access rule and a login, on the hub and the review server ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** In progress
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done
 
 **Goal:** this machine and the tailnet are in with no friction, a LAN device logs in once, and in means everything.
 
@@ -30,7 +30,7 @@ github_issue_id: "#641"
 
 ## Manual steps
 
-- [ ] Open the hub on the phone over the tailnet, then over Wi-Fi
+- [x] Open the hub on the phone over the tailnet, then over Wi-Fi
   - Where: phone
   - Why a person: needs the real phone on both networks
   - Result: over the tailnet it opens straight in, and Assign works. Over Wi-Fi it shows the login page, and the password set with `skitterspec hub password` lets it in.
