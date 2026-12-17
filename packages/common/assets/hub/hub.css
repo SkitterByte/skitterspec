@@ -220,6 +220,12 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 /* The spec's own page, from its project's server, inside the item. */
 .rd { min-height:100vh }
 .rd .pv { flex:1 0 auto;display:block;width:100%;min-height:70vh;border:0;border-top:1px solid var(--line);background:var(--ground) }
+/* A thread's frame is not fitted: the pane is one window tall and the frame
+   takes what the header leaves, scrolling inside it, so the thread's reply
+   box sits at the window's foot. A header taller than a window still leaves
+   the frame room, and the hub page scrolls to it. */
+.rd:has(> .pv[data-thread]) { height:100vh;height:100dvh;min-height:0;position:sticky;top:0 }
+.rd .pv[data-thread] { flex:1 1 0;min-height:320px }
 .bd.slim { padding-top:8px;padding-bottom:12px }
 .bd.slim:empty { display:none }
 /* Parked by date: a heading per day, the date left and how far off right. */
@@ -418,6 +424,14 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .ask-h.was::before { content:"Asked: ";color:var(--muted);font-weight:400 }
 .rbox .rb-err { color:var(--fail-ink);padding:0 12px }
 main.thread { padding-bottom:24px }
+/* A chat: the reply box sits at the foot of the window however short the
+   thread, and the messages stack up from it. The body is a column at least
+   a window tall; the thread takes the slack and packs its messages to its
+   end, so a short thread hangs just above the box. Past a window's height
+   the page scrolls as before and the sticky foot stays put. */
+body.thread { min-height:100vh;min-height:100dvh;display:flex;flex-direction:column }
+body.thread main.thread { flex:1 0 auto;justify-content:flex-end;width:100% }
+body.thread .rfoot { width:100% }
 .newmsg { position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:5;border:1px solid var(--edge);background:var(--ground);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25) }
 .newmsg[hidden] { display:none }
 /* The spec's name and its tabs stay put; only the page under them scrolls. */
@@ -444,7 +458,7 @@ main.thread { padding-bottom:24px }
 .chpanel[hidden] { display:none }
 .chpanel .ch-h { display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line) }
 .chpanel iframe { flex:1;width:100%;border:0 }
-body.ch-open main.thread, body.ch-open .rfoot { margin-left:16px;margin-right:calc(60vw + 16px);max-width:none }
+body.ch-open main.thread, body.ch-open .rfoot { margin-left:16px;margin-right:calc(60vw + 16px);max-width:none;width:auto }
 body.ch-open .newmsg { left:20vw }
 @media (max-width: 760px) {
   .chpanel { width:100vw;top:0 }

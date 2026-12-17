@@ -1635,7 +1635,7 @@ function renderTabPage({ spec, project = null, tab, body, openQuestions = 0, ope
 <title>${esc(title)}</title>
 <style>${specCss()}</style>
 </head>
-<body class="hub spec">
+<body class="hub spec${tab === 'turn' ? ' thread' : ''}">
 <script>if (window.top !== window) document.body.classList.add('framed')</script>
 <div class="spec-top">
 <header class="spec-head stack">

@@ -458,10 +458,18 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
   // committing verdicts, the page's own Commit buttons are hidden, so Commit
   // is offered once; Request changes and Discuss stay on the page, which is
   // the only place to mark it up.
-  const hideCommit = Boolean(verdictsHtml(r))
-  const frame = r.served
-    ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" scrolling="no" data-fit${hideCommit ? ' data-hide-commit' : ''}></iframe>`
-    : ''
+  //
+  // A THREAD IS THE EXCEPTION: a chat keeps its reply box at the foot of the
+  // window and scrolls its messages above it, and a frame grown to fit its
+  // content has no foot to keep it at. So a thread's frame takes the rest of
+  // the window and scrolls inside, the one thing that does (`data-thread`).
+  // It hides no Commit, because a thread's card offers no verdicts.
+  const hideCommit = !turnPage && Boolean(verdictsHtml(r))
+  const frame = !r.served
+    ? ''
+    : turnPage
+      ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" data-thread></iframe>`
+      : `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" scrolling="no" data-fit${hideCommit ? ' data-hide-commit' : ''}></iframe>`
   // Who is on it (feat-agent-names): the session's name and state, a panel
   // with the way back when it has gone, and a plain line when nobody is.
   const a = r.agent || null
