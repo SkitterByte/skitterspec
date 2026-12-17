@@ -339,3 +339,40 @@ test('wait: stays silent: from the primary checkout the binding is watched, and 
     done()
   }
 })
+
+// ── bug-agent-wait-no-stamp: the page can see an agent wait is listening ──
+
+test('while an agent wait watches a spec, the page reads a wait as running, and the code it woke on', async () => {
+  const { dir, cleanup } = scratch()
+  const hub = path.join(dir, 'hub')
+  const project = path.join(dir, 'project')
+  const turn = require('../src/env/turn.js')
+  let during = null
+  try {
+    const r = await fastWait({ stateDir: hub, session: SESSION, since: SINCE, spec: SPEC, project }, [
+      () => {
+        during = turn.readWaits(page(project))
+        verdictAt(project, at(5), '333333')
+      },
+    ])
+    assert.strictEqual(r.state, 'arrived')
+    assert.strictEqual(during.running, true, 'a running agent wait is a running wait to the page')
+    const after = turn.readWaits(page(project))
+    assert.strictEqual(after.running, false, 'and it ends with the wait')
+    assert.ok(after.woke.has('333333'), 'with the code it woke on')
+  } finally {
+    cleanup()
+  }
+})
+
+test('STAYS SILENT: an agent wait on no spec writes no stamp anywhere', async () => {
+  const { dir, cleanup } = scratch()
+  const hub = path.join(dir, 'hub')
+  try {
+    const r = await fastWait({ stateDir: hub, session: SESSION, since: SINCE }, [() => messageAt(hub, at(1))])
+    assert.strictEqual(r.state, 'arrived')
+    assert.deepStrictEqual(fs.readdirSync(dir), ['hub'])
+  } finally {
+    cleanup()
+  }
+})

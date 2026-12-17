@@ -141,7 +141,34 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
   const lock = takeLock(stateDir, session, { since, pid, alive, force })
   if (!lock.ok) return { state: 'busy', holder: lock.holder }
   const nap = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)))
+  // THE PAGE'S STAMPS (bug-agent-wait-no-stamp). The spec's page tells "sent"
+  // from "nobody is listening" by `<spec>.wait-<kind>.json` beside it, which
+  // `spec-env review|ask|steps wait` write. This wait stands in for all
+  // three, so it stamps all three on the page of the spec it watches, moves
+  // them when that spec changes, and ends them with the code it woke on.
+  // A wait on no spec stamps nothing. WHAT WOULD FOOL THIS: a kill that
+  // cannot be caught leaves a stamp unended; `readWaits` checks its pid.
+  const turn = require('./env/turn.js')
+  const STAMPED = ['review', 'ask', 'steps']
+  let stamped = null
+  const endStamps = (hit = null) => {
+    if (!stamped) return
+    for (const kind of STAMPED) turn.endWaitStamp(stamped, kind, { code: hit && hit.kind === kind ? hit.code : null })
+    stamped = null
+  }
+  const stampFor = (on) => {
+    const page = on.spec && on.project ? require('./env/review.js').reviewOutPath(on.project, on.spec) : null
+    if (page === stamped) return
+    endStamps()
+    if (!page) return
+    try {
+      require('node:fs').mkdirSync(require('node:path').dirname(page), { recursive: true })
+    } catch {}
+    for (const kind of STAMPED) turn.startWaitStamp(page, kind, { since, pid })
+    stamped = page
+  }
   const onSignal = (sig) => {
+    endStamps()
     releaseLock(stateDir, session, pid)
     process.exit(sig === 'SIGINT' ? 130 : 143)
   }
@@ -160,8 +187,12 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
       // WHAT WOULD FOOL THIS: a binding that cannot be read answers no spec,
       // so only a message wakes the wait (the harmless branch).
       const on = target ? target() || {} : { spec, project }
+      stampFor(on)
       const hit = arrivals({ stateDir, session, since, spec: on.spec || null, project: on.project || null })[0]
-      if (hit) return { state: 'arrived', ...hit, ...(target && hit.kind !== 'message' ? { spec: on.spec } : {}) }
+      if (hit) {
+        endStamps(hit)
+        return { state: 'arrived', ...hit, ...(target && hit.kind !== 'message' ? { spec: on.spec } : {}) }
+      }
       if (deadline !== null && now() >= deadline) return { state: 'timeout' }
       if (onHeartbeat && heartbeatMs > 0) {
         const due = Math.floor((now() - startedAt) / heartbeatMs)
@@ -175,6 +206,7 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
   } finally {
     process.removeListener('SIGINT', onSignal)
     process.removeListener('SIGTERM', onSignal)
+    endStamps()
     releaseLock(stateDir, session, pid)
   }
 }
