@@ -5,7 +5,7 @@ github_issue_id: "#596"
 # Phase 1 — The canary run ✅
 
 > Spec: [00-overview.md](00-overview.md)
-> **Status:** Done · steps open
+> **Status:** Done
 
 **Goal:** one command runs the toy spec end to end in a scratch project and reports each state, or the one that did not arrive.
 
@@ -24,7 +24,7 @@ github_issue_id: "#596"
 
 ## Manual steps
 
-- [ ] Run the canary with a real session
+- [x] Run the canary with a real session
   - Where: any terminal in this repo
   - Why a person: it spends a real claude session's tokens, and only the operator decides that
 

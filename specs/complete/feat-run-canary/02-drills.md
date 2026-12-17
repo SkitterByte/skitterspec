@@ -5,7 +5,7 @@ github_issue_id: "#597"
 # Phase 2 — The stall and host drills ✅
 
 > Spec: [00-overview.md](00-overview.md)
-> **Status:** Done · steps open
+> **Status:** Done
 
 **Goal:** the canary can break a run on purpose and check that it recovers.
 
@@ -19,7 +19,7 @@ github_issue_id: "#597"
 
 ## Manual steps
 
-- [ ] Run both drills with a real session
+- [x] Run both drills with a real session
   - Where: any terminal in this repo
   - Why a person: each drill spends a real claude session's tokens, and only the operator decides that
 

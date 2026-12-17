@@ -160,3 +160,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   stopped on a Write of a report-rows file in the system temp folder: a
   hosted session now writes there without asking, except inside its own
   project.
+- 2026-12-17 — The real-session steps passed, run by the operator: the
+  canary in 147.8s, the stall drill in 165.2s (killed, resumed once,
+  completed) and the host drill in 154.7s (restarted at the final wait,
+  wait restored, completed). Results 20261217T102303Z, T102541Z and
+  T102826Z in the hub's canary folder.
+- 2026-12-17 — Completed; all phases done, tests green.
