@@ -1403,7 +1403,7 @@ const REPLY_SCRIPT = `<script>
         say('Attaching the screenshot…')
         shrink(file).then(function (dataUrl) {
           return fetch(shotFile.getAttribute('data-attach'), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: dataUrl }) })
-        }).then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t) }) })
+        }).then(function (r) { return r.ok ? r.json() : refused(r).then(function (t) { throw new Error(t) }) })
           .then(function (got) { shotId.value = got.id; shotOn.hidden = false; say(''); draw() })
           .catch(function (x) { say('The screenshot was not attached: ' + (x && x.message ? x.message : 'it could not be sent')) })
           .then(function () { shotFile.value = '' })
@@ -1431,6 +1431,19 @@ const REPLY_SCRIPT = `<script>
     }
     var err = f.querySelector('[data-err]')
     function say(t) { if (err) { err.textContent = t || ''; err.hidden = !t } }
+    // WHAT A REFUSAL SAYS (bug-reply-raw-error). The page's own server, and
+    // the hub forwarding to it, refuse in one short text/plain sentence, and
+    // that is said as it came. Anything else (an HTML error page from a
+    // proxy, a crash, a static server) is said as its status, never pasted
+    // in: the box is not a place to read a document.
+    function refused(r) {
+      var type = (r.headers && r.headers.get && r.headers.get('content-type')) || ''
+      return r.text().then(function (t) {
+        t = String(t || '').trim()
+        if (/^text\\/plain/i.test(type) && t && t.length <= 300 && t.indexOf('\\n') === -1) return t
+        return 'Not sent: the server answered ' + r.status + '. Your text is kept.'
+      }, function () { return 'Not sent: the server answered ' + r.status + '. Your text is kept.' })
+    }
     // SENT IN PLACE, NOT BY RELOADING THE PAGE (decision 11): the reply goes
     // as JSON, the box empties, and the live stream brings the message into
     // the thread. A refusal is said in the box, with the text kept. With no
@@ -1446,7 +1459,7 @@ const REPLY_SCRIPT = `<script>
       f.setAttribute('data-sent', '')
       say('')
       fetch(f.action, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-        .then(function (r) { return r.ok ? null : r.text() })
+        .then(function (r) { return r.ok ? null : refused(r) })
         .then(function (refused) {
           f.removeAttribute('data-sent')
           if (refused) say(refused)
