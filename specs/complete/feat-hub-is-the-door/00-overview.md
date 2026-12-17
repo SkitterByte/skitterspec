@@ -174,3 +174,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   that appends the export to `$CLAUDE_ENV_FILE`, which runs before every
   Bash command. The shim logs its calls, and `eval run` prints
   `engine: this one, N calls`, or says the session never ran it.
+- 2026-12-17 — Completed; all phases done, tests green. review.html
+  re-read at completion: it still said the hub offered committing
+  buttons; now fixed.
