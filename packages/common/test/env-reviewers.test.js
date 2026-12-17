@@ -40,6 +40,7 @@ const {
   writeChecks,
   cacheHit,
   asCached,
+  cachedReviewerRun,
 } = require('../src/env/reviewers.js')
 const { mergeConfig, collectBadReviewers, DEFAULT_CONFIG, DEFAULT_REVIEWER_TIMEOUT } = require('../src/env/config.js')
 
@@ -517,4 +518,56 @@ test('stays silent: a config with no reviewers key reports no bad entries', () =
   assert.deepEqual(collectBadReviewers({ review: {} }), [])
   assert.deepEqual(collectBadReviewers({ review: { reviewers: [] } }), [])
   assert.deepEqual(collectBadReviewers(null), [])
+})
+
+// ── bug-reviewer-cache-non-reading ───────────────────────────────────────────
+// A cached outcome that is not a reading of the diff (missing, failed,
+// timeout) must not stand in for one: the reviewer runs again on the same
+// diff. Seen when an older engine recorded the `claude` adapter as missing
+// and a newer one, which has it, kept serving that from the cache.
+
+function cacheWorld() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev-cache-'))
+  const out = path.join(dir, 'feat-x.html')
+  const files = [{ path: 'a.js', patch: '+one\n' }]
+  const config = { review: { reviewers: [{ name: 'independent', use: 'claude' }] } }
+  return { dir, out, files, config, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }
+}
+
+const ranWith = (state) => {
+  const calls = []
+  const run = async () => (calls.push(state), { checks: [], outcomes: [{ name: 'independent', state, detail: state === 'missing' ? 'no bundled adapter named "claude"' : null, count: 0 }] })
+  return { run, calls }
+}
+
+for (const state of ['missing', 'failed', 'timeout']) {
+  test(`cache: a ${state} outcome on the same diff is run again, not served`, async () => {
+    const w = cacheWorld()
+    try {
+      const first = ranWith(state)
+      await cachedReviewerRun(w.config, { out: w.out, specFolder: 'feat-x', files: w.files, run: first.run })
+      const second = ranWith('clean')
+      const r = await cachedReviewerRun(w.config, { out: w.out, specFolder: 'feat-x', files: w.files, run: second.run })
+      assert.deepStrictEqual(second.calls, ['clean'], 'the reviewer ran again')
+      assert.strictEqual(r.cached, false)
+      assert.strictEqual(r.outcomes[0].state, 'clean')
+    } finally {
+      w.cleanup()
+    }
+  })
+}
+
+test('cache stays silent: a clean or findings reading of the same diff is served, not re-run', async () => {
+  for (const state of ['clean', 'findings']) {
+    const w = cacheWorld()
+    try {
+      await cachedReviewerRun(w.config, { out: w.out, specFolder: 'feat-x', files: w.files, run: ranWith(state).run })
+      const again = ranWith('clean')
+      const r = await cachedReviewerRun(w.config, { out: w.out, specFolder: 'feat-x', files: w.files, run: again.run })
+      assert.deepStrictEqual(again.calls, [], `${state}: no second review`)
+      assert.strictEqual(r.cached, true)
+    } finally {
+      w.cleanup()
+    }
+  }
 })

@@ -523,7 +523,13 @@ function asCached(outcomes) {
 async function cachedReviewerRun(config, { out, specFolder, files, worktree, base, scope, now, specDir = null, phase = null, adapters = BUNDLED_ADAPTERS, run = runReviewers }) {
   const diffHash = diffHashOf(files)
   const { cache, corrupt } = readChecks(out, specFolder)
-  if (!corrupt && cacheHit(cache, specFolder, diffHash)) {
+  // ONLY A READING IS REUSED (bug-reviewer-cache-non-reading). `missing`,
+  // `failed` and `timeout` say a reviewer did not read this diff, and an
+  // engine that can now run it (a newer one with the adapter, a limit that
+  // has reset) must get the chance. Any non-reading outcome re-runs them all:
+  // one review spent again costs less than a run told it was never reviewed.
+  const allRead = (cache.outcomes || []).every((o) => o && (o.state === 'findings' || o.state === 'clean'))
+  if (!corrupt && allRead && cacheHit(cache, specFolder, diffHash)) {
     // KEYED ON THE DIFF, NOT A CLOCK. Re-reading unchanged work must not spend
     // another review against an hourly limit — and any change at all must
     // re-run, because findings about code that has moved on are worse than no
