@@ -327,7 +327,7 @@ async function boardRun(argv, home) {
   return execFileSync('node', [bin, ...argv], { env: { ...process.env, CLAUDE_CONFIG_DIR: home } }).toString()
 }
 
-test('status --board lists both projects in the category, (here) first, other projects with no command', async () => {
+test('status --board lists both projects in the category, this one first by name, other projects with no command', async () => {
   const a = boardProject('alpha-proj', 'work')
   const b = boardProject('beta-proj', 'work')
   const c = boardProject('gamma-proj', 'home')
@@ -345,10 +345,11 @@ test('status --board lists both projects in the category, (here) first, other pr
     const out = await boardRun(['status', '--board', '--dir', a], home)
     // Worktree files are uncommitted in these fixtures, so the specs read as
     // building; what is pinned here is scope, order, prefix and commands.
-    assert.match(out, /^ {2}\(here\) +feat-alpha/m, 'this project is (here)')
+    assert.match(out, /^ {2}alpha-proj +feat-alpha/m, 'this project goes by its name')
     assert.match(out, /^ {2}beta-proj +feat-beta /m, 'another project is prefixed with its name')
     assert.doesNotMatch(out, /gamma-proj|feat-other/, 'a project in another category is not on the board')
-    assert.ok(out.indexOf('(here)') < out.indexOf('beta-proj'), '(here) leads')
+    assert.doesNotMatch(out, /\(here\)/, 'no (here) anywhere')
+    assert.ok(out.indexOf('alpha-proj') < out.indexOf('beta-proj'), 'this project leads')
     assert.doesNotMatch(out.split('\n').filter((l) => l.includes('beta-proj')).join('\n'), /\/spec-/, 'other projects carry no command')
   } finally {
     for (const d of [a, b, c]) cleanup(d)

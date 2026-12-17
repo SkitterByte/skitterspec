@@ -57,7 +57,7 @@ test('the board lists every project it read, rows or none, and names the ones it
       { name: 'home', repo: '/home', here: true, rows: [], done: [] },
     ],
   })
-  assert.deepStrictEqual(board.projects, [{ name: '(here)', repo: '/home' }, { name: 'busy', repo: '/busy' }, { name: 'quiet', repo: '/quiet' }], 'in board order, the empty one too')
+  assert.deepStrictEqual(board.projects, [{ name: 'home', repo: '/home' }, { name: 'busy', repo: '/busy' }, { name: 'quiet', repo: '/quiet' }], 'in board order, the empty one too')
   assert.deepStrictEqual(board.cannotTell, [{ project: 'gone', reason: 'its checkout could not be read' }], 'never listed as an empty project')
   assert.deepStrictEqual(boardJson(board).projects, board.projects, 'and the JSON carries it')
 })

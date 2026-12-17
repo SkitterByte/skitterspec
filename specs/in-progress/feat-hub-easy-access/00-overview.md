@@ -124,7 +124,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | One access rule and a login, on the hub and the review server | ✅ | [01-access-and-login.md](01-access-and-login.md) |
 | 2 | Bare addresses; pairing and grants removed | ✅ | [02-bare-addresses.md](02-bare-addresses.md) |
-| 3 | Projects by name | ⬜ | [03-project-names.md](03-project-names.md) |
+| 3 | Projects by name | ✅ | [03-project-names.md](03-project-names.md) |
 
 ## Open questions
 
@@ -151,3 +151,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   Review servers keep their own path token; only the hub's is gone. The
   relay's device pairing is a different door and stays. `review.pairByLink`
   is a retired config key, so old configs are not flagged.
+- 2026-12-17 — Phase 3: the board names every project by its own name;
+  the `here` flag now only sorts it first and keeps its commands. The hub
+  resolves routes by the board's names, so nothing else changed. The
+  tada and todo recaps still mark the session's project `name (here)`
+  after its name, which is a different surface and stays.

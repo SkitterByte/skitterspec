@@ -18,7 +18,7 @@ const row = (spec, verb, command = null) => ({
   next: { verb, state: 'phase 1 of 2', command, link: null, why: null },
 })
 
-test('this project leads as (here) and keeps its commands; another loses them, keeps its words', () => {
+test('this project leads by its own name and keeps its commands; another loses them, keeps its words', () => {
   const { rows } = assembleBoard({
     projects: [
       { name: 'zeta', repo: '/z', rows: [row('feat-z', 'next', '/spec-next')] },
@@ -26,7 +26,7 @@ test('this project leads as (here) and keeps its commands; another loses them, k
     ],
   })
   assert.deepStrictEqual(rows.map((r) => [r.project, r.spec, r.next.command]), [
-    ['(here)', 'feat-a', '/spec-next'],
+    ['alpha', 'feat-a', '/spec-next'],
     ['zeta', 'feat-z', null],
   ])
 })
@@ -110,4 +110,16 @@ test('stays silent: no questions is an empty list; an unreadable store is flagge
   const b = all.find((r) => r.spec === 'feat-b')
   assert.deepStrictEqual([a.questions, a.questionsUnreadable], [[], false])
   assert.deepStrictEqual([b.questions, b.questionsUnreadable], [[], true])
+})
+
+test('no project is called (here), and the one you run from still sorts first (feat-hub-easy-access)', () => {
+  const board = assembleBoard({
+    projects: [
+      { name: 'aaa', repo: '/a', rows: [row('feat-a', 'next', '/spec-next')] },
+      { name: 'skitterspec', repo: '/s', here: true, rows: [row('feat-s', 'next', '/spec-next')] },
+    ],
+  })
+  assert.deepStrictEqual(board.projects.map((p) => p.name), ['skitterspec', 'aaa'])
+  assert.ok(board.rows.every((r) => r.project !== '(here)'))
+  assert.doesNotMatch(formatProjectsBoard(board), /\(here\)/)
 })

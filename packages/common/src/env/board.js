@@ -37,7 +37,9 @@ function assembleBoard({ projects }) {
   // project, and the hub lists it rather than leaving it out.
   const listed = []
   for (const p of ordered) {
-    const project = p.here ? '(here)' : p.name
+    // Named by its own name, here or not (feat-hub-easy-access): "(here)" said
+    // nothing on a phone. The one you run from still sorts first.
+    const project = p.name
     if (!p.rows) {
       cannotTell.push({ project: p.name, reason: p.reason || 'its checkout could not be read' })
       continue
