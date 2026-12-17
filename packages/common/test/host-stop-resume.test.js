@@ -148,6 +148,35 @@ test('a held session that ends its turn early is not resumed by the stall watchd
   }
 })
 
+test('stop keeps a hold already on the session, note and all', async () => {
+  const f = fixture()
+  try {
+    await named(f)
+    hold.setHold(f.hubDir, { session: 's-1', spec: 'feat-x', project: f.stateDir, by: 'hub', note: 'from the page' })
+    f.host.stop('feat-x')
+    assert.strictEqual(hold.readHold(f.hubDir, 's-1').note, 'from the page')
+  } finally {
+    f.cleanup()
+  }
+})
+
+test('the host route takes a stop by target alone', async () => {
+  const f = fixture()
+  try {
+    await named(f)
+    const call = (body) =>
+      new Promise((resolve) => {
+        const req = { method: 'POST', url: '/stop', headers: { 'x-skitterspec-host': 'c' }, on: (ev, fn) => (ev === 'data' ? fn(JSON.stringify(body)) : ev === 'end' ? fn() : null) }
+        const res = { writeHead: (status) => (res.status = status), end: (text) => resolve({ status: res.status, json: JSON.parse(text) }), setHeader: () => {} }
+        f.host.handler(req, res)
+      })
+    assert.strictEqual((await call({ target: 'feat-x', note: 'x' })).status, 400)
+    assert.strictEqual((await call({ target: 'feat-x' })).status, 200)
+  } finally {
+    f.cleanup()
+  }
+})
+
 test('a held waiting session is not re-armed by a host restart', async () => {
   const f = fixture({ engine: { gate: { state: 'armed', armedAt: 'T1' } } })
   try {

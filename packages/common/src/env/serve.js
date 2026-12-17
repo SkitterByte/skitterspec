@@ -116,6 +116,10 @@ function routeFor(url, { token = null } = {}) {
     // above, and routed by the engine to the store that item answers into.
     if (segments[1] === 'reply') return { kind: 'reply', spec: segments[0] }
     if (segments[1] === 'attach') return { kind: 'attach', spec: segments[0] }
+    // THE CONTROL ROUTE (feat-hub-run-controls): Pause, Stop and Resume from
+    // the reply box. POST-only, and NOT one a link grant admits: like the
+    // run-mode toggle, it changes how a run behaves.
+    if (segments[1] === 'control') return { kind: 'control', spec: segments[0] }
     // THE TURN (feat-turn-engine): the agent's ordered list, read as JSON by
     // the spec page and the hub. A read; a POST here is not a route.
     if (segments[1] === 'turn') return { kind: 'turn', spec: segments[0] }
@@ -792,6 +796,124 @@ function replyToStep(dir, spec, cur, chip, note, image = null) {
 }
 
 /**
+ * What the run controls are drawn from (feat-hub-run-controls): the agent on
+ * the spec, the host's record of its session, the hold and the run record.
+ * Every read that fails contributes nothing, so a cannot-tell offers fewer
+ * controls, never a wrong one. Never throws.
+ */
+function controlStateFor(dir, config, spec, { agent = undefined } = {}) {
+  const { runState } = require('./controls.js')
+  const a = agent === undefined ? agentOnSpec(dir, spec) : agent
+  let hosted = null
+  try {
+    const { hostStateDir } = require('../host/command.js')
+    const rec = JSON.parse(fs.readFileSync(path.join(hostStateDir(dir), 'sessions.json'), 'utf8'))
+    hosted = rec && rec[spec.folder] && typeof rec[spec.folder] === 'object' ? rec[spec.folder] : null
+  } catch {
+    hosted = null
+  }
+  let run = null
+  try {
+    const read = readRun(stateDirOf(reviewOutPath(dir, spec.folder, null)), spec.folder)
+    run = read.corrupt ? null : read.record
+  } catch {
+    run = null
+  }
+  const sessions = [...new Set([...boundSessions(dir, spec), ...(hosted && hosted.sessionId ? [hosted.sessionId] : []), ...(a && a.session ? [a.session] : [])])]
+  let held = false
+  try {
+    held = require('./hold.js').holdsForSpec(require('../hub/server.js').hubStateDir(), { project: dir, spec: spec.folder, sessions }).length > 0
+  } catch {
+    held = false
+  }
+  return { state: runState({ agent: a || null, hosted, held, run }), hosted, sessions, agent: a }
+}
+
+/** The sessions bound to this spec in this project. Never throws. */
+function boundSessions(dir, spec) {
+  try {
+    const { readBindings } = require('./binding.js')
+    const real = (p) => {
+      try {
+        return fs.realpathSync(p)
+      } catch {
+        return path.resolve(p)
+      }
+    }
+    return readBindings(require('../hub/server.js').hubStateDir())
+      .filter((b) => b.spec === spec.folder && real(b.project) === real(dir))
+      .map((b) => b.session)
+  } catch {
+    return []
+  }
+}
+
+/** Files the spec's worktree has uncommitted (decision 8), or null. Never throws. */
+function uncommittedCount(spec) {
+  if (!spec || !spec.worktreePath) return null
+  try {
+    const r = require('node:child_process').spawnSync('git', ['-C', spec.worktreePath, 'status', '--porcelain'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+    if (r.status !== 0) return null
+    return String(r.stdout || '').split('\n').filter((l) => l.trim()).length
+  } catch {
+    return null
+  }
+}
+
+/**
+ * One run control from the reply box (feat-hub-run-controls). Async: the
+ * host is asked over its control route. `{ ok, state }` or `{ error }`, null
+ * (a 404) for a spec this server cannot resolve.
+ *
+ * `deps` carries what reaches outside the project, for tests: `host(route,
+ * body)` and `stateDir` (the hub's).
+ */
+async function receiveControl(dir, config, spec, body, deps = {}) {
+  if (!spec) return null
+  const b = body && typeof body === 'object' ? body : {}
+  const control = typeof b.control === 'string' ? b.control.trim() : ''
+  const note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 4000) : null
+  const hold = require('./hold.js')
+  let stateDir = deps.stateDir || null
+  try {
+    stateDir = stateDir || require('../hub/server.js').hubStateDir()
+  } catch {
+    return { error: 'the hub’s state cannot be read, so nothing was done' }
+  }
+  const read = deps.read ? deps.read() : controlStateFor(dir, config, spec)
+  const outPath = reviewOutPath(dir, spec.folder, null)
+  const host =
+    deps.host ||
+    (async (route, payload) => {
+      const cmd = require('../host/command.js')
+      const cfg = cmd._readHost(cmd.hostStateDir(dir))
+      if (!cfg || !cfg.port || !cfg.control) return { status: null, json: { error: 'the host is not running' } }
+      return cmd._call(cfg, 'POST', route, payload)
+    })
+  return require('./controls.js').applyControl(control, {
+    spec: spec.folder,
+    note,
+    state: read.state,
+    hosted: read.hosted,
+    sessions: () => read.sessions,
+    setMode: (mode) =>
+      applyModeSwitch(stateDirOf(outPath), { spec: spec.folder, specDir: spec.path || null, mode, via: 'hub', at: new Date().toISOString(), maxFixAttempts: resolveRun({ config }).maxFixAttempts }),
+    hold: (ids, n) => ids.forEach((s) => hold.setHold(stateDir, { session: s, spec: spec.folder, project: dir, by: 'hub', note: n })),
+    release: (ids) => {
+      for (const s of ids) hold.clearHold(stateDir, s)
+      for (const h of hold.holdsForSpec(stateDir, { project: dir, spec: spec.folder })) hold.clearHold(stateDir, h.session)
+    },
+    host,
+    queue: (session, text) => {
+      const agent = read.agent
+      const q = require('../hub/inbox.js').queueMessage(stateDir, { session, text, from: 'page', name: (agent && agent.name) || null, project: projectName(config) || null })
+      return q.ok ? { ok: true } : { ok: false, why: q.why }
+    },
+    log: ({ control: c, chip, note: n }) => require('./thread.js').appendThread(outPath, { kind: 'reply', at: new Date().toISOString(), item: null, chip, note: n, control: c, via: 'page' }),
+  })
+}
+
+/**
  * A message for the agent bound to a spec, queued to its inbox
  * (feat-agent-inbox) and logged in the thread. Refused, with the reason, when
  * no live agent is bound: a message nobody will read is not "sent". Never
@@ -1093,7 +1215,12 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
   // the record tabs are its About views. No turn, or one that cannot be read
   // or has nothing left, is today's page, unchanged (decision 3).
   const ts = turnStateFor(dir, spec, { now: Date.now() })
-  const turn = page.openTurn(ts.read)
+  // THE RUN CONTROLS (feat-hub-run-controls) are read once per view: they
+  // decide the reply box's control row, and a spec with no posted turn still
+  // opens on its thread while there is a run to pause, stop or resume.
+  const ctl = controlStateFor(dir, config, spec)
+  const controls = require('./controls.js').controlsFor(ctl.state)
+  const turn = page.openTurn(ts.read) || (controls.length ? { items: [], synthetic: true } : null)
   const chosen = turn ? page.pickTurnTab(tab) : page.pickTab(tab, { openQuestions, openSteps, stepsNeed: manual.guideNeedsReader(g) })
   const now = new Date()
   const seen = `${page.seenCookieName(spec.folder)}=${encodeURIComponent(now.toISOString())}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly`
@@ -1112,9 +1239,10 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
     const rep = readReport(out, spec.folder)
     // THE NAME THE THREAD SHOWS (decision 5): the agent bound to the spec
     // now, else the name the turn was posted under.
-    const agent = agentOnSpec(dir, spec)
+    const agent = ctl.agent === undefined ? agentOnSpec(dir, spec) : ctl.agent
     const agentName = agent && agent.name ? agent.name : null
     const log = require('./thread.js').readThread(out)
+    const stopped = log.entries.some((e) => e.kind === 'reply' && e.control === 'stop') && ctl.state.held && !ctl.state.working
     let stateDir = null
     try {
       stateDir = require('../hub/server.js').hubStateDir()
@@ -1129,6 +1257,18 @@ function specPageFor(dir, config, spec, { branch = false, tab = null, step = nul
       answerAction: `${encodeURIComponent(spec.folder)}/answer`,
       stepAction: `${encodeURIComponent(spec.folder)}/step`,
       replyAction: `${encodeURIComponent(spec.folder)}/reply`,
+      controlAction: `${encodeURIComponent(spec.folder)}/control`,
+      controls,
+      controlState: ctl.state,
+      controlPhase: (() => {
+        try {
+          const ph = require('./needs.js').currentPhase(spec.path)
+          return ph ? ph.n : null
+        } catch {
+          return null
+        }
+      })(),
+      uncommitted: stopped ? uncommittedCount(spec) : null,
       error,
       spec: spec.folder,
       status: ts.status,
@@ -1678,7 +1818,7 @@ function streamChanges(req, res, spec, watch) {
   return true
 }
 
-function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, attach = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
+function createReviewServer({ resolveEntries, resolveEpics = () => [], render, receive = null, answer = null, reply = null, control = null, attach = null, step = null, turn = null, passState = null, tada = null, runPage = null, snapshot = null, runMode = null, watch = null, token = null, project = null, pairsDir = null, grant = null, addressOf = (req) => req.socket && req.socket.remoteAddress }) {
   // A REFUSED FORM POST GOES BACK TO THE PAGE'S OWN ADDRESS. Drawn at the
   // POST address instead (`<spec>/step`), every relative link and form on it
   // resolves a folder too deep, so the next press 404s. The refusal waits here
@@ -1755,7 +1895,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
       if (!w.ok && !granted) {
         const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
         if (form && route.kind === 'answer' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(w.why)}` })
-        if (form && route.kind === 'reply' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${turnUrl(token, route.spec)}&err=${remember(w.why)}` })
+        if (form && (route.kind === 'reply' || route.kind === 'control') && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${turnUrl(token, route.spec)}&err=${remember(w.why)}` })
         return send(403, w.why, 'text/plain; charset=utf-8')
       }
     }
@@ -1849,6 +1989,42 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
         }
         if (form) return send(303, '', 'text/plain; charset=utf-8', { location: turnUrl(token, route.spec) })
         return send(200, JSON.stringify({ code: out.code || null, ...(out.state ? { state: out.state } : {}) }), 'application/json; charset=utf-8')
+      })
+      return
+    }
+
+    // A RUN CONTROL (feat-hub-run-controls): Pause, Stop or Resume, with the
+    // note typed beside it. Paired only (above: not a grantable route). A
+    // form post (script off) goes back to the thread; JSON gets JSON.
+    if (route.kind === 'control') {
+      if (req.method !== 'POST' || !control) return send(404, 'not found', 'text/plain; charset=utf-8')
+      const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
+      readBody(req).then(async (read) => {
+        if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
+        let body
+        if (form) {
+          const q = new URLSearchParams(read.body)
+          body = { control: q.get('control'), note: q.get('note') }
+        } else {
+          try {
+            body = JSON.parse(read.body)
+          } catch {
+            return send(400, 'not JSON', 'text/plain; charset=utf-8')
+          }
+        }
+        let out
+        try {
+          out = await control(route.spec, body)
+        } catch (error) {
+          out = { error: `the control failed: ${error.message}` }
+        }
+        if (!out) return send(404, 'not found', 'text/plain; charset=utf-8')
+        if (out.error) {
+          if (!form) return send(422, out.error, 'text/plain; charset=utf-8')
+          return send(303, '', 'text/plain; charset=utf-8', { location: `${turnUrl(token, route.spec)}&err=${remember(out.error)}` })
+        }
+        if (form) return send(303, '', 'text/plain; charset=utf-8', { location: turnUrl(token, route.spec) })
+        return send(200, JSON.stringify({ state: out.state || null }), 'application/json; charset=utf-8')
       })
       return
     }
@@ -2297,6 +2473,7 @@ function serverHooks(dir, config) {
     receive: (folder, blob) => receivePass(dir, config, resolveOne(folder), blob),
     answer: (folder, body) => receiveAnswer(resolveOne(folder), dir, body),
     reply: (folder, body) => receiveReply(dir, config, resolveOne(folder), body),
+    control: (folder, body) => receiveControl(dir, config, resolveOne(folder), body),
     attach: {
       store: (folder, data) => {
         const one = resolveOne(folder)
@@ -2402,6 +2579,8 @@ module.exports = {
   receivePass,
   receiveAnswer,
   receiveReply,
+  receiveControl,
+  controlStateFor,
   pickedFor,
   answersFromForm,
   specAgentFor,

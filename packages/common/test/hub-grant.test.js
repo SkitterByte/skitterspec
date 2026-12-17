@@ -127,6 +127,32 @@ test('a granted browser answers its own spec through the hub and no other', asyn
   }
 })
 
+test('a granted browser cannot press a run control: it wants a paired device (feat-hub-run-controls)', async () => {
+  const w = await world()
+  try {
+    const { cookie } = await openLink(w, 'feat-x')
+    const refused = await call(w.port, `/${HUB}/p/alpha/feat-x/control`, { method: 'POST', body: '{"control":"stop"}', headers: { cookie } })
+    assert.strictEqual(refused.status, 403)
+    assert.match(refused.body, /not paired/i)
+    assert.strictEqual(w.seen.length, 0, 'the refusal never reached the project')
+  } finally {
+    w.close()
+  }
+})
+
+test('a paired device presses a run control, forwarded to its spec\'s control route', async () => {
+  const w = await world()
+  try {
+    const { code } = pairing.mintPairing(w.pairsDir, 'phone')
+    const cookie = `${pairing.COOKIE}=${pairing.redeem(w.pairsDir, code).token}`
+    const ok = await call(w.port, `/${HUB}/p/alpha/feat-x/control`, { method: 'POST', body: '{"control":"stop"}', headers: { cookie } })
+    assert.strictEqual(ok.status, 200)
+    assert.deepStrictEqual(w.seen.map((s) => s.url), [`/${PROJ}/feat-x/control`])
+  } finally {
+    w.close()
+  }
+})
+
 test('a granted browser presses its own row\'s verdict and no other row\'s', async () => {
   const w = await world()
   try {

@@ -192,11 +192,12 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // to its answer route (feat-spec-page-questions), which is a question's, or
   // its step route (phase 5), which is a manual step's result or press, or
   // its reply route (feat-hub-thread), which is the thread's reply box, or
-  // its attach route (phase 5), a screenshot sent with a reply.
+  // its attach route (phase 5), a screenshot sent with a reply, or its
+  // control route (feat-hub-run-controls), Pause, Stop or Resume.
   if (segments[1] === PROXY_ROUTE && segments.length >= 4) {
     const route = { kind: 'proxy', project: segments[2], path: segments.slice(3), query: rawQuery || '' }
     if (verb === 'GET' || verb === 'HEAD') return route
-    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && (route.path[1] === 'answer' || route.path[1] === 'step' || route.path[1] === 'reply' || route.path[1] === 'attach')))) return route
+    if (verb === 'POST' && (route.path.length === 1 || (route.path.length === 2 && (route.path[1] === 'answer' || route.path[1] === 'step' || route.path[1] === 'reply' || route.path[1] === 'attach' || route.path[1] === 'control')))) return route
     return { kind: 'method' }
   }
   // A Check's answer (phase 6): a POST, and only a POST. A GET here would be
@@ -492,7 +493,9 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
       // here at all, it wants a paired device even from this machine.
       // WHAT WOULD FOOL THIS: the cookie is host-wide, so a grant bought on
       // the review server's port is honoured here. That is the design.
-      const grantSpec = route.kind === 'proxy' ? route.path[0] : route.kind === 'verdict' ? route.spec : null
+      // A run control (feat-hub-run-controls) is never granted: it changes
+      // how a run behaves, so it wants a paired device, as the toggle does.
+      const grantSpec = route.kind === 'proxy' && route.path[1] !== 'control' ? route.path[0] : route.kind === 'verdict' ? route.spec : null
       const granted = !w.ok && grants && grantSpec ? (await grants.allows(route.project, grantSpec, req.headers.cookie)) === true : false
       if (!w.ok && !granted) return send(403, `${w.why}\n`, 'text/plain; charset=utf-8')
     }
@@ -1168,7 +1171,20 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       paired,
       messageAction: `./${encodeURIComponent(name)}/message`,
       sentMessage,
+      // THE RUN CONTROLS (feat-hub-run-controls), as the spec's thread offers
+      // them, posted through the proxy to its control route: paired only.
+      controls: paired && agent && agent.state !== 'gone' && agent.spec && row && row.repo ? controlsOnAgent(row.repo, agent) : [],
+      controlAction: specPlain ? `${specPlain}/control` : '',
     })
+  }
+  // Never throws: a cannot-tell offers no control.
+  const controlsOnAgent = (repo, agent) => {
+    try {
+      const { controlStateFor } = require('../env/serve.js')
+      return require('../env/controls.js').controlsFor(controlStateFor(repo, null, { folder: agent.spec, path: null }, { agent }).state)
+    } catch {
+      return []
+    }
   }
   const send = async ({ project, name, form }) => {
     const model = await modelFor('127.0.0.1')

@@ -1166,7 +1166,8 @@ function foldedLineHtml(e, name) {
  */
 function threadEntries(turn, log) {
   const entries = (log && Array.isArray(log.entries) ? log.entries : []).slice()
-  if (!turn) return entries
+  // A thread drawn for its run controls alone has no posted turn to add.
+  if (!turn || turn.synthetic) return entries
   const has = entries.some((e) => e.kind === 'turn' && e.turn === turn.turn && (!turn.turn || e.turn !== null))
   if (!has) {
     entries.push({ kind: 'turn', at: turn.posted, turn: turn.turn, by: turn.by, message: turn.message, reply: turn.reply || null, next: turn.next || null, items: turn.items })
@@ -1245,8 +1246,42 @@ function replyBoxHtml(item, data, { queue = false, idle = false } = {}) {
     (item && item.type === 'steps' && !queue ? `<input type="hidden" name="image" value="" data-image><p class="rb-shot-on small" data-shot-on hidden><span>Screenshot attached</span><button class="btn quiet" type="button" data-shot-off>Remove</button></p>` : '') +
     `<div class="rb-f">${data.noChanges ? '' : changesButtonHtml(data.changes)}${item && item.type === 'steps' && !queue ? `<label class="btn quiet rb-shot" data-shot hidden>Screenshot<input type="file" accept="image/png,image/jpeg,image/webp" data-shot-file data-attach="${esc((data.replyAction || 'reply').replace(/reply$/, 'attach'))}"></label><button class="btn quiet rb-paste" type="button" data-paste-out hidden>Paste output</button>` : ''}<span class="small muted push" data-kbd hidden>⌘⏎ sends</span>` +
     (queue ? '<button class="btn pri send" type="submit" data-send data-word="Queue">Queue</button>' : '<button class="btn pri send" type="submit" data-send>Send</button>') +
-    '</div></form>'
+    '</div>' +
+    controlsHtml(data) +
+    '</form>'
   )
+}
+
+/**
+ * The run controls (feat-hub-run-controls): Pause after this phase, Stop now
+ * and Resume, as the state offers them (`controls.controlsFor`). Each is a
+ * submit button aimed at the control route, so with script off it posts the
+ * box's note with it; with script on it is sent in place. A typed note rides
+ * with it either way. Nothing is drawn when there is no control route or
+ * nothing is offered. Pure.
+ */
+function controlsHtml(data) {
+  const list = Array.isArray(data.controls) ? data.controls : []
+  if (!list.length || !data.controlAction) return ''
+  const btn = (c) =>
+    `<button class="btn quiet ctl${c.value === 'stop' ? ' stop' : ''}" type="submit" formaction="${esc(data.controlAction)}" formnovalidate name="control" value="${esc(c.value)}" data-control="${esc(c.value)}">${esc(c.label)}</button>`
+  return `<div class="ctls" role="group" aria-label="Run controls"><span class="small muted">Run</span>${list.map(btn).join('')}</div>`
+}
+
+/**
+ * A control you pressed, as a reply (feat-hub-run-controls): its label in
+ * bold, the note, and its receipt, derived from the state now. Only the
+ * newest control has a live receipt; an older one says when it was sent.
+ * Pure.
+ */
+function controlReplyHtml(e, receipt) {
+  const note = e.note ? `<div class="note">${paragraphs(e.note)}</div>` : ''
+  const sent = `${OK} Sent ${esc(shortWhen(e.at))}`
+  const live = receipt && (receipt.state === 'stopping' || receipt.state === 'pausing')
+  const r = receipt
+    ? `<div class="rcpt small ctl-r" role="status" aria-live="polite">${sent} · ${live ? SPIN : OK} ${esc(receipt.label)}</div>`
+    : `<div class="rcpt small muted">Sent ${esc(shortWhen(e.at))}</div>`
+  return `<article class="msg you ctl" data-k="${esc(entryKey(e))}"><div class="bub"><strong>${esc(e.chip || e.control)}</strong>${note}</div>${r}</article>`
 }
 
 /**
@@ -1316,10 +1351,18 @@ function threadPane(turn, data = {}) {
     return bits.join('')
   }
   let pending = null
+  // The newest control is the one whose receipt the state now describes.
+  const lastControl = [...recent].reverse().find((e) => e.kind === 'reply' && e.control) || null
   for (const e of recent) {
     if (e.kind === 'turn') {
       const isLatest = e === latest
       parts.push(agentTurnHtml(e, name, { report: isLatest ? report : null, asked: isLatest ? currentAsk() : askedBeforeHtml(e, data) }))
+      continue
+    }
+    if (e.control) {
+      const { controlReceipt } = require('./controls.js')
+      const rc = e === lastControl ? controlReceipt(e.control, data.controlState || null, { phase: data.controlPhase, uncommitted: data.uncommitted }) : null
+      parts.push(controlReplyHtml(e, rc))
       continue
     }
     const r = receiptOf(e, rctx)
@@ -1451,6 +1494,24 @@ const REPLY_SCRIPT = `<script>
     f.addEventListener('submit', function (e) {
       if (!window.fetch || !window.FormData) { send.disabled = true; return }
       e.preventDefault()
+      // A RUN CONTROL (feat-hub-run-controls) goes to its own route, with the
+      // note typed so far and nothing else: it answers no item.
+      var ctl = e.submitter && e.submitter.getAttribute ? e.submitter.getAttribute('data-control') : null
+      if (ctl) {
+        var b = e.submitter
+        b.disabled = true
+        say('')
+        fetch(b.getAttribute('formaction'), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ control: ctl, note: box.value }) })
+          .then(function (r) { return r.ok ? null : refused(r) })
+          .then(function (no) {
+            b.disabled = false
+            if (no) say(no)
+            else { box.value = ''; draw() }
+            try { document.dispatchEvent(new CustomEvent('live:refresh')) } catch (x) {}
+          })
+          .catch(function () { b.disabled = false; say('Not sent: this page could not reach the server. Your text is kept.') })
+        return
+      }
       var body = {}
       new FormData(f).forEach(function (v, k) { body[k] = v })
       // Line notes and accepts made in the changes panel ride with a verdict.
@@ -1694,6 +1755,8 @@ const seenCookieName = (spec) => `seen_${String(spec).replace(/[^A-Za-z0-9_-]/g,
 
 module.exports = {
   replyBoxHtml,
+  controlsHtml,
+  controlReplyHtml,
   receiptHtml,
   changesButtonHtml,
   stepOf,

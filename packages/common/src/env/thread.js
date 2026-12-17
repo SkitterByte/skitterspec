@@ -83,6 +83,9 @@ function shapeEntry(entry) {
     // which is where its delivery mark is read.
     queued: Boolean(entry.queued),
     session: text(entry.session, 200),
+    // A run control pressed in the reply box (feat-hub-run-controls): its
+    // name, from the fixed four, so the page derives its receipt.
+    control: ['pause', 'stop', 'resume', 'resume-auto'].includes(entry.control) ? entry.control : null,
     // A screenshot sent with it (phase 5): the stored id, and only one of the
     // shape attach.js names, so the page never links to a name a client chose.
     image: typeof entry.image === 'string' && /^img-[0-9a-f]{16}\.(png|jpg|webp)$/.test(entry.image) ? entry.image : null,

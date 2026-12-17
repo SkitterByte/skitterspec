@@ -81,7 +81,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The hold: stop and release, enforced by the hook and the host | ✅ | [01-hold.md](01-hold.md) |
-| 2 | Controls and receipts in the reply box | ⬜ | [02-controls.md](02-controls.md) |
+| 2 | Controls and receipts in the reply box | ✅ | [02-controls.md](02-controls.md) |
 
 ## Open questions
 
@@ -98,3 +98,13 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   grep for them is not refused. `agent release` also refuses on its own inside
   a Claude session, for projects whose hooks are not installed. The hub's
   `/run` lifts a hold for any verb, since every start from it is a person's.
+- 2026-12-17 — Phase 1, review round 1: the stop test now proves the process
+  ended, not only that the record says stopped. The release refusal was then
+  narrowed to command position, since a commit message naming the verb
+  would have been refused.
+- 2026-12-17 — Phase 2: a control goes to the spec's own `<spec>/control`
+  route, reached from the hub through the proxy as the reply box is (not
+  `_forward`). Neither the review server nor the hub lets a link grant reach
+  it, so it needs a paired device or this machine. A spec with no posted
+  turn opens on its thread while a control is offered, so a working auto run
+  can be paused. Pause is offered only in an auto run.

@@ -312,14 +312,14 @@ const AGENT_CSS = `
  * device gets a box; any reader sees each message as queued until the
  * session takes it, then delivered. Newest first, the last ten. Pure.
  */
-function messagesHtml({ agent, messages = [], paired = false, action = '', sentMessage = false, now = new Date() }) {
+function messagesHtml({ agent, messages = [], paired = false, action = '', sentMessage = false, now = new Date(), controls = [], controlAction = '' }) {
   if (!agent || agent.state === 'gone') return ''
   const page = require('../env/specpage.js')
   const name = agent.name || 'this agent'
   // THE SAME REPLY BOX AS THE THREAD (decision 9), in its queue mode: a
   // message for the agent's inbox, read after its current reply.
   const box = paired
-    ? page.replyBoxHtml(null, { agentName: name, replyAction: action, noChanges: true }, { queue: true, idle: true })
+    ? page.replyBoxHtml(null, { agentName: name, replyAction: action, noChanges: true, controls, controlAction }, { queue: true, idle: true })
     : '<p class="muted small">To message this agent from here, pair this device: run <span class="mono">skitterspec host pair</span> at the machine and open the link it prints.</p>'
   const said = sentMessage ? '<p class="state receipt" role="status">Queued. It reads it after its next tool call.</p>' : ''
   const rows = messages
@@ -335,7 +335,7 @@ function messagesHtml({ agent, messages = [], paired = false, action = '', sentM
   return `<section class="stack g8 msgbox"><h2 class="t-head">Messages</h2>${said}${box}${list}</section>`
 }
 
-function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], paired = false, messageAction = '', sentMessage = false }) {
+function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], paired = false, messageAction = '', sentMessage = false, controls = [], controlAction = '' }) {
   const { specCss } = require('../env/specpage.js')
   const parts = []
   if (!agent) {
@@ -398,7 +398,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     // before the anchor instead (\`data-live-merge\`), never over the typing.
     parts.push(`<main class="stack g16 pad" data-live="agent-body" data-live-merge="data-need-id">${body.join('')}<span data-live-anchor></span></main>`)
     // OUTSIDE the live body, so a swap never takes a half-typed message with it.
-    const msgs = messagesHtml({ agent, messages, paired, action: messageAction, sentMessage, now })
+    const msgs = messagesHtml({ agent, messages, paired, action: messageAction, sentMessage, now, controls, controlAction })
     if (msgs) parts.push(`<div class="pad">${msgs}</div>`)
   }
   const title = agent ? `${agent.name}${agent.spec ? ` · ${agent.spec}` : ''}` : name

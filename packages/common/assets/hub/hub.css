@@ -401,6 +401,11 @@ body.hub { margin:0;min-height:100vh;display:flex;flex-direction:column }
 .rbox:focus-within { border-color:var(--accent) }
 .rbox .rb-f { display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 12px }
 .rbox .send { min-height:36px;padding:6px 14px }
+/* Run controls (feat-hub-run-controls): beside the box's own Send, never a chip of it. */
+.rbox .ctls { display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line) }
+.rbox .ctls .ctl { min-height:32px;padding:5px 12px }
+.rbox .ctls .ctl.stop { color:var(--fail-ink);border-color:currentColor }
+.rcpt.ctl-r { color:var(--ink) }
 @media (max-width: 760px) {
   .opt-chip { min-height:44px;font-size:15px }
   .rbox { border-radius:12px }

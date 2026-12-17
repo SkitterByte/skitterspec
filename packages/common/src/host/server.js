@@ -494,8 +494,11 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     // record must find the target held, and the hook refuses the process any
     // tool call it was about to make. Best-effort: a hold that cannot be
     // written leaves the stop as it always was.
+    // A hold already on it (the hub's Stop writes one, with the operator's
+    // note, before it asks) is kept: this one would only say less.
     try {
-      holds.setHold(inboxDir, { session: rec.sessionId || `host-${target}`, spec: target, project: cfg.project, by, note, now: now() })
+      const sid = rec.sessionId || `host-${target}`
+      if (!holds.readHold(inboxDir, sid)) holds.setHold(inboxDir, { session: sid, spec: target, project: cfg.project, by, note, now: now() })
     } catch {
       /* the kill and the stopped record still hold it */
     }
@@ -749,7 +752,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
         // each checked against a fixed set by parseRun: still no free text.
         const allowed = req.url === '/run' ? ['target', 'verb', 'auto', 'then'] : ['target']
         if (Object.keys(b).some((k) => !allowed.includes(k))) return reply(400, { error: `${allowed.join(', ')} only — no free text reaches a session` })
-        const r = req.url === '/run' ? await start(b.target, b.verb, { auto: b.auto, then: b.then }) : stop(String(b.target || ''), { by: typeof b.by === 'string' && b.by ? b.by.slice(0, 80) : 'hub', note: typeof b.note === 'string' ? b.note : null })
+        const r = req.url === '/run' ? await start(b.target, b.verb, { auto: b.auto, then: b.then }) : stop(String(b.target || ''))
         return reply(r.status, r.body)
       }
       return reply(404, { error: 'not found' })
