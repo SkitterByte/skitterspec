@@ -146,3 +146,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   symlinks, a host fix); and the stall drill killed the session before
   its run was on record, which the watchdog rightly does not resume (it
   now waits for the record).
+- 2026-12-17 — The third real run showed the symlink fix was not the
+  cause: a hosted `start` is queued before /spec-start makes its
+  worktree, so the host gave the approval server none and every edit
+  was asked. It now asks the engine for the worktree at the first edit.

@@ -91,6 +91,26 @@ test('policy: a worktree reached through a symlink is still inside, and a siblin
   assert.strictEqual(policy.decide('Write', { file_path: path.join(root, 'real', 'feat-x-2', 'a.js') }, { worktree: linked }).action, 'ask')
 })
 
+test('approve: a start session with no worktree yet finds it at the first edit, and keeps it', async () => {
+  const calls = []
+  const exec = async (args) => (calls.push(args.join(' ')), { status: 0, stdout: JSON.stringify({ ok: true, spec: 'feat-x', worktree: W }) })
+  let asked = 0
+  const h = approve.makeHandler({ spec: 'feat-x', verb: 'start', worktree: null }, { exec, exists: () => true, askOnPage: async () => { asked++; return {} } })
+  assert.strictEqual((await h({ tool_name: 'Edit', input: { file_path: path.join(W, 'a.js') } })).behavior, 'allow')
+  assert.strictEqual((await h({ tool_name: 'Write', input: { file_path: path.join(W, 'b.js') } })).behavior, 'allow')
+  assert.deepStrictEqual(calls, ['spec-env resolve feat-x --json'], 'resolved once')
+  assert.strictEqual(asked, 0)
+})
+
+test('approve: a worktree the engine cannot name, or not on disk yet, still asks', async () => {
+  for (const [stdout, onDisk] of [['{"ok":false,"reason":"none"}', true], ['not json', true], [JSON.stringify({ ok: true, worktree: W }), false]]) {
+    let asked = 0
+    const h = approve.makeHandler({ spec: 'feat-x', verb: 'start', worktree: null }, { exec: async () => ({ status: 0, stdout }), exists: () => onDisk, askOnPage: async () => { asked++; return {} } })
+    await h({ tool_name: 'Edit', input: { file_path: path.join(W, 'a.js') } })
+    assert.strictEqual(asked, 1, stdout)
+  }
+})
+
 test('policy: a push is refused, except under a finishing verb, where it is asked', () => {
   assert.strictEqual(policy.decide('Bash', { command: 'git push -u origin feat/x' }, { worktree: W, verb: 'next' }).action, 'deny')
   assert.strictEqual(policy.decide('Bash', { command: 'gh pr create' }, { worktree: W, verb: 'start' }).action, 'deny')

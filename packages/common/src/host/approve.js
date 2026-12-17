@@ -25,15 +25,36 @@ const bridge = require('./bridge.js')
 
 const TOOL = 'approve'
 
-function makeHandler(cfg, { askOnPage = bridge.askOnPage, exec, log = () => {} } = {}) {
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+
+function makeHandler(cfg, { askOnPage = bridge.askOnPage, exec, log = () => {}, exists = fs.existsSync } = {}) {
   const one = bridge.queue()
   const remembered = new Set()
   const run = exec || ((args) => bridge.runEngine(args, { cwd: cfg.project, entry: cfg.engine }))
   const ask = (q) => one(() => askOnPage(cfg.spec, q, { exec: run, log }))
+  // A `start` session is queued before its worktree exists: /spec-start makes
+  // it part-way through the turn. So the host's config has none, and the tree
+  // is asked of the engine at the first edit, then kept once it is on disk.
+  // WHAT WOULD FOOL THIS: an engine that cannot resolve the spec. Then there
+  // is still no worktree and the edit is asked on the page, as before: never
+  // an edit allowed somewhere it should not be.
+  let worktree = cfg.worktree || null
+  const worktreeFor = async (toolName) => {
+    if (worktree || !cfg.spec || !EDIT_TOOLS.has(toolName)) return worktree
+    const r = await run(['spec-env', 'resolve', cfg.spec, '--json'])
+    let out = null
+    try {
+      out = JSON.parse((r && r.stdout) || '')
+    } catch {
+      out = null
+    }
+    if (out && out.ok && typeof out.worktree === 'string' && out.worktree && exists(out.worktree)) worktree = out.worktree
+    return worktree
+  }
   return async function approve(args) {
     const toolName = String((args && args.tool_name) || '')
     const input = (args && args.input) || {}
-    const d = policy.decide(toolName, input, { worktree: cfg.worktree, verb: cfg.verb, permissions: cfg.permissions || {} })
+    const d = policy.decide(toolName, input, { worktree: await worktreeFor(toolName), verb: cfg.verb, permissions: cfg.permissions || {} })
     log({ tool: toolName, policy: d.action })
     if (d.action === 'allow') return { behavior: 'allow', updatedInput: input }
     if (d.action === 'deny') return { behavior: 'deny', message: d.message }
