@@ -262,6 +262,18 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   return { kind: 'notfound' }
 }
 
+/**
+ * The `{ project, spec }` a home query's `row` names, or null. Pure. The key
+ * is `<project>/<spec>`, split at the LAST slash: a spec name has none.
+ */
+function rowOf(rawQuery) {
+  const row = new URLSearchParams(rawQuery || '').get('row')
+  if (!row) return null
+  const at = row.lastIndexOf('/')
+  if (at <= 0 || at === row.length - 1) return null
+  return { project: row.slice(0, at), spec: row.slice(at + 1) }
+}
+
 /** What an index query asks of the home: `{ view: 'home', only? }`. Pure. */
 function indexOf(rawQuery) {
   const only = new URLSearchParams(rawQuery || '').get('only')
@@ -470,13 +482,18 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // its links (phase 2). This machine and a paired device need none, so
     // none is minted for them.
     const needsGrant = () => !pairing.writeAllowed({ address: whoFrom(req), cookie: req.headers.cookie }, pairsDir).ok
-    if (req.method === 'GET' && route.kind === 'proxy' && route.path.length === 1) {
-      const query = new URLSearchParams(route.query || '')
+    // THE SAME TRADE ON THE HOME, for the link a session prints
+    // (feat-hub-is-the-door, decision 4): `?row=<project>/<spec>&pair=<code>`
+    // buys that row's spec its grant, then lands on the row without the code.
+    const homeRow = req.method === 'GET' && route.kind === 'index' ? rowOf(String(req.url || '').split('?')[1]) : null
+    if ((req.method === 'GET' && route.kind === 'proxy' && route.path.length === 1) || homeRow) {
+      const query = new URLSearchParams(homeRow ? String(req.url || '').split('?')[1] || '' : route.query || '')
       if (query.has(GRANT_PARAM)) {
         const code = query.get(GRANT_PARAM)
         query.delete(GRANT_PARAM)
-        const spec = route.path[0]
-        const bought = grants ? await grants.redeem(route.project, spec, code) : null
+        const project = homeRow ? homeRow.project : route.project
+        const spec = homeRow ? homeRow.spec : route.path[0]
+        const bought = grants ? await grants.redeem(project, spec, code) : null
         const rest = query.toString()
         return send(303, '', 'text/plain; charset=utf-8', {
           Location: String(req.url || '').split('?')[0] + (rest ? `?${rest}` : ''),
@@ -1368,6 +1385,7 @@ module.exports = {
   ensureHubSettings,
   rotateHubToken,
   routeFor,
+  rowOf,
   fragmentOf,
   EVENTS_ROUTE,
   FRAGMENT_ROUTE,

@@ -9161,7 +9161,11 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
   // which tiers exist — or which one is hidden.
   // The network links carry this spec's pairing code (feat-review-link-pairs).
   // Only here, on what is printed: the page's own payload was built above.
-  const stackTiers = handedTiers(config, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config, reader }), out, spec.folder)
+  const directTiers = handedTiers(config, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config, reader }), out, spec.folder)
+  // THE HUB IS THE DOOR (feat-hub-is-the-door): the printed stack opens the
+  // hub on this spec; `direct` keeps the review server's own tiers for tooling.
+  const viaHub = await hubStackFor(dir, config, spec.folder, { served, directTiers, reader })
+  const stackTiers = viaHub.tiers || directTiers
 
   if (flags.json) {
     process.stdout.write(
@@ -9190,6 +9194,9 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
           // than parsing prose — and the two can never disagree, because both
           // come from `reviewTierStack`.
           tiers: stackTiers,
+          // The review server's own tiers, whenever the hub's are printed.
+          ...(viaHub.tiers ? { direct: directTiers } : {}),
+          ...(viaHub.why ? { hub: viaHub.why } : {}),
           // Which served tiers one wait covers — the holding line's tiers, so a
           // banner never names a door the stack did not show.
           covers: waitCovers(stackTiers),
@@ -9322,6 +9329,7 @@ async function specEnvReview(dir, config, specArg, flags, invokedFrom = dir) {
       // Nothing at all for a `file://` page: there is no door to watch, and
       // the `not served:` line below says why.
       (waitCovers(stackTiers).length ? `  the wait covers ${waitCovers(stackTiers).join(' + ')}.\n` : '') +
+      (viaHub.why ? `  hub:     ${viaHub.why}\n` : '') +
       // WHETHER IT IS ALSO RUNNING SOMEWHERE, which is the other way to judge a
       // change. `unavailable` prints nothing — see `liveStateLine`.
       (liveStateLine(live) ? `${liveStateLine(live)}\n` : '') +
@@ -9677,6 +9685,43 @@ function offerableLanAddresses(nets = require('node:os').networkInterfaces()) {
  * Returns `{ port, token, loopback, pid, started }`, or `{ error }` — never
  * throws, because every caller's fallback is to carry on without a server.
  */
+/**
+ * The stack a review prints, through the hub (feat-hub-is-the-door).
+ *
+ * `{ tiers }` when the hub answered, `{ why }` when it could not (the caller
+ * prints the review server's stack with a `hub:` line), and `{}` when the hub
+ * is not asked at all: a page that is not served (the hub can only frame a
+ * served page), `review.viaHub: false`, or a test run.
+ *
+ * A TEST RUN NEVER REACHES THE OPERATOR'S HUB. Under `node --test`
+ * (`NODE_TEST_CONTEXT`) the hub is asked only when the test sets
+ * `SKITTERSPEC_HUB_LINKS=1`, with `SKITTERSPEC_HUB_DIR` naming a hub of its
+ * own; otherwise a suite of renders would start, or print, the real one.
+ */
+async function hubStackFor(dir, config, spec, { served, directTiers, reader, env = process.env, hub = null } = {}) {
+  if (!served) return {}
+  if (config && config.review && config.review.viaHub === false) return {}
+  if (env.NODE_TEST_CONTEXT && env.SKITTERSPEC_HUB_LINKS !== '1') return {}
+  const link = require('./hub/link.js')
+  const deps = hub || upDeps().hub
+  const r = await link.hubLinks({
+    project: link.hubProjectKey({ config, dir: primaryAnchor(dir, gitReader(dir)).dir }),
+    spec,
+    code: link.codeOn(directTiers),
+    hub: { running: () => deps.status().running, start: deps.start, tiers: deps.tiers },
+  })
+  if (r.fallback) return { why: `${r.why} — these links open the review server` }
+  // The same rule `reviewTierStack` keeps: a reader on another machine is not
+  // shown this machine's loopback, when a network door can take its place.
+  const hidLocal = directTiers.find((t) => t.tier === 'local' && t.hidden)
+  const tiers = r.tiers.map((t) => {
+    if (t.tier !== 'local' || !hidLocal) return t
+    const network = r.tiers.find((x) => x.tier === 'network')
+    return network && network.url ? { ...t, hidden: true, reason: hidLocal.reason } : t
+  })
+  return { tiers, started: r.started }
+}
+
 /**
  * The controls `skitterspec up | down | restart` composes (feat-one-command-up),
  * each one an existing verb's own code: `hub start|stop|status --json`,
@@ -11777,6 +11822,7 @@ async function run(argv) {
 }
 
 module.exports = {
+  hubStackFor,
   readBuildStamp,
   versionLine,
   SPEC_ENV_VERBS,

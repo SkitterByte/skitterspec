@@ -749,6 +749,12 @@ through to a documented conservative default; see the field notes below.
   // or switches a run's mode. Anyone the link is forwarded to gets the same,
   // so `false` leaves `skitterspec host pair` at the machine as the only way.
   //
+  // `viaHub` — the stack a render prints opens the HUB on the spec
+  // (`/<hub token>/?row=<project>/<spec>`), starting the hub when it is down.
+  // A hub that cannot start leaves the review server's own links and a
+  // `hub:` line saying why. `--json` keeps the review server's tiers as
+  // `direct`. `false` prints the review server's links, as before.
+  //
   // `local`, `network` and `remote` are three doors into ONE ROOM — the page
   // POSTs to `location.pathname`, so each reaches the same server and the same
   // waiting verdict, and one wait covers them all.

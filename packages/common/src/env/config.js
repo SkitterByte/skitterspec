@@ -345,6 +345,9 @@ const DEFAULT_CONFIG = Object.freeze({
     // page only (feat-review-link-pairs). `false` leaves pairing at the
     // machine (`skitterspec host pair`) as the only way.
     pairByLink: true,
+    // The printed stack opens the hub on the spec (feat-hub-is-the-door).
+    // `false` prints the review server's own links, as before.
+    viaHub: true,
     commitWith: '/commit',
     required: true,
     // SUPERSEDED by `project.name`, and still read beneath it so a config that
@@ -984,6 +987,7 @@ function mergeConfig(base, parsed) {
     // a typo cannot quietly widen a bind.
     assign(base.review, parsed.review, 'allowNetwork', 'boolean')
     assign(base.review, parsed.review, 'pairByLink', 'boolean')
+    assign(base.review, parsed.review, 'viaHub', 'boolean')
     // An entry that is neither shape is DROPPED rather than refused, like every
     // other value here — but unlike the scalars above there is no default for it
     // to fall through to, so a dropped entry is a reviewer that silently never

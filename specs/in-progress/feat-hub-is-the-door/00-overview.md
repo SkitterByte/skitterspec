@@ -120,7 +120,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The review stack hands out the hub | ⬜ | [01-review-through-hub.md](01-review-through-hub.md) |
+| 1 | The review stack hands out the hub | ✅ | [01-review-through-hub.md](01-review-through-hub.md) |
 | 2 | Every other page link through the hub | ⬜ | [02-every-page-link.md](02-every-page-link.md) |
 | 3 | One verdict per pass, and the eval re-scored | ⬜ | [03-one-verdict.md](03-one-verdict.md) |
 
@@ -135,3 +135,12 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the review page keeps the verdict buttons; every page link is in scope.
   "Auto by default", the review page's pickup spinner and the canary's
   scratch project on the hub stay out of scope.
+- 2026-12-17 — Phase 1: the hub home now trades `?row=<project>/<spec>&pair=<code>`
+  for the spec's grant, as `/p/<project>/<spec>` already did. The hub also
+  frames the spec page with a code for a device that cannot write, so the
+  printed code is a second door, not the only one. The verdict test drives
+  the hub's forward to the review server's own POST route; the claim beyond
+  it is the route's existing tests.
+- 2026-12-17 — Phase 1: new config key `review.viaHub` (default `true`).
+  Under `node --test` the hub is asked only with `SKITTERSPEC_HUB_LINKS=1`,
+  so the suite's renders never start or print the operator's own hub.
