@@ -33,9 +33,18 @@ function hubProjectKey({ config, dir }) {
   return projectName(config) || require('node:path').basename(dir)
 }
 
-/** A link with `row=<project>/<spec>` on it. Pure. */
-function withRow(url, project, spec) {
+/**
+ * A hub link for one page. Pure. A spec opens the home on its row; any other
+ * page (an epic's, the day's recap) has no row, so it opens through the
+ * hub's proxy, `p/<project>/<path>`, which frames nothing but serves the same
+ * page at the hub's address.
+ */
+function withRow(url, project, spec, pagePath = null) {
   if (!url) return url
+  if (pagePath) {
+    const [p, q] = String(pagePath).split('?')
+    return `${url}p/${encodeURIComponent(project)}/${p.split('/').map(encodeURIComponent).join('/')}${q ? `?${q}` : ''}`
+  }
   return `${url}${url.includes('?') ? '&' : '?'}row=${encodeURIComponent(`${project}/${spec}`)}`
 }
 
@@ -46,14 +55,14 @@ function withRow(url, project, spec) {
  * tailnet address follows it. A tier with no URL says why, as a review tier
  * that is `unavailable` does.
  */
-function hubSpecTiers(hubTiers, { project, spec, code = null }) {
+function hubSpecTiers(hubTiers, { project, spec, code = null, path: pagePath = null }) {
   const by = (name) => (hubTiers || []).find((t) => t && t.tier === name) || null
   const shape = (t, name) => {
     if (!t) return { tier: name, unavailable: true, note: 'the hub did not say' }
     if (!t.url) return { tier: name, unavailable: true, note: t.note || 'not offered' }
-    const out = { tier: name, url: withRow(t.url, project, spec) }
+    const out = { tier: name, url: withRow(t.url, project, spec, pagePath) }
     if (t.label) out.label = t.label
-    if (Array.isArray(t.alternates) && t.alternates.length) out.alternates = t.alternates.map((a) => ({ ...a, url: withRow(a.url, project, spec) }))
+    if (Array.isArray(t.alternates) && t.alternates.length) out.alternates = t.alternates.map((a) => ({ ...a, url: withRow(a.url, project, spec, pagePath) }))
     return out
   }
   const local = shape(by('local'), 'local')
@@ -61,7 +70,7 @@ function hubSpecTiers(hubTiers, { project, spec, code = null }) {
   let remote = shape(by('remote'), 'remote')
   const https = by('tailnet-https')
   if (https && https.url) {
-    const lead = { url: withRow(https.url, project, spec), label: https.label || 'tailnet HTTPS' }
+    const lead = { url: withRow(https.url, project, spec, pagePath), label: https.label || 'tailnet HTTPS' }
     const rest = remote.url ? [{ url: remote.url, label: remote.label || 'tailnet' }, ...(remote.alternates || [])] : []
     remote = { tier: 'remote', url: lead.url, label: lead.label, ...(rest.length ? { alternates: rest } : {}) }
   }
@@ -72,13 +81,16 @@ function hubSpecTiers(hubTiers, { project, spec, code = null }) {
  * The hub stack for a spec, starting the hub when it is down.
  *
  * `hub` is `{ running(), start(), tiers() }` — `upDeps().hub` in the CLI,
- * stubs in tests. `code` is the spec's pairing code, or null.
+ * stubs in tests. `code` is the spec's pairing code, or null. `path` names a
+ * page that is not a spec's (see `withRow`); `start: false` never starts one.
  * @returns {Promise<{ tiers, started } | { fallback: true, why }>}
  */
-async function hubLinks({ project, spec, code = null, hub }) {
+async function hubLinks({ project, spec, code = null, path: pagePath = null, start = true, hub }) {
   let started = false
   try {
     if (!hub.running()) {
+      // A re-show starts nothing: it repeats a stack already handed out.
+      if (!start) return { fallback: true, why: 'the hub is not running' }
       const r = await hub.start()
       if (!r || !r.ok) return { fallback: true, why: `the hub is not running and did not start (${(r && r.why) || 'no answer'})` }
       started = true
@@ -87,7 +99,7 @@ async function hubLinks({ project, spec, code = null, hub }) {
     if (!Array.isArray(tiers) || !tiers.some((t) => t && t.tier === 'local' && t.url)) {
       return { fallback: true, why: 'the hub gave no address for this machine' }
     }
-    return { tiers: hubSpecTiers(tiers, { project, spec, code }), started }
+    return { tiers: hubSpecTiers(tiers, { project, spec, code, path: pagePath }), started }
   } catch (e) {
     return { fallback: true, why: `the hub could not be asked (${String((e && e.message) || e).split('\n')[0]})` }
   }

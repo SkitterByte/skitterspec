@@ -121,7 +121,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | The review stack hands out the hub | ✅ | [01-review-through-hub.md](01-review-through-hub.md) |
-| 2 | Every other page link through the hub | ⬜ | [02-every-page-link.md](02-every-page-link.md) |
+| 2 | Every other page link through the hub | ✅ | [02-every-page-link.md](02-every-page-link.md) |
 | 3 | One verdict per pass, and the eval re-scored | ⬜ | [03-one-verdict.md](03-one-verdict.md) |
 
 ## Open questions
@@ -144,3 +144,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-17 — Phase 1: new config key `review.viaHub` (default `true`).
   Under `node --test` the hub is asked only with `SKITTERSPEC_HUB_LINKS=1`,
   so the suite's renders never start or print the operator's own hub.
+- 2026-12-17 — Phase 2: ask, steps, manual and run pages print no links of
+  their own; they are tabs of the spec's page, so the spec's hub link covers
+  them. What did print a stack was the re-shown banner, the epic page, its
+  members' links and the day's recap. A page that is not a spec's has no
+  row, so it opens through the hub's proxy (`p/<project>/<page>`). A status
+  or a re-show never starts the hub. `ask-wait.md` defers its stack to
+  `review-wait.md`, so only the latter changed.

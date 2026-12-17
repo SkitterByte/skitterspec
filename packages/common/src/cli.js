@@ -1620,8 +1620,9 @@ async function serveTadaPage({ window, flags, recap }) {
   const withQ = (u) => (u ? `${u}${q}` : u)
   const page = { ...served, loopbackUrl: withQ(served.loopbackUrl), url: withQ(served.url), alternates: (served.alternates || []).map(withQ) }
   const reader = resolveReader(config, process.env, process.platform)
-  const tiers = reviewTierStack({ served: page, fileUrl: null, config, reader })
-  process.stdout.write(`page: ${humanLabel(window)}\n${reviewStackText(tiers)}`)
+  const direct = reviewTierStack({ served: page, fileUrl: null, config, reader })
+  const viaHub = await hubStackFor(dir, config, TADA_ROUTE, { served: page, directTiers: direct, reader, path: `${TADA_ROUTE}${q}` })
+  process.stdout.write(`page: ${humanLabel(window)}\n${reviewStackText(viaHub.tiers || direct)}${viaHub.why ? `  hub:     ${viaHub.why}\n` : ''}`)
   return true
 }
 
@@ -1656,7 +1657,7 @@ function tadaFlag(argv, name) {
  * primary checkout has checked out, because that is the one place every
  * session agrees on (`env/epic.js`). Advisory: always exits 0.
  */
-function epicStatusCommand(argv) {
+async function epicStatusCommand(argv) {
   const json = argv.includes('--json')
   const named = epicPositional(argv)
   const based = epicInputs(argv, json, named || null)
@@ -1693,6 +1694,10 @@ function epicStatusCommand(argv) {
     return
   }
   const up = inputs.config ? readRunningReviewServer(inputs.dir, inputs.config) : null
+  // THE HUB'S ADDRESSES, read once and never started (feat-hub-is-the-door):
+  // a status starts nothing, so a stopped hub leaves the review server's links.
+  const hubRaw = up && inputs.config ? await hubTiersIfRunning(inputs.config) : null
+  const hubKey = hubRaw ? require('./hub/link.js').hubProjectKey({ config: inputs.config, dir: inputs.dir }) : null
   const readers = memberReaders({
     ...inputs,
     git: gitReader,
@@ -1704,10 +1709,10 @@ function epicStatusCommand(argv) {
     // phone opens there too; loopback where it is not, or where this machine
     // has no address to offer. A tailnet reader has the epic page, whose member
     // links are relative.
-    linkFor: (spec) => memberPageLink(up, offerableLanAddresses(), spec),
+    linkFor: (spec) => (hubRaw ? hubMemberLink(hubRaw, hubKey, spec) : null) || memberPageLink(up, offerableLanAddresses(), spec),
   })
   const answer = { ...epicAnswer(epic, inputs, readers), ...(here ? { here: here.label } : {}), ...(via ? { via } : {}) }
-  const page = epicPageTiers(inputs, up, epic)
+  const page = await epicPageTiers(inputs, up, epic)
   if (json) {
     process.stdout.write(JSON.stringify({ base: inputs.base, ...answer, page }, null, 2) + '\n')
     return
@@ -1732,12 +1737,15 @@ function memberPageLink(up, addrs, spec) {
  * starts it. Never null where isolation is configured, because the page is the
  * thing a phone reader comes back to (Decision 8).
  */
-function epicPageTiers(inputs, up, epic) {
+async function epicPageTiers(inputs, up, epic) {
   if (!inputs.config) return null
   if (!up) return { off: true, start: 'skitterspec spec-env review serve --host 0.0.0.0' }
   const served = reviewServedUrls(up, offerableLanAddresses(), epic)
   const reader = resolveReader(inputs.config, process.env, process.platform)
-  return { tiers: reviewTierStack({ served, fileUrl: null, config: inputs.config, reader }) }
+  const direct = reviewTierStack({ served, fileUrl: null, config: inputs.config, reader })
+  // Through the hub's proxy: an epic is not a row, so it has no `?row=`.
+  const viaHub = await hubStackFor(inputs.dir, inputs.config, epic, { served, directTiers: direct, reader, path: epic, start: false })
+  return { tiers: viaHub.tiers || direct, ...(viaHub.tiers ? { direct } : {}), ...(viaHub.why ? { hub: viaHub.why } : {}) }
 }
 
 function epicPageLines(page) {
@@ -7344,12 +7352,15 @@ function readRunningReviewServer(dir, config) {
  * The stack a re-show prints: the same tiers and `live` a render reports, from
  * the same functions, with nothing rendered and nothing started.
  */
-function reshowStack(dir, config, spec, out) {
+async function reshowStack(dir, config, spec, out) {
   const cfg = config
   const up = readRunningReviewServer(dir, cfg)
   const served = up ? reviewServedUrls(up, offerableLanAddresses(), spec.folder) : null
   const reader = resolveReader(cfg, process.env, process.platform)
-  const tiers = handedTiers(cfg, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config: cfg, reader }), out, spec.folder)
+  const direct = handedTiers(cfg, reviewTierStack({ served, fileUrl: reviewFileUrl(out), config: cfg, reader }), out, spec.folder)
+  // The same hub stack the render printed; a re-show starts nothing.
+  const viaHub = await hubStackFor(dir, cfg, spec.folder, { served, directTiers: direct, reader, start: false })
+  const tiers = viaHub.tiers || direct
   let live = null
   try {
     const primaryState = assertPrimaryOnMain(cfg, gitReader(dir))
@@ -7659,7 +7670,7 @@ async function specEnvReviewWait(dir, config, specArg, flags) {
   const started = recordWaitStart(out, spec.folder, flags.since)
   const rearm = started ? started.rearm : null
   const reshow = reshowDue(rearm, reshowEvery)
-  const stack = reshow ? reshowStack(dir, config, spec, out) : null
+  const stack = reshow ? await reshowStack(dir, config, spec, out) : null
 
   if (!flags.json) {
     process.stdout.write(
@@ -9698,7 +9709,7 @@ function offerableLanAddresses(nets = require('node:os').networkInterfaces()) {
  * `SKITTERSPEC_HUB_LINKS=1`, with `SKITTERSPEC_HUB_DIR` naming a hub of its
  * own; otherwise a suite of renders would start, or print, the real one.
  */
-async function hubStackFor(dir, config, spec, { served, directTiers, reader, env = process.env, hub = null } = {}) {
+async function hubStackFor(dir, config, spec, { served, directTiers, reader, env = process.env, hub = null, path: pagePath = null, start = true } = {}) {
   if (!served) return {}
   if (config && config.review && config.review.viaHub === false) return {}
   if (env.NODE_TEST_CONTEXT && env.SKITTERSPEC_HUB_LINKS !== '1') return {}
@@ -9708,6 +9719,8 @@ async function hubStackFor(dir, config, spec, { served, directTiers, reader, env
     project: link.hubProjectKey({ config, dir: primaryAnchor(dir, gitReader(dir)).dir }),
     spec,
     code: link.codeOn(directTiers),
+    path: pagePath,
+    start,
     hub: { running: () => deps.status().running, start: deps.start, tiers: deps.tiers },
   })
   if (r.fallback) return { why: `${r.why} — these links open the review server` }
@@ -9720,6 +9733,31 @@ async function hubStackFor(dir, config, spec, { served, directTiers, reader, env
     return network && network.url ? { ...t, hidden: true, reason: hidLocal.reason } : t
   })
   return { tiers, started: r.started }
+}
+
+/**
+ * The running hub's own tiers, or null when it is not running or cannot be
+ * asked. Starts nothing. Under `node --test` it answers null unless the test
+ * opts in, as `hubStackFor` does.
+ */
+async function hubTiersIfRunning(config, { env = process.env, hub = null } = {}) {
+  if (config && config.review && config.review.viaHub === false) return null
+  if (env.NODE_TEST_CONTEXT && env.SKITTERSPEC_HUB_LINKS !== '1') return null
+  try {
+    const deps = hub || upDeps().hub
+    if (!deps.status().running) return null
+    const tiers = await deps.tiers()
+    return Array.isArray(tiers) && tiers.length ? tiers : null
+  } catch {
+    return null
+  }
+}
+
+/** A member's hub link, as `memberPageLink` picks: network, else loopback. */
+function hubMemberLink(hubRaw, project, spec) {
+  const tiers = require('./hub/link.js').hubSpecTiers(hubRaw, { project, spec })
+  const by = (n) => tiers.find((t) => t.tier === n && t.url)
+  return (by('network') || by('local') || {}).url || null
 }
 
 /**
@@ -11700,7 +11738,7 @@ async function run(argv) {
 
   if (cmd === 'epic') {
     const [sub, ...eArgs] = rest
-    if (sub === 'status') epicStatusCommand(eArgs)
+    if (sub === 'status') await epicStatusCommand(eArgs)
     else if (sub === 'check') epicCheckCommand(eArgs)
     else if (sub === 'bypass') epicBypassCommand(eArgs)
     else process.stdout.write('Usage: skitterspec epic <status <epic> | check <spec> | bypass <spec>> [--phase N] [--json] [--dir <path>]\n')
@@ -11823,6 +11861,10 @@ async function run(argv) {
 
 module.exports = {
   hubStackFor,
+  hubTiersIfRunning,
+  hubMemberLink,
+  epicPageTiers,
+  reshowStack,
   readBuildStamp,
   versionLine,
   SPEC_ENV_VERBS,

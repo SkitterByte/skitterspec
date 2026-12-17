@@ -65,7 +65,7 @@ test('the rule records why local, network and remote are one store', () => {
 })
 
 test('the rule makes remote the tailnet, and keeps no second-store caveat', () => {
-  assert.match(RULE, /\| `remote` \| the tailnet URL/)
+  assert.match(RULE, /\| `remote` \| the hub's tailnet URL/)
   // STAYS SILENT: the published tier and its caveat are gone, not reworded.
   assert.doesNotMatch(RULE, /`remote` keeps the caveat it always had/)
   assert.doesNotMatch(RULE, /a verdict here needs `\/spec-reviewed`/)

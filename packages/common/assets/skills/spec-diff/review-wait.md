@@ -12,9 +12,9 @@ the block then has no `Review` row:
 
 ## ⏸ Review ready — 7 files, +212 −18
 
-- **local** — [http://127.0.0.1:7760/7e9e123e7540/feat-orders](http://127.0.0.1:7760/7e9e123e7540/feat-orders)
-- **network** — [http://192.168.0.136:7760/7e9e123e7540/feat-orders](http://192.168.0.136:7760/7e9e123e7540/feat-orders)
-- **remote** — [http://100.126.111.34:7760/7e9e123e7540/feat-orders](http://100.126.111.34:7760/7e9e123e7540/feat-orders) (tailnet)
+- **local** — [http://127.0.0.1:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders](http://127.0.0.1:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders)
+- **network** — [http://192.168.0.136:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…](http://192.168.0.136:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…)
+- **remote** — [http://100.126.111.34:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…](http://100.126.111.34:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…) (tailnet)
 
 live: off — /spec-live to put it live
 
@@ -37,9 +37,17 @@ never by where the reader is:
 
 | Tier | Is | Off when |
 |------|----|----------|
-| `local` | the loopback URL on this machine | never. With nothing served it is the `file://` page, which cannot send a verdict |
-| `network` | the LAN URL, for a phone on the same wifi | `review.allowNetwork` is false, or the machine has no network address |
-| `remote` | the tailnet URL, labelled `(tailnet)` | whenever `network` is off; or the machine has no tailnet address |
+| `local` | the hub's loopback URL on this machine | never. With nothing served it is the `file://` page, which cannot send a verdict |
+| `network` | the hub's LAN URL, for a phone on the same wifi | the hub is bound to loopback, or the machine has no network address |
+| `remote` | the hub's tailnet URL, labelled `(tailnet)` | the hub is bound to loopback, or the machine has no tailnet address |
+
+**Every tier opens the hub on the spec** (`/<hub token>/?row=<project>/<spec>`),
+not the project's review server. The hub frames the spec's page and forwards
+a verdict pressed there to the review server, so the wait hears it exactly as
+before. When the hub could not be started, the engine prints the review
+server's own links instead and adds a `hub:` line saying why: relay that line
+under the stack, as printed. `--json` keeps the review server's tiers as
+`direct`; never relay those in place of `tiers`.
 
 A tier that is off **keeps its line**, naming the one command that turns it on,
 or why nothing can. **One link per door, each labelled, all into one store**:
