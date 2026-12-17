@@ -76,6 +76,13 @@ function carryOn(spec = null) {
   const done = new Set(((status.record && status.record.phases) || []).filter((x) => x && x.commit).map((x) => x.n))
   for (const p of PHASES) if (!done.has(p[0])) phase(name, wt, ...p)
   sk(['spec-env', 'review', 'arm', name, '--phase', '2'], primary)
+  // The final page's turn, as the real skill posts it. Nothing marks it done
+  // once the spec completes, which is what a real run met (the host must
+  // still end the session).
+  const turnFile = path.join(require('node:os').tmpdir(), `canary-turn-${process.pid}.json`)
+  fs.writeFileSync(turnFile, JSON.stringify({ message: 'Every phase is built.', items: [{ type: 'review', title: 'Phases 1 and 2', ref: { phases: [1, 2] } }] }))
+  sk(['spec-env', 'turn', 'post', name, '--file', turnFile, '--json'], primary)
+  fs.rmSync(turnFile, { force: true })
 }
 
 function wake(text) {

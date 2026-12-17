@@ -75,6 +75,8 @@ function placeFor(verb, project, resolved, { exists = fs.existsSync } = {}) {
   return { ok: false, why: `it has no worktree, and ${verb} would build in the primary checkout` }
 }
 
+const FINISHED = new Set(['complete', 'cancelled'])
+
 /**
  * What a session that just ended its turn is owed, from the engine — never
  * from the session's own words. `{ kind: 'review'|'ask'|'steps', since }` or
@@ -84,7 +86,12 @@ function placeFor(verb, project, resolved, { exists = fs.existsSync } = {}) {
  * owed, so the session ends rather than waiting forever on a guess. Its page
  * still holds whatever was asked, and `resume` from the hub picks it up.
  */
-function owedFrom({ gate, turn, questions }) {
+function owedFrom({ gate, turn, questions, resolved = null }) {
+  // A finished spec owes nothing: its last turn can still name the review the
+  // Complete answered, since nothing marks a landed spec's turn done (found in
+  // the canary's first real run, where the session waited on it for ever).
+  // Unreadable → not finished, so this only ever ends a wait, never invents one.
+  if (resolved && resolved.ok && FINISHED.has(resolved.bucket)) return null
   if (gate && gate.state === 'armed' && gate.armedAt) return { kind: 'review', since: gate.armedAt }
   const cur = turn && turn.turn && Array.isArray(turn.turn.items) ? turn.turn.items.find((i) => i.state === 'current') : null
   if (cur && cur.since) {
@@ -297,12 +304,13 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   }
 
   async function afterTurn(t) {
-    const [gate, turn, questions] = await Promise.all([
+    const [gate, turn, questions, resolved] = await Promise.all([
       json(['spec-env', 'review', 'gate', t, '--json']),
       json(['spec-env', 'turn', 'show', t, '--json']),
       json(['spec-env', 'ask', t, '--json']),
+      json(['spec-env', 'resolve', t, '--json']),
     ])
-    const owed = owedFrom({ gate, turn, questions })
+    const owed = owedFrom({ gate, turn, questions, resolved })
     if (owed) {
       set(t, { state: 'waiting', wait: owed })
       return arm(t)
@@ -496,12 +504,13 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   async function needOf(spec, holders = []) {
     const hit = needsCache.get(spec)
     if (hit && now().getTime() - hit.at < NEEDS_TTL_MS) return hit.need
-    const [gate, turn, questions] = await Promise.all([
+    const [gate, turn, questions, resolved] = await Promise.all([
       json(['spec-env', 'review', 'gate', spec, '--json']),
       json(['spec-env', 'turn', 'show', spec, '--json']),
       json(['spec-env', 'ask', spec, '--json']),
+      json(['spec-env', 'resolve', spec, '--json']),
     ])
-    let need = owedFrom({ gate, turn, questions })
+    let need = owedFrom({ gate, turn, questions, resolved })
     // Nothing owed is not nothing needed: the run may have stopped early
     // (feat-run-stall-watchdog phase 2). The same rule the pages read.
     if (!need) {

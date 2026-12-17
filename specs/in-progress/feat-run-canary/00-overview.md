@@ -150,3 +150,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   cause: a hosted `start` is queued before /spec-start makes its
   worktree, so the host gave the approval server none and every edit
   was asked. It now asks the engine for the worktree at the first edit.
+- 2026-12-17 — The fourth real run built, waited, claimed and completed,
+  then never ended: the completed spec's turn still named the review as
+  current, so the host waited on it again. A finished spec now owes
+  nothing, and the stand-in posts its final turn as the skill does, so
+  the stand-in run caught it (it hangs without the fix).

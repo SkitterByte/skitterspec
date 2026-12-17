@@ -35,6 +35,15 @@ test('owed: nothing armed, current or open is nothing owed; unreadable reads as 
   assert.strictEqual(owedFrom({ gate: null, turn: null, questions: null }), null)
 })
 
+test('owed: a finished spec owes nothing, even with a review still current on its turn', () => {
+  const turn = { turn: { items: [{ type: 'review', state: 'current', since: 'T2' }] } }
+  for (const bucket of ['complete', 'cancelled']) assert.strictEqual(owedFrom({ gate: { state: 'clear' }, turn, resolved: { ok: true, bucket } }), null, bucket)
+  // In flight, or unreadable, the turn still decides.
+  assert.deepStrictEqual(owedFrom({ gate: { state: 'clear' }, turn, resolved: { ok: true, bucket: 'in-progress' } }), { kind: 'review', since: 'T2' })
+  assert.deepStrictEqual(owedFrom({ gate: { state: 'clear' }, turn, resolved: null }), { kind: 'review', since: 'T2' })
+  assert.deepStrictEqual(owedFrom({ gate: { state: 'clear' }, turn, resolved: { ok: false, bucket: 'complete' } }), { kind: 'review', since: 'T2' })
+})
+
 test('wake: fixed prompts; only the spec and the window vary', () => {
   for (const kind of ['review', 'ask', 'steps']) {
     const p = wakePrompt(kind, 'feat-x', 'T9')
