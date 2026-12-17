@@ -62,3 +62,5 @@ _No external surface changes — internal fix only._
   `feat-hub-easy-access` phase 1.
 - 2026-12-17 — Fixed: `agentWait` stamps review, ask and steps on its
   spec's page and ends them with the code it woke on; test green.
+- 2026-12-17 — Completed; fix done, tests green. docs/hub.html re-read
+  (its wait-stamp sentence now holds for agent waits too) and verified.
