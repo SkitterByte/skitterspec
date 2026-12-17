@@ -73,3 +73,4 @@ Run: `node --test packages/common/test/reply-refusal.test.js`
 
 - 2026-12-17 — Bug reproduced; failing test added (red).
 - 2026-12-17 — Fixed: one refused() helper says a non-sentence refusal as its status, on reply and attach; test green.
+- 2026-12-17 — Completed; fix done, tests green.
