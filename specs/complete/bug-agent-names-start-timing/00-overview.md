@@ -60,3 +60,4 @@ _No external surface changes — internal refactor only._
 - 2026-12-17 — Fixed: the test asserts that the engine had not finished when
   the hook returned, instead of a 900ms stopwatch. It is green 5 of 5 under
   load, and a waiting hook still fails it.
+- 2026-12-17 — Completed; fix done, test green.
