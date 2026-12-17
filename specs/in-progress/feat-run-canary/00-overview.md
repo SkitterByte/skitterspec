@@ -140,3 +140,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-17 — Follow-up surfaced: the real session's scratch project
   shows on the operator's own hub, since the hub finds projects a claude
   session ran in; not in scope here.
+- 2026-12-17 — The second real run found two more: the host's edit policy
+  compared paths as text, so a worktree under macOS's /var symlink read
+  as outside itself and every edit was asked (now resolved through
+  symlinks, a host fix); and the stall drill killed the session before
+  its run was on record, which the watchdog rightly does not resume (it
+  now waits for the record).

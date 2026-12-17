@@ -75,6 +75,22 @@ test('policy: an edit outside the worktree, or with no worktree, is asked', () =
   assert.strictEqual(policy.decide('Write', { file_path: '/repo/a.js' }, { worktree: null }).action, 'ask')
 })
 
+test('policy: a worktree reached through a symlink is still inside, and a sibling still is not', { skip: process.platform === 'win32' && 'symlinks need privileges' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-link-'))
+  const realWt = path.join(root, 'real', 'feat-x')
+  fs.mkdirSync(path.join(realWt, 'src'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'real', 'feat-y'), { recursive: true })
+  fs.symlinkSync(path.join(root, 'real'), path.join(root, 'link'))
+  const linked = path.join(root, 'link', 'feat-x')
+  // The host records the linked path; the CLI reports the resolved one, for a
+  // file that exists and for one about to be written.
+  assert.strictEqual(policy.decide('Edit', { file_path: path.join(realWt, 'src') }, { worktree: linked }).action, 'allow')
+  assert.strictEqual(policy.decide('Write', { file_path: path.join(realWt, 'src', 'new.js') }, { worktree: linked }).action, 'allow')
+  assert.strictEqual(policy.decide('Write', { file_path: path.join(realWt, 'new', 'dir', 'a.js') }, { worktree: linked }).action, 'allow')
+  assert.strictEqual(policy.decide('Write', { file_path: path.join(root, 'real', 'feat-y', 'a.js') }, { worktree: linked }).action, 'ask')
+  assert.strictEqual(policy.decide('Write', { file_path: path.join(root, 'real', 'feat-x-2', 'a.js') }, { worktree: linked }).action, 'ask')
+})
+
 test('policy: a push is refused, except under a finishing verb, where it is asked', () => {
   assert.strictEqual(policy.decide('Bash', { command: 'git push -u origin feat/x' }, { worktree: W, verb: 'next' }).action, 'deny')
   assert.strictEqual(policy.decide('Bash', { command: 'gh pr create' }, { worktree: W, verb: 'start' }).action, 'deny')

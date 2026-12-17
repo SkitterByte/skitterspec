@@ -18,6 +18,7 @@
  * this policy is the first word, never the only one.
  */
 
+const fs = require('node:fs')
 const path = require('node:path')
 
 const FINISHING = new Set(['complete', 'pr'])
@@ -44,10 +45,43 @@ function compile(list) {
   return out
 }
 
+function within(dir, target) {
+  const rel = path.relative(dir, target)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+/**
+ * `p` with every symlink resolved, through its deepest part that exists: a
+ * file about to be written does not exist yet, but its folder does.
+ * Unresolvable → `p` as given.
+ */
+function real(p) {
+  const tail = []
+  let cur = path.resolve(p)
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(cur), ...tail)
+    } catch {
+      const up = path.dirname(cur)
+      if (up === cur) return path.resolve(p)
+      tail.unshift(path.basename(cur))
+      cur = up
+    }
+  }
+}
+
+/**
+ * Whether `file` is inside `dir`. By the text first, then with symlinks
+ * resolved: on macOS a worktree under /var is /private/var to the CLI, and
+ * the same folder must not read as outside it (found in the canary's first
+ * real run). Only ever widens toward allow for one real folder, never for a
+ * different one.
+ */
 function inside(dir, file) {
   if (!dir || typeof file !== 'string' || !file) return false
-  const rel = path.relative(path.resolve(dir), path.resolve(dir, file))
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+  const target = path.resolve(dir, file)
+  if (within(path.resolve(dir), target)) return true
+  return within(real(dir), real(target))
 }
 
 /**

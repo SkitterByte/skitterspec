@@ -218,7 +218,7 @@ test('stall drill: ends the turn after its first tool call, then sees one resume
   let t = 1000
   const d = canary.stallDrill({ toolCalled: async () => true, kill: (s) => (killed.push(s.pid), { ok: true }), now: () => t })
   const { marks, mark } = markLog()
-  assert.strictEqual(await d.tick({ session: { state: 'working', pid: 42 }, phases: [] }, mark), null)
+  assert.strictEqual(await d.tick({ session: { state: 'working', pid: 42 }, phases: [], runActive: true }, mark), null)
   assert.deepStrictEqual(killed, [42])
   t = 2000
   // The host stamps the stall after the kill and keeps it on the resumed turn.
@@ -232,10 +232,10 @@ test('stall drill: waits for a tool call, and fails when phase 1 lands first', a
   let called = false
   const d = canary.stallDrill({ toolCalled: async () => called, kill: () => assert.fail('nothing to end yet') })
   const { mark } = markLog()
-  assert.strictEqual(await d.tick({ session: { state: 'working', pid: 42 }, phases: [] }, mark), null)
+  assert.strictEqual(await d.tick({ session: { state: 'working', pid: 42 }, phases: [], runActive: true }, mark), null)
   assert.strictEqual(await d.tick({ session: { state: 'queued' }, phases: [] }, mark), null)
   called = true
-  const f = await d.tick({ session: { state: 'working', pid: 42 }, phases: [1] }, mark)
+  const f = await d.tick({ session: { state: 'working', pid: 42 }, phases: [1], runActive: true }, mark)
   assert.strictEqual(f.expected, 'a tool call before phase 1 was committed')
   assert.match(f.seen, /1 phase committed/)
 })
@@ -243,7 +243,7 @@ test('stall drill: waits for a tool call, and fails when phase 1 lands first', a
 test('stall drill: a run that ended without the resume fails, naming both', async () => {
   const d = canary.stallDrill({ toolCalled: async () => true, kill: () => ({ ok: true }), now: () => 5000 })
   const { mark } = markLog()
-  await d.tick({ session: { state: 'working', pid: 42 }, phases: [] }, mark)
+  await d.tick({ session: { state: 'working', pid: 42 }, phases: [], runActive: true }, mark)
   const f = await d.tick({ session: { state: 'ended' }, phases: [] }, mark)
   assert.strictEqual(f.expected, 'one automatic resume after the kill')
   assert.match(f.seen, /session ended/)
@@ -253,7 +253,7 @@ test('stall drill: a run that ended without the resume fails, naming both', asyn
 test('stall drill: a stall from before the kill is not the resume', async () => {
   const d = canary.stallDrill({ toolCalled: async () => true, kill: () => ({ ok: true }), now: () => 5000 })
   const { marks, mark } = markLog()
-  await d.tick({ session: { state: 'working', pid: 42 }, phases: [] }, mark)
+  await d.tick({ session: { state: 'working', pid: 42 }, phases: [], runActive: true }, mark)
   await d.tick({ session: { state: 'working', pid: 43, stall: { at: new Date(1000).toISOString(), resumed: true } }, phases: [] }, mark)
   assert.deepStrictEqual(marks, ['drill: session ended'])
   assert.strictEqual(d.finish({ session: { state: 'ended' }, phases: [1, 2] }).why, 'the run recovered another way')
@@ -262,8 +262,20 @@ test('stall drill: a stall from before the kill is not the resume', async () => 
 test('stall drill: one that never fired, or could not end the session, fails', async () => {
   assert.match(canary.stallDrill({ toolCalled: async () => false, kill: () => ({ ok: true }) }).finish({ session: { state: 'ended' }, phases: [1, 2] }).why, /finished before the drill/)
   const d = canary.stallDrill({ toolCalled: async () => true, kill: () => ({ ok: false, why: 'the pid now belongs to a different process' }) })
-  const f = await d.tick({ session: { state: 'working', pid: 42 }, phases: [] }, () => {})
+  const f = await d.tick({ session: { state: 'working', pid: 42 }, phases: [], runActive: true }, () => {})
   assert.strictEqual(f.seen, 'the pid now belongs to a different process')
+})
+
+test('stall drill: waits for the run to be on record before ending the turn', async () => {
+  const killed = []
+  const d = canary.stallDrill({ toolCalled: async () => true, kill: (s) => (killed.push(s.pid), { ok: true }) })
+  const { mark } = markLog()
+  // A real session calls tools before it records the run, and the watchdog
+  // resumes only a run it knows: a kill then would test nothing.
+  assert.strictEqual(await d.tick({ session: { state: 'working', pid: 42 }, phases: [] }, mark), null)
+  assert.deepStrictEqual(killed, [])
+  await d.tick({ session: { state: 'working', pid: 42 }, phases: [], runActive: true }, mark)
+  assert.deepStrictEqual(killed, [42])
 })
 
 test('host drill: restarts, waits for the wait to come back, then lets the press go', async () => {

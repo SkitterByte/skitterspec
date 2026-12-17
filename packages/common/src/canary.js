@@ -210,7 +210,9 @@ function stallDrill({ toolCalled, kill, now = () => Date.now() }) {
       const s = obs.session
       if (!killedAt) {
         if ((obs.phases || []).length) return { expected: 'a tool call before phase 1 was committed', seen: describe(obs), why: 'the drill found no turn to break' }
-        if (!s || s.state !== 'working' || !Number.isInteger(s.pid) || !(await toolCalled())) return null
+        // The run must be on record first: the watchdog resumes only a run it
+        // knows, and a real session calls tools before it records one.
+        if (!obs.runActive || !s || s.state !== 'working' || !Number.isInteger(s.pid) || !(await toolCalled())) return null
         const k = kill(s)
         if (!k.ok) return { expected: 'the session ended by the drill', seen: k.why, why: 'the drill could not end it' }
         killedAt = new Date(now()).toISOString()
@@ -626,7 +628,7 @@ async function runCanary({ engine, hubDir, claude = null, drill = null, schedule
               const s = await request({ port: reviewPort, method: 'GET', route: `/${token}/${TOY}?pass=${code}` })
               passState = (s.json && s.json.state) || null
             }
-            return { session, phases, pressed: Boolean(code), passState, bucket: bucketOf(scratch.project), question: openQuestion(scratch.project) }
+            return { session, phases, pressed: Boolean(code), passState, bucket: bucketOf(scratch.project), question: openQuestion(scratch.project), runActive: Boolean(run && run.active === true) }
           }
           // Decision 2: the press goes through the page's own route, as a
           // person's would. Never the stores directly.
