@@ -89,7 +89,7 @@ function inside(dir, file) {
  * `worktree` is the spec's tree (null when the session stands in the primary
  * checkout); `permissions` is `host.permissions` from env.config.json.
  */
-function decide(toolName, input, { worktree = null, verb = null, permissions = {} } = {}) {
+function decide(toolName, input, { worktree = null, verb = null, permissions = {}, project = null, scratch = [] } = {}) {
   const i = input && typeof input === 'object' ? input : {}
   const finishing = FINISHING.has(verb)
   if (toolName === 'AskUserQuestion') return { action: 'ask' }
@@ -112,7 +112,12 @@ function decide(toolName, input, { worktree = null, verb = null, permissions = {
   }
   if (EDIT_TOOLS.has(toolName)) {
     const file = i.file_path || i.notebook_path
-    return worktree && inside(worktree, file) ? { action: 'allow' } : { action: 'ask' }
+    if (worktree && inside(worktree, file)) return { action: 'allow' }
+    // The skills' own scratch files (a report's rows, a question, a turn) go
+    // to the system temp folder, and a phone cannot answer one prompt for
+    // each. Never a path inside the project, though a project can sit there.
+    if (path.isAbsolute(String(file || '')) && scratch.some((d) => inside(d, file)) && !(project && inside(project, file))) return { action: 'allow' }
+    return { action: 'ask' }
   }
   // Reads and searches, web fetches, MCP tools: the CLI only asks when its own
   // settings say so, and then the person decides.

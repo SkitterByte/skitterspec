@@ -155,3 +155,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   current, so the host waited on it again. A finished spec now owes
   nothing, and the stand-in posts its final turn as the skill does, so
   the stand-in run caught it (it hangs without the fix).
+- 2026-12-17 — The stall drill now passes its own part for real (killed,
+  stalled, resumed once, phase 1 landed). The resumed session then
+  stopped on a Write of a report-rows file in the system temp folder: a
+  hosted session now writes there without asking, except inside its own
+  project.

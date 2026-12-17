@@ -111,6 +111,15 @@ test('approve: a worktree the engine cannot name, or not on disk yet, still asks
   }
 })
 
+test('policy: a scratch file in the temp folder is written without asking, unless it is in the project', () => {
+  const tmpd = path.resolve('/tmp-x')
+  const opts = { worktree: W, scratch: [tmpd], project: path.join(tmpd, 'project') }
+  assert.strictEqual(policy.decide('Write', { file_path: path.join(tmpd, 'tmp.abc', 'rows.json') }, opts).action, 'allow')
+  assert.strictEqual(policy.decide('Write', { file_path: path.join(tmpd, 'project', 'src', 'a.js') }, opts).action, 'ask', 'the project is never scratch')
+  assert.strictEqual(policy.decide('Write', { file_path: 'rows.json' }, { worktree: null, scratch: [tmpd] }).action, 'ask', 'a relative path is not placed')
+  assert.strictEqual(policy.decide('Write', { file_path: path.resolve('/etc/x') }, opts).action, 'ask')
+})
+
 test('policy: a push is refused, except under a finishing verb, where it is asked', () => {
   assert.strictEqual(policy.decide('Bash', { command: 'git push -u origin feat/x' }, { worktree: W, verb: 'next' }).action, 'deny')
   assert.strictEqual(policy.decide('Bash', { command: 'gh pr create' }, { worktree: W, verb: 'start' }).action, 'deny')

@@ -20,6 +20,7 @@
  */
 
 const fs = require('node:fs')
+const os = require('node:os')
 const policy = require('./policy.js')
 const bridge = require('./bridge.js')
 
@@ -54,7 +55,7 @@ function makeHandler(cfg, { askOnPage = bridge.askOnPage, exec, log = () => {}, 
   return async function approve(args) {
     const toolName = String((args && args.tool_name) || '')
     const input = (args && args.input) || {}
-    const d = policy.decide(toolName, input, { worktree: await worktreeFor(toolName), verb: cfg.verb, permissions: cfg.permissions || {} })
+    const d = policy.decide(toolName, input, { worktree: await worktreeFor(toolName), verb: cfg.verb, permissions: cfg.permissions || {}, project: cfg.project || null, scratch: [os.tmpdir()] })
     log({ tool: toolName, policy: d.action })
     if (d.action === 'allow') return { behavior: 'allow', updatedInput: input }
     if (d.action === 'deny') return { behavior: 'deny', message: d.message }
