@@ -118,8 +118,9 @@ skitterspec agent wait --since <timestamp>
 ```
 
 It exits on whichever arrives first: a message typed for this session on its
-hub page, or a review verdict, an answer or a Steps press for the spec the
-session is bound to (`agent bind`). Run it **in place of** `review wait`,
+hub page, or a review verdict, an answer or a Steps press for any spec the
+session is on: the one whose worktree it runs from, and the one it is bound to
+(`agent bind`). Run it **in place of** `review wait`,
 `ask wait` or `steps wait`, never beside one, and with the same `--since`
 you would have given them. Start it the same way and end the turn the same
 way. A second `agent wait` for the session is refused.

@@ -7,11 +7,14 @@
  *
  *   message   a message typed for this session on its hub page (any not yet
  *             delivered, whenever it was queued)
- *   review    a review verdict for the spec this session is bound to, sent
- *             since <t>
- *   ask       an answer to one of that spec's questions, sent since <t>
- *   steps     a press on that spec's Steps tab (a result, Done, a problem),
- *             sent since <t>
+ *   review    a review verdict for any spec it watches, sent since <t>
+ *   ask       an answer to one of those specs' questions, sent since <t>
+ *   steps     a press on one of those specs' Steps tabs (a result, Done, a
+ *             problem), sent since <t>
+ *
+ * WHICH SPECS (bug-agent-wait-one-spec): every one the session owes an
+ * answer on, not one of them. There is one wait per session, so a spec it
+ * leaves out is a page that can never wake it.
  *
  * It replaces the bare `spec-env review wait` for an agent session rather
  * than running beside it (decision 3), so there is one wait per session,
@@ -99,25 +102,48 @@ function releaseLock(stateDir, session, pid = process.pid) {
  * What has arrived, earliest first: `[{ kind, code, at }]`. Pure but for the
  * reads. A store that will not parse contributes nothing, never an arrival.
  */
-function arrivals({ stateDir, session, since, spec = null, project = null }) {
+function arrivals({ stateDir, session, since, spec = null, project = null, specs = null }) {
   const out = []
   const inbox = require('./hub/inbox.js')
   for (const m of inbox.listMessages(stateDir, session)) if (!m.deliveredAt) out.push({ kind: 'message', code: m.id, at: m.at })
-  if (spec && project) {
-    const review = require('./env/review.js')
-    const ask = require('./env/ask.js')
-    const page = review.reviewOutPath(project, spec)
-    const from = Date.parse(since)
-    const inWindow = (at) => Number.isFinite(Date.parse(at)) && Date.parse(at) >= from
-    const p = review.readPending(page, spec)
-    if (p && !p.corrupt && p.pending) for (const x of p.pending.passes || []) if (inWindow(x.at)) out.push({ kind: 'review', code: x.code, at: x.at })
-    const q = ask.readQuestions(page, spec)
-    if (q && !q.corrupt && q.store) for (const x of ask.heldAnswers(q.store)) if (inWindow(x.at)) out.push({ kind: 'ask', code: x.code, at: x.at })
-    const steps = require('./env/steps.js')
-    const st = steps.readSteps(page, spec)
-    if (st && !st.corrupt && st.store) for (const x of steps.heldEntries(st.store)) if (inWindow(x.at)) out.push({ kind: 'steps', code: x.code || x.id, at: x.at })
-  }
+  for (const on of watchList(specs, { spec, project })) out.push(...specArrivals({ since, ...on }).map((x) => ({ ...x, spec: on.spec })))
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)))
+}
+
+/**
+ * The specs to watch, `[{ spec, project }]`, deduped and with the unusable
+ * ones dropped. Pure. Takes a list, a single `{ spec, project }` or nothing.
+ */
+function watchList(specs, fallback = {}) {
+  const list = Array.isArray(specs) ? specs : [specs || fallback]
+  const seen = new Set()
+  const out = []
+  for (const on of list) {
+    if (!on || !on.spec || !on.project) continue
+    const key = `${on.project}\0${on.spec}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ spec: on.spec, project: on.project })
+  }
+  return out
+}
+
+/** What has arrived on one spec's page since <since>. Pure but for the reads. */
+function specArrivals({ since, spec, project }) {
+  const out = []
+  const review = require('./env/review.js')
+  const ask = require('./env/ask.js')
+  const page = review.reviewOutPath(project, spec)
+  const from = Date.parse(since)
+  const inWindow = (at) => Number.isFinite(Date.parse(at)) && Date.parse(at) >= from
+  const p = review.readPending(page, spec)
+  if (p && !p.corrupt && p.pending) for (const x of p.pending.passes || []) if (inWindow(x.at)) out.push({ kind: 'review', code: x.code, at: x.at })
+  const q = ask.readQuestions(page, spec)
+  if (q && !q.corrupt && q.store) for (const x of ask.heldAnswers(q.store)) if (inWindow(x.at)) out.push({ kind: 'ask', code: x.code, at: x.at })
+  const steps = require('./env/steps.js')
+  const st = steps.readSteps(page, spec)
+  if (st && !st.corrupt && st.store) for (const x of steps.heldEntries(st.store)) if (inWindow(x.at)) out.push({ kind: 'steps', code: x.code || x.id, at: x.at })
+  return out
 }
 
 /** The command that picks up what arrived. Pure. */
@@ -146,26 +172,32 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
   // `spec-env review|ask|steps wait` write. This wait stands in for all
   // three, so it stamps all three on the page of the spec it watches, moves
   // them when that spec changes, and ends them with the code it woke on.
-  // A wait on no spec stamps nothing. WHAT WOULD FOOL THIS: a kill that
+  // Every watched page is stamped, and only the one it woke on carries the
+  // code. A wait on no spec stamps nothing. WHAT WOULD FOOL THIS: a kill that
   // cannot be caught leaves a stamp unended; `readWaits` checks its pid.
   const turn = require('./env/turn.js')
+  const review = require('./env/review.js')
   const STAMPED = ['review', 'ask', 'steps']
-  let stamped = null
-  const endStamps = (hit = null) => {
-    if (!stamped) return
-    for (const kind of STAMPED) turn.endWaitStamp(stamped, kind, { code: hit && hit.kind === kind ? hit.code : null })
-    stamped = null
+  const stamped = new Map() // page -> spec
+  const endStamp = (page, hit = null) => {
+    const mine = hit && hit.spec === stamped.get(page)
+    for (const kind of STAMPED) turn.endWaitStamp(page, kind, { code: mine && hit.kind === kind ? hit.code : null })
+    stamped.delete(page)
   }
-  const stampFor = (on) => {
-    const page = on.spec && on.project ? require('./env/review.js').reviewOutPath(on.project, on.spec) : null
-    if (page === stamped) return
-    endStamps()
-    if (!page) return
-    try {
-      require('node:fs').mkdirSync(require('node:path').dirname(page), { recursive: true })
-    } catch {}
-    for (const kind of STAMPED) turn.startWaitStamp(page, kind, { since, pid })
-    stamped = page
+  const endStamps = (hit = null) => {
+    for (const page of [...stamped.keys()]) endStamp(page, hit)
+  }
+  const stampFor = (list) => {
+    const want = new Map(list.map((on) => [review.reviewOutPath(on.project, on.spec), on.spec]))
+    for (const page of [...stamped.keys()]) if (!want.has(page)) endStamp(page)
+    for (const [page, s] of want) {
+      if (stamped.has(page)) continue
+      try {
+        fs.mkdirSync(path.dirname(page), { recursive: true })
+      } catch {}
+      for (const kind of STAMPED) turn.startWaitStamp(page, kind, { since, pid })
+      stamped.set(page, s)
+    }
   }
   const onSignal = (sig) => {
     endStamps()
@@ -186,12 +218,13 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
       // for the spec it had left, and a Complete sat unclaimed for hours.
       // WHAT WOULD FOOL THIS: a binding that cannot be read answers no spec,
       // so only a message wakes the wait (the harmless branch).
-      const on = target ? target() || {} : { spec, project }
-      stampFor(on)
-      const hit = arrivals({ stateDir, session, since, spec: on.spec || null, project: on.project || null })[0]
+      // `target` answers a list: the session's every spec, re-read each poll.
+      const list = watchList(target ? target() : null, { spec, project })
+      stampFor(list)
+      const hit = arrivals({ stateDir, session, since, specs: list })[0]
       if (hit) {
         endStamps(hit)
-        return { state: 'arrived', ...hit, ...(target && hit.kind !== 'message' ? { spec: on.spec } : {}) }
+        return { state: 'arrived', ...hit }
       }
       if (deadline !== null && now() >= deadline) return { state: 'timeout' }
       if (onHeartbeat && heartbeatMs > 0) {
@@ -211,4 +244,4 @@ async function agentWait({ stateDir, session, since, spec = null, project = null
   }
 }
 
-module.exports = { WAITS_DIR, lockFile, pidAlive, armedWait, takeLock, releaseLock, arrivals, claimCommand, agentWait }
+module.exports = { WAITS_DIR, lockFile, pidAlive, armedWait, takeLock, releaseLock, arrivals, watchList, claimCommand, agentWait }

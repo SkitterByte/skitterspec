@@ -254,36 +254,36 @@ async function agentWaitCommand({ flags, session, stateDir, project, out, say, a
     say({ state: 'unusable' }, `agent wait: --timeout ${flags.timeout} is not a number of seconds\n`)
     return 1
   }
-  // The spec whose verdicts and answers wake it: named, else the one this
-  // session bound itself to. None is fine: then only a message wakes it.
-  // A NAMED spec is fixed for the whole wait. A bound one is re-read on every
-  // poll, so the wait follows the session when it moves to another spec.
-  // THE WORKTREE IT RUNS FROM NAMES ITS SPEC (bug-agent-wait-docs-page).
-  // `/spec` and `/spec-bug` work in a spec's own worktree and wait on its
-  // page, but never bind; and a binding outlives the spec it named, since
-  // completing a spec does not unbind the session. Standing in a spec's
-  // worktree is the plainer signal, as for every bare command, so it wins;
-  // the binding answers only from the primary checkout. WHAT WOULD FOOL
-  // THIS: a wait started from the primary checkout with a stale binding
-  // still watches the old spec; one with none watches messages only.
+  // The specs whose verdicts and answers wake it (bug-agent-wait-one-spec):
+  // EVERY one the session owes an answer on, never one of them. There is one
+  // wait per session, so a spec this leaves out is a page that cannot wake
+  // it. That is the worktree it runs from
+  // (bug-agent-wait-docs-page: `/spec` and `/spec-bug` wait on a page they
+  // never bind), AND the bound one, re-read on every poll so the wait follows
+  // the session to its next spec. A binding on a finished spec reads as none
+  // (bug-binding-outlives-spec). WHAT WOULD FOOL THIS: a page the session
+  // rendered that is neither where it stands nor what it is bound to, say a
+  // third spec it wrote and then left, is not watched; and a binding still
+  // naming an unfinished spec it walked away from is watched, which costs a
+  // wake carrying that spec's name, never a missed one.
   const readBinding = () => require('./env/binding.js').readBinding(stateDir, session)
-  const bound = readBinding()
-  let spec = flags.spec || hereSpec || (bound && bound.spec) || null
-  const where = flags.spec || hereSpec ? project : (bound && bound.project) || project
-  const target = flags.spec || hereSpec
-    ? null
-    : () => {
-        const b = readBinding()
-        return b ? { spec: b.spec, project: b.project || project } : { spec: null, project: null }
-      }
-  if (!flags.json) out(`agent wait: waiting for a message${spec ? `, a verdict or an answer for ${spec}` : ''} since ${flags.since}\n`)
+  const fixed = flags.spec || hereSpec ? { spec: flags.spec || hereSpec, project } : null
+  const { watchList } = require('./agentwait.js')
+  // A NAMED spec is the only one (bug-auto-run-rough-edges): `--spec` is a
+  // person narrowing the wait on purpose, and no skill passes it.
+  const target = () => {
+    if (flags.spec) return watchList([fixed])
+    const b = readBinding()
+    return watchList([fixed, b ? { spec: b.spec, project: b.project || project } : null])
+  }
+  const watched = target().map((on) => on.spec)
+  let spec = watched[0] || null
+  if (!flags.json) out(`agent wait: waiting for a message${watched.length ? `, a verdict or an answer for ${watched.join(' or ')}` : ''} since ${flags.since}\n`)
   const run = waitImpl || agentWait
   const r = await run({
     stateDir,
     session,
     since: flags.since,
-    spec,
-    project: spec ? where : null,
     target,
     timeoutMs,
     force: Boolean(flags.force),

@@ -376,3 +376,71 @@ test('STAYS SILENT: an agent wait on no spec writes no stamp anywhere', async ()
     cleanup()
   }
 })
+
+// ── bug-agent-wait-one-spec: one wait covers every spec the session owes ──
+
+function verdictOn(project, spec, when, code) {
+  const p = review.reviewOutPath(project, spec)
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  review.writePending(p, { version: 1, spec, passes: [{ code, at: when, verdict: 'commit' }] })
+}
+
+test('wait: bound to one spec and standing in another\'s worktree, a verdict on the bound spec wakes it', async () => {
+  const { dir: hub, cleanup } = scratch()
+  const { dir: project, cleanup: done } = scratch()
+  try {
+    // Bound to feat-bound by /spec-start, then /spec wrote feat-x in its own worktree.
+    require('../src/env/binding.js').bind(hub, { session: SESSION, project, spec: 'feat-bound', alive: () => false })
+    verdictOn(project, 'feat-bound', at(5), '515151')
+    let text = ''
+    const out = (s) => (text += s)
+    const say = (_o, t) => out(t)
+    const code = await agentWaitCommand({ flags: { since: SINCE }, session: SESSION, stateDir: hub, project, out, say, hereSpec: SPEC, waitImpl: (o) => aw.agentWait({ ...o, pollMs: 1, timeoutMs: 50 }) })
+    assert.strictEqual(code, 0, text)
+    assert.match(text, /a review verdict for feat-bound arrived/)
+    assert.match(text, /pick it up: skitterspec spec-env review feat-bound --claim-since/)
+  } finally {
+    cleanup()
+    done()
+  }
+})
+
+test('wait: watching two specs, both pages read a wait as running', async () => {
+  const { dir: hub, cleanup } = scratch()
+  const { dir: project, cleanup: done } = scratch()
+  try {
+    require('../src/env/binding.js').bind(hub, { session: SESSION, project, spec: 'feat-bound', alive: () => false })
+    const turn = require('../src/env/turn.js')
+    const seen = {}
+    let i = 0
+    await agentWaitCommand({
+      flags: { since: SINCE }, session: SESSION, stateDir: hub, project, out: () => {}, say: () => {}, hereSpec: SPEC,
+      waitImpl: (o) => aw.agentWait({ ...o, pollMs: 0, sleep: async () => {
+        if (i++) return verdictOn(project, SPEC, at(5), '535353')
+        for (const s of [SPEC, 'feat-bound']) seen[s] = turn.readWaits(review.reviewOutPath(project, s))
+      } }),
+    })
+    for (const s of [SPEC, 'feat-bound']) assert.ok(seen[s] && seen[s].running, `${s}'s page should read a wait as running: ${JSON.stringify(seen[s])}`)
+  } finally {
+    cleanup()
+    done()
+  }
+})
+
+test('STAYS SILENT: a verdict on a spec the session neither stands in nor is bound to wakes nothing', async () => {
+  const { dir: hub, cleanup } = scratch()
+  const { dir: project, cleanup: done } = scratch()
+  try {
+    require('../src/env/binding.js').bind(hub, { session: SESSION, project, spec: 'feat-bound', alive: () => false })
+    verdictOn(project, 'feat-someone-else', at(5), '545454')
+    let text = ''
+    const out = (s) => (text += s)
+    const say = (_o, t) => out(t)
+    const code = await agentWaitCommand({ flags: { since: SINCE }, session: SESSION, stateDir: hub, project, out, say, hereSpec: SPEC, waitImpl: (o) => aw.agentWait({ ...o, pollMs: 1, timeoutMs: 30 }) })
+    assert.notStrictEqual(code, 0, text)
+    assert.doesNotMatch(text, /  arrived: /)
+  } finally {
+    cleanup()
+    done()
+  }
+})
