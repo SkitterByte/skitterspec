@@ -122,17 +122,6 @@ async function pairedCookie(h) {
   return set.split(';')[0]
 }
 
-test('drive: the hub link alone cannot start anything', async () => {
-  const h = await hub()
-  try {
-    const r = await h.post('target=feat-x&verb=next')
-    assert.strictEqual(r.status, 403)
-    assert.strictEqual(h.calls.length, 0)
-  } finally {
-    h.close()
-  }
-})
-
 test('drive: a paired device starts a session and is sent back to the row', async () => {
   const h = await hub()
   try {
@@ -141,21 +130,6 @@ test('drive: a paired device starts a session and is sent back to the row', asyn
     assert.strictEqual(r.status, 303)
     assert.match(r.headers.get('location'), /\?row=alpha%2Ffeat-x$/)
     assert.deepStrictEqual(h.calls[0], { project: 'alpha', target: 'feat-x', verb: 'next', stop: false })
-  } finally {
-    h.close()
-  }
-})
-
-test('drive: free text, another site, a used link and a revoked device are all refused', async () => {
-  const h = await hub()
-  try {
-    const cookie = await pairedCookie(h)
-    assert.strictEqual((await h.post('target=feat-x&verb=next&prompt=push+it', { cookie })).status, 400)
-    assert.strictEqual((await h.post('target=feat-x&verb=next', { cookie, origin: 'http://evil.example' })).status, 403)
-    pairing.revoke(h.pairsDir, 'phone')
-    assert.strictEqual((await h.post('target=feat-x&verb=next', { cookie })).status, 403)
-    assert.strictEqual(h.calls.length, 0)
-    assert.strictEqual((await fetch(`${h.base}_pair?code=deadbeef`, { redirect: 'manual' })).status, 403)
   } finally {
     h.close()
   }

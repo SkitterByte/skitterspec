@@ -100,6 +100,8 @@ function routeFor(url, { token = null } = {}) {
   }
 
   if (segments.length === 0) return { kind: 'index' }
+  // The login (feat-hub-easy-access): the one route a device that is out may use.
+  if (segments.length === 1 && segments[0] === '_login') return { kind: 'login', next: query.get('next') || '' }
   // AN AUTONOMOUS RUN'S PAGES (feat-autonomous-run): `<spec>/run` is the run
   // index, `<spec>/phase-<n>` a kept phase page. Both are reads; anything else
   // two segments deep is not a page.
@@ -1842,6 +1844,7 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
     const r = id ? refusals.get(id) : null
     return r && Date.now() - r.at <= 600000 ? r.msg : null
   }
+  const loginLimiter = require('../hub/access.js').createLimiter()
   return http.createServer((req, res) => {
     const send = (code, body, type = 'text/html; charset=utf-8', headers = {}) => {
       res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...headers })
@@ -1850,6 +1853,34 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
 
     const route = routeFor(req.url, { token })
     if (route.kind === 'notfound') return send(404, 'not found', 'text/plain; charset=utf-8')
+
+    // ONE ACCESS RULE (feat-hub-easy-access), the hub's: this machine, the
+    // tailnet or a login is in, and in is everything. The login cookie is the
+    // hub's, host-wide, so one login covers the hub and every review page.
+    const access = require('../hub/access.js')
+    const who = access.decide(access.peerOf(req, { remoteAddress: addressOf(req) }), pairsDir)
+    const base = token ? `/${token}/` : '/'
+    if (route.kind === 'login') {
+      const action = `${base}_login`
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (who.in) return send(303, '', 'text/plain; charset=utf-8', { location: access.safeNext(route.next, base) })
+        return send(200, access.loginPage({ action, next: route.next || '', password: who.password !== false }))
+      }
+      if (req.method !== 'POST') return send(405, 'method not allowed', 'text/plain; charset=utf-8')
+      readBody(req, 4096).then((read) => {
+        if (read.error) return send(413, read.error, 'text/plain; charset=utf-8')
+        const form = new URLSearchParams(read.body)
+        const out = access.login(pairsDir, form.get('password') || '', { who: String(addressOf(req) || 'unknown'), limiter: loginLimiter })
+        const next = access.safeNext(form.get('next'), base)
+        if (!out.ok) return send(out.status, access.loginPage({ action, next, password: access.readPassword(pairsDir) !== null, why: out.why }))
+        return send(303, '', 'text/plain; charset=utf-8', { location: next, 'set-cookie': out.cookie })
+      })
+      return
+    }
+    if (!who.in) {
+      if (req.method === 'GET' || req.method === 'HEAD') return send(401, access.loginPage({ action: `${base}_login`, next: String(req.url || ''), password: who.password }))
+      return send(403, 'log in first: open this page in this browser and enter the hub password', 'text/plain; charset=utf-8')
+    }
 
     // A LINK THAT PAIRS THE BROWSER OPENING IT (feat-review-link-pairs). The
     // links a session prints carry `?pair=<code>`. A good code sets a cookie
@@ -1874,35 +1905,6 @@ function createReviewServer({ resolveEntries, resolveEpics = () => [], render, r
           location: pathPart + (rest ? `?${rest}` : ''),
           ...(granted ? { 'set-cookie': grantCookie(route.spec, granted) } : {}),
         })
-      }
-    }
-
-    // WRITES FROM ANOTHER DEVICE NEED IT PAIRED (feat-hub-followups phase 3).
-    // The token still admits every read; an answer, a verdict, a step or the
-    // run-mode toggle sent from off this machine also needs the hub's device
-    // cookie. A question's form post goes back to its tab with the reason
-    // shown there; anything else gets the reason as text, which the page's
-    // script shows in place.
-    if (req.method === 'POST') {
-      const w = require('../host/pairing.js').writeAllowed({ address: addressOf(req), cookie: req.headers.cookie }, pairsDir)
-      // ...OR GRANTED BY THE LINK IT OPENED, for this spec's verdict, answer
-      // or step, or a reply from the thread, which is one of those three
-      // sent from its one box (feat-hub-thread), and nothing else. The run-mode toggle is not on the list: it
-      // changes how a run behaves, which is more than answering a review.
-      const grantable = Boolean(route.spec) && (route.kind === 'spec' || route.kind === 'answer' || route.kind === 'step' || route.kind === 'reply' || route.kind === 'attach')
-      let granted = false
-      if (!w.ok && grantable && grant) {
-        try {
-          granted = grant.allows(route.spec, req.headers.cookie) === true
-        } catch {
-          granted = false
-        }
-      }
-      if (!w.ok && !granted) {
-        const form = /application\/x-www-form-urlencoded/i.test(String(req.headers['content-type'] || ''))
-        if (form && route.kind === 'answer' && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${questionsUrl(token, route.spec)}&err=${remember(w.why)}` })
-        if (form && (route.kind === 'reply' || route.kind === 'control') && route.spec) return send(303, '', 'text/plain; charset=utf-8', { location: `${turnUrl(token, route.spec)}&err=${remember(w.why)}` })
-        return send(403, w.why, 'text/plain; charset=utf-8')
       }
     }
 

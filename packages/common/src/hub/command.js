@@ -23,7 +23,8 @@ const SERVER_SCRIPT = path.join(__dirname, 'server.js')
 const USAGE =
   'Usage: skitterspec hub <start|stop|status|url|rotate> [--port <n>] [--host <address>] [--state-dir <path>] [--json] [--qr]\n' +
   '       skitterspec hub tailnet <on|off|status> [--https-port <n>]   (a person runs this; it changes Tailscale)\n' +
-  '       skitterspec hub relay <status|pair> [--json]\n'
+  '       skitterspec hub relay <status|pair> [--json]\n' +
+  '       skitterspec hub password [--clear]   (a person runs this, in their own terminal)\n'
 
 function procFor(stateDir, env = {}) {
   return {
@@ -38,12 +39,13 @@ function procFor(stateDir, env = {}) {
 }
 
 function parseArgs(args) {
-  const flags = { port: null, host: null, stateDir: null, json: false, qr: false, httpsPort: null }
+  const flags = { port: null, host: null, stateDir: null, json: false, qr: false, httpsPort: null, clear: false }
   const rest = []
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i]
     if (a === '--json') flags.json = true
     else if (a === '--qr') flags.qr = true
+    else if (a === '--clear') flags.clear = true
     else if (a === '--port') flags.port = args[(i += 1)]
     else if (a === '--host') flags.host = args[(i += 1)]
     else if (a === '--https-port') flags.httpsPort = args[(i += 1)]
@@ -51,6 +53,73 @@ function parseArgs(args) {
     else rest.push(a)
   }
   return { sub: rest[0] || null, extra: rest.slice(1), flags }
+}
+
+/**
+ * `hub password [--clear]` (feat-hub-easy-access): the password a LAN device
+ * logs in with. Asked twice with no echo, never taken as an argument, and
+ * never printed. Setting or clearing it logs every device out.
+ *
+ * A PERSON RUNS THIS. With no terminal to ask on (Claude's Bash tool, a
+ * pipe), it refuses rather than read a password from somewhere it could be
+ * logged. `ask` is the prompt, injected by tests.
+ */
+async function passwordCommand(flags, { say, ask, stateDir }) {
+  const access = require('./access.js')
+  if (flags.clear) {
+    const r = access.clearPassword(stateDir)
+    say(r.cleared ? 'skitterspec hub: password cleared — the LAN is out again, and every login has ended\n' : 'skitterspec hub: no password was set\n')
+    return 0
+  }
+  const prompt = ask || (process.stdin.isTTY ? hiddenPrompt : null)
+  if (!prompt) {
+    say('skitterspec hub password: run this in your own terminal — it asks for the password with no echo, and will not read one from a pipe\n')
+    return 1
+  }
+  const first = await prompt('New hub password: ')
+  const again = await prompt('Again: ')
+  if (first !== again) {
+    say('skitterspec hub password: the two did not match — nothing changed\n')
+    return 1
+  }
+  const r = access.setPassword(stateDir, first)
+  if (!r.ok) {
+    say(`skitterspec hub password: ${r.why} — nothing changed\n`)
+    return 1
+  }
+  say('skitterspec hub: password set — a LAN device logs in with it once; every earlier login has ended\n')
+  return 0
+}
+
+/** Read one line from the terminal without echoing it. */
+function hiddenPrompt(question) {
+  return new Promise((resolve) => {
+    const stdin = process.stdin
+    process.stdout.write(question)
+    let line = ''
+    stdin.setRawMode(true)
+    stdin.resume()
+    stdin.setEncoding('utf8')
+    const onData = (ch) => {
+      for (const c of ch) {
+        if (c === '\r' || c === '\n' || c === '\u0004') {
+          stdin.setRawMode(false)
+          stdin.pause()
+          stdin.removeListener('data', onData)
+          process.stdout.write('\n')
+          return resolve(line)
+        }
+        if (c === '\u0003') {
+          stdin.setRawMode(false)
+          process.stdout.write('\n')
+          process.exit(130)
+        }
+        if (c === '\u007f' || c === '\b') line = line.slice(0, -1)
+        else line += c
+      }
+    }
+    stdin.on('data', onData)
+  })
 }
 
 /** The pid the pidfile names, only while that process is alive. */
@@ -86,9 +155,10 @@ async function startHub(stateDir, settings, procEnv = {}) {
  * `{ lan, tailnet }`, the proven names (`names.js`). `procEnv` is added to
  * the server process's environment.
  */
-async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {}, resolveNames = null, resolveServe = null, tailscale = null } = {}) {
+async function hubCommand(args, { out = process.stdout, addresses = [], isTailnet = () => false, env = process.env, procEnv = {}, resolveNames = null, resolveServe = null, tailscale = null, ask = null } = {}) {
   const { sub, extra, flags } = parseArgs(args)
   const say = (s) => out.write(s)
+  if (sub === 'password') return passwordCommand(flags, { say, ask, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (sub === 'relay') return relayCommand(extra[0] || null, flags, { say, env, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (sub === 'tailnet') return tailnetCommand(extra[0] || null, flags, { say, env, tailscale, stateDir: hubStateDir({ override: flags.stateDir, env }) })
   if (!sub || !['start', 'stop', 'status', 'url', 'rotate'].includes(sub)) {

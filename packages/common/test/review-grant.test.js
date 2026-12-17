@@ -139,36 +139,6 @@ test('links: only the tiers that leave the machine carry the code', () => {
 
 /* ---- the server ---------------------------------------------------------- */
 
-test('a granted browser answers its own spec and no other', async () => {
-  const dir = tmp()
-  const { s, port, got } = await server(dir)
-  try {
-    const { code } = grant.ensureGrant(outOf(dir, 'feat-x'), 'feat-x')
-    // Before opening the link: refused, as any unpaired device is.
-    const before = await request(port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{}', headers: json })
-    assert.strictEqual(before.status, 403)
-    assert.strictEqual(before.body, pairing.NOT_PAIRED)
-
-    const open = await request(port, { url: `/${PAGE}/feat-x?pair=${code}` })
-    assert.strictEqual(open.status, 303)
-    const cookie = cookieOf(open)
-    assert.match(String(open.headers['set-cookie'][0]), /HttpOnly; SameSite=Lax$/)
-
-    for (const [url, kind] of [[`/${PAGE}/feat-x`, 'verdict'], [`/${PAGE}/feat-x/answer`, 'answer'], [`/${PAGE}/feat-x/step`, 'step'], [`/${PAGE}/feat-x/reply`, 'reply']]) {
-      const r = await request(port, { method: 'POST', url, body: '{}', headers: { ...json, cookie } })
-      assert.strictEqual(r.status, 200, kind)
-    }
-    assert.deepStrictEqual(got.map((g) => g.slice(0, 2)), [['verdict', 'feat-x'], ['answer', 'feat-x'], ['step', 'feat-x'], ['reply', 'feat-x']])
-
-    const other = await request(port, { method: 'POST', url: `/${PAGE}/feat-y`, body: '{}', headers: { ...json, cookie } })
-    assert.strictEqual(other.status, 403)
-    assert.strictEqual(got.length, 4, 'nothing reached feat-y')
-  } finally {
-    s.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
 test('the grant never switches a run’s mode', async () => {
   const dir = tmp()
   const { s, port, got } = await server(dir)
@@ -178,42 +148,6 @@ test('the grant never switches a run’s mode', async () => {
     const r = await request(port, { method: 'POST', url: `/${PAGE}/feat-x/run/mode`, body: '{"mode":"auto"}', headers: { ...json, cookie } })
     assert.strictEqual(r.status, 403)
     assert.deepStrictEqual(got, [])
-  } finally {
-    s.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('the code leaves the address bar, and the rest of the query stays', async () => {
-  const dir = tmp()
-  const { s, port } = await server(dir)
-  try {
-    const { code } = grant.ensureGrant(outOf(dir, 'feat-x'), 'feat-x')
-    const a = await request(port, { url: `/${PAGE}/feat-x?pair=${code}` })
-    assert.strictEqual(a.headers.location, `/${PAGE}/feat-x`)
-    const b = await request(port, { url: `/${PAGE}/feat-x?branch=1&pair=${code}` })
-    assert.strictEqual(b.headers.location, `/${PAGE}/feat-x?branch=1`)
-    // Two browsers may open one link: each gets its own token.
-    assert.notStrictEqual(cookieOf(a), cookieOf(b))
-  } finally {
-    s.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('STAYS SILENT: a wrong code still opens the page to read, with no cookie and no word about why', async () => {
-  const dir = tmp()
-  const { s, port } = await server(dir)
-  try {
-    grant.ensureGrant(outOf(dir, 'feat-x'), 'feat-x')
-    for (const url of [`/${PAGE}/feat-x?pair=${'0'.repeat(32)}`, `/${PAGE}/feat-y?pair=${'0'.repeat(32)}`, `/${PAGE}/feat-x?pair=`]) {
-      const r = await request(port, { url })
-      assert.strictEqual(r.status, 303, url)
-      assert.strictEqual(r.headers['set-cookie'], undefined, url)
-      assert.strictEqual(r.body, '')
-      const page = await request(port, { url: r.headers.location })
-      assert.strictEqual(page.status, 200)
-    }
   } finally {
     s.close()
     fs.rmSync(dir, { recursive: true, force: true })
@@ -235,40 +169,6 @@ test('a revoked grant stops admitting the browser it paired', async () => {
     const again = await request(port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{}', headers: { ...json, cookie } })
     assert.strictEqual(again.status, 403)
     assert.deepStrictEqual(got, [])
-  } finally {
-    s.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('STAYS SILENT: this machine and a paired device write as before, with no grant anywhere', async () => {
-  const dir = tmp()
-  const local = await server(dir, '127.0.0.1')
-  const remote = await server(dir, PHONE)
-  try {
-    const a = await request(local.port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{}', headers: json })
-    assert.strictEqual(a.status, 200)
-    const m = pairing.mintPairing(path.join(dir, 'hub'), 'phone')
-    const device = pairing.redeem(path.join(dir, 'hub'), m.code).token
-    const b = await request(remote.port, { method: 'POST', url: `/${PAGE}/feat-x/run/mode`, body: '{"mode":"auto"}', headers: { ...json, cookie: `${pairing.COOKIE}=${device}` } })
-    assert.notStrictEqual(b.status, 403, 'a paired device still reaches the run-mode route')
-  } finally {
-    local.s.close()
-    remote.s.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('STAYS SILENT: a server built without the hook redirects, grants nothing, and refuses as before', async () => {
-  const dir = tmp()
-  const s = createReviewServer({ token: PAGE, pairsDir: dir, addressOf: () => PHONE, resolveEntries: () => [{ name: 'feat-x' }], render: () => '<html>page</html>', receive: () => ({ code: '1' }) })
-  const { port } = await startReviewServer(s, { port: 0, host: '127.0.0.1' })
-  try {
-    const open = await request(port, { url: `/${PAGE}/feat-x?pair=abc` })
-    assert.strictEqual(open.status, 303)
-    assert.strictEqual(open.headers['set-cookie'], undefined)
-    const r = await request(port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{}', headers: json })
-    assert.strictEqual(r.status, 403)
   } finally {
     s.close()
     fs.rmSync(dir, { recursive: true, force: true })

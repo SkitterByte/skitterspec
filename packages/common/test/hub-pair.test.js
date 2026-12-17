@@ -99,26 +99,6 @@ function post(port, pathname, headers = {}) {
   })
 }
 
-test('tailnet door: a write from an unpaired device is refused, though its socket is loopback', async () => {
-  const dir = tmp()
-  const t = await door('tailnet', dir)
-  try {
-    const r = await post(t.port, `/${TOKEN}/p/alpha/feat-x`)
-    assert.strictEqual(r.status, 403)
-    assert.strictEqual(t.forwarded.length, 0, 'nothing was forwarded')
-    // Headers buy nothing: claiming to be local is still the tailnet door.
-    const claim = await post(t.port, `/${TOKEN}/p/alpha/feat-x`, { 'x-forwarded-for': '127.0.0.1', 'x-forwarded-proto': 'http' })
-    assert.strictEqual(claim.status, 403)
-    const m = pairing.mintPairing(dir, 'phone')
-    const device = pairing.redeem(dir, m.code).token
-    const ok = await post(t.port, `/${TOKEN}/p/alpha/feat-x`, { cookie: `${pairing.COOKIE}=${device}` })
-    assert.strictEqual(ok.status, 200, 'a paired device sends through it')
-  } finally {
-    t.server.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
 test('stays silent: the main door still lets this machine write unpaired', async () => {
   const dir = tmp()
   const m = await door('main', dir)

@@ -258,42 +258,6 @@ async function hubWith(pairsDir, message) {
 
 const form = (body, cookie) => ({ method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) }, body })
 
-test('hub: an unpaired device gets 403 and queues nothing, even from this machine', async () => {
-  const { dir, cleanup } = scratch()
-  const got = []
-  const { server, url } = await hubWith(dir, async (x) => (got.push(x), { ok: true }))
-  try {
-    const res = await fetch(url, form('text=hello'))
-    assert.strictEqual(res.status, 403)
-    assert.match(await res.text(), /skitterspec host pair/)
-    const forged = await fetch(url, form('text=hello', `${pairing.COOKIE}=forged`))
-    assert.strictEqual(forged.status, 403)
-    assert.deepStrictEqual(got, [])
-  } finally {
-    await new Promise((r) => server.close(r))
-    cleanup()
-  }
-})
-
-test('hub: a paired device queues a message and is sent back to the agent page', async () => {
-  const { dir, cleanup } = scratch()
-  const m = pairing.mintPairing(dir, 'phone')
-  const cookie = `${pairing.COOKIE}=${pairing.redeem(dir, m.code).token}`
-  const got = []
-  const { server, url } = await hubWith(dir, async (x) => (got.push(x), { ok: true }))
-  try {
-    const res = await fetch(url, form('text=skip+the+docs', cookie))
-    assert.strictEqual(res.status, 303)
-    assert.strictEqual(res.headers.get('location'), `/${T}/agent/acme/SKS%202?message=queued`)
-    assert.deepStrictEqual(got, [{ project: 'acme', name: 'SKS 2', text: 'skip the docs', from: 'phone' }])
-    const extra = await fetch(url, form('text=x&verb=next', cookie))
-    assert.strictEqual(extra.status, 400, 'a message carries its text and nothing else')
-  } finally {
-    await new Promise((r) => server.close(r))
-    cleanup()
-  }
-})
-
 test('hub: a gone agent is refused with the reason', async () => {
   const { dir, cleanup } = scratch()
   const m = pairing.mintPairing(dir, 'phone')

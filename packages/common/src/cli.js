@@ -710,6 +710,11 @@ Usage:
                               The hub at your tailnet's HTTPS address, through
                               tailscale serve (--https-port when 443's / is
                               taken). Changes Tailscale, so a person runs it.
+  skitterspec hub password [--clear]
+                              The password a LAN device logs in with. This
+                              machine and your tailnet need none. Asked with
+                              no echo, so a person runs it; setting or
+                              clearing it logs every device out.
   skitterspec up [--all] [--json] [--no-qr]
                               The hub, this project's review server (every
                               project's with --all) and the relay, brought up

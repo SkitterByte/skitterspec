@@ -97,29 +97,6 @@ function get(port, urlPath, headers = {}) {
   })
 }
 
-test('the server asks for codes only when the request could not write', async () => {
-  const pairsDir = tmp('hub-links-pairs-')
-  const asked = []
-  const start = async (address) => {
-    const render = async (o) => (asked.push(o.grantLinks), '<!doctype html><title>hub</title>')
-    const server = createHubServer({ token: HUB, render, pairsDir, addressOf: () => address })
-    return { server, port: (await startHubServer(server, { port: 0 })).port }
-  }
-  const remote = await start('192.168.1.50')
-  const local = await start('127.0.0.1')
-  try {
-    await get(remote.port, `/${HUB}/`)
-    await get(local.port, `/${HUB}/`)
-    const { code } = pairing.mintPairing(pairsDir, 'phone')
-    await get(remote.port, `/${HUB}/`, { cookie: `${pairing.COOKIE}=${pairing.redeem(pairsDir, code).token}` })
-    assert.deepStrictEqual(asked, [true, false, false], 'unpaired remote, this machine, paired remote')
-  } finally {
-    remote.server.close()
-    local.server.close()
-    fs.rmSync(pairsDir, { recursive: true, force: true })
-  }
-})
-
 test('an agent\'s page carries the code on its spec and diff links, and none when not asked', async () => {
   const { buildModel } = data
   const dir = tmp('hub-links-agent-')

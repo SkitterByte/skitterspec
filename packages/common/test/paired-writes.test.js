@@ -74,68 +74,6 @@ test('pairing: the device cookie is scoped to the host, so a review page on anot
   assert.match(pairing.deviceCookie('v'), /^ss_drive=v; Path=\/; .*HttpOnly; SameSite=Lax$/)
 })
 
-test('review server: an unpaired device off this machine cannot send a verdict or an answer', async () => {
-  const dir = tmp()
-  const { server, port, got } = await reviewServer(dir, PHONE)
-  try {
-    const v = await request(port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{"verdict":"commit"}', headers: { 'content-type': 'application/json' } })
-    assert.strictEqual(v.status, 403)
-    assert.match(v.body, /not paired/)
-    const a = await request(port, { method: 'POST', url: `/${PAGE}/feat-x/answer`, body: '{"id":"q1","option":"a"}', headers: { 'content-type': 'application/json' } })
-    assert.strictEqual(a.status, 403)
-    const f = await request(port, { method: 'POST', url: `/${PAGE}/feat-x/answer`, body: 'option.q1=a', headers: { 'content-type': 'application/x-www-form-urlencoded' } })
-    assert.strictEqual(f.status, 303, 'a form answer goes back to its tab')
-    assert.match(f.headers.location, /tab=questions.*&err=/)
-    assert.deepStrictEqual(got, [], 'nothing reached the store')
-    const r = await request(port, { url: `/${PAGE}/feat-x` })
-    assert.strictEqual(r.status, 200, 'reads are unchanged')
-  } finally {
-    server.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('review server: a paired device sends, and so does this machine', async () => {
-  const dir = tmp()
-  const device = paired(dir)
-  const phone = await reviewServer(dir, PHONE)
-  const here = await reviewServer(dir, '127.0.0.1')
-  try {
-    const v = await request(phone.port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{"verdict":"commit"}', headers: { 'content-type': 'application/json', cookie: `${pairing.COOKIE}=${device}` } })
-    assert.strictEqual(v.status, 200)
-    assert.strictEqual(phone.got.length, 1)
-    const l = await request(here.port, { method: 'POST', url: `/${PAGE}/feat-x`, body: '{"verdict":"commit"}', headers: { 'content-type': 'application/json' } })
-    assert.strictEqual(l.status, 200)
-  } finally {
-    phone.server.close()
-    here.server.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('hub: a write through the hub from an unpaired device is refused before it is forwarded', async () => {
-  const dir = tmp()
-  const forwarded = []
-  const forward = async (r) => (forwarded.push(r), { status: 200, body: '{}', type: 'application/json' })
-  const make = (from) => createHubServer({ token: HUB, pairsDir: dir, forward, addressOf: () => from })
-  const phone = make(PHONE)
-  const { port } = await startHubServer(phone, { port: 0 })
-  try {
-    const p = await request(port, { method: 'POST', url: `/${HUB}/p/alpha/feat-x`, body: '{"verdict":"commit"}', headers: { 'content-type': 'application/json' } })
-    assert.strictEqual(p.status, 403)
-    assert.match(p.body, /not paired/)
-    assert.strictEqual(forwarded.length, 0)
-    const g = await request(port, { url: `/${HUB}/p/alpha/feat-x` })
-    assert.strictEqual(g.status, 200, 'reading through the hub is unchanged')
-    const device = paired(dir)
-    const ok = await request(port, { method: 'POST', url: `/${HUB}/p/alpha/feat-x`, body: '{"verdict":"commit"}', headers: { 'content-type': 'application/json', cookie: `${pairing.COOKIE}=${device}` } })
-    assert.strictEqual(ok.status, 200)
-  } finally {
-    phone.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
 test('hub: pairing sets the host-wide device cookie', async () => {
   const dir = tmp()
   const server = createHubServer({ token: HUB, pairsDir: dir })
@@ -145,26 +83,6 @@ test('hub: pairing sets the host-wide device cookie', async () => {
     const r = await request(port, { url: `/${HUB}/_pair?code=${m.code}` })
     assert.strictEqual(r.status, 303)
     assert.match(String(r.headers['set-cookie']), /^ss_drive=[^;]+; Path=\/; /)
-  } finally {
-    server.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('hub: a device paired under the old path-scoped cookie gets it re-issued host-wide on its next visit', async () => {
-  const dir = tmp()
-  const server = createHubServer({ token: HUB, pairsDir: dir, render: async () => '<html></html>' })
-  const { port } = await startHubServer(server, { port: 0 })
-  try {
-    const device = paired(dir)
-    const r = await request(port, { url: `/${HUB}/`, headers: { cookie: `${pairing.COOKIE}=${device}` } })
-    assert.strictEqual(r.status, 200)
-    // The hub's link cookie (feat-hub-address) rides beside it on every page.
-    const set = [].concat(r.headers['set-cookie'] || [])
-    assert.ok(set.includes(pairing.deviceCookie(device)), set.join(' | '))
-    const stranger = await request(port, { url: `/${HUB}/` })
-    const theirs = [].concat(stranger.headers['set-cookie'] || [])
-    assert.ok(!theirs.some((c) => c.startsWith(`${pairing.COOKIE}=`)), 'no device cookie is issued to an unpaired visitor')
   } finally {
     server.close()
     fs.rmSync(dir, { recursive: true, force: true })

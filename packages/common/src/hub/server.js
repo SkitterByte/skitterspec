@@ -46,6 +46,8 @@ const CHECK_ROUTE = 'check'
 // A leading underscore can never be a spec's or a project's place name.
 const FORWARD_ROUTE = '_forward'
 const PAIR_ROUTE = '_pair'
+// The login page and its form (feat-hub-easy-access).
+const LOGIN_ROUTE = '_login'
 const DRIVE_ROUTE = '_drive'
 const RELAY_PAIR_ROUTE = '_relay-pair'
 const EVENTS_ROUTE = '_events'
@@ -209,6 +211,10 @@ function routeFor(url, { token, method = 'GET', cookie = null } = {}) {
   // GET because it is a link opened on the phone; it spends a one-time code
   // and sets a device cookie. `_drive/<project>` starts, continues or stops a
   // hosted session, and is a POST only, like every write here.
+  if (segments.length === 2 && segments[1] === LOGIN_ROUTE) {
+    if (verb !== 'GET' && verb !== 'HEAD' && verb !== 'POST') return { kind: 'method' }
+    return { kind: 'login', next: new URLSearchParams(rawQuery || '').get('next') || '' }
+  }
   if (segments.length === 2 && segments[1] === PAIR_ROUTE) {
     if (verb !== 'GET') return { kind: 'method' }
     return { kind: 'pair', code: new URLSearchParams(rawQuery || '').get('code') || '' }
@@ -435,6 +441,7 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
   // `door: 'tailnet'` is the listener `tailscale serve` proxies to (decision 10).
   const tailnetDoor = door === 'tailnet'
   const whoFrom = addressOf || (tailnetDoor ? () => TAILNET_DOOR_ADDRESS : (req) => req.socket && req.socket.remoteAddress)
+  const loginLimiter = require('./access.js').createLimiter()
   return http.createServer(async (req, res) => {
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra })
@@ -442,7 +449,12 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     }
     const route = routeFor(req.url, { token, method: req.method, cookie: pairingOf(req) })
     const pairing = require('../host/pairing.js')
-    const device = () => (pairsDir ? pairing.verify(pairsDir, pairing.tokenFromCookie(req.headers.cookie)) : null)
+    // ONE ACCESS RULE (feat-hub-easy-access): this machine, the tailnet, or a
+    // login is in, and in is everything; anything else gets the login page.
+    // `device()` keeps its old shape for the routes below: in is a device.
+    const access = require('./access.js')
+    const who = access.decide(access.peerOf(req, { door: tailnetDoor ? 'tailnet' : null, remoteAddress: whoFrom(req) }), pairsDir)
+    const device = () => (who.in ? { name: who.via === 'machine' ? 'this machine' : who.via } : null)
     if (route.kind === 'notfound') return send(404, 'not found\n', 'text/plain; charset=utf-8')
     if (route.kind === 'bare') return send(302, '', 'text/plain; charset=utf-8', { Location: `/${token}/` })
     if (route.kind === 'manifest') {
@@ -456,6 +468,23 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
+    // THE LOGIN, the one route a device that is out may use.
+    const loginAction = `/${token}/${LOGIN_ROUTE}`
+    if (route.kind === 'login') {
+      if (req.method === 'GET' || req.method === 'HEAD') return send(who.in ? 303 : 200, who.in ? '' : access.loginPage({ action: loginAction, next: route.next || '', password: who.password !== false }), 'text/html; charset=utf-8', who.in ? { Location: access.safeNext(route.next, `/${token}/`) } : {})
+      if (!sameOrigin(req)) return send(403, 'the login must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, 2048)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      const out = access.login(pairsDir, form.get('password') || '', { who: String(whoFrom(req) || 'unknown'), limiter: loginLimiter })
+      const next = access.safeNext(form.get('next'), `/${token}/`)
+      if (!out.ok) return send(out.status, access.loginPage({ action: loginAction, next, password: out.status !== 403 || access.readPassword(pairsDir) !== null, why: out.why }))
+      return send(303, '', 'text/plain; charset=utf-8', { Location: next, 'Set-Cookie': out.cookie })
+    }
+    if (!who.in) {
+      if (req.method === 'GET' || req.method === 'HEAD') return send(401, access.loginPage({ action: loginAction, next: String(req.url || ''), password: who.password }))
+      return send(403, 'log in first: open the hub in this browser and enter the password\n', 'text/plain; charset=utf-8')
+    }
     // Every write from another device needs it paired (feat-hub-followups
     // phase 3): an answer, a verdict, a step, a Check. Driving asks for a
     // paired device even from here, as it always has.
@@ -469,7 +498,8 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
     // A page drawn for a device that could not write gets each spec's code on
     // its links (phase 2). This machine and a paired device need none, so
     // none is minted for them.
-    const needsGrant = () => !pairing.writeAllowed({ address: whoFrom(req), cookie: req.headers.cookie }, pairsDir).ok
+    // Nobody in needs a link code: in is everything (feat-hub-easy-access).
+    const needsGrant = () => false
     if (req.method === 'GET' && route.kind === 'proxy' && route.path.length === 1) {
       const query = new URLSearchParams(route.query || '')
       if (query.has(GRANT_PARAM)) {
@@ -483,21 +513,6 @@ function createHubServer({ token, render = renderPlaceholder, css = '', forward 
           ...(bought ? { 'Set-Cookie': grantCookie(spec, bought) } : {}),
         })
       }
-    }
-    if (req.method === 'POST' && route.kind !== 'drive') {
-      const w = pairing.writeAllowed({ address: whoFrom(req), cookie: req.headers.cookie }, pairsDir)
-      // NARROW ON PURPOSE: a grant admits one spec's verdict, answer, step and
-      // reply (a proxied POST, which `routeFor` allows to nothing else, and a
-      // row's verdict or answer). It never admits a Check, a message to a
-      // session, an agent's need form, or pairing; and driving is not asked
-      // here at all, it wants a paired device even from this machine.
-      // WHAT WOULD FOOL THIS: the cookie is host-wide, so a grant bought on
-      // the review server's port is honoured here. That is the design.
-      // A run control (feat-hub-run-controls) is never granted: it changes
-      // how a run behaves, so it wants a paired device, as the toggle does.
-      const grantSpec = route.kind === 'proxy' && route.path[1] !== 'control' ? route.path[0] : route.kind === 'verdict' ? route.spec : null
-      const granted = !w.ok && grants && grantSpec ? (await grants.allows(route.project, grantSpec, req.headers.cookie)) === true : false
-      if (!w.ok && !granted) return send(403, `${w.why}\n`, 'text/plain; charset=utf-8')
     }
     if (route.kind === 'proxy') return proxy(route)
     if (route.kind === 'pair') return pair(route)

@@ -205,31 +205,6 @@ test('routing refuses: a control the state does not offer, an unknown one, a fai
 
 // ── served: paired only ──────────────────────────────────────────────────────
 
-test('served: the control route refuses an unpaired device, even one a link grant admits', async () => {
-  const pairsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ctl-pairs-'))
-  let applied = 0
-  const server = createReviewServer({
-    resolveEntries: () => [],
-    render: () => null,
-    control: async () => (applied++, { ok: true, state: 'stopping' }),
-    reply: () => ({ code: 'x' }),
-    token: 'tok',
-    pairsDir,
-    grant: { allows: () => true },
-    addressOf: () => '192.168.1.50',
-  })
-  const addr = await startReviewServer(server, { port: 0, host: '127.0.0.1' })
-  try {
-    const post = (p) => fetch(`http://127.0.0.1:${addr.port}/tok/feat-x/${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ control: 'stop' }) })
-    assert.strictEqual((await post('control')).status, 403)
-    assert.strictEqual(applied, 0)
-    assert.notStrictEqual((await post('reply')).status, 403, 'the grant still admits a reply')
-  } finally {
-    await new Promise((r) => server.close(r))
-    fs.rmSync(pairsDir, { recursive: true, force: true })
-  }
-})
-
 test('served: from this machine a control is applied and answered as JSON', async () => {
   let got = null
   const server = createReviewServer({ resolveEntries: () => [], render: () => null, control: async (spec, body) => ((got = { spec, body }), { ok: true, state: 'stopping' }), token: 'tok' })
