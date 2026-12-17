@@ -80,7 +80,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | The hold: stop and release, enforced by the hook and the host | ⬜ | [01-hold.md](01-hold.md) |
+| 1 | The hold: stop and release, enforced by the hook and the host | ✅ | [01-hold.md](01-hold.md) |
 | 2 | Controls and receipts in the reply box | ⬜ | [02-controls.md](02-controls.md) |
 
 ## Open questions
@@ -90,3 +90,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-11 — Spec created.
+- 2026-12-17 — Rebased the spec branch onto main before phase 1: it was
+  forked 159 commits back, before `feat-hub-thread` and
+  `feat-run-stall-watchdog` landed.
+- 2026-12-17 — Phase 1: the release refusal matches the verb being run
+  (`skitterspec … agent release`, `cli.js agent release`), not the words, so a
+  grep for them is not refused. `agent release` also refuses on its own inside
+  a Claude session, for projects whose hooks are not installed. The hub's
+  `/run` lifts a hold for any verb, since every start from it is a person's.

@@ -758,7 +758,12 @@ Usage:
                               this session works it (refused while another
                               running session holds it), unbind releases it,
                               status shows it, name gives the session its
-                              agent name now (--session, --json).
+                              agent name now (--session, --json). hold
+                              <session|spec> [--note <t>] stops a session: its
+                              next tool call is refused and nothing wakes it.
+  skitterspec agent release <session|spec>
+                              Lift a hold, so the session can run again. A
+                              person's verb: refused inside a Claude session.
   skitterspec idea <cmd>      Ideas not specced yet, where the team can see them:
                               in the tracker when the provider holds ideas, else
                               specs/ideas.md landed on the base branch (never

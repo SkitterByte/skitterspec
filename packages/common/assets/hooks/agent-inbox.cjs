@@ -25,6 +25,15 @@
  *     verdict or an answer. `stop_hook_active` (set when the session is
  *     already continuing because of a Stop hook) is what makes it once.
  *
+ * ON `PreToolUse` (feat-hub-run-controls) it enforces the HOLD, a stop the
+ * operator pressed: `<hub state dir>/holds/<session id>.json`. While it is
+ * there every tool call is refused with fixed text telling the session to
+ * end its turn, and `Stop` lets the session stop without handing it messages
+ * or asking for a wait. One `stat`-like read: no file is no hold. A file that
+ * is there but will not parse is held (the harmless branch is not running).
+ * It also refuses, in every session, a Bash command that runs
+ * `agent release`: lifting a hold is a person's (decision 5).
+ *
  * WHICH SESSIONS ARE ASKED: only `CLAUDE_CODE_ENTRYPOINT=cli`, the
  * interactive CLI. A `claude -p` run and a hosted session say `sdk-cli`; the
  * host wakes its own sessions, and a headless run asked to keep a wait would
@@ -53,6 +62,8 @@ const MESSAGE_SUFFIX = '.json'
 const DELIVERED_SUFFIX = '.delivered'
 const SAFE_ID = /^[0-9]{13}-[0-9a-f]{8}$/
 const WAITS_DIR = 'waits'
+const HOLDS_DIR = 'holds'
+const RELEASE_RE = /\b(?:skitterspec|cli\.js)["']?\s+agent\s+release\b/
 
 function done() {
   process.exit(0)
@@ -166,11 +177,65 @@ function armReason(now = new Date()) {
 }
 
 /**
+ * The hold on `session`, or null. Kept equal to `src/env/hold.js` `readHold`
+ * by tests. A file that is there but will not read is held.
+ */
+function readHold(stateDir, session) {
+  if (!safeSession(session)) return null
+  let text
+  try {
+    text = fs.readFileSync(path.join(stateDir, HOLDS_DIR, `${session}.json`), 'utf8')
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return null
+    return { session, unreadable: true }
+  }
+  try {
+    const h = JSON.parse(text)
+    if (!h || typeof h !== 'object' || Array.isArray(h)) return { session, unreadable: true }
+    return { session, at: h.at || null, note: typeof h.note === 'string' ? h.note : null }
+  } catch {
+    return { session, unreadable: true }
+  }
+}
+
+/** The fixed text a held session is refused with. Equal to `hold.js` `stopText`. Pure. */
+function stopText(hold) {
+  const when = hold && hold.at ? ` (${hold.at})` : ''
+  const note = hold && hold.note ? `\n\nThe operator's note: ${hold.note}` : ''
+  return (
+    `The operator stopped this session from the skitterspec hub${when}. Run no more tools: end your turn now, saying in one line that you have stopped. ` +
+    'Do not start a wait. Nothing is discarded, and the operator resumes the run from the hub.' +
+    note
+  )
+}
+
+function deny(reason) {
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })
+}
+
+/**
+ * What the PreToolUse hook prints, or '' to let the call through. Pure but
+ * for the one read.
+ */
+function preToolOutput(payload, { stateDir } = {}) {
+  const hold = readHold(stateDir, payload.session_id)
+  if (hold) return deny(stopText(hold))
+  const command = payload.tool_name === 'Bash' && payload.tool_input && typeof payload.tool_input.command === 'string' ? payload.tool_input.command : ''
+  if (command && RELEASE_RE.test(command)) {
+    return deny('`agent release` lifts a hold the operator set, and only a person may lift it: Resume on the skitterspec hub, or the command typed in their own terminal. Do not run it, and do not remove the hold file another way.')
+  }
+  return ''
+}
+
+/**
  * What the Stop hook prints, or '' to let the stop through. Pure but for the
  * reads and the claim.
  */
 function stopOutput(payload, { stateDir, env = process.env, now = new Date(), alive = pidAlive } = {}) {
   const session = payload.session_id
+  // A held session stops: no messages handed over (they would carry it on),
+  // and no wait asked for (one would wake it).
+  if (readHold(stateDir, session)) return ''
   const messages = claim(stateDir, session, now)
   if (messages.length) return JSON.stringify({ decision: 'block', reason: contextFor(messages).replace('while you were working', 'while you were replying') })
   if (env.CLAUDE_CODE_ENTRYPOINT !== 'cli') return ''
@@ -195,7 +260,8 @@ function main() {
   if (!payload || typeof payload !== 'object') done()
   const projectDir = process.env.CLAUDE_PROJECT_DIR || (typeof payload.cwd === 'string' && payload.cwd) || process.cwd()
   if (!agentMode(projectDir)) done()
-  const out = payload.hook_event_name === 'Stop' ? stopOutput(payload, { stateDir: stateDirFor() }) : outputFor(claim(stateDirFor(), payload.session_id))
+  const event = payload.hook_event_name
+  const out = event === 'Stop' ? stopOutput(payload, { stateDir: stateDirFor() }) : event === 'PreToolUse' ? preToolOutput(payload, { stateDir: stateDirFor() }) : outputFor(claim(stateDirFor(), payload.session_id))
   // A synchronous write: `process.exit` straight after an async pipe write
   // can drop it on Windows, and a dropped write is a message claimed and lost.
   if (out) fs.writeSync(1, out)
@@ -210,4 +276,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { INBOX_DIR, MESSAGE_SUFFIX, DELIVERED_SUFFIX, SAFE_ID, WAITS_DIR, stateDirFor, agentMode, safeSession, claim, contextFor, outputFor, waitArmed, armReason, stopOutput }
+module.exports = { INBOX_DIR, MESSAGE_SUFFIX, DELIVERED_SUFFIX, SAFE_ID, WAITS_DIR, HOLDS_DIR, RELEASE_RE, stateDirFor, agentMode, safeSession, claim, contextFor, outputFor, waitArmed, armReason, readHold, stopText, preToolOutput, stopOutput }

@@ -20,6 +20,13 @@
  *                           the one background wait an idle session keeps:
  *                           exits on a message, a verdict or an answer
  *                           (`agentwait.js`)
+ *   agent hold <session|spec> [--note <text>]
+ *                           stop a session: its next tool call is refused and
+ *                           it is not woken (feat-hub-run-controls); a spec
+ *                           holds every session known to work it
+ *   agent release <session|spec>
+ *                           lift the hold. A person's verb: refused inside a
+ *                           Claude session (decision 5)
  *
  * The session is `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every
  * command it runs, or `--session <id>`. With neither there is no session to
@@ -32,7 +39,7 @@
 
 const { bind, unbind, readBinding } = require('./env/binding.js')
 
-const USAGE = 'Usage: skitterspec agent <bind <spec>|unbind|status|name [--dir <dir>]|inbox [--claim|send <name> <text> [--project <p>]]|wait --since <t> [--spec <s>]> [--session <id>] [--json]\n'
+const USAGE = 'Usage: skitterspec agent <bind <spec>|unbind|status|name [--dir <dir>]|inbox [--claim|send <name> <text> [--project <p>]]|wait --since <t> [--spec <s>]|hold <session|spec> [--note <t>]|release <session|spec>> [--session <id>] [--json]\n'
 const SPEC_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 function parse(args) {
@@ -47,6 +54,7 @@ function parse(args) {
     else if (a === '--since') flags.since = args[++i]
     else if (a === '--spec') flags.spec = args[++i]
     else if (a === '--timeout') flags.timeout = args[++i]
+    else if (a === '--note') flags.note = args[++i]
     else if (a === '--claim') flags.claim = true
     else if (a === '--force') flags.force = true
     else if (a.startsWith('--session=')) flags.session = a.slice('--session='.length)
@@ -59,7 +67,7 @@ function parse(args) {
  * Run the command. Returns the exit code. Everything outside is injected:
  * `project` (the primary checkout), `stateDir` (the hub's), `env` and `out`.
  */
-function agentCommand(args, { project, stateDir, env = process.env, out = (s) => process.stdout.write(s), now = new Date(), alive, startOf, nameFor = () => null, proof = null, hereSpec = () => null } = {}) {
+function agentCommand(args, { project, stateDir, env = process.env, out = (s) => process.stdout.write(s), now = new Date(), alive, startOf, nameFor = () => null, proof = null, hereSpec = () => null, hostedSession = null } = {}) {
   const { positional, flags } = parse(args)
   const action = positional[0]
   const session = flags.session || env.CLAUDE_CODE_SESSION_ID || null
@@ -146,6 +154,8 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
 
   if (action === 'wait') return agentWaitCommand({ flags, session, stateDir, project, out, say, alive, hereSpec: flags.spec ? null : hereSpec() })
 
+  if (action === 'hold' || action === 'release') return holdCommand({ action, target: positional[1], flags, stateDir, project, env, now, say, out, hostedSession: hostedSession || ((spec) => hostedSessionOf(project, spec)) })
+
   if (action === 'status') {
     const b = session ? readBinding(stateDir, session) : null
     const st = { session, spec: b ? b.spec : null, project: b ? b.project : null }
@@ -155,6 +165,74 @@ function agentCommand(args, { project, stateDir, env = process.env, out = (s) =>
 
   out(USAGE)
   return 1
+}
+
+/**
+ * The host's claude session id for `spec` in `project`, or null. A host that
+ * never ran, or a record that will not read, is none.
+ */
+function hostedSessionOf(project, spec) {
+  try {
+    const fs = require('node:fs')
+    const path = require('node:path')
+    const { hostStateDir } = require('./host/command.js')
+    const rec = JSON.parse(fs.readFileSync(path.join(hostStateDir(project), 'sessions.json'), 'utf8'))
+    const s = rec && rec[spec]
+    return s && typeof s.sessionId === 'string' && s.sessionId ? s.sessionId : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The sessions `target` names: itself when a session of that id is bound or
+ * held, else every session bound to the spec of that name in this project,
+ * the hosted one, and any already held on it. Pure but for the reads.
+ */
+function sessionsFor(target, { stateDir, project, hostedSession }) {
+  const { readBindings } = require('./env/binding.js')
+  const hold = require('./env/hold.js')
+  const own = readBinding(stateDir, target)
+  const ownHold = hold.readHold(stateDir, target)
+  if (own || ownHold) return { spec: own ? own.spec : (ownHold && ownHold.spec) || null, sessions: [target] }
+  const bound = readBindings(stateDir).filter((b) => b.spec === target && b.project === project).map((b) => b.session)
+  const hosted = hostedSession(target)
+  const held = hold.holdsForSpec(stateDir, { project, spec: target }).map((h) => h.session)
+  return { spec: target, sessions: [...new Set([...bound, ...(hosted ? [hosted] : []), ...held])] }
+}
+
+/**
+ * `agent hold` and `agent release`. 0 when it acted, 1 for a refusal or
+ * nothing to act on.
+ */
+function holdCommand({ action, target, flags, stateDir, project, env, now, say, out, hostedSession }) {
+  const hold = require('./env/hold.js')
+  if (!target) {
+    out(USAGE)
+    return 1
+  }
+  // A guard aimed at Claude (decision 5): a session cannot lift its own stop,
+  // nor another's. The hook refuses the command before it runs; this is the
+  // same refusal where the hooks are not installed.
+  if (action === 'release' && hold.inClaudeSession(env)) {
+    say({ ok: false, reason: 'claude-session' }, 'agent release: refused inside a Claude session. A hold is lifted by a person: Resume on the hub, or this command in your own terminal.\n')
+    return 1
+  }
+  const { spec, sessions } = sessionsFor(target, { stateDir, project, hostedSession })
+  if (!sessions.length) {
+    say({ ok: false, reason: 'none', target }, `agent ${action}: no session works ${target} here, so nothing was ${action === 'hold' ? 'held' : 'released'}.\n`)
+    return 1
+  }
+  if (action === 'hold') {
+    const held = sessions.map((s) => hold.setHold(stateDir, { session: s, spec, project, by: 'terminal', note: flags.note || null, now })).filter((r) => r.ok)
+    const who = held.length === 1 ? held[0].hold.session : `${held.length} sessions`
+    say({ ok: true, held: held.map((r) => r.hold) }, `agent hold: held ${who}${spec ? ` on ${spec}` : ''}. Its next tool call is refused; agent release lifts it.\n`)
+    return held.length ? 0 : 1
+  }
+  const cleared = sessions.filter((s) => hold.clearHold(stateDir, s).cleared)
+  const who = cleared.length === 1 ? cleared[0] : `${cleared.length} sessions`
+  say({ ok: true, released: cleared }, cleared.length ? `agent release: released ${who}${spec ? ` on ${spec}` : ''}.\n` : `agent release: nothing on ${target} was held.\n`)
+  return 0
 }
 
 /**
@@ -229,4 +307,4 @@ async function agentWaitCommand({ flags, session, stateDir, project, out, say, a
   return 1
 }
 
-module.exports = { agentCommand, agentWaitCommand, USAGE }
+module.exports = { agentCommand, agentWaitCommand, holdCommand, sessionsFor, USAGE }

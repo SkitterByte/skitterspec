@@ -148,7 +148,7 @@ function stallReason(rec) {
 const STALL_PROMPT = '/spec-next\n\nThis run stopped early, with phases still to build and nothing asked of the operator. Carry on from the spec files and git log.'
 
 // The states a hub Resume continues in the same session.
-const RESUMABLE = new Set(['interrupted', 'stalled', 'failed'])
+const RESUMABLE = new Set(['interrupted', 'stalled', 'failed', 'stopped'])
 
 const WAIT_ARGS = {
   review: (t, since) => ['spec-env', 'review', 'wait', t, '--since', since],
@@ -251,6 +251,18 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   const undelivered = (sid) => (sid ? inbox.listMessages(inboxDir, sid).filter((m) => !m.deliveredAt) : [])
   const takeMessages = (sid) => undelivered(sid).filter((m) => inbox.markDelivered(inboxDir, sid, m.id, now()))
 
+  // THE HOLD (feat-hub-run-controls). A target is held when its session id is,
+  // or a hold names its spec (`agent hold <spec>` before the session had an
+  // id). A held target is launched by nothing but a person's Resume: not a
+  // wake, a message or the stall watchdog. Its hook refuses every tool call
+  // too, so a process already running ends its turn.
+  const holds = require('../env/hold.js')
+  const holdsOn = (t) => holds.holdsForSpec(inboxDir, { project: cfg.project, spec: t, sessions: [sessions.get(t) && sessions.get(t).sessionId] })
+  const isHeld = (t) => holdsOn(t).length > 0
+  const release = (t) => {
+    for (const h of holdsOn(t)) holds.clearHold(inboxDir, h.session)
+  }
+
   // The engine's wait, in this process, with no time limit. Returns a promise
   // and a way to stop it. Injectable for tests.
   const waitFor =
@@ -298,7 +310,8 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
       if (r.error) set(t, { state: 'failed', error: r.error, endedAt: now().toISOString() })
       else if (sessions.get(t).state === 'stopped') {
         /* stopped from outside: leave it */
-      } else await afterTurn(t)
+      } else if (isHeld(t)) set(t, { state: 'stopped', wait: null, endedAt: now().toISOString() })
+      else await afterTurn(t)
       drain()
     })
   }
@@ -386,6 +399,12 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     while (live.size < max && queued.length) {
       const job = queued.shift()
       if (live.has(job.target)) continue
+      // A wake, a message or a stall resume that lands on a held target is
+      // dropped, and the session reads as stopped: Resume is how it goes on.
+      if (isHeld(job.target)) {
+        set(job.target, { state: 'stopped', wait: null, endedAt: now().toISOString() })
+        continue
+      }
       launch(job.target, job.verb, { prompt: job.prompt, resume: job.resume })
     }
   }
@@ -455,7 +474,12 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     // only when its last session was interrupted mid-turn.
     // A stalled or failed one is the same session picked up again
     // (feat-run-stall-watchdog): its Resume continues it, not a fresh one.
+    // So is a stopped one (feat-hub-run-controls decision 4).
     const carry = cur && RESUMABLE.has(cur.state) && p.verb === 'resume' ? cur.sessionId || null : null
+    // Starting from the hub is a person's act, from a paired device: it is
+    // the Resume that lifts a hold. Lifted before the launch, or the
+    // session's own hook would refuse its first tool call.
+    release(p.target)
     sessions.set(p.target, { target: p.target, verb: p.verb, cwd: place.cwd, worktree: place.worktree, sessionId: carry, state: 'queued', startedAt: now().toISOString() })
     save()
     enqueue({ target: p.target, verb: p.verb, prompt: promptFor(p.verb, p.target, p.run || null), resume: carry })
@@ -463,9 +487,18 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     return { status: 202, body: { target: p.target, verb: p.verb, cwd: place.cwd, state } }
   }
 
-  function stop(target) {
+  function stop(target, { by = 'hub', note = null } = {}) {
     const rec = sessions.get(target)
     if (!rec) return { status: 404, body: { error: `no session for ${target}` } }
+    // The hold first (decision 4): a verdict landing between the kill and the
+    // record must find the target held, and the hook refuses the process any
+    // tool call it was about to make. Best-effort: a hold that cannot be
+    // written leaves the stop as it always was.
+    try {
+      holds.setHold(inboxDir, { session: rec.sessionId || `host-${target}`, spec: target, project: cfg.project, by, note, now: now() })
+    } catch {
+      /* the kill and the stopped record still hold it */
+    }
     const q = queued.findIndex((j) => j.target === target)
     if (q >= 0) queued.splice(q, 1)
     const running = live.get(target)
@@ -486,7 +519,8 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     if (s.state === 'working' || s.state === 'queued') sessions.set(k, { ...s, state: 'interrupted' })
   }
   save()
-  for (const [k, s] of sessions) if (s.state === 'waiting') arm(k)
+  // A held one does not: nothing wakes it but a Resume.
+  for (const [k, s] of sessions) if (s.state === 'waiting' && !isHeld(k)) arm(k)
 
   const list = () => [...sessions.values()].sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))
 
@@ -515,7 +549,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     // (feat-run-stall-watchdog phase 2). The same rule the pages read.
     if (!need) {
       const status = await json(['spec-env', 'run', 'status', spec, '--json'])
-      const stalled = stalledOf({ hosted: sessions.get(spec) || null, run: status && status.ok ? status.record : null, agents: holders, owed: false })
+      const stalled = stalledOf({ hosted: sessions.get(spec) || null, run: status && status.ok ? status.record : null, agents: holders, owed: false, held: isHeld(spec) })
       if (stalled) need = { kind: 'stalled', since: stalled.since }
     }
     needsCache.set(spec, { at: now().getTime(), need })
@@ -715,7 +749,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
         // each checked against a fixed set by parseRun: still no free text.
         const allowed = req.url === '/run' ? ['target', 'verb', 'auto', 'then'] : ['target']
         if (Object.keys(b).some((k) => !allowed.includes(k))) return reply(400, { error: `${allowed.join(', ')} only — no free text reaches a session` })
-        const r = req.url === '/run' ? await start(b.target, b.verb, { auto: b.auto, then: b.then }) : stop(String(b.target || ''))
+        const r = req.url === '/run' ? await start(b.target, b.verb, { auto: b.auto, then: b.then }) : stop(String(b.target || ''), { by: typeof b.by === 'string' && b.by ? b.by.slice(0, 80) : 'hub', note: typeof b.note === 'string' ? b.note : null })
         return reply(r.status, r.body)
       }
       return reply(404, { error: 'not found' })

@@ -110,7 +110,9 @@ function safeRead(file) {
 // `relay secret` reads a credential from the terminal (feat-one-command-up).
 // `relay up` and `relay down` change Tailscale, as `hub tailnet` does.
 // `canary run` spends a real session's tokens (feat-run-canary decision 6).
-const PERSON_ONLY_CLI = ['skitterspec hub tailnet', 'skitterspec relay secret', 'skitterspec relay up', 'skitterspec relay down', 'skitterspec canary run']
+// `agent release` lifts a hold, a guard aimed at Claude (feat-hub-run-controls
+// decision 5).
+const PERSON_ONLY_CLI = ['skitterspec hub tailnet', 'skitterspec relay secret', 'skitterspec relay up', 'skitterspec relay down', 'skitterspec canary run', 'skitterspec agent release']
 
 function cliEntries(help, exec) {
   const out = []

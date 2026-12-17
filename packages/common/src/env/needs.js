@@ -47,6 +47,10 @@ function stepsSince(turn) {
  *   run     the run record (`readRun(...).record`), or null
  *   agents  the roster's entries holding this spec
  *   owed    whether anything else is waiting on the person
+ *   held    whether the operator stopped it (feat-hub-run-controls)
+ *
+ * A HELD SPEC IS STOPPED ON PURPOSE (decision 7): it raises no need and no
+ * automatic resume, whatever else reads as a stall.
  *
  * A HOSTED SESSION IS THE HOST'S WORD. `stalled` is what `afterTurn` recorded
  * once its one resume was spent (or is on its way); `failed` is a session
@@ -62,7 +66,8 @@ function stepsSince(turn) {
  * read as no stall. A second tab working the same spec also reads as no
  * stall: somebody is on it.
  */
-function stalledOf({ hosted = null, run = null, agents = [], owed = false }) {
+function stalledOf({ hosted = null, run = null, agents = [], owed = false, held = false }) {
+  if (held) return null
   if (hosted && hosted.state === 'stalled') {
     return { source: 'hosted', since: (hosted.stall && hosted.stall.at) || null, reason: oneLine((hosted.stall && hosted.stall.reason) || 'the turn ended with phases left'), resuming: Boolean(hosted.stall && hosted.stall.resumed && !hosted.endedAt) }
   }
@@ -266,7 +271,17 @@ function readStall(dir, config, spec, { hostState = null } = {}) {
       agents = []
     }
   }
-  return { hosted, run, agents }
+  // The operator's stop (feat-hub-run-controls): a hold on the hosted
+  // session, on a tab holding the spec, or naming the spec. A hold that
+  // cannot be read counts as held, which here is the quiet branch.
+  let held = false
+  try {
+    const sessions = [hosted && hosted.sessionId, ...agents.map((a) => a && a.session)].filter(Boolean)
+    held = require('./hold.js').holdsForSpec(require('../hub/server.js').hubStateDir(), { project: dir, spec: spec.folder, sessions }).length > 0
+  } catch {
+    held = false
+  }
+  return { hosted, run, agents, held }
 }
 
 /** The text a terminal reads. Pure. */

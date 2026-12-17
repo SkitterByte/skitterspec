@@ -184,6 +184,17 @@ const HOOKS = [
     when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
   },
   {
+    // The same script on PreToolUse (feat-hub-run-controls): a session the
+    // operator held is refused every tool call, and no session may run
+    // `agent release`. One read per call: no hold file is no hold.
+    key: 'agent-inbox-PreToolUse',
+    stem: '.claude/hooks/agent-inbox',
+    event: 'PreToolUse',
+    matcher: null,
+    timeout: 5,
+    when: (config) => Boolean(config && config.session && config.session.title === 'agent'),
+  },
+  {
     // The same script on Stop (feat-agent-inbox phase 2): hands over messages
     // that came in while the reply was written, and asks an interactive
     // session once to arm its `agent wait` so it is woken when idle.
