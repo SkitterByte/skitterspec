@@ -115,3 +115,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-17 — Auto run: phases 1 and 2 built (2aee0fa4, 920a513d,
   a75d6494), each reviewed in two rounds; it ended on `pause` with phase 2's
   two manual steps open. No compaction.
+- 2026-12-17 — Completed on the operator's Complete verdict; all phases
+  done, tests green. Deferred: phase 2's two manual steps (stop and resume a
+  CLI tab from a phone; pause a hosted auto run from a phone), which need
+  the hub and review server restarted on the landed engine.
