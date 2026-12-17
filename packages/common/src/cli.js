@@ -9718,7 +9718,6 @@ async function hubStackFor(dir, config, spec, { served, directTiers, reader, env
   const r = await link.hubLinks({
     project: link.hubProjectKey({ config, dir: primaryAnchor(dir, gitReader(dir)).dir }),
     spec,
-    code: link.codeOn(directTiers),
     path: pagePath,
     start,
     hub: { running: () => deps.status().running, start: deps.start, tiers: deps.tiers },

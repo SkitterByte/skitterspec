@@ -13,8 +13,8 @@ the block then has no `Review` row:
 ## ⏸ Review ready — 7 files, +212 −18
 
 - **local** — [http://127.0.0.1:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders](http://127.0.0.1:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders)
-- **network** — [http://192.168.0.136:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…](http://192.168.0.136:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…)
-- **remote** — [http://100.126.111.34:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…](http://100.126.111.34:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders&pair=5d9c…) (tailnet)
+- **network** — [http://192.168.0.136:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders](http://192.168.0.136:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders)
+- **remote** — [http://100.126.111.34:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders](http://100.126.111.34:7790/a1b2c3d4e5f60718293a4b5c6d7e8f90/?row=shop%2Ffeat-orders) (tailnet)
 
 live: off — /spec-live to put it live
 

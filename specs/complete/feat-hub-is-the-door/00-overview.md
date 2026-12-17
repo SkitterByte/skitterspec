@@ -32,8 +32,8 @@ is a place you go looking for rather than the place the workflow sends you.
 ## Acceptance criteria
 
 - `spec-env review <spec>` prints a `local` / `network` / `remote` stack of
-  hub addresses, each `/<hub token>/?row=<project>/<spec>`, with the spec's
-  pairing code where today's link carries one (proven by
+  hub addresses, each `/<hub token>/?row=<project>/<spec>`, carrying no
+  pairing code (decision 4 dropped; proven by
   `packages/common/test/hub-link.test.js` and phase 1's self-check).
 - With the hub stopped, the same command starts it and prints the hub stack;
   when it cannot start, it prints today's review-server stack plus a
@@ -68,10 +68,10 @@ is a place you go looking for rather than the place the workflow sends you.
    as today with a `hub: <why>` line. Cannot-tell keeps a working link
    (`.claude/rules/negative-checks.md` rule 4), and the eval counts that link
    as off-hub, honestly. Rejected: refusing, which leaves no link at all.
-4. **The pairing code rides the hub link.** A phone that is not paired can
-   still press a verdict, as it can on the review server's link today
-   (`feat-hub-link-pairs`). A link that opens read-only would be a
-   regression.
+4. ~~**The pairing code rides the hub link.**~~ Dropped 2026-12-17 by the
+   operator: `feat-hub-easy-access` replaces pairing with one access rule
+   (this machine and the tailnet are in, LAN devices log in with a
+   password), so hub links carry no `?pair=` code.
 5. **Every page link goes through the hub**, not only end-of-phase reviews:
    the authoring page, ask, steps, epic and run pages, and the re-shown
    banner. The `review-wait.md` and `ask-wait.md` banners and every skill
@@ -177,3 +177,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-17 — Completed; all phases done, tests green. review.html
   re-read at completion: it still said the hub offered committing
   buttons; now fixed.
+- 2026-12-17 — Decision 4 dropped, at the operator's word before the land:
+  hub links carry no `?pair=` code, and the hub home no longer trades
+  `?row=&pair=` for a grant. `feat-hub-easy-access` replaces pairing with one
+  access rule. The review server's own links, printed when there is no hub,
+  keep their code as before.

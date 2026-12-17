@@ -25,7 +25,6 @@
  * a wrong focus, never a wrong page or a lost verdict.
  */
 
-const { tiersWithCode } = require('../env/grant.js')
 
 /** The hub's project key for a project, as the board names it. Pure. */
 function hubProjectKey({ config, dir }) {
@@ -55,7 +54,7 @@ function withRow(url, project, spec, pagePath = null) {
  * tailnet address follows it. A tier with no URL says why, as a review tier
  * that is `unavailable` does.
  */
-function hubSpecTiers(hubTiers, { project, spec, code = null, path: pagePath = null }) {
+function hubSpecTiers(hubTiers, { project, spec, path: pagePath = null }) {
   const by = (name) => (hubTiers || []).find((t) => t && t.tier === name) || null
   const shape = (t, name) => {
     if (!t) return { tier: name, unavailable: true, note: 'the hub did not say' }
@@ -74,18 +73,20 @@ function hubSpecTiers(hubTiers, { project, spec, code = null, path: pagePath = n
     const rest = remote.url ? [{ url: remote.url, label: remote.label || 'tailnet' }, ...(remote.alternates || [])] : []
     remote = { tier: 'remote', url: lead.url, label: lead.label, ...(rest.length ? { alternates: rest } : {}) }
   }
-  return tiersWithCode([local, network, remote], code)
+  // NO PAIRING CODE rides a hub link (decision 4, dropped 2026-12-17): the
+  // hub's own access rule decides who may write (feat-hub-easy-access).
+  return [local, network, remote]
 }
 
 /**
  * The hub stack for a spec, starting the hub when it is down.
  *
  * `hub` is `{ running(), start(), tiers() }` — `upDeps().hub` in the CLI,
- * stubs in tests. `code` is the spec's pairing code, or null. `path` names a
+ * stubs in tests. `path` names a
  * page that is not a spec's (see `withRow`); `start: false` never starts one.
  * @returns {Promise<{ tiers, started } | { fallback: true, why }>}
  */
-async function hubLinks({ project, spec, code = null, path: pagePath = null, start = true, hub }) {
+async function hubLinks({ project, spec, path: pagePath = null, start = true, hub }) {
   let started = false
   try {
     if (!hub.running()) {
@@ -99,22 +100,10 @@ async function hubLinks({ project, spec, code = null, path: pagePath = null, sta
     if (!Array.isArray(tiers) || !tiers.some((t) => t && t.tier === 'local' && t.url)) {
       return { fallback: true, why: 'the hub gave no address for this machine' }
     }
-    return { tiers: hubSpecTiers(tiers, { project, spec, code, path: pagePath }), started }
+    return { tiers: hubSpecTiers(tiers, { project, spec, path: pagePath }), started }
   } catch (e) {
     return { fallback: true, why: `the hub could not be asked (${String((e && e.message) || e).split('\n')[0]})` }
   }
 }
 
-/** The pairing code a printed review stack carries, or null. Pure. */
-function codeOn(tiers) {
-  for (const t of tiers || []) {
-    if (!t || !t.url) continue
-    try {
-      const c = new URL(t.url).searchParams.get(require('../env/grant.js').PARAM)
-      if (c) return c
-    } catch {}
-  }
-  return null
-}
-
-module.exports = { hubLinks, hubSpecTiers, hubProjectKey, withRow, codeOn }
+module.exports = { hubLinks, hubSpecTiers, hubProjectKey, withRow }

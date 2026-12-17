@@ -14,7 +14,7 @@ const os = require('node:os')
 const path = require('node:path')
 
 const link = require('../src/hub/link.js')
-const { createHubServer, startHubServer, rowOf } = require('../src/hub/server.js')
+const { createHubServer, startHubServer } = require('../src/hub/server.js')
 const { createForwarder } = require('../src/hub/forward.js')
 const { createHubGrant } = require('../src/hub/grant.js')
 const grant = require('../src/env/grant.js')
@@ -40,13 +40,13 @@ function stubHub({ running = true, start = { ok: true }, tiers = HUB_TIERS } = {
   }
 }
 
-test('the hub stack opens the hub on the spec, with the code on the doors that leave the machine', () => {
+test('the hub stack opens the hub on the spec, and carries no pairing code (decision 4 dropped)', () => {
   const tiers = link.hubSpecTiers(HUB_TIERS, { project: 'alpha', spec: 'feat-x', code: 'c0de' })
   assert.deepStrictEqual(tiers.map((t) => t.tier), ['local', 'network', 'remote'])
-  assert.strictEqual(tiers[0].url, `${at('127.0.0.1')}${ROW}`, 'this machine needs no code')
-  assert.strictEqual(tiers[1].url, `${at('192.168.0.2')}${ROW}&pair=c0de`)
-  assert.strictEqual(tiers[1].alternates[0].url, `${at('mac.local')}${ROW}&pair=c0de`)
-  assert.strictEqual(tiers[2].url, `${at('100.64.0.1')}${ROW}&pair=c0de`)
+  assert.strictEqual(tiers[0].url, `${at('127.0.0.1')}${ROW}`)
+  assert.strictEqual(tiers[1].url, `${at('192.168.0.2')}${ROW}`)
+  assert.strictEqual(tiers[1].alternates[0].url, `${at('mac.local')}${ROW}`)
+  assert.strictEqual(tiers[2].url, `${at('100.64.0.1')}${ROW}`)
   assert.strictEqual(tiers[2].label, 'tailnet')
 })
 
@@ -86,18 +86,6 @@ test('a hub that cannot start, or gives no address, is a fallback with a reason'
   assert.match(thrown.why, /could not be asked \(boom\)/)
 })
 
-test('the code on a printed stack is the one the hub link carries', () => {
-  assert.strictEqual(link.codeOn([{ tier: 'local', url: 'http://127.0.0.1:7760/t/feat-x' }, { tier: 'network', url: 'http://192.168.0.2:7760/t/feat-x?pair=abc' }]), 'abc')
-  assert.strictEqual(link.codeOn([{ tier: 'local', url: 'file:///x.html' }]), null)
-})
-
-test('a row key splits at its last slash', () => {
-  assert.deepStrictEqual(rowOf('row=alpha%2Ffeat-x&flow=1'), { project: 'alpha', spec: 'feat-x' })
-  assert.deepStrictEqual(rowOf('row=a%2Fb%2Ffeat-x'), { project: 'a/b', spec: 'feat-x' })
-  assert.strictEqual(rowOf('row=alpha'), null)
-  assert.strictEqual(rowOf(''), null)
-})
-
 const SERVED = { loopbackUrl: 'http://127.0.0.1:7760/t/feat-x', url: 'http://192.168.0.2:7760/t/feat-x' }
 const DIRECT = [{ tier: 'local', url: SERVED.loopbackUrl }, { tier: 'network', url: `${SERVED.url}?pair=abc` }, { tier: 'remote', unavailable: true }]
 const fakeHub = (over = {}) => ({ status: () => ({ running: true }), start: async () => ({ ok: true }), tiers: async () => HUB_TIERS, ...over })
@@ -110,10 +98,11 @@ test('STAYS SILENT: a page that is not served, a project that opted out, or a te
   assert.deepStrictEqual(await hubStackFor(process.cwd(), {}, 'feat-x', { served: SERVED, directTiers: DIRECT, env: { NODE_TEST_CONTEXT: 'child' }, hub }), {})
 })
 
-test('a served review prints the hub stack carrying the review link\'s code', async () => {
+test('a served review prints the hub stack, without the review link\'s pairing code', async () => {
   const r = await hubStackFor(process.cwd(), { project: { name: 'alpha' } }, 'feat-x', { served: SERVED, directTiers: DIRECT, env: { SKITTERSPEC_HUB_LINKS: '1' }, hub: fakeHub() })
   assert.ok(r.tiers, JSON.stringify(r))
-  assert.match(r.tiers[1].url, /\?row=[^&]+%2Ffeat-x&pair=abc$/)
+  assert.match(r.tiers[1].url, /\?row=[^&]+%2Ffeat-x$/)
+  assert.ok(r.tiers.every((t) => !t.url || !/pair=/.test(t.url)), 'no tier carries a code')
 })
 
 test('a hub that cannot start leaves the review server\'s stack, and says why', async () => {
@@ -141,7 +130,7 @@ function call(port, urlPath, { method = 'GET', body = null, headers = {} } = {})
   })
 }
 
-test('the printed link buys the grant, and a verdict through the hub reaches the review server\'s own route', async () => {
+test('the home trades no code, and a verdict through the hub reaches the review server\'s own route', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-link-'))
   const repo = path.join(dir, 'repo')
   fs.mkdirSync(path.join(repo, 'reviews'), { recursive: true })
@@ -164,18 +153,18 @@ test('the printed link buys the grant, and a verdict through the hub reaches the
   const port = (await startHubServer(hubServer, { port: 0 })).port
   try {
     const { code } = grant.ensureGrant(out('feat-x'), 'feat-x', Date.now())
-    const opened = await call(port, `/${HUB}/?row=alpha%2Ffeat-x&pair=${code}`)
+    // The home buys nothing with a code: who may write is the hub's own rule.
+    const home = await call(port, `/${HUB}/?row=alpha%2Ffeat-x&pair=${code}`)
+    assert.notStrictEqual(home.status, 303)
+    assert.ok(!(home.headers['set-cookie'] || []).some((c) => c.startsWith(`${grant.cookieName('feat-x')}=`)), 'no grant cookie')
+    // The spec page's own trade is unchanged, and a press rides the proxy.
+    const opened = await call(port, `/${HUB}/p/alpha/feat-x?pair=${code}`)
     assert.strictEqual(opened.status, 303)
-    assert.strictEqual(opened.headers.location, `/${HUB}/?row=alpha%2Ffeat-x`, 'the code leaves the address bar, the row stays')
     const cookie = String((opened.headers['set-cookie'] || [])[0] || '').split(';')[0]
     assert.match(cookie, new RegExp(`^${grant.cookieName('feat-x')}=`))
     const pressed = await call(port, `/${HUB}/p/alpha/feat-x`, { method: 'POST', body: '{"verdict":"commit"}', headers: { cookie } })
     assert.strictEqual(pressed.status, 200)
     assert.deepStrictEqual(seen.map((s) => [s.method, s.url]), [['POST', `/${PROJ}/feat-x`]], 'the same route the review page posts to')
-    // A bad code is the same redirect with no cookie.
-    const bad = await call(port, `/${HUB}/?row=alpha%2Ffeat-x&pair=nope`)
-    assert.strictEqual(bad.status, 303)
-    assert.strictEqual(bad.headers['set-cookie'], undefined)
   } finally {
     hubServer.close()
     project.close()
