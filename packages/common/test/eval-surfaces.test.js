@@ -51,7 +51,22 @@ test('double-verdict: an open review on the thread and a verdict bar on the page
     'fix-hub-grant-test-clock.turn.json': turn([{ type: 'review', state: 'current', ref: { phases: [1] } }]),
     'fix-hub-grant-test-clock.html': PAGE_WITH_BAR,
   })
-  assert.deepStrictEqual(doubleVerdicts(dir), ['fix-hub-grant-test-clock'])
+  // As the thread drew it before feat-hub-is-the-door: Commit on the thread too.
+  const before = () => ['commit', 'commit-continue', 'changes']
+  assert.deepStrictEqual(doubleVerdicts(dir, { threadVerdicts: before }), ['fix-hub-grant-test-clock'])
+})
+
+test('double-verdict reads 0 for the same store now: the thread offers Request changes, never Commit', () => {
+  const page = require('../src/env/specpage.js')
+  for (const set of ['committing', 'authoring', 'nospec', 'final', 'midrun']) {
+    assert.deepStrictEqual(page.threadVerdicts(set), ['changes'], set)
+  }
+  const dir = reviewsDir({
+    'fix-hub-grant-test-clock.turn.json': turn([{ type: 'review', state: 'current', ref: { phases: [1] } }]),
+    'fix-hub-grant-test-clock.html': PAGE_WITH_BAR,
+  })
+  assert.deepStrictEqual(doubleVerdicts(dir), [])
+  assert.strictEqual(surfaces([], { reviewsDir: dir }).doubleVerdict, 0)
 })
 
 test('double-verdict stays silent: one surface only, or a review already done', () => {

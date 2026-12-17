@@ -124,6 +124,23 @@ function lastWrite(dir) {
  * transcript goes quiet or the time runs out.
  * @returns {Promise<{ status: number|null, ended: null|'idle'|'timeout', error?: Error }>}
  */
+/** Adds a SessionStart hook that puts `dir` first on every Bash command's PATH. */
+function pathHook(repo, dir) {
+  const file = path.join(repo, '.claude', 'settings.json')
+  let cfg = {}
+  try {
+    cfg = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {}
+  cfg.hooks = cfg.hooks || {}
+  const line = `export PATH=${JSON.stringify(dir)}:"$PATH"`
+  const command = `[ -n "$CLAUDE_ENV_FILE" ] && echo ${shq(line)} >> "$CLAUDE_ENV_FILE"; exit 0`
+  cfg.hooks.SessionStart = [...(cfg.hooks.SessionStart || []), { hooks: [{ type: 'command', command }] }]
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n')
+}
+
+const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
+
 function runSession(cmd, args, opts, { watchDir, idleMs = IDLE_MS, maxMs = MAX_MS, every = 5000 } = {}) {
   return new Promise((resolve) => {
     const started = Date.now()
@@ -182,6 +199,8 @@ async function runScenario(name, { claude = null, root = null, keep = false, run
   const stub = Boolean(claude)
   const transcripts = root || (stub ? fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-eval-transcripts-')) : defaultRoot())
   const env = { ...process.env }
+  let shimDir = null
+  let shimLog = null
   let cmd = 'claude'
   let args = ['-p', scenario.prompt, '--output-format', 'stream-json', '--verbose']
   if (stub) {
@@ -202,6 +221,20 @@ async function runScenario(name, { claude = null, root = null, keep = false, run
       if (!keep) fs.rmSync(repo, { recursive: true, force: true })
       return { scenario: name, ok: false, why: `could not install skitterspec into the fixture: ${String(init.stderr || init.stdout || '').trim().split('\n')[0]}` }
     }
+    // The skills call a bare `skitterspec`, and on a machine with it installed
+    // that is the RELEASED engine: a run scored the old links and called it
+    // this branch (feat-hub-is-the-door, 2026-12-17). The engine under test
+    // goes first on the session's PATH, through a shim outside the repo.
+    // PATH ALONE IS NOT ENOUGH: Claude Code starts its shell from the user's
+    // profile, which can put its own bin directories back in front. A
+    // SessionStart hook appends the export to `$CLAUDE_ENV_FILE`, which
+    // Claude Code runs before every Bash command, after the profile.
+    shimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitterspec-eval-bin-'))
+    shimLog = path.join(shimDir, 'calls.log')
+    fs.writeFileSync(path.join(shimDir, 'skitterspec'), `#!/bin/sh\necho x >> ${JSON.stringify(shimLog)}\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(bin)} "$@"\n`, { mode: 0o755 })
+    fs.writeFileSync(path.join(shimDir, 'skitterspec.cmd'), `@echo x>> "${shimLog}"\r\n@"${process.execPath}" "${bin}" %*\r\n`)
+    env.PATH = [shimDir, env.PATH].filter(Boolean).join(path.delimiter)
+    pathHook(repo, shimDir)
     git(repo, ['add', '-A'])
     git(repo, ['-c', 'user.name=eval', '-c', 'user.email=eval@invalid', 'commit', '-q', '-m', 'skitterspec init'])
   }
@@ -225,7 +258,11 @@ async function runScenario(name, { claude = null, root = null, keep = false, run
     // A review server the run started belongs to this fixture: stop it.
     run(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'skitterspec.js'), 'spec-env', 'review', 'serve', '--stop'], { cwd: repo, encoding: 'utf8' })
   }
-  const out = { scenario: name, repo: keep ? repo : null, exit: r.status, ended: r.ended || null, sessions: read.sessions, phasesDone: score.phasesDone, stops: score.totals, byRule: score.byRule, surfaces: surfaces(read.stops) }
+  // Which engine the run scored, from the shim's own log: a positive signal,
+  // never inferred from the links (an old engine prints links too).
+  const engineCalls = shimLog ? (fs.existsSync(shimLog) ? fs.readFileSync(shimLog, 'utf8').split('\n').filter(Boolean).length : 0) : null
+  if (shimDir) fs.rmSync(shimDir, { recursive: true, force: true })
+  const out = { scenario: name, repo: keep ? repo : null, exit: r.status, ended: r.ended || null, sessions: read.sessions, phasesDone: score.phasesDone, stops: score.totals, byRule: score.byRule, surfaces: surfaces(read.stops), engineCalls }
   if (!read.sessions) {
     out.ok = false
     out.why = `the run left no readable session (exit ${r.status}${r.error ? `, ${r.error.message}` : ''})`
@@ -243,6 +280,8 @@ function formatRun(r) {
   const lines = [`eval run: ${r.scenario} — ${r.ok ? 'PASS' : 'FAIL'}${r.why ? ` (${r.why})` : ''}`]
   if (r.stops) lines.push(`  stops: ${r.stops.stops} — ${r.stops.avoidable} avoidable · ${r.stops.needed} needed · ${r.stops.unclassed} unclassed · phases done: ${r.phasesDone === null ? 'cannot tell' : r.phasesDone}`)
   if (r.surfaces) lines.push(`  surfaces: ${r.surfaces.offHub} off-hub · ${r.surfaces.hubLinks} hub`)
+  if (r.engineCalls === 0) lines.push('  engine: the session never ran this engine, so these counts are another engine\'s')
+  else if (typeof r.engineCalls === 'number') lines.push(`  engine: this one, ${r.engineCalls} call${r.engineCalls === 1 ? '' : 's'}`)
   if (r.ended) lines.push(`  ended: the session was stopped (${r.ended === 'idle' ? 'its transcript went quiet, most likely waiting on a person' : 'out of time'})`)
   if (r.repo) lines.push(`  kept: ${r.repo}`)
   return lines.join('\n') + '\n'

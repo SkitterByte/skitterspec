@@ -1,0 +1,6 @@
+--- pasted 2026-12-17T13:50:19.922Z ---
+eval run: two-green-phases — PASS
+  stops: 1 — 0 avoidable · 1 needed · 0 unclassed · phases done: 2
+  surfaces: 0 off-hub · 5 hub
+  engine: this one, 65 calls
+  ended: the session was stopped (its transcript went quiet, most likely waiting on a person)

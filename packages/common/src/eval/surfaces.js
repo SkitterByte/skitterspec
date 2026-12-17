@@ -5,9 +5,12 @@
  * (feat-run-evals, decision 4). Three counts:
  *
  *   - `offHub`        a review-server link handed out in place of the hub's
- *   - `doubleVerdict` a spec whose open review is offered verdict buttons on
- *                     more than one surface: the thread's reply box (its turn
- *                     holds a review item) AND the review page's verdict bar
+ *   - `doubleVerdict` a spec whose open review is offered COMMITTING buttons
+ *                     on more than one surface: the thread's reply box (its
+ *                     turn holds a review item, and the engine's thread offers
+ *                     a committing chip) AND the review page's verdict bar.
+ *                     Request changes on the thread is not a second Commit
+ *                     (feat-hub-is-the-door, decision 6)
  *   - `staleWaiting`  a pass the decision log names as claimed while the
  *                     holding area still holds it, so the engine answers the
  *                     page's poll with `waiting`
@@ -19,7 +22,9 @@
  *
  * WHAT WOULD FOOL THESE:
  *   - `doubleVerdict` reads the CURRENT turn and the LAST rendered page, so it
- *     counts open reviews now, not every review there has been.
+ *     counts open reviews now, not every review there has been. It asks the
+ *     engine's own `threadVerdicts` which chips the thread offers, for every
+ *     button set, so it sees what the thread would draw, never a stored copy.
  *   - `staleWaiting` asks the engine, which is right whenever the store is.
  *     A page whose own script never stops asking (the 2026-12-15 spinner
  *     under "Commit & Land") is a bug in the page, not the store, and this
@@ -76,7 +81,12 @@ function specsIn(reviewsDir) {
 }
 
 /** Specs whose open review is offered verdict buttons in two places. */
-function doubleVerdicts(reviewsDir) {
+function doubleVerdicts(reviewsDir, { threadVerdicts = require('../env/specpage.js').threadVerdicts } = {}) {
+  // Does the thread offer a committing chip under ANY button set? Read once:
+  // it is the engine's rule, the same for every spec.
+  const offers = ['committing', 'authoring', 'nospec', 'refresh', 'fix', 'manual', 'midrun', 'final']
+  const committingOnThread = offers.some((set) => threadVerdicts(set).some((v) => v !== 'changes' && v !== 'discuss'))
+  if (!committingOnThread) return []
   const hits = []
   for (const spec of specsIn(reviewsDir)) {
     const turn = readJson(path.join(reviewsDir, `${spec}.turn.json`))
@@ -112,9 +122,9 @@ function staleWaits(reviewsDir, { passState = require('../env/review.js').passSt
  * All three, for a scorecard.
  * @returns {{ offHub: number, hubLinks: number, doubleVerdict: number, staleWaiting: number, specs: object }}
  */
-function surfaces(stops, { reviewsDir = null, passState } = {}) {
+function surfaces(stops, { reviewsDir = null, passState, threadVerdicts } = {}) {
   const links = linkCounts(stops)
-  const doubles = reviewsDir ? doubleVerdicts(reviewsDir) : []
+  const doubles = reviewsDir ? doubleVerdicts(reviewsDir, threadVerdicts ? { threadVerdicts } : {}) : []
   const stale = reviewsDir ? staleWaits(reviewsDir, passState ? { passState } : {}) : []
   return {
     offHub: links.review,

@@ -8,7 +8,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { runScenario, judge, loadScenario, scenarioNames } = require('../src/eval/run.js')
+const { runScenario, judge, loadScenario, scenarioNames, formatRun } = require('../src/eval/run.js')
 
 const STUB = path.join(__dirname, '..', '..', '..', 'scripts', 'stub-claude.cjs')
 
@@ -98,6 +98,35 @@ test('a real run that cannot install skitterspec into the fixture says so, and r
   assert.strictEqual(r.ok, false)
   assert.match(r.why, /could not install skitterspec into the fixture: skitterspec: refusing to install/)
   assert.deepStrictEqual(calls, ['init'])
+})
+
+test('a real run puts the engine under test first on the session PATH, not the global one', async () => {
+  const os = require('node:os')
+  const seen = {}
+  const run = (cmd, args, opts) => {
+    if (args.includes('init')) return { status: 0 }
+    if (cmd === 'claude') {
+      const first = String(opts.env.PATH).split(path.delimiter)[0]
+      seen.shim = fs.readFileSync(path.join(first, 'skitterspec'), 'utf8')
+      seen.dir = first
+      // The hook the session will run: its export must put the shim first
+      // even after a profile that prepends its own bin directory.
+      const cfg = JSON.parse(fs.readFileSync(path.join(opts.cwd, '.claude', 'settings.json'), 'utf8'))
+      const hook = cfg.hooks.SessionStart.at(-1).hooks[0].command
+      const envFile = path.join(root, 'env.sh')
+      require('node:child_process').execFileSync('sh', ['-c', hook], { env: { ...process.env, CLAUDE_ENV_FILE: envFile } })
+      seen.after = require('node:child_process').execFileSync('sh', ['-c', `PATH="/usr/local/bin:$PATH"; . "${envFile}"; command -v skitterspec`], { encoding: 'utf8' }).trim()
+    }
+    return { status: 0 }
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-path-'))
+  const r = await runScenario('two-green-phases', { run, root })
+  assert.ok(seen.shim.includes(path.resolve(__dirname, '..', 'bin', 'skitterspec.js')), seen.shim)
+  assert.strictEqual(fs.existsSync(seen.dir), false, 'the shim goes when the run ends')
+  assert.strictEqual(seen.after, path.join(seen.dir, 'skitterspec'), 'the hook puts the shim first after the profile')
+  assert.strictEqual(r.engineCalls, 0)
+  assert.match(formatRun(r), /engine: the session never ran this engine/)
+  fs.rmSync(root, { recursive: true, force: true })
 })
 
 test('runSession ends a session whose transcript has gone quiet, and everything it started', async () => {
