@@ -123,3 +123,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   page, so the change is that page under auto: the reviewers read the work
   first, and the title says the run paused for the final review, which the
   eval's existing `run-end` rule classes as needed. No classify rule changed.
+- 2026-12-18 — Auto run built phases 1–2 and ended on pause; verdict
+  Complete. Completed; all phases done, tests green. `index.html`
+  re-read after docs impact flagged it; its one-line chips still hold.
