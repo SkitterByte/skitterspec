@@ -71,18 +71,19 @@ test('a question waits: the message, the question once, its options as chips in 
   assert.doesNotMatch(body + foot, /class="stp"|class="lat"|may change|\d+ of \d+/)
 })
 
-test('a review waits: the thread offers Request changes only, which asks what should change (feat-hub-is-the-door)', () => {
+test('a review waits: the thread offers the review page verdicts, Commit included (bug-hub-hides-page-commit)', () => {
   const t = fakeTurn(['done', 'done', 'current'])
   const committing = page.threadPane(t, { questions: [], guide: [], verdictSet: 'committing' })
   assert.match(committing.body, /<h2 class="ask-h">Your verdict on phase 2<\/h2>/)
   assert.match(committing.body, /<a href="\?tab=review">Open the changes<\/a>/)
   const labels = (f) => [...f.matchAll(/class="opt-chip"[^>]*>([^<]*)</g)].map((m) => m[1])
-  // ONE SURFACE PER PASS: Commit is the review page's; the thread keeps
-  // Request changes, which its line notes ride with.
-  assert.deepStrictEqual(labels(committing.foot), ['Request changes'])
+  // Every verdict where the reader is (bug-hub-hides-page-commit): the
+  // thread offers the review page's own set, Commit included.
+  assert.deepStrictEqual(labels(committing.foot), ['Commit', 'Commit &amp; continue', 'Request changes'])
   assert.match(committing.foot, /value="changes" aria-pressed="false" data-ph="What should change\?"/)
-  assert.deepStrictEqual(labels(page.threadPane(t, { questions: [], guide: [], verdictSet: 'authoring' }).foot), ['Request changes'])
-  assert.deepStrictEqual(labels(page.threadPane(t, { questions: [], guide: [], verdictSet: 'nonsense' }).foot), ['Request changes'], 'an unknown set is the committing one')
+  assert.deepStrictEqual(labels(page.threadPane(t, { questions: [], guide: [], verdictSet: 'authoring' }).foot), ['Commit &amp; Start', 'Commit', 'Request changes'])
+  assert.deepStrictEqual(labels(page.threadPane(t, { questions: [], guide: [], verdictSet: 'fix' }).foot), ['Commit', 'Request changes'])
+  assert.deepStrictEqual(labels(page.threadPane(t, { questions: [], guide: [], verdictSet: 'nonsense' }).foot), ['Commit', 'Commit &amp; continue', 'Request changes'], 'an unknown set is the committing one')
   assert.strictEqual(sends(committing.foot), 1)
   assert.deepStrictEqual(page.verdictChips('final'), ['complete', 'push', 'pr', 'changes'])
   assert.strictEqual(page.verdictWord('discuss'), 'Discuss')
@@ -368,24 +369,20 @@ test('served: a refused reply goes back to the thread with the reason, and chang
   }
 })
 
-test('served: Request changes is held as a pass with the note and needs one; Commit is refused, pointing at the review; an unknown chip is refused', async () => {
+test('served: Request changes is held as a pass with the note and needs one; an unknown chip is refused', async () => {
   const { dir, wt, out } = scaffold()
   const s = await serve(dir)
   try {
     postTurn(wt, out, [{ type: 'review', title: 'Phase 2', ref: { phases: [2] } }])
     const html = await (await fetch(s.base + 'feat-alpha')).text()
     assert.match(html, /Your verdict on phase 2/)
-    assert.doesNotMatch(html, /name="chip" value="commit-continue"/, 'the thread offers no Commit')
+    assert.match(html, /name="chip" value="commit-continue"/, 'the thread offers Commit & Continue')
     const json = (b) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })
     const bad = await fetch(s.base + 'feat-alpha/reply', json({ item: 'review-2', chip: 'delete-everything' }))
     assert.strictEqual(bad.status, 422)
     const bare = await fetch(s.base + 'feat-alpha/reply', json({ item: 'review-2', chip: 'changes' }))
     assert.strictEqual(bare.status, 422)
     assert.match(await bare.text(), /say what should change/)
-    assert.strictEqual((readPending(out, 'feat-alpha').pending.passes || []).length, 0)
-    const commit = await fetch(s.base + 'feat-alpha/reply', json({ item: 'review-2', chip: 'commit', note: 'Ship it' }))
-    assert.strictEqual(commit.status, 422)
-    assert.match(await commit.text(), /Commit is on the review page, so nothing was sent/)
     assert.strictEqual((readPending(out, 'feat-alpha').pending.passes || []).length, 0)
     const ok = await fetch(s.base + 'feat-alpha/reply', json({ item: 'review-2', chip: 'changes', note: 'Rename <it>', passId: 'reply-one' }))
     assert.strictEqual(ok.status, 200, await ok.clone().text())
@@ -518,5 +515,25 @@ test('served: line notes from the panel ride with Request changes, and alone are
   } finally {
     await s.close()
     cleanup(dir)
+  }
+})
+
+// bug-hub-hides-page-commit: the hub opens a review on its thread, so Commit
+// must be there too. Pressed on the thread, it is held as the page's own pass.
+test('served: Commit pressed on the thread is held as a commit pass for that phase', async () => {
+  const { dir, wt, out } = scaffold()
+  const s = await serve(dir)
+  try {
+    postTurn(wt, out, [{ type: 'review', title: 'Phase 2', ref: { phases: [2] } }])
+    const html = await (await fetch(s.base + 'feat-alpha')).text()
+    assert.match(html, /name="chip" value="commit"/, 'the thread offers Commit')
+    const res = await fetch(s.base + 'feat-alpha/reply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ item: 'review-2', chip: 'commit', passId: 'reply-commit' }) })
+    assert.strictEqual(res.status, 200, await res.clone().text())
+    const passes = readPending(out, 'feat-alpha').pending.passes
+    assert.strictEqual(passes.length, 1)
+    assert.strictEqual(passes[0].blob.verdict, 'commit')
+    assert.strictEqual(passes[0].blob.phase, 2)
+  } finally {
+    await s.close()
   }
 })

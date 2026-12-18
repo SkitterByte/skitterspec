@@ -154,7 +154,6 @@ function deltaOf(r, base) {
     unclassed: o.totals && o.totals.unclassed,
     avoidablePerPhase: o.avoidablePerPhase,
     offHub: o.surfaces && o.surfaces.offHub,
-    doubleVerdict: o.surfaces && o.surfaces.doubleVerdict,
     staleWaiting: o.surfaces && o.surfaces.staleWaiting,
   })
   const a = pick(now)
@@ -178,11 +177,11 @@ function formatScore(r) {
   if (r.phases) lines.push(`  phases:    ${r.phases} seen · ${(t.avoidable / r.phases).toFixed(2)} avoidable stops per phase`)
   if (r.surfaces) {
     const f = r.surfaces
-    lines.push(`  surfaces:  ${f.offHub} off-hub link(s) · ${f.hubLinks} hub link(s) · ${f.doubleVerdict} double-verdict · ${f.staleWaiting} stale-waiting`)
+    lines.push(`  surfaces:  ${f.offHub} off-hub link(s) · ${f.hubLinks} hub link(s) · ${f.staleWaiting} stale-waiting`)
   }
   if (r.delta) {
     const d = r.delta
-    const parts = ['avoidable', 'avoidablePerPhase', 'needed', 'unclassed', 'offHub', 'doubleVerdict', 'staleWaiting'].filter((k) => k in d).map((k) => `${k} ${signed(d[k])}`)
+    const parts = ['avoidable', 'avoidablePerPhase', 'needed', 'unclassed', 'offHub', 'staleWaiting'].filter((k) => k in d).map((k) => `${k} ${signed(d[k])}`)
     lines.push(`  vs baseline (${(d.since || '?').slice(0, 10)}): ${parts.join(' · ')}`)
   }
   const rules = Object.entries(r.byRule).sort((a, b) => b[1] - a[1])

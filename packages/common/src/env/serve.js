@@ -715,13 +715,9 @@ function receiveReply(dir, config, spec, body) {
   if (!chip && !note) return { error: 'pick an option or type a reply, then send' }
   if (cur.type === 'question') return receiveAnswer(spec, dir, { id: cur.ref.question, option: chip, text: note })
   if (cur.type === 'review') {
-    // ONE SURFACE PER PASS (feat-hub-is-the-door, decision 6): the thread
-    // offers Request changes and takes a typed reply as discuss; a
-    // committing verdict is sent from the review page only.
+    // The thread offers the page's own verdicts (bug-hub-hides-page-commit),
+    // and takes a typed reply alone as discuss.
     const set = verdictSetFor(dir, config, spec)
-    if (chip && page.verdictChips(set).includes(chip) && !page.threadVerdicts(set).includes(chip)) {
-      return { error: `${page.verdictWord(chip)} is on the review page, so nothing was sent — open the review to send it` }
-    }
     if (chip && !page.threadVerdicts(set).includes(chip)) return { error: `${chip} is not a verdict this page offers` }
     const verdict = chip || 'discuss'
     // LINE NOTES RIDE WITH THE VERDICT (decision 8): what the reader marked

@@ -668,8 +668,8 @@ Usage:
                               unclassed by a named rule. --since <when> (today
                               by default), --until <when>, --json. Reads this
                               project's transcripts only; prints no message
-                              text. Also counts off-hub links, double-verdict
-                              pages and stale-waiting passes, and the change
+                              text. Also counts off-hub links and
+                              stale-waiting passes, and the change
                               against specs/.core/eval-baseline.json.
                               Read-only; exits 0.
   skitterspec eval baseline   Writes that score to specs/.core/eval-baseline.json

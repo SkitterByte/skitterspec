@@ -11,7 +11,7 @@ const os = require('node:os')
 const path = require('node:path')
 
 const { readStops } = require('../src/eval/transcript.js')
-const { linkKind, linkCounts, doubleVerdicts, staleWaits, surfaces } = require('../src/eval/surfaces.js')
+const { linkKind, linkCounts, staleWaits, surfaces } = require('../src/eval/surfaces.js')
 
 const FIX = path.join(__dirname, 'fixtures', 'eval')
 const HUB = 'http://mac.tail1.ts.net:7770/0123456789abcdef0123456789abcdef/p/app/feat-x'
@@ -21,8 +21,6 @@ function reviewsDir(files) {
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), typeof body === 'string' ? body : JSON.stringify(body))
   return dir
 }
-const turn = (items) => ({ version: 1, items })
-const PAGE_WITH_BAR = '<div><span class="verdict-title">Your verdict</span></div>'
 
 // ---- off-hub ------------------------------------------------------------------
 
@@ -42,49 +40,6 @@ test('off-hub stays silent: hub links and other links count nothing against it',
   const stops = [{ links: [HUB, 'https://github.com/x/y/pull/2'] }]
   assert.strictEqual(surfaces(stops).offHub, 0)
   assert.strictEqual(surfaces(stops).hubLinks, 1)
-})
-
-// ---- double-verdict ---------------------------------------------------------------
-
-test('double-verdict: an open review on the thread and a verdict bar on the page', () => {
-  const dir = reviewsDir({
-    'fix-hub-grant-test-clock.turn.json': turn([{ type: 'review', state: 'current', ref: { phases: [1] } }]),
-    'fix-hub-grant-test-clock.html': PAGE_WITH_BAR,
-  })
-  // As the thread drew it before feat-hub-is-the-door: Commit on the thread too.
-  const before = () => ['commit', 'commit-continue', 'changes']
-  assert.deepStrictEqual(doubleVerdicts(dir, { threadVerdicts: before }), ['fix-hub-grant-test-clock'])
-})
-
-test('double-verdict reads 0 for the same store now: the thread offers Request changes, never Commit', () => {
-  const page = require('../src/env/specpage.js')
-  for (const set of ['committing', 'authoring', 'nospec', 'final', 'midrun']) {
-    assert.deepStrictEqual(page.threadVerdicts(set), ['changes'], set)
-  }
-  const dir = reviewsDir({
-    'fix-hub-grant-test-clock.turn.json': turn([{ type: 'review', state: 'current', ref: { phases: [1] } }]),
-    'fix-hub-grant-test-clock.html': PAGE_WITH_BAR,
-  })
-  assert.deepStrictEqual(doubleVerdicts(dir), [])
-  assert.strictEqual(surfaces([], { reviewsDir: dir }).doubleVerdict, 0)
-})
-
-test('double-verdict stays silent: one surface only, or a review already done', () => {
-  const dir = reviewsDir({
-    // The thread asks a question, not a verdict: the page's bar is the one surface.
-    'a.turn.json': turn([{ type: 'question', state: 'current' }]),
-    'a.html': PAGE_WITH_BAR,
-    // A review item on the thread, and a page with no verdict bar.
-    'b.turn.json': turn([{ type: 'review', state: 'current' }]),
-    'b.html': '<p>no bar</p>',
-    // The review was answered.
-    'c.turn.json': turn([{ type: 'review', state: 'done' }]),
-    'c.html': PAGE_WITH_BAR,
-    // A turn that cannot be read.
-    'd.turn.json': '{not json',
-    'd.html': PAGE_WITH_BAR,
-  })
-  assert.deepStrictEqual(doubleVerdicts(dir), [])
 })
 
 // ---- stale-waiting -----------------------------------------------------------------
@@ -113,5 +68,6 @@ test('stale-waiting: the real engine, with the code both held and logged', () =>
 
 test('surfaces: no reviews folder counts nothing on the store side', () => {
   const r = surfaces([], { reviewsDir: path.join(os.tmpdir(), 'eval-no-such-dir') })
-  assert.deepStrictEqual([r.offHub, r.doubleVerdict, r.staleWaiting], [0, 0, 0])
+  assert.deepStrictEqual([r.offHub, r.staleWaiting], [0, 0])
+  assert.ok(!('doubleVerdict' in r), 'the double-verdict count is retired (bug-hub-hides-page-commit)')
 })

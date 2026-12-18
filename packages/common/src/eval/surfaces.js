@@ -2,15 +2,9 @@
 
 /**
  * Where the workflow sent the reader, and whether those pages agreed
- * (feat-run-evals, decision 4). Three counts:
+ * (feat-run-evals, decision 4). Two counts:
  *
  *   - `offHub`        a review-server link handed out in place of the hub's
- *   - `doubleVerdict` a spec whose open review is offered COMMITTING buttons
- *                     on more than one surface: the thread's reply box (its
- *                     turn holds a review item, and the engine's thread offers
- *                     a committing chip) AND the review page's verdict bar.
- *                     Request changes on the thread is not a second Commit
- *                     (feat-hub-is-the-door, decision 6)
  *   - `staleWaiting`  a pass the decision log names as claimed while the
  *                     holding area still holds it, so the engine answers the
  *                     page's poll with `waiting`
@@ -21,10 +15,6 @@
  * docs) is not counted either way. A store that cannot be read counts nothing.
  *
  * WHAT WOULD FOOL THESE:
- *   - `doubleVerdict` reads the CURRENT turn and the LAST rendered page, so it
- *     counts open reviews now, not every review there has been. It asks the
- *     engine's own `threadVerdicts` which chips the thread offers, for every
- *     button set, so it sees what the thread would draw, never a stored copy.
  *   - `staleWaiting` asks the engine, which is right whenever the store is.
  *     A page whose own script never stops asking (the 2026-12-15 spinner
  *     under "Commit & Land") is a bug in the page, not the store, and this
@@ -36,8 +26,6 @@ const path = require('node:path')
 
 const REVIEW_TOKEN_RE = /^\/[0-9a-f]{12}\//
 const HUB_TOKEN_RE = /^\/[0-9a-f]{32}\//
-// The review page's verdict bar, as `assets/review/page.html` renders it.
-const VERDICT_BAR_RE = /class="verdict-title"/
 
 /** `hub`, `review` or `other`, from a link's shape. Pure. */
 function linkKind(url) {
@@ -80,29 +68,6 @@ function specsIn(reviewsDir) {
   }
 }
 
-/** Specs whose open review is offered verdict buttons in two places. */
-function doubleVerdicts(reviewsDir, { threadVerdicts = require('../env/specpage.js').threadVerdicts } = {}) {
-  // Does the thread offer a committing chip under ANY button set? Read once:
-  // it is the engine's rule, the same for every spec.
-  const offers = ['committing', 'authoring', 'nospec', 'refresh', 'fix', 'manual', 'midrun', 'final']
-  const committingOnThread = offers.some((set) => threadVerdicts(set).some((v) => v !== 'changes' && v !== 'discuss'))
-  if (!committingOnThread) return []
-  const hits = []
-  for (const spec of specsIn(reviewsDir)) {
-    const turn = readJson(path.join(reviewsDir, `${spec}.turn.json`))
-    const openReview = turn && Array.isArray(turn.items) && turn.items.some((i) => i && i.type === 'review' && i.state !== 'done')
-    if (!openReview) continue
-    let html = ''
-    try {
-      html = fs.readFileSync(path.join(reviewsDir, `${spec}.html`), 'utf8')
-    } catch {
-      continue
-    }
-    if (VERDICT_BAR_RE.test(html)) hits.push(spec)
-  }
-  return hits
-}
-
 /** Claimed passes the engine still answers `waiting` for. */
 function staleWaits(reviewsDir, { passState = require('../env/review.js').passState } = {}) {
   const hits = []
@@ -119,20 +84,19 @@ function staleWaits(reviewsDir, { passState = require('../env/review.js').passSt
 }
 
 /**
- * All three, for a scorecard.
- * @returns {{ offHub: number, hubLinks: number, doubleVerdict: number, staleWaiting: number, specs: object }}
+ * Both, for a scorecard. The double-verdict count is retired: the thread
+ * offers Commit beside the review page on purpose (bug-hub-hides-page-commit).
+ * @returns {{ offHub: number, hubLinks: number, staleWaiting: number, specs: object }}
  */
-function surfaces(stops, { reviewsDir = null, passState, threadVerdicts } = {}) {
+function surfaces(stops, { reviewsDir = null, passState } = {}) {
   const links = linkCounts(stops)
-  const doubles = reviewsDir ? doubleVerdicts(reviewsDir, threadVerdicts ? { threadVerdicts } : {}) : []
   const stale = reviewsDir ? staleWaits(reviewsDir, passState ? { passState } : {}) : []
   return {
     offHub: links.review,
     hubLinks: links.hub,
-    doubleVerdict: doubles.length,
     staleWaiting: stale.length,
-    specs: { doubleVerdict: doubles, staleWaiting: stale.map((s) => s.spec) },
+    specs: { staleWaiting: stale.map((s) => s.spec) },
   }
 }
 
-module.exports = { linkKind, linkCounts, doubleVerdicts, staleWaits, surfaces }
+module.exports = { linkKind, linkCounts, staleWaits, surfaces }

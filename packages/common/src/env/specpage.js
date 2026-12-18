@@ -1035,11 +1035,8 @@ const CHIP_WORDS = {
  * committing one (feat-hub-is-the-door, decision 6). Pure.
  */
 function threadVerdicts(set) {
-  return verdictChips(set).filter((v) => !COMMITTING_CHIP.has(v))
+  return verdictChips(set)
 }
-
-// The chips that commit, land or push: offered on the review page only.
-const COMMITTING_CHIP = new Set(['commit', 'commit-continue', 'commit-start', 'commit-land', 'continue', 'complete', 'push', 'pr'])
 
 /** The verdicts a button set offers as chips. Pure. An unknown set is the committing one. */
 function verdictChips(set) {
@@ -1217,10 +1214,12 @@ function chipsFor(item, data) {
     const q = (data.questions || []).find((x) => x.id === (item.ref || {}).question)
     return q ? q.options.map((o) => ({ value: o.value, label: o.label })) : []
   }
-  // ONE SURFACE PER PASS (feat-hub-is-the-door, decision 6): a review's
-  // committing buttons are on the review page, beside the diff they judge.
-  // The thread keeps Request changes, which its changes panel's line notes
-  // ride with; a typed reply alone goes as discuss.
+  // EVERY VERDICT, WHERE THE READER IS (bug-hub-hides-page-commit): the hub
+  // opens a review on its thread, so a thread without Commit left the reader
+  // with no way to commit short of finding the review page. The thread offers
+  // the page's own set; the changes panel's line notes ride with any of them,
+  // and a typed reply alone goes as discuss. One pass is still one pass: the
+  // engine claims a single one, whichever screen sent it.
   if (item.type === 'review') return threadVerdicts(data.verdictSet).map((v) => ({ value: v, label: verdictWord(v), placeholder: CHIP_PLACEHOLDER[v] || null }))
   const st = stepOf(item, data)
   return plainStep(st) ? stepOutcomes(st, agentNameOf(data)) : []

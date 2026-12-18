@@ -57,6 +57,6 @@ test('formatScore: the surfaces line and the delta line', async () => {
   const r = await report('nospec-2026-12-15')
   r.delta = { since: '2026-12-14T00:00:00.000Z', avoidable: 1, offHub: -2 }
   const text = formatScore(r)
-  assert.match(text, /surfaces: {2}3 off-hub link\(s\) · 0 hub link\(s\) · 0 double-verdict · 0 stale-waiting/)
+  assert.match(text, /surfaces: {2}3 off-hub link\(s\) · 0 hub link\(s\) · 0 stale-waiting/)
   assert.match(text, /vs baseline \(2026-12-14\): avoidable \+1 · offHub -2/)
 })
