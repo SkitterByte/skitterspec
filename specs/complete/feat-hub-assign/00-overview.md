@@ -117,3 +117,5 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   "+ Agent", so a tab-rescue path is not worth building. Phase 1 stands for
   anyone who does run tabs. The criterion offering "+ Agent" and the
   new-tab command is dropped with it.
+- 2026-12-18 — Completed; phase 1 done, phase 2 cancelled in place, tests
+  green. hub.html and reference.html describe Assign and Unassign.
