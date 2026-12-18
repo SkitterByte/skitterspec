@@ -42,12 +42,14 @@ test('2. the verdict card says it waits for a verdict, not that nothing is open'
   assert.match(html, /No notes are open on its page/)
 })
 
-test('3. when the card offers verdicts, the framed page is told to hide its own Commit', () => {
+test('3. when the card offers verdicts, the framed page keeps its own Commit (bug-hub-hides-page-commit)', () => {
+  // A long diff puts the card's buttons a screen away from the reader, who
+  // then sees only Request changes and Discuss on the page. The page's
+  // Commit stays, so it is never missing where the reader is.
   const html = itemHtml(ROW)
-  assert.match(html, /<iframe class="pv"[^>]*data-hide-commit/)
-  // Request changes and Discuss stay on the page: the card offers neither.
-  assert.match(FIT_JS, /#verdict \.v-commit\{display:none!important\}/)
-  assert.doesNotMatch(FIT_JS, /v-changes\{display:none/)
+  const tag = /<iframe class="pv"[^>]*>/.exec(html)[0]
+  assert.doesNotMatch(tag, /data-hide-commit/)
+  assert.doesNotMatch(FIT_JS, /v-commit\{display:none/)
 })
 
 // STAYS SILENT: with no verdicts on the card (notes open), the page keeps all.

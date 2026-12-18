@@ -464,22 +464,20 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
       ? `<details class="st"><summary>Start an agent on it${svg('fold')}</summary><div class="sec"><p class="mu">${blurb}</p>${commandHtml(r.start)}</div></details>`
       : `<div class="sec"><h3 style="font-weight:500">Start an agent on it</h3><p class="mu">${blurb}</p>${commandHtml(r.start)}</div>`
   // The page in a frame sized to its content (bug-hub-review-view), so the
-  // hub page is the only thing that scrolls. Where the card above offers the
-  // committing verdicts, the page's own Commit buttons are hidden, so Commit
-  // is offered once; Request changes and Discuss stay on the page, which is
-  // the only place to mark it up.
+  // hub page is the only thing that scrolls. The page keeps its own Commit
+  // buttons even where the card above offers them (bug-hub-hides-page-commit):
+  // under a long diff the card is a screen away, and hiding them left the
+  // reader with only Request changes and Discuss where they were reading.
   //
   // A THREAD IS THE EXCEPTION: a chat keeps its reply box at the foot of the
   // window and scrolls its messages above it, and a frame grown to fit its
   // content has no foot to keep it at. So a thread's frame takes the rest of
   // the window and scrolls inside, the one thing that does (`data-thread`).
-  // It hides no Commit, because a thread's card offers no verdicts.
-  const hideCommit = !turnPage && Boolean(verdictsHtml(r))
   const frame = !r.served
     ? ''
     : turnPage
       ? `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" data-thread></iframe>`
-      : `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" scrolling="no" data-fit${hideCommit ? ' data-hide-commit' : ''}></iframe>`
+      : `<iframe class="pv" src="${esc(pageSrc(r))}" title="${esc(r.spec)}, its page" scrolling="no" data-fit></iframe>`
   // Who is on it (feat-agent-names): the session's name and state, a panel
   // with the way back when it has gone, and a plain line when nobody is.
   const a = r.agent || null
@@ -546,7 +544,7 @@ function itemHtml(r, needs = [], now = new Date(), { flow = false } = {}) {
  * sits at its CSS height with scrolling off, so its foot cannot be reached
  * (bug-hub-fold-collapses).
  */
-const FIT_JS = `document.addEventListener('load',function(e){var f=e.target;if(!f||f.tagName!=='IFRAME'||!f.hasAttribute('data-fit'))return;function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}try{var d=f.contentDocument;if(!d)return;if(f.hasAttribute('data-hide-commit')){var s=d.createElement('style');s.textContent='#verdict .v-commit{display:none!important}';d.head.appendChild(s)}fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}},true);if(window.addEventListener)window.addEventListener('message',function(e){var m=e.data;if(!m||m.type!=='skitterspec:changes'||e.origin!==location.origin)return;document.body.classList.toggle('ch-wide',Boolean(m.open))})`
+const FIT_JS = `document.addEventListener('load',function(e){var f=e.target;if(!f||f.tagName!=='IFRAME'||!f.hasAttribute('data-fit'))return;function fit(){try{var d=f.contentDocument;if(!d||!d.documentElement)return;var h=Math.min(d.documentElement.scrollHeight,200000);if(Math.abs(f.offsetHeight-h)>1)f.style.height=h+'px'}catch(e){}}try{var d=f.contentDocument;if(!d)return;fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}},true);if(window.addEventListener)window.addEventListener('message',function(e){var m=e.data;if(!m||m.type!=='skitterspec:changes'||e.origin!==location.origin)return;document.body.classList.toggle('ch-wide',Boolean(m.open))})`
 
 const VERDICT_WORD = Object.freeze({ commit: 'Commit', 'commit-continue': 'Commit & Continue' })
 
