@@ -156,3 +156,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   resolves routes by the board's names, so nothing else changed. The
   tada and todo recaps still mark the session's project `name (here)`
   after its name, which is a different surface and stays.
+- 2026-12-18 — Completed; all phases done, tests green.
