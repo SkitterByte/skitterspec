@@ -103,7 +103,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | This repo runs auto, and `/spec-init` asks | ✅ | [01-repo-default-and-init.md](01-repo-default-and-init.md) |
-| 2 | `/spec-bug` and `/no-spec` follow auto, and their end page is `run-end` | ⬜ | [02-bug-and-no-spec.md](02-bug-and-no-spec.md) |
+| 2 | `/spec-bug` and `/no-spec` follow auto, and their end page is `run-end` | ✅ | [02-bug-and-no-spec.md](02-bug-and-no-spec.md) |
 
 ## Open questions
 
@@ -119,3 +119,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   backticks, which `selfcheck` reads as cannot-tell; unquoted. `/spec-init`
   writes the key by hand in 0a rather than through `skitterspec settings`,
   which skills must not set.
+- 2026-12-18 — Phase 2: both skills already stopped once, on their final
+  page, so the change is that page under auto: the reviewers read the work
+  first, and the title says the run paused for the final review, which the
+  eval's existing `run-end` rule classes as needed. No classify rule changed.

@@ -12,8 +12,8 @@ const { runScenario, judge, loadScenario, scenarioNames, formatRun } = require('
 
 const STUB = path.join(__dirname, '..', '..', '..', 'scripts', 'stub-claude.cjs')
 
-test('scenarios: the three ship, each with a prompt, a spec and what it expects', () => {
-  assert.deepStrictEqual(scenarioNames(), ['manual-step', 'open-decision', 'two-green-phases'])
+test('scenarios: the four ship, each with a prompt, a spec and what it expects', () => {
+  assert.deepStrictEqual(scenarioNames(), ['bug-green', 'manual-step', 'open-decision', 'two-green-phases'])
   for (const n of scenarioNames()) {
     const s = loadScenario(n)
     assert.ok(s.prompt && s.spec && s.spec.name && s.spec.files['00-overview.md'], n)
@@ -22,7 +22,7 @@ test('scenarios: the three ship, each with a prompt, a spec and what it expects'
 })
 
 test('runScenario on the stub: each scenario scores the stops it expects', async () => {
-  const want = { 'two-green-phases': [0, 1, 2], 'manual-step': [0, 1, 1], 'open-decision': [0, 1, 0] }
+  const want = { 'bug-green': [0, 1, 0], 'two-green-phases': [0, 1, 2], 'manual-step': [0, 1, 1], 'open-decision': [0, 1, 0] }
   for (const [name, [avoidable, needed, done]] of Object.entries(want)) {
     const r = await runScenario(name, { claude: STUB })
     assert.strictEqual(r.ok, true, `${name}: ${r.why}`)

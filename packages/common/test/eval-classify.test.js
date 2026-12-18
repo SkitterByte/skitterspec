@@ -156,3 +156,19 @@ test('readStops: a re-armed wait repeating the same stop is one stop; the same s
   const stops = await stopsOf('rearmed')
   assert.deepStrictEqual(stops.map((s) => s.kind), ['handback', 'handback'])
 })
+
+// feat-auto-by-default phase 2: a bug or no-spec run under auto titles its
+// one page as the run's end, which is the decision to land and so needed.
+test('a bug or no-spec final page under auto is run-end, never verdict-on-green', () => {
+  for (const title of ['✅ **Fixed — paused for the final review** — `bug-x`', '✅ **Ready to land — paused for the final review**']) {
+    const t = readText(`${title}\n\n| | |\n|---|---|\n| **Next** | the page |\n`)
+    assert.strictEqual(t.signals.paused, true, title)
+    assert.deepStrictEqual(classify({ kind: 'review', signals: t.signals }), { cls: 'needed', rule: 'run-end' })
+  }
+})
+
+test('stays silent: a supervised bug\'s green page is still verdict-on-green', () => {
+  const t = readText('✅ **Bug fixed** — `bug-x`\n\n| | |\n|---|---|\n| **Next** | the page |\n')
+  assert.strictEqual(t.signals.paused, false)
+  assert.deepStrictEqual(classify({ kind: 'review', signals: t.signals }), { cls: 'avoidable', rule: 'verdict-on-green' })
+})

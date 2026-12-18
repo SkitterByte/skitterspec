@@ -113,6 +113,23 @@ diff never passes through you however large it is.
 because neither of the usual pairs fits: there is no next phase to continue and
 nothing to put in flight.
 
+**Under auto, this page is the run's end.** Ask the engine once, passing only
+the flags typed:
+
+```
+skitterspec spec-env run resolve <name> [--auto|--supervised] --json
+```
+
+On `mode: "auto"`, read `auto.state` from
+`skitterspec spec-env review gate <name> --json` after the render: `blocking`
+is fixed like a red test and rendered again, up to `maxFixAttempts` rounds,
+and `stale` re-renders without counting a round. Then render the page as above
+and title the report as the run's end:
+`✅ **Ready to land — paused for the final review**`. That stop is the decision to land, which only a person makes,
+and the eval counts it as `run-end`, not as a stop on green. Once the verdict
+has been acted on, run
+`skitterspec spec-env run end <name> --outcome <verdict>`. On `supervised`, nothing here changes.
+
 **Then arm the gate:**
 
 ```

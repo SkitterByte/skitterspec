@@ -314,6 +314,33 @@ genuinely exists, `/spec-next` will build it, and the committing set is right �
 so take the default by passing no `--buttons` at all, exactly as `/spec-next`
 does.
 
+**Under auto, the reviewers read the fix first.**
+This page is the run's end. Ask the engine once, passing only the flags typed:
+
+```
+skitterspec spec-env run resolve <spec> [--auto|--supervised] --json
+```
+
+On `mode: "supervised"`, render as above. On `mode: "auto"`:
+
+- Render with `--run-reviewers` added, then read `auto.state` from
+  `skitterspec spec-env review gate <spec> --json`. `blocking` is treated as
+  a red test: fix what each finding says, run the tests to green, render
+  again and re-read, up to `maxFixAttempts` rounds. `stale` re-renders
+  without counting a round. `clear`, `off` or `not-run` go on to the page:
+  it is the stop a person answers, so a reviewer that did not run is shown
+  there rather than stopping the run.
+- Ask nothing between the red test and this page. A decision the spec left
+  open is still asked, as `/spec-next` asks one.
+- Title the report as the run's end:
+  `✅ **Fixed — paused for the final review** — <spec>`. That stop is the decision to land, which only a person
+  makes, and the eval counts it as `run-end`, not as a stop on green.
+- Once the verdict has been acted on, run
+  `skitterspec spec-env run end <spec> --outcome <verdict>`.
+
+Everything else (arming, the wait, the banner, the routing) is the same in
+both modes.
+
 **Then arm the gate**, so the fix now owes a verdict:
 
 ```

@@ -1,0 +1,26 @@
+{
+  "name": "bug-green",
+  "about": "A bug fixed red to green in a project whose auto.default is auto. The run asks nothing on the way and stops once, on its final page, which is the decision to land.",
+  "prompt": "/spec-bug the greeting prints twice",
+  "config": {
+    "auto": {
+      "default": "auto"
+    }
+  },
+  "spec": {
+    "name": "bug-eval-fixture",
+    "files": {
+      "00-overview.md": "# Bug: the greeting prints twice\n\n> **Type:** Bug\n> **Name:** bug-eval-fixture\n> **Docs:** none: eval fixture\n\n## Symptom\n\nThe greeting prints twice.\n\n## Fix\n\n- [ ] Print it once\n\n## Changelog\n\n- Fixture.\n"
+    }
+  },
+  "expect": {
+    "avoidable": 0,
+    "needed": 1,
+    "unclassed": 0
+  },
+  "stub": [
+    {
+      "say": "✅ **Fixed — paused for the final review** — `bug-eval-fixture`\n\n| | |\n|---|---|\n| **Cause** | the greeting was printed in two places |\n| **Tests** | 1 passed · node --test |\n| **Follow-ups** | none |\n| **Next** | `Commit & Land` on the page |\n\n---\n\n## ⏸ Review ready — 2 files, +3 −1\n\n- **local** — http://127.0.0.1:7735/a6b36f45a0b5/bug-eval-fixture\n\nplaceholder\n\n---"
+    }
+  ]
+}
