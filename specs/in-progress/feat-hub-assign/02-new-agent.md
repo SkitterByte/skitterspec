@@ -2,9 +2,9 @@
 github_issue_id: "#543"
 ---
 
-# Phase 2 — No free agent: + Agent and the new-tab command ⬜
+# Phase 2 — No free agent: + Agent and the new-tab command ➖
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** Cancelled — the hub-first direction makes the row's hosted Start the way to get an agent (see the overview's Changelog, 2026-12-18)
 
 **Goal:** when every agent is busy, the hub shows how to get another.
 

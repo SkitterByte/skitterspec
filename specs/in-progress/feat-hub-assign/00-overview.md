@@ -39,9 +39,9 @@ session every time, and never reuse an agent that is already there.
   and phase 1's manual step).
 - A spec already held by a live agent can't be assigned again (proven by
   `hub-assign.test.js`).
-- With no idle agent, the page offers "+ Agent" (a hosted session) and the
-  `claude` command for a new tab. Neither is offered as a third agent's
-  worth of guesswork (proven by `hub-assign.test.js`).
+- Dropped with phase 2 (2026-12-18): with no idle agent, the page offers
+  "+ Agent" and the `claude` command for a new tab. The row's hosted Start
+  covers it.
 - An agent can release its spec from its page ("Unassign"), which unbinds
   it and leaves the spec where it is (proven by `hub-assign.test.js`).
 - Assigning comes only from the hub's own page: a POST from another origin
@@ -88,7 +88,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Assign and unassign through the inbox | ✅ | [01-assign.md](01-assign.md) |
-| 2 | No free agent: + Agent and the new-tab command | ⬜ | [02-new-agent.md](02-new-agent.md) |
+| 2 | No free agent: + Agent and the new-tab command | ➖ | [02-new-agent.md](02-new-agent.md) |
 
 ## Open questions
 
@@ -110,3 +110,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   are same-origin only, like a message, and whoever reaches the hub is in
   (feat-hub-easy-access). The unpaired → 403 test became a cross-origin
   → 403 test, and the row's "pair this device" line was dropped.
+- 2026-12-18 — Phase 2 cancelled. Decision 5 assumed a hosted session could
+  start with no spec and be assigned like an idle tab, but the host runs one
+  session per spec and wakes only sessions waiting on their own spec. The
+  direction is now hub-first with no tabs: the row's hosted Start already is
+  "+ Agent", so a tab-rescue path is not worth building. Phase 1 stands for
+  anyone who does run tabs. The criterion offering "+ Agent" and the
+  new-tab command is dropped with it.
