@@ -74,3 +74,4 @@ AssertionError [ERR_ASSERTION]: The input was expected to not match the regular 
   feat-hub-is-the-door decision 6 ("one surface per pass"): the engine still
   claims one pass, whichever screen sent it. The eval's double-verdict count
   measured that decision and is retired with it.
+- 2026-12-18 — Completed; fix and thread fix done, tests green.
