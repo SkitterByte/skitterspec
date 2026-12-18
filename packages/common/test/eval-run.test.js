@@ -37,7 +37,7 @@ test('runScenario leaves nothing behind unless asked to keep the repo', async ()
   const kept = await runScenario('two-green-phases', { claude: STUB, keep: true })
   assert.ok(fs.existsSync(path.join(kept.repo, 'specs', 'backlog', 'chore-eval-fixture', '00-overview.md')))
   const cfg = JSON.parse(fs.readFileSync(path.join(kept.repo, 'specs', '.core', 'env.config.json'), 'utf8'))
-  assert.deepStrictEqual(cfg, { mode: 'checkout', review: { allowNetwork: false } }, 'isolation on, so /spec-start does not refuse')
+  assert.deepStrictEqual(cfg, { auto: { default: 'auto' }, mode: 'checkout', review: { allowNetwork: false } }, 'isolation on, so /spec-start does not refuse; the scenario\'s auto default kept')
   assert.match(fs.readFileSync(path.join(kept.repo, '.gitignore'), 'utf8'), /^\.spec-env\/$/m, 'the engine\'s runtime folder is ignored')
   fs.rmSync(kept.repo, { recursive: true, force: true })
   // Before any run touches it, the fixture is clean: checkout mode refuses
@@ -74,6 +74,22 @@ function writeScript(steps) {
   fs.writeFileSync(f, JSON.stringify(steps))
   return f
 }
+
+test('two-green-phases runs auto from the project default, not a flag (feat-auto-by-default)', async () => {
+  const sc = loadScenario('two-green-phases')
+  assert.doesNotMatch(sc.prompt, /--auto/, 'no flag: the config is what makes it auto')
+  assert.deepStrictEqual(sc.config, { auto: { default: 'auto' } })
+  const r = await runScenario('two-green-phases', { claude: STUB })
+  assert.deepStrictEqual([r.ok, r.stops.avoidable, r.stops.needed, r.byRule['run-end']], [true, 0, 1, 1])
+})
+
+test('a scenario config cannot widen the review server or drop isolation', () => {
+  const { fixtureRepo } = require('../src/eval/run.js')
+  const repo = fixtureRepo({ ...loadScenario('manual-step'), config: { mode: 'worktree', review: { allowNetwork: true, reviewers: [] } } })
+  const cfg = JSON.parse(fs.readFileSync(path.join(repo, 'specs', '.core', 'env.config.json'), 'utf8'))
+  assert.deepStrictEqual([cfg.mode, cfg.review.allowNetwork, cfg.review.reviewers], ['checkout', false, []])
+  fs.rmSync(repo, { recursive: true, force: true })
+})
 
 test('an unknown scenario is refused by name', async () => {
   const r = await runScenario('no-such-thing', { claude: STUB })

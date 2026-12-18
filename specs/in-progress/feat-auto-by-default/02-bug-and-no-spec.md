@@ -35,4 +35,4 @@ page, and the eval classes that stop as needed.
   pnpm exec skitterspec eval run bug-green --claude scripts/stub-claude.cjs --json
   ```
 
-  - Expect: `json stops.avoidable = 0`
+  - Expect: json stops.avoidable = 0

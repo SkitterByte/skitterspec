@@ -67,7 +67,10 @@ function fixtureRepo(scenario, tmp = os.tmpdir()) {
   // branch right here, so the run neither refuses for want of a worktree nor
   // leaves one outside the temp folder. Review pages stay on loopback.
   fs.mkdirSync(path.join(repo, 'specs', '.core'), { recursive: true })
-  fs.writeFileSync(path.join(repo, 'specs', '.core', 'env.config.json'), JSON.stringify({ mode: 'checkout', review: { allowNetwork: false } }, null, 2) + '\n')
+  // A scenario may add keys of its own (`config`), so a run can be scored
+  // under a project default, such as `auto.default`, rather than a flag.
+  const config = { ...(scenario.config || {}), mode: 'checkout', review: { ...((scenario.config || {}).review || {}), allowNetwork: false } }
+  fs.writeFileSync(path.join(repo, 'specs', '.core', 'env.config.json'), JSON.stringify(config, null, 2) + '\n')
   // What `/spec-init` wires for a team install: the engine's runtime folder is
   // ignored. Without it the review server's own files dirty the tree, and
   // checkout mode refuses to switch over them (the 2026-12-15 second run).

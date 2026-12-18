@@ -186,3 +186,12 @@ test('the default file: absent, written, and corrupt is cannot-tell', () => {
 function pick(r) {
   return [r.mode, r.modeFrom, r.then, r.thenFrom]
 }
+
+// feat-auto-by-default: this repo sets auto.default, so a spec with no Run:
+// header runs auto here, and a supervised header still wins.
+test('this repo\'s own config resolves a header-less spec to auto, and Run: supervised still stops', () => {
+  const c = require('../src/env/config.js')
+  const config = c.loadEnvConfig(path.join(__dirname, '..', '..', '..')).config
+  assert.deepStrictEqual(pick(resolveRun({ config })).slice(0, 2), ['auto', 'config'])
+  assert.deepStrictEqual(pick(resolveRun({ config, header: 'supervised' })).slice(0, 2), ['supervised', 'header'])
+})

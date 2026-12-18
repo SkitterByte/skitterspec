@@ -102,7 +102,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | This repo runs auto, and `/spec-init` asks | ⬜ | [01-repo-default-and-init.md](01-repo-default-and-init.md) |
+| 1 | This repo runs auto, and `/spec-init` asks | ✅ | [01-repo-default-and-init.md](01-repo-default-and-init.md) |
 | 2 | `/spec-bug` and `/no-spec` follow auto, and their end page is `run-end` | ⬜ | [02-bug-and-no-spec.md](02-bug-and-no-spec.md) |
 
 ## Open questions
@@ -115,3 +115,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   stops were `verdict-on-green`). Grilled: repo config plus an init question,
   with the shipped fallback unchanged; bug and no-spec included; the end stop
   stays and is needed; the proof is scripted.
+- 2026-12-18 — Phase 1: both self-checks' `Expect:` lines were written in
+  backticks, which `selfcheck` reads as cannot-tell; unquoted. `/spec-init`
+  writes the key by hand in 0a rather than through `skitterspec settings`,
+  which skills must not set.

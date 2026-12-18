@@ -54,6 +54,27 @@ checkout you are already in; one spec at a time, no hand-off). It is a question
 about how the operator works, not about what the repo contains, so ask rather
 than infer it from whether dev servers are configured.
 
+## 0a. Run mode (only with isolation)
+
+Ask whether a spec should build **auto or supervised by default**. Auto builds
+every phase whose tests are green and whose review is clean without stopping
+for a verdict, and stops once, at the end, for the decision to land.
+Supervised stops on every phase's page.
+
+- **Recommend auto when `review.reviewers` names a reviewer**, since each auto
+  phase is then read by someone other than the agent that wrote it. Recommend
+  supervised when it names none.
+- **Auto writes `"auto": { "default": "auto" }`** into
+  `specs/.core/env.config.json`, in the same place 0c's values go: the file a
+  fresh adoption has just created, or a `/no-spec` branch when it already
+  exists. **Supervised writes nothing.** Unset already means supervised, so the
+  project's choice and a project that was never asked read the same.
+- **Skip the question when `auto.default` is already set.**
+
+A spec's `> **Run:**` header still overrides the project default, and
+`/spec` recommends `supervised` for work that touches data, auth or a public
+surface. Without isolation there are no runs, so skip this step.
+
 ## 0b. Release gating (optional, and separate)
 
 Ask whether specs should record a **release-gating** decision — does this change

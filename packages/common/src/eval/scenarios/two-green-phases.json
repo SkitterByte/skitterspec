@@ -1,7 +1,12 @@
 {
   "name": "two-green-phases",
-  "about": "A two-phase chore whose tests stay green. Under auto it should build both and stop once, at its own end (--then pause).",
-  "prompt": "/spec-start chore-eval-fixture --auto --then pause",
+  "about": "A two-phase chore whose tests stay green, in a project whose auto.default is auto. With no flag it should build both and stop once, at its own end.",
+  "prompt": "/spec-start chore-eval-fixture",
+  "config": {
+    "auto": {
+      "default": "auto"
+    }
+  },
   "spec": {
     "name": "chore-eval-fixture",
     "files": {
