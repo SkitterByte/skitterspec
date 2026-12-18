@@ -91,3 +91,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   the hub password. "Leave it" and the hub's own writes (login, Check
   answers, relay pairing codes) were corrected too. The test also refuses
   `hub rotate` and "pair a/this device".
+- 2026-12-18 — Completed; phase 1 done, tests green.
