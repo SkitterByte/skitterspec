@@ -77,7 +77,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Correct hub.html and guard it | ⬜ | [01-fix-hub-page.md](01-fix-hub-page.md) |
+| 1 | Correct hub.html and guard it | ✅ | [01-fix-hub-page.md](01-fix-hub-page.md) |
 
 ## Open questions
 
@@ -86,3 +86,8 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-18 — Spec created, from a follow-up surfaced by `feat-hub-assign`.
+- 2026-12-18 — Phase 1: the guard also found "If the link gets out" naming
+  `skitterspec hub rotate`, which no longer exists; it now says to change
+  the hub password. "Leave it" and the hub's own writes (login, Check
+  answers, relay pairing codes) were corrected too. The test also refuses
+  `hub rotate` and "pair a/this device".
