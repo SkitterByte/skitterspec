@@ -87,7 +87,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Assign and unassign through the inbox | 🔄 | [01-assign.md](01-assign.md) |
+| 1 | Assign and unassign through the inbox | ✅ | [01-assign.md](01-assign.md) |
 | 2 | No free agent: + Agent and the new-tab command | ⬜ | [02-new-agent.md](02-new-agent.md) |
 
 ## Open questions
