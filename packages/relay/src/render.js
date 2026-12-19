@@ -116,6 +116,92 @@ function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, 
   return model
 }
 
+/*
+ * THE NOTIFICATIONS TOGGLE (feat-needs-push phase 2). One block, drawn twice:
+ * at the foot of the sidebar on a wide screen and under the Now list on a
+ * phone, where the sidebar is not shown. It starts hidden and the script
+ * decides what it says, because only the browser knows whether it can push.
+ *
+ * PERMISSION IS ASKED ONLY ON THE PRESS. A page that asks on load is denied
+ * by reflex, and a denial cannot be asked again.
+ *
+ * iOS (D8): Safari pushes only to a page added to the home screen. Outside
+ * standalone mode the block says how to add it, and offers no toggle that
+ * could not work.
+ */
+const PUSH_BLOCK = '<div class="push" data-push hidden style="padding:8px 10px;font-size:12px"><p class="mu" data-push-say style="margin:0 0 6px">Notifications</p><button class="b" type="button" data-push-btn hidden>Turn on notifications</button></div>'
+
+/** Forget this device: its cookie and its subscriptions. Wide screens only, away from a thumb. */
+const UNPAIR = '<form method="post" action="./unpair" style="padding:0 10px 8px"><button class="b" type="submit" style="font-size:12px">Unpair this device</button></form>'
+
+const PUSH_JS = `(function () {
+  var blocks = [].slice.call(document.querySelectorAll('[data-push]'))
+  if (!blocks.length) return
+  function show(text, button) {
+    blocks.forEach(function (b) {
+      b.hidden = false
+      b.querySelector('[data-push-say]').textContent = text
+      var btn = b.querySelector('[data-push-btn]')
+      btn.hidden = !button
+      if (button) btn.textContent = button
+      btn.disabled = false
+    })
+  }
+  var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
+  if (ios && !standalone) return show('To get notifications on this phone, add this page to your Home Screen (Share, then Add to Home Screen) and open it from there.', null)
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return show('This browser cannot show notifications from the relay.', null)
+  var keyOf = function (b64) {
+    var s = (b64 + '===='.slice(b64.length % 4 || 4)).replace(/-/g, '+').replace(/_/g, '/')
+    var raw = atob(s), out = new Uint8Array(raw.length)
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
+    return out
+  }
+  var post = function (path, body) {
+    return fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+      return r.json().catch(function () { return {} }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.reason || ('the relay answered ' + r.status)); return j })
+    })
+  }
+  var reg = navigator.serviceWorker.register('./sw.js', { scope: './' })
+  var state = function () {
+    if (Notification.permission === 'denied') return Promise.resolve(show('Notifications are blocked for this page in the browser\\'s settings.', null))
+    return reg.then(function (r) { return r.pushManager.getSubscription() }).then(function (sub) {
+      if (sub) show('Notifications are on: this device hears when a run needs you.', 'Turn off')
+      else show('Get a notification when a run needs you.', 'Turn on notifications')
+      return sub
+    })
+  }
+  var busy = function (b) { blocks.forEach(function (x) { x.querySelector('[data-push-btn]').disabled = b }) }
+  blocks.forEach(function (b) {
+    b.querySelector('[data-push-btn]').addEventListener('click', function () {
+      busy(true)
+      reg.then(function (r) {
+        return r.pushManager.getSubscription().then(function (sub) {
+          if (sub) return post('./push/unsubscribe', { endpoint: sub.endpoint }).catch(function () {}).then(function () { return sub.unsubscribe() })
+          return Notification.requestPermission().then(function (p) {
+            if (p !== 'granted') return
+            return fetch('./push/key', { credentials: 'same-origin' }).then(function (k) { return k.json() }).then(function (k) {
+              if (!k.ok) throw new Error(k.reason || 'the relay has no push key')
+              return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(k.key) })
+            }).then(function (s) {
+              return post('./push/subscribe', s.toJSON()).catch(function (e) { return s.unsubscribe().then(function () { throw e }) })
+            })
+          })
+        })
+      }).then(state, function (e) { show('Could not turn notifications on: ' + e.message, 'Try again') })
+    })
+  })
+  state().catch(function () { show('This browser cannot show notifications from the relay.', null) })
+})()`
+
+/** The toggle, and its script, on a page `renderHubPage` drew. */
+function withPush(html) {
+  return html
+    .replace('</nav>', `${PUSH_BLOCK}${UNPAIR}</nav>`)
+    .replace(/(<p class="mu sm13 only-narrow"[^>]*>[^<]*<\/p>)/, `$1<div class="only-narrow">${PUSH_BLOCK}</div>`)
+    .replace('</body>', `<script>${PUSH_JS}</script>\n</body>`)
+}
+
 /** The page for an empty store: no machine has connected, which is not "nothing in flight". */
 function emptyPage({ cssHref = './_hub.css', unreadable = [] } = {}) {
   const bad = unreadable.length
@@ -150,7 +236,7 @@ function renderRelayPage({ snapshots = [], unreadable = [], writes = [], now = n
   // top, so a reader scrolling to an answer never reaches it, and a reload
   // under a half-typed answer loses it. The reader pulls to refresh, and the
   // read line says when the rows were read.
-  return renderHubPage(model, { view, row, flow, project, product, cssHref, now }).replace(liveScript({ events: './_events', fragment: './_fragment/' }), '')
+  return withPush(renderHubPage(model, { view, row, flow, project, product, cssHref, now }).replace(liveScript({ events: './_events', fragment: './_fragment/' }), ''))
 }
 
 /** The page an unpaired browser gets: a code box, and no row text at all. */
@@ -170,4 +256,4 @@ function pairPage({ cssHref = './_hub.css', error = null } = {}) {
 `
 }
 
-module.exports = { renderRelayPage, pairPage, mergeModels, sentOf, isStale, utcWords, HEARTBEAT_MS, MISSED }
+module.exports = { PUSH_JS, withPush, renderRelayPage, pairPage, mergeModels, sentOf, isStale, utcWords, HEARTBEAT_MS, MISSED }

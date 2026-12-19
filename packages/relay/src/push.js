@@ -137,4 +137,103 @@ async function send(subscription, payload, { keys, subject, now, ttl = DEFAULT_T
   return { outcome: 'failed', status: res.status, reason: `push service answered ${res.status}` }
 }
 
-module.exports = { encrypt, send, vapidAuthorization, publicKeyOf, rawPublic, MAX_PAYLOAD, JWT_TTL_S, DEFAULT_SUBJECT }
+/*
+ * WHERE THE RELAY WILL POST (D6). A subscription's endpoint is a URL a
+ * browser supplied, and the relay posts to it, so an open endpoint would make
+ * the relay a request-forger for anyone with a paired cookie. Only https, on
+ * the default port, on the push services of Apple, Google, Mozilla and
+ * Microsoft, is accepted. A service outside this list is refused at
+ * subscribe time, never discovered later.
+ * WHAT WOULD FOOL THIS: a push service that moves to a new domain is refused
+ * until it is added here; that costs a notification, never a stray request.
+ */
+const PUSH_SERVICES = ['fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com']
+
+/** `{ ok: true }`, or `{ ok: false, reason }` naming what is wrong without echoing the URL. */
+function allowedEndpoint(endpoint) {
+  let u
+  try {
+    u = new URL(String(endpoint))
+  } catch {
+    return { ok: false, reason: 'the endpoint is not a URL' }
+  }
+  if (u.protocol !== 'https:') return { ok: false, reason: 'the endpoint is not https' }
+  if (u.username || u.password || u.port) return { ok: false, reason: 'the endpoint carries a port or credentials' }
+  const host = u.hostname.toLowerCase()
+  if (!PUSH_SERVICES.some((d) => host === d || host.endsWith(`.${d}`))) return { ok: false, reason: `${host} is not a push service this relay sends to` }
+  return { ok: true }
+}
+
+/** At most this many subscriptions per paired device: a phone, a tablet's browser, one spare. */
+const MAX_PER_DEVICE = 3
+const MAX_ENDPOINT = 2048
+
+/**
+ * A browser's `PushSubscription.toJSON()`, checked: `{ ok, sub }` with only
+ * the fields the relay keeps, or `{ ok: false, reason }`.
+ */
+function subscriptionOf(body, { allow = allowedEndpoint } = {}) {
+  if (!body || typeof body !== 'object') return { ok: false, reason: 'no subscription' }
+  const { endpoint, keys } = body
+  if (typeof endpoint !== 'string' || !endpoint || endpoint.length > MAX_ENDPOINT) return { ok: false, reason: 'the endpoint is missing or too long' }
+  const a = allow(endpoint)
+  if (!a.ok) return a
+  const p256dh = keys && typeof keys.p256dh === 'string' ? keys.p256dh : ''
+  const auth = keys && typeof keys.auth === 'string' ? keys.auth : ''
+  const pk = unb64u(p256dh)
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(p256dh) || pk.length !== 65 || pk[0] !== 4) return { ok: false, reason: 'keys.p256dh is not a P-256 public key' }
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(auth) || unb64u(auth).length !== 16) return { ok: false, reason: 'keys.auth is not 16 bytes' }
+  return { ok: true, sub: { endpoint, keys: { p256dh, auth } } }
+}
+
+/**
+ * Subscriptions, per device, in `subscriptions.json`:
+ *   { subs: [{ device, endpoint, keys: { p256dh, auth }, at }] }
+ * `device` is the device cookie's hash, as `devices.json` holds it. An
+ * endpoint belongs to one device: subscribing it again moves it.
+ */
+function createSubscriptions(store, { now = () => new Date() } = {}) {
+  const list = (v) => (Array.isArray(v && v.subs) ? v.subs.filter((x) => x && typeof x.endpoint === 'string') : [])
+
+  /** Keep `sub` for `device`. Over the cap, the device's oldest is dropped and named. */
+  function add(device, sub) {
+    const r = store.update('subscriptions', { subs: [] }, (v) => {
+      const subs = list(v).filter((x) => x.endpoint !== sub.endpoint)
+      subs.push({ device, endpoint: sub.endpoint, keys: sub.keys, at: now().toISOString() })
+      const mine = subs.filter((x) => x.device === device)
+      const dropped = mine.slice(0, Math.max(0, mine.length - MAX_PER_DEVICE))
+      return { value: { subs: subs.filter((x) => !dropped.includes(x)) }, result: dropped.length }
+    })
+    return r.ok ? { ok: true, dropped: r.result } : r
+  }
+
+  /** Forget one endpoint. With `device`, only that device's. */
+  function remove(endpoint, device = null) {
+    const r = store.update('subscriptions', { subs: [] }, (v) => {
+      const subs = list(v)
+      const keep = subs.filter((x) => !(x.endpoint === endpoint && (device === null || x.device === device)))
+      return { value: keep.length === subs.length ? undefined : { subs: keep }, result: subs.length - keep.length }
+    })
+    return r.ok ? { ok: true, removed: r.result } : r
+  }
+
+  /** Forget every subscription of a device: it was unpaired. */
+  function removeDevice(device) {
+    const r = store.update('subscriptions', { subs: [] }, (v) => {
+      const subs = list(v)
+      const keep = subs.filter((x) => x.device !== device)
+      return { value: keep.length === subs.length ? undefined : { subs: keep }, result: subs.length - keep.length }
+    })
+    return r.ok ? { ok: true, removed: r.result } : r
+  }
+
+  /** `{ ok, subs }`: every subscription, or the reason the file cannot be read. */
+  function all() {
+    const got = store.readRecord('subscriptions', { subs: [] })
+    return got.ok ? { ok: true, subs: list(got.value) } : { ok: false, reason: got.reason, subs: [] }
+  }
+
+  return { add, remove, removeDevice, all }
+}
+
+module.exports = { encrypt, send, vapidAuthorization, publicKeyOf, rawPublic, allowedEndpoint, subscriptionOf, createSubscriptions, PUSH_SERVICES, MAX_PER_DEVICE, MAX_PAYLOAD, JWT_TTL_S, DEFAULT_SUBJECT }

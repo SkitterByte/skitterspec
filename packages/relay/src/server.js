@@ -18,6 +18,11 @@
  *                                             hub page's own form action)
  *   GET  /pair · POST /pair                   spend a code for a device cookie
  *   GET  /_hub.css                            open: the stylesheet
+ *   GET  /sw.js                               open: the service worker
+ *   GET  /push/key                            the VAPID public key
+ *   POST /push/subscribe · /push/unsubscribe  this device's subscription
+ *   POST /unpair                              forget this device and its
+ *                                             subscriptions
  *
  * The hub key is compared in constant time over a hash of each side, so its
  * length leaks nothing either. A wrong or missing key gets 401 before a byte
@@ -31,7 +36,13 @@ const { createQueue, outcomeOf } = require('./queue.js')
 const { renderRelayPage, pairPage, mergeModels, HEARTBEAT_MS } = require('./render.js')
 const { hubCss } = require('@skitterbyte/skitterspec-common/src/hub/server.js')
 const icons = require('@skitterbyte/skitterspec-common/src/hub/icon.js')
-const { DEFAULT_SUBJECT } = require('./push.js')
+const fs = require('node:fs')
+const path = require('node:path')
+const { DEFAULT_SUBJECT, createSubscriptions, subscriptionOf, allowedEndpoint, publicKeyOf } = require('./push.js')
+
+/** The service worker, read once: it is a file of the package, not of the store. */
+const SW_JS = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf-8')
+const MAX_SUB_BYTES = 4096
 
 /** The relay's "not here" page: what it does not carry, and the way back. */
 const notHere = (cssHref) =>
@@ -129,13 +140,14 @@ const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null)
  * injectable so a test can move the clock past the heartbeats.
  * `secureCookie: false` is for tests over plain http only.
  */
-function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true, pushSubject = DEFAULT_SUBJECT } = {}) {
+function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true, pushSubject = DEFAULT_SUBJECT, allowPushEndpoint = allowedEndpoint } = {}) {
   if (!dataDir) throw new Error('relay: no data directory')
   if (!/^(mailto:|https:\/\/)\S+$/.test(String(pushSubject))) throw new Error('relay: the push subject must be a mailto: or https: URL')
   if (typeof secret !== 'string' || secret.length < MIN_SECRET) throw new Error(`relay: the hub secret must be at least ${MIN_SECRET} characters`)
   const secretDigest = digest(secret)
   const store = createStore(dataDir)
   const queue = createQueue(store, { now })
+  const subs = createSubscriptions(store, { now })
   const sheet = hubCss()
   // Hubs holding a long-poll open, by machine id: woken when a write queues.
   const waiters = new Map()
@@ -186,8 +198,25 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
       return send(res, 303, '', 'text/plain; charset=utf-8', { location: './', 'set-cookie': cookie })
     }
 
+    // The service worker is open like the manifest: it carries no row, and
+    // a browser fetches it without being asked whether it may.
+    if (url.pathname === '/sw.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return send(res, 200, SW_JS, 'text/javascript; charset=utf-8', { 'cache-control': 'no-cache' })
+    }
+
     // Every page and write below is for a paired device only. An unpaired
     // browser gets the pairing page, and no row text, on any of them.
+    if (parts[0] === 'push' && parts.length === 2) return push(req, res, parts[1])
+
+    if (url.pathname === '/unpair' && req.method === 'POST') {
+      req.resume()
+      if (!sameOrigin(req)) return send(res, 403, 'the write must come from the relay\'s own page\n', 'text/plain; charset=utf-8')
+      const gone = queue.unpair(cookieOf(req))
+      if (!gone.ok) return send(res, 503, `${gone.reason}\n`, 'text/plain; charset=utf-8')
+      if (gone.removed) subs.removeDevice(gone.device)
+      const clear = `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookie ? '; Secure' : ''}`
+      return send(res, 303, '', 'text/plain; charset=utf-8', { location: './pair', 'set-cookie': clear })
+    }
     if (req.method === 'POST' && parts[0] === '_forward' && parts.length === 3) {
       if (!paired(req)) {
         req.resume()
@@ -244,6 +273,59 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
     // spec's own page, the live stream) is said in words, with the way back,
     // never a bare JSON error on a phone.
     return html(res, 404, notHere(sheet.href))
+  }
+
+  /**
+   * GET /push/key · POST /push/subscribe · POST /push/unsubscribe, for a
+   * paired device only. Answers are JSON, and a reason never echoes what the
+   * browser sent beyond a parsed hostname.
+   */
+  async function push(req, res, verb) {
+    const device = queue.deviceOf(cookieOf(req))
+    if (!device) {
+      req.resume()
+      return send(res, 403, { ok: false, reason: 'this device is not paired' })
+    }
+    if (verb === 'key') {
+      req.resume()
+      if (req.method !== 'GET') return send(res, 405, { ok: false, reason: 'GET only' })
+      const k = store.vapidKeys()
+      if (!k.ok) return send(res, 503, { ok: false, reason: k.reason })
+      return send(res, 200, { ok: true, key: publicKeyOf(k.keys) })
+    }
+    if (verb !== 'subscribe' && verb !== 'unsubscribe') {
+      req.resume()
+      return send(res, 404, { ok: false, reason: 'not found' })
+    }
+    if (req.method !== 'POST') {
+      req.resume()
+      return send(res, 405, { ok: false, reason: 'POST only' })
+    }
+    if (!sameOrigin(req)) {
+      req.resume()
+      return send(res, 403, { ok: false, reason: 'the write must come from the relay\'s own page' })
+    }
+    const got = await readBody(req, MAX_SUB_BYTES)
+    if (!got.ok) return send(res, got.status, { ok: false, reason: 'too large' })
+    let body
+    try {
+      body = JSON.parse(got.text)
+    } catch {
+      return send(res, 400, { ok: false, reason: 'body is not JSON' })
+    }
+    if (verb === 'unsubscribe') {
+      if (!body || typeof body.endpoint !== 'string') return send(res, 400, { ok: false, reason: 'no endpoint' })
+      const r = subs.remove(body.endpoint, device)
+      return r.ok ? send(res, 200, { ok: true, removed: r.removed }) : send(res, 503, { ok: false, reason: r.reason })
+    }
+    const checked = subscriptionOf(body, { allow: allowPushEndpoint })
+    if (!checked.ok) return send(res, 400, { ok: false, reason: checked.reason })
+    // The key a browser subscribed against must exist: one that will not
+    // read refuses here, so no subscription is kept that could never be sent.
+    const k = store.vapidKeys()
+    if (!k.ok) return send(res, 503, { ok: false, reason: k.reason })
+    const r = subs.add(device, checked.sub)
+    return r.ok ? send(res, 200, { ok: true, dropped: r.dropped }) : send(res, 503, { ok: false, reason: r.reason })
   }
 
   /** A press on a row: queued for its machine, then back to the row. */
@@ -386,7 +468,7 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
     release()
     server.close(cb)
   }
-  return { server, store, queue, handle, stop, pushSubject }
+  return { server, store, queue, subs, handle, stop, pushSubject }
 }
 
 module.exports = { createRelay, authorised, readBody, sameOrigin, cookieOf, MAX_BYTES, MIN_SECRET, COOKIE }

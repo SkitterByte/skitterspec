@@ -85,6 +85,21 @@ function createQueue(store, { now = () => new Date() } = {}) {
     return (Array.isArray(got.value.devices) ? got.value.devices : []).some((d) => d && d.hash === want)
   }
 
+  /** The stored hash of a paired device's cookie, or null when it is not one. */
+  const deviceOf = (token) => (isDevice(token) ? sha(token) : null)
+
+  /** Forget a paired device. Its cookie stops working at once. */
+  function unpair(token) {
+    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return { ok: true, removed: false }
+    const want = sha(token)
+    const r = store.update('devices', { devices: [] }, (v) => {
+      const devices = Array.isArray(v.devices) ? v.devices : []
+      const keep = devices.filter((d) => !(d && d.hash === want))
+      return { value: keep.length === devices.length ? undefined : { devices: keep }, result: keep.length !== devices.length }
+    })
+    return r.ok ? { ok: true, removed: r.result, device: want } : r
+  }
+
   const prune = (writes) => writes.filter((w) => w && (!w.outcome || t() - Date.parse(w.outcomeAt) < OUTCOME_TTL_MS))
 
   /**
@@ -141,7 +156,7 @@ function createQueue(store, { now = () => new Date() } = {}) {
     return { ok: true, writes: prune(Array.isArray(got.value.writes) ? got.value.writes : []) }
   }
 
-  return { addCode, redeem, isDevice, enqueue, take, settle, shown }
+  return { addCode, redeem, isDevice, deviceOf, unpair, enqueue, take, settle, shown }
 }
 
 /** An outcome as the relay keeps it: only the fields a row shows, each bounded. */
