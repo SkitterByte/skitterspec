@@ -31,6 +31,7 @@ const { createQueue, outcomeOf } = require('./queue.js')
 const { renderRelayPage, pairPage, mergeModels, HEARTBEAT_MS } = require('./render.js')
 const { hubCss } = require('@skitterbyte/skitterspec-common/src/hub/server.js')
 const icons = require('@skitterbyte/skitterspec-common/src/hub/icon.js')
+const { DEFAULT_SUBJECT } = require('./push.js')
 
 /** The relay's "not here" page: what it does not carry, and the way back. */
 const notHere = (cssHref) =>
@@ -128,8 +129,9 @@ const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null)
  * injectable so a test can move the clock past the heartbeats.
  * `secureCookie: false` is for tests over plain http only.
  */
-function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true } = {}) {
+function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true, pushSubject = DEFAULT_SUBJECT } = {}) {
   if (!dataDir) throw new Error('relay: no data directory')
+  if (!/^(mailto:|https:\/\/)\S+$/.test(String(pushSubject))) throw new Error('relay: the push subject must be a mailto: or https: URL')
   if (typeof secret !== 'string' || secret.length < MIN_SECRET) throw new Error(`relay: the hub secret must be at least ${MIN_SECRET} characters`)
   const secretDigest = digest(secret)
   const store = createStore(dataDir)
@@ -384,7 +386,7 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
     release()
     server.close(cb)
   }
-  return { server, store, queue, handle, stop }
+  return { server, store, queue, handle, stop, pushSubject }
 }
 
 module.exports = { createRelay, authorised, readBody, sameOrigin, cookieOf, MAX_BYTES, MIN_SECRET, COOKIE }

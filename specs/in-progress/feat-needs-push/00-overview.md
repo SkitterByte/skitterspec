@@ -79,7 +79,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Web Push crypto and the sender | ⬜ | [01-crypto-and-sender.md](01-crypto-and-sender.md) |
+| 1 | Web Push crypto and the sender | ✅ | [01-crypto-and-sender.md](01-crypto-and-sender.md) |
 | 2 | Subscribe from the page | ⬜ | [02-subscribe.md](02-subscribe.md) |
 | 3 | Push on a new need and on a silent machine | ⬜ | [03-push-on-need.md](03-push-on-need.md) |
 
@@ -90,3 +90,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 ## Changelog
 
 - 2026-12-11 — Spec created. Grilled: Web Push through the relay.
+- 2026-12-19 — Phase 1: the VAPID `sub` defaults to the skitterspec repo URL and is set with `RELAY_PUSH_SUBJECT`; the relay refuses to start on one that is not `mailto:` or `https:`, which push services reject.

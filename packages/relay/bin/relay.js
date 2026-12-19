@@ -9,6 +9,8 @@
  *   RELAY_DATA         the data directory (default ./data)
  *   RELAY_SECRET_ENV   the NAME of the variable holding the hub secret
  *                      (default SKITTERSPEC_RELAY_SECRET)
+ *   RELAY_PUSH_SUBJECT the VAPID `sub` push services may contact you at, a
+ *                      mailto: or https: URL (default the skitterspec repo)
  *
  * The secret's value is never printed. A missing or short one stops the
  * relay before it listens: it is the only lock on the door.
@@ -23,9 +25,10 @@ const secretEnv = process.env.RELAY_SECRET_ENV || 'SKITTERSPEC_RELAY_SECRET'
 
 let relay
 try {
-  relay = createRelay({ dataDir, secret: process.env[secretEnv] })
+  relay = createRelay({ dataDir, secret: process.env[secretEnv], ...(process.env.RELAY_PUSH_SUBJECT ? { pushSubject: process.env.RELAY_PUSH_SUBJECT } : {}) })
 } catch (e) {
-  process.stderr.write(`${e.message} — set ${secretEnv} on the container\n`)
+  const fix = /push subject/.test(e.message) ? 'RELAY_PUSH_SUBJECT' : secretEnv
+  process.stderr.write(`${e.message} — set ${fix} on the container\n`)
   process.exit(1)
 }
 relay.server.listen(port, () => {

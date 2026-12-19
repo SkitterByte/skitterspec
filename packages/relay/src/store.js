@@ -135,7 +135,39 @@ function createStore(dataDir, { fsImpl = fs } = {}) {
     return { ok: true, result: out.result }
   }
 
-  return { putSnapshot, list, readOne, readRecord, update, dir }
+  /*
+   * THE VAPID KEY PAIR (feat-needs-push D7): one P-256 pair in `vapid.json`,
+   * minted the first time anything asks and kept on the data volume, so every
+   * subscription a browser made against its public key stays valid across
+   * restarts. It is not a secret a person sets.
+   *
+   * A FILE THAT IS THERE BUT WILL NOT READ IS CANNOT-TELL, NEVER A MINT.
+   * Minting over it would silently orphan every subscription made against the
+   * old public key, and nothing would say so until no push arrived. So only a
+   * file that is ABSENT mints; one that does not parse, or parses to the
+   * wrong shape, refuses and is kept for a person to look at.
+   * WHAT WOULD FOOL THIS: a file of the right shape holding a key that is not
+   * on the curve passes here; `push.js` fails on it when it signs, and says so.
+   */
+  function vapidKeys() {
+    const got = readRecord('vapid', null)
+    if (!got.ok) return { ok: false, reason: `${got.reason}; refusing to push` }
+    if (got.value === null) {
+      const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
+      const { x, y, d } = privateKey.export({ format: 'jwk' })
+      const keys = { x, y, d, minted: new Date().toISOString() }
+      writeRecord('vapid', keys)
+      return { ok: true, keys, minted: true }
+    }
+    if (!isVapid(got.value)) return { ok: false, reason: 'vapid.json is not a key pair this relay knows; kept, not overwritten; refusing to push' }
+    return { ok: true, keys: got.value, minted: false }
+  }
+
+  return { putSnapshot, list, readOne, readRecord, update, vapidKeys, dir }
 }
+
+/** A P-256 JWK's x, y and d are each 32 bytes: 43 base64url characters. */
+const B64_32 = /^[A-Za-z0-9_-]{43}$/
+const isVapid = (v) => Boolean(v && B64_32.test(v.x) && B64_32.test(v.y) && B64_32.test(v.d))
 
 module.exports = { createStore, validId }
