@@ -39,6 +39,7 @@ const icons = require('@skitterbyte/skitterspec-common/src/hub/icon.js')
 const fs = require('node:fs')
 const path = require('node:path')
 const { DEFAULT_SUBJECT, createSubscriptions, subscriptionOf, allowedEndpoint, publicKeyOf } = require('./push.js')
+const { createNotifier, SILENT_MS } = require('./notify.js')
 
 /** The service worker, read once: it is a file of the package, not of the store. */
 const SW_JS = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf-8')
@@ -140,7 +141,7 @@ const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null)
  * injectable so a test can move the clock past the heartbeats.
  * `secureCookie: false` is for tests over plain http only.
  */
-function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true, pushSubject = DEFAULT_SUBJECT, allowPushEndpoint = allowedEndpoint } = {}) {
+function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HEARTBEAT_MS, maxBytes = MAX_BYTES, secureCookie = true, pushSubject = DEFAULT_SUBJECT, allowPushEndpoint = allowedEndpoint, pushSend = undefined, silentMs = SILENT_MS, watch = true, log = () => {} } = {}) {
   if (!dataDir) throw new Error('relay: no data directory')
   if (!/^(mailto:|https:\/\/)\S+$/.test(String(pushSubject))) throw new Error('relay: the push subject must be a mailto: or https: URL')
   if (typeof secret !== 'string' || secret.length < MIN_SECRET) throw new Error(`relay: the hub secret must be at least ${MIN_SECRET} characters`)
@@ -148,6 +149,15 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
   const store = createStore(dataDir)
   const queue = createQueue(store, { now })
   const subs = createSubscriptions(store, { now })
+  // A tap opens the need's own row, named as the relay page names it: with
+  // several machines connected, a project is `<machine> · <project>`.
+  const rowUrl = (machineId, need) => {
+    const model = mergeModels(store.list().snapshots, { now: now(), heartbeatMs })
+    const row = (model.groups.needsYou || []).find((r) => r.machineId === machineId && r.origProject === need.project && r.spec === need.spec)
+    return row ? `./?row=${encodeURIComponent(`${row.project}/${row.spec}`)}` : './'
+  }
+  const notifier = createNotifier({ store, subs, subject: pushSubject, now, rowUrl, silentMs, log, ...(pushSend ? { sendImpl: pushSend } : {}) })
+  if (watch) notifier.start()
   const sheet = hubCss()
   // Hubs holding a long-poll open, by machine id: woken when a write queues.
   const waiters = new Map()
@@ -376,6 +386,9 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
       const snapshot = { model: body.model, machine: machineOf(body, id), readAt: typeof body.model.readAt === 'string' ? body.model.readAt : null, receivedAt }
       const put = store.putSnapshot(id, snapshot)
       if (!put.ok) return send(res, 409, { ok: false, reason: put.reason })
+      // The pushes go out behind the answer: a slow push service never holds
+      // a hub's PUT open.
+      notifier.onSnapshot(id, snapshot)
       return send(res, 200, { ok: true, receivedAt })
     }
 
@@ -466,9 +479,10 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
   /** Answer every long-poll held open, then stop: a stop is not kept waiting on one. */
   const stop = (cb) => {
     release()
+    notifier.stop()
     server.close(cb)
   }
-  return { server, store, queue, subs, handle, stop, pushSubject }
+  return { server, store, queue, subs, notifier, handle, stop, pushSubject }
 }
 
 module.exports = { createRelay, authorised, readBody, sameOrigin, cookieOf, MAX_BYTES, MIN_SECRET, COOKIE }

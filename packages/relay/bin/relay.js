@@ -25,7 +25,7 @@ const secretEnv = process.env.RELAY_SECRET_ENV || 'SKITTERSPEC_RELAY_SECRET'
 
 let relay
 try {
-  relay = createRelay({ dataDir, secret: process.env[secretEnv], ...(process.env.RELAY_PUSH_SUBJECT ? { pushSubject: process.env.RELAY_PUSH_SUBJECT } : {}) })
+  relay = createRelay({ dataDir, secret: process.env[secretEnv], log: (m) => process.stderr.write(`${m}\n`), ...(process.env.RELAY_PUSH_SUBJECT ? { pushSubject: process.env.RELAY_PUSH_SUBJECT } : {}) })
 } catch (e) {
   const fix = /push subject/.test(e.message) ? 'RELAY_PUSH_SUBJECT' : secretEnv
   process.stderr.write(`${e.message} — set ${fix} on the container\n`)

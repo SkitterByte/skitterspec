@@ -81,6 +81,7 @@ function filterModel(model, isOptedIn = defaultOptedIn) {
       row.localServed = Boolean(r.served)
       if (r.agent !== undefined) row.agent = r.agent ? agentOut(r.agent) : null
       if (r.hosted) row.hosted = pick(r.hosted, ['verb', 'state', 'wait'])
+      if (g === 'needsYou') row.id = needIdOf(r)
       out.groups[g].push(row)
       if (!byProject.has(row.project)) byProject.set(row.project, [])
       byProject.get(row.project).push(row)
@@ -90,6 +91,20 @@ function filterModel(model, isOptedIn = defaultOptedIn) {
   out.cannotTell = (model.cannotTell || []).filter((c) => c && kept.has(c.project)).map((c) => ({ project: c.project, reason: c.reason }))
   out.agents = (model.agents || []).filter((a) => a && a.row && kept.has(a.row.project) && ok(a.row.repo)).map(agentOut)
   return out
+}
+
+/**
+ * A need's stable id (feat-needs-push D3): project, spec, kind and the item's
+ * own id. It is what the relay pushes on, once per id, so it must not change
+ * while the need is open and must change when a new one opens: the turn's
+ * current item, else the first open question, else the phase a review is on.
+ * WHAT WOULD FOOL THIS: a need whose kind and item stay the same across two
+ * asks (a second review of one phase) reads as the same need and is not
+ * pushed again; that misses a notification, never repeats one.
+ */
+function needIdOf(r) {
+  const item = (r.turn && r.turn.current && r.turn.current.id) || (Array.isArray(r.questions) && r.questions[0] && r.questions[0].id) || (Number.isInteger(r.reviewPhase) ? `phase-${r.reviewPhase}` : '')
+  return [r.project, r.spec, r.type || 'look', item].map((p) => String(p == null ? '' : p)).join('/')
 }
 
 /** The names of the projects a filtered model carries, for `hub relay status`. */
@@ -368,4 +383,4 @@ function readRelayStatus(stateDir, { fsImpl = require('node:fs') } = {}) {
   }
 }
 
-module.exports = { createRelayClient, startRelayClient, readRelayStatus, filterModel, STATUS_FILE, HEARTBEAT_MS, MAX_BACKOFF_MS, CODE_ALPHABET }
+module.exports = { needIdOf, createRelayClient, startRelayClient, readRelayStatus, filterModel, STATUS_FILE, HEARTBEAT_MS, MAX_BACKOFF_MS, CODE_ALPHABET }

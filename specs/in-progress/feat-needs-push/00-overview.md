@@ -81,7 +81,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Web Push crypto and the sender | ✅ | [01-crypto-and-sender.md](01-crypto-and-sender.md) |
 | 2 | Subscribe from the page | ✅ | [02-subscribe.md](02-subscribe.md) |
-| 3 | Push on a new need and on a silent machine | ⬜ | [03-push-on-need.md](03-push-on-need.md) |
+| 3 | Push on a new need and on a silent machine | ✅ | [03-push-on-need.md](03-push-on-need.md) |
 
 ## Open questions
 
@@ -92,3 +92,4 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-11 — Spec created. Grilled: Web Push through the relay.
 - 2026-12-19 — Phase 1: the VAPID `sub` defaults to the skitterspec repo URL and is set with `RELAY_PUSH_SUBJECT`; the relay refuses to start on one that is not `mailto:` or `https:`, which push services reject.
 - 2026-12-19 — Phase 2: the relay had no way to unpair a device, so this phase adds `POST /unpair` (a button at the foot of the wide sidebar), which drops the device and its subscriptions. A fourth subscription on one device drops that device's oldest rather than refusing, since a browser that rotates its endpoint would otherwise lock itself out. The manifest was already served; `allowPushEndpoint` is a `createRelay` option so phase 3's tests can post to a local stub.
+- 2026-12-19 — Phase 3: the payload title is the row's agent name (`SKS 1 needs you`), and `A run needs you` where the row has no agent. "A run in flight" for the silence watch is a non-empty `running` group in the machine's last board. A `pushed.json` or key file that will not read sends nothing: a missed notification over a flood of repeats.
