@@ -96,3 +96,4 @@ Its progress is its members'. This epic has no phases of its own.
 - 2026-12-10 — `feat-hub-followups` joined as member 0 and runs first, alongside liveness. Its pairing helper, project registry and Ideas list are what inbox, assign and home build on. Its polling phase was cancelled in favour of `feat-hub-live-updates`.
 - 2026-12-10 — `feat-agent-names-at-start` joined as member 7, a follow-up
   of `feat-agent-liveness`: an untouched tab showed on the hub by its id.
+- 2026-12-19 — Completed; all nine members complete, tests green on main.
