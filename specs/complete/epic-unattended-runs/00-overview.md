@@ -117,3 +117,4 @@ Its progress is its members'. This epic has no phases of its own.
   manual step. The review gate is 4 and push is 5: push matters less once a
   run stops less. The hub members (6 to 8) and `epic-hub-agents` are paused
   until members 1 to 4 are complete. Decision 3's order is replaced by this.
+- 2026-12-21 — Completed; all six members complete. `feat-needs-push`'s two phone steps are still to be checked once a relay with that build is running.
