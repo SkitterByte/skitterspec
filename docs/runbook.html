@@ -529,6 +529,29 @@ verified: 53e536050921
   ol.plain { margin: 10px 0 0 1.2em; padding: 0; }
   ol.plain li { padding: 5px 0; font-size: 0.92rem; color: var(--ink-soft); max-width: 74ch; }
   ol.plain li b { color: var(--ink); }
+  .procs { margin: 0 0 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); padding: 14px; }
+  .procs svg { display: block; width: 100%; height: auto; }
+  .procs .band { fill: var(--card-2); stroke: var(--line); }
+  .procs .box { fill: var(--card); stroke: var(--ink-faint); stroke-width: 1.2; }
+  .procs .box.hub { stroke: var(--accent); stroke-width: 2; }
+  .procs .box.lazy, .procs .box.tab { stroke-dasharray: 5 4; }
+  .procs .t { fill: var(--ink); font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
+  .procs .s { fill: var(--ink-soft); font-family: var(--font-mono); font-size: 11px; }
+  .procs .lbl { fill: var(--ink-faint); font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .procs .ln { stroke: var(--ink-faint); stroke-width: 1.3; fill: none; }
+  .procs .ln.dash { stroke-dasharray: 4 4; }
+  .procs .ah { fill: var(--ink-faint); }
+  #runs tbody td:first-child { white-space: nowrap; color: var(--ink); font-weight: 600; }
+  #runs table { min-width: 860px; }
+  .day3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .day3 { grid-template-columns: 1fr; } }
+  .day3 .g { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
+  .day3 .g.you { border: 2px solid var(--accent); }
+  .day3 h3 { font-size: 0.98rem; margin-bottom: 6px; }
+  .day3 .k { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.06em; color: var(--ink-faint); font-weight: 600; text-transform: uppercase; }
+  .day3 ol { margin: 6px 0 0 1.1em; padding: 0; }
+  .day3 li { padding: 4px 0; font-size: 0.86rem; color: var(--ink-soft); }
+  .day3 li b { color: var(--ink); }
 </style>
 </head>
 <body>
@@ -542,6 +565,9 @@ verified: 53e536050921
       <a href="index.html">Home</a>
       <a href="review.html">Review</a>
       <a href="#loop">Runbook</a>
+      <a href="#runs">What runs</a>
+      <a href="#day">A day</a>
+      <a href="hub.html">Hub</a>
       <a href="reference.html">Reference</a>
       <a class="pkg pill" href="index.html#quickstart">Get started</a>
       <button class="theme-btn" id="themeToggle" aria-label="Toggle colour theme">◐</button>
@@ -572,6 +598,90 @@ verified: 53e536050921
       <div class="st"><div class="k">4 · gate</div><h3>Blocking findings?</h3><p>Reviewer <span class="m">ERROR</span>s hold the PR in draft until each is disposed.</p></div>
       <div class="st you"><div class="k">5 · you</div><h3>End check</h3><p>Findings first, then the evidence, then one manual check.</p></div>
       <div class="st"><div class="k">6 · out</div><h3>Merge</h3><p><span class="m">Refs:</span>, tracker sync and release notes as usual. A later bug goes in the escape log.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHAT RUNS WHERE ============ -->
+<section id="runs" style="background: var(--paper);">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="eyebrow">What runs where</div>
+      <h2>One hub per machine. Two servers per project.</h2>
+      <p class="lede">If you picture one process per project that spawns the agents, that process is the <b>host</b>. Next to it, each project has a <b>review server</b> that serves its pages. Above all the projects sits one <b>hub</b>, the page you open. The hub drives nothing itself. It reads the board, passes your presses on to a project's review server or host, and relays their events back to you.</p>
+    </div>
+    <figure class="procs reveal" aria-label="Processes: one hub per machine; per project a review server and a host; the host runs headless claude sessions; terminal tabs report by heartbeat">
+      <svg viewBox="0 0 1000 470" role="img">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <rect class="box" x="410" y="10" width="180" height="46" rx="9"/>
+        <text class="t" x="500" y="30" text-anchor="middle">phone / browser</text>
+        <text class="s" x="500" y="47" text-anchor="middle">tailnet · LAN · relay</text>
+        <rect class="band" x="10" y="80" width="980" height="92" rx="12"/>
+        <path class="ln" d="M500 56 V94" marker-end="url(#ah)"/>
+        <text class="lbl" x="26" y="100">this machine</text>
+        <rect class="box hub" x="300" y="98" width="400" height="60" rx="10"/>
+        <text class="t" x="500" y="122" text-anchor="middle">skitterspec hub</text>
+        <text class="s" x="500" y="142" text-anchor="middle">one per machine · :7790 · ~/.skitterspec/hub/</text>
+        <text class="s" x="40" y="146">heartbeat files</text>
+        <rect class="band" x="10" y="200" width="480" height="258" rx="12"/>
+        <rect class="band" x="510" y="200" width="480" height="258" rx="12"/>
+        <text class="lbl" x="26" y="220">project A</text>
+        <text class="lbl" x="526" y="220">project B</text>
+        <path class="ln" d="M400 158 L140 228" marker-end="url(#ah)"/>
+        <path class="ln" d="M460 158 L362 228" marker-end="url(#ah)"/>
+        <path class="ln" d="M540 158 L638 228" marker-end="url(#ah)"/>
+        <path class="ln dash" d="M600 158 L860 228" marker-end="url(#ah)"/>
+        <text class="s" x="190" y="192" text-anchor="middle">pages · verdicts</text>
+        <text class="s" x="430" y="192" text-anchor="middle">verbs · events</text>
+        <text class="s" x="800" y="192" text-anchor="middle">first verb starts it</text>
+        <rect class="box" x="30" y="232" width="210" height="58" rx="9"/>
+        <text class="t" x="135" y="256" text-anchor="middle">review server</text>
+        <text class="s" x="135" y="276" text-anchor="middle">own port · .spec-env/</text>
+        <rect class="box" x="260" y="232" width="210" height="58" rx="9"/>
+        <text class="t" x="365" y="256" text-anchor="middle">skitterspec host</text>
+        <text class="s" x="365" y="276" text-anchor="middle">loopback · runs claude</text>
+        <path class="ln" d="M330 290 L312 356" marker-end="url(#ah)"/>
+        <path class="ln" d="M400 290 L418 356" marker-end="url(#ah)"/>
+        <rect class="box" x="260" y="360" width="100" height="56" rx="9"/>
+        <text class="t" x="310" y="384" text-anchor="middle">claude</text>
+        <text class="s" x="310" y="402" text-anchor="middle">spec 1</text>
+        <rect class="box" x="370" y="360" width="100" height="56" rx="9"/>
+        <text class="t" x="420" y="384" text-anchor="middle">claude</text>
+        <text class="s" x="420" y="402" text-anchor="middle">spec 2</text>
+        <text class="s" x="365" y="440" text-anchor="middle">headless, up to host.maxSessions</text>
+        <rect class="box tab" x="30" y="360" width="210" height="56" rx="9"/>
+        <text class="t" x="135" y="384" text-anchor="middle">claude tab</text>
+        <text class="s" x="135" y="402" text-anchor="middle">you opened it</text>
+        <path class="ln dash" d="M30 388 H18 V128 H296" marker-end="url(#ah)"/>
+        <rect class="box" x="530" y="232" width="210" height="58" rx="9"/>
+        <text class="t" x="635" y="256" text-anchor="middle">review server</text>
+        <text class="s" x="635" y="276" text-anchor="middle">own port · .spec-env/</text>
+        <rect class="box lazy" x="760" y="232" width="210" height="58" rx="9"/>
+        <text class="t" x="865" y="256" text-anchor="middle">skitterspec host</text>
+        <text class="s" x="865" y="276" text-anchor="middle">not running yet</text>
+        <text class="s" x="750" y="372" text-anchor="middle">skitterspec up starts the hub and every</text>
+        <text class="s" x="750" y="390" text-anchor="middle">review server. It never starts a host:</text>
+        <text class="s" x="750" y="408" text-anchor="middle">a host starts when you ask the project</text>
+        <text class="s" x="750" y="426" text-anchor="middle">for work, or with skitterspec host start.</text>
+      </svg>
+    </figure>
+    <div class="table-wrap reveal">
+      <table>
+        <thead><tr><th>Process</th><th>Started by</th><th>Stopped by</th><th>State and log</th></tr></thead>
+        <tbody>
+          <tr><td>Hub<br><span class="m" style="font-weight:400;color:var(--ink-faint)">one per machine</span></td><td><span class="m">skitterspec up</span> from any project, <span class="m">skitterspec hub start</span>, or a review page rendered while it is down</td><td><span class="m">skitterspec hub stop</span>, or <span class="m">skitterspec down --hub</span>. A plain <span class="m">down</span> leaves it running, because other projects use it.</td><td><span class="m">~/.skitterspec/hub/</span>: <span class="m">hub.pid</span>, <span class="m">hub.log</span>, <span class="m">settings.json</span>, heartbeats in <span class="m">agents/</span>, messages in <span class="m">inbox/</span>, stops in <span class="m">holds/</span></td></tr>
+          <tr><td>Review server<br><span class="m" style="font-weight:400;color:var(--ink-faint)">one per project</span></td><td><span class="m">skitterspec up</span> (this project, or every project with <span class="m">--all</span>), <span class="m">/spec-start</span>, <span class="m">skitterspec spec-env review serve</span></td><td><span class="m">skitterspec down</span>, or <span class="m">spec-env review serve --stop</span></td><td>Its own port, derived from the project and kept in <span class="m">&lt;project&gt;/.spec-env/</span>: <span class="m">review-serve.json</span>, <span class="m">review-token</span> (so the link survives a restart), pages in <span class="m">reviews/</span>, <span class="m">logs/review-serve.log</span></td></tr>
+          <tr><td>Host<br><span class="m" style="font-weight:400;color:var(--ink-faint)">one per project</span></td><td>The first verb pressed on the hub for that project (Start, Next phase, Resume, Complete, Open PR, Spec it), or <span class="m">skitterspec host start</span>. <b>Not</b> <span class="m">skitterspec up</span>.</td><td><span class="m">skitterspec host stop</span>, which ends its sessions with it</td><td><span class="m">~/.skitterspec/host/&lt;project&gt;-&lt;id&gt;/</span>: <span class="m">host.json</span>, <span class="m">host.log</span>, the session list a restart reads back. Each session's transcript: <span class="m">&lt;project&gt;/.spec-env/host/&lt;spec&gt;.jsonl</span></td></tr>
+          <tr><td>Hosted session<br><span class="m" style="font-weight:400;color:var(--ink-faint)">one per spec</span></td><td>The host, on a verb: your own <span class="m">claude</span> CLI, headless, in the spec's worktree. Up to <span class="m">host.maxSessions</span> (3) run at once, and more queue. A session waiting on you holds no slot.</td><td>Its turn ending with nothing owed. Stop now on the hub, or <span class="m">skitterspec host stop &lt;spec&gt;</span>. While something is owed (a review, a question, steps), the host keeps the session and resumes it by id when you answer.</td><td>The transcript above. <span class="m">skitterspec host status</span> lists every session with its state.</td></tr>
+          <tr><td>Claude tab<br><span class="m" style="font-weight:400;color:var(--ink-faint)">you opened it</span></td><td>You, running <span class="m">claude</span> in a terminal. Nothing skitterspec runs owns it.</td><td>Closing the tab</td><td>A heartbeat at <span class="m">~/.skitterspec/hub/agents/&lt;session&gt;.json</span> on every prompt, tool call and stop. That heartbeat is all the hub knows about it. An idle tab can be woken from the hub only while it runs <span class="m">skitterspec agent wait</span>.</td></tr>
+          <tr><td>Relay<br><span class="m" style="font-weight:400;color:var(--ink-faint)">optional</span></td><td><span class="m">skitterspec relay up --local</span> (Docker plus Tailscale Funnel)</td><td><span class="m">skitterspec relay down</span></td><td>A Docker volume. The hub pushes rows out to it and collects your answers. See <a href="hub.html">the hub</a>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="reveal" style="margin-top:22px;">
+      <p class="lede"><b>Why a project can look idle on the hub.</b> <span class="m">skitterspec up</span> brings up what you need to <em>see and answer</em>: the hub and the review servers. A host runs <em>work</em>, and it starts only the first time you ask that project for some. Until then the project's section lists its specs and any open tabs, but no hosted session, and that is expected. It is not stuck. Whether <span class="m">up</span> should start hosts too is an open idea, <a href="https://github.com/SkitterByte/skitterspec/issues/656">#656</a>.</p>
+      <p class="lede"><b>Nothing starts itself after a reboot.</b> None of these is a login item. After a restart or an update, run <span class="m">skitterspec up --all</span> once. It also restarts a hub still running an older copy of skitterspec. A host started again picks up the sessions that were waiting on you, on the same windows. One caught mid-turn shows as interrupted, with Resume.</p>
+      <p class="lede"><b>Tabs and hosted sessions are both agents.</b> The hub lists both, under the names their tabs carry (<span class="m">SKS 1</span>). Both are proven by their process on this machine: a running process keeps its state however old its last heartbeat, and an exited one reads <em>not seen since</em> at once. Two things differ. A hosted session is woken by its host when your answer lands. A tab is woken only by the <span class="m">agent wait</span> it keeps running in the background, so a tab without one sits until you type in it.</p>
     </div>
   </div>
 </section>
@@ -619,8 +729,36 @@ verified: 53e536050921
 <section id="day" style="background: var(--paper);">
   <div class="wrap">
     <div class="section-head reveal">
-      <div class="eyebrow">The day</div>
+      <div class="eyebrow">A day</div>
       <h2>Check in, don't watch.</h2>
+      <p class="lede">Use it as a template. Change the times, but keep the rule: you only act on <em>Needs you</em>, and a run that's working is left alone.</p>
+    </div>
+    <div class="day3 reveal">
+      <div class="g you"><div class="k">Start · 5 min</div><h3>Bring it up, then clear what waits</h3><ol>
+        <li><b><span class="m">skitterspec up --all</span></b>, after a reboot or an update. It starts the hub and every project's review server, and restarts a hub still running older code. <span class="m">skitterspec update --all</span> first if a release came out.</li>
+        <li><b>Open the hub</b> from its bookmark or home-screen icon. Read the canary line (when the loop was last proven) and the plan-limit rings.</li>
+        <li><b><span class="m">/spec-todo</span></b> in any session, or <span class="m">skitterspec todo --all-projects</span>: where each project was left.</li>
+        <li><b>Clear <em>Needs you</em>, oldest first.</b> Each card opens the one thing to do.</li>
+        <li><b>Start at most one run per project</b>: Start on a Backlog card, or Spec it on an idea. That project's host starts here, if it wasn't running.</li>
+      </ol></div>
+      <div class="g"><div class="k">Check-ins · 2 or 3 a day</div><h3>Needs you, then a glance at Running</h3><ol>
+        <li><b>Answer <em>Needs you</em> only</b>: a review, a question, steps, a Check that has come due.</li>
+        <li><b>Glance at <em>Running</em></b>: each agent shows its last tool and how long ago. One that hasn't moved, or a Look card, sends you to <a href="#stuck">Is it stuck?</a></li>
+        <li><b>Watch the rings.</b> The plan's 5h ring going red means queued runs will stall on the limit, so start nothing new. A red context ring on a long run is fine while the phase finishes. If a phase keeps compacting, press Pause after this phase.</li>
+        <li><b>Steer, don't take over.</b> Type to a running agent in its Messages box. Pause and Stop now are in its reply box.</li>
+      </ol></div>
+      <div class="g"><div class="k">End · 5 min</div><h3>Write down what waits</h3><ol>
+        <li><b><span class="m">/spec-tada</span></b>: the day's recap, and a standup in three lines.</li>
+        <li><b>Park anything waiting on someone else</b> with <span class="m">/spec-park</span>, so tomorrow's board says what it waits on and when to ask again.</li>
+        <li><b>Leave hosted runs running.</b> They stop by themselves at their next need. A laptop that sleeps pauses them, and the relay shows the machine as <em>not seen</em> until it wakes.</li>
+        <li><b>Close tabs you're done with.</b> A tab you close normally leaves the agent list. One that crashed reads <em>not seen since</em>, with the <span class="m">claude --resume</span> line that brings it back.</li>
+      </ol></div>
+    </div>
+    <div class="reveal" style="margin-top:22px;">
+      <p class="lede"><b>A checkout in a VM.</b> Each machine has its own installs, its own hub and its own projects. A hub only ever sees the machine it runs on. Run <span class="m">skitterspec update --all</span> and <span class="m">skitterspec up --all</span> inside the VM as well, and bookmark that machine's hub separately.</p>
+    </div>
+    <div class="section-head reveal" style="margin-top:48px;">
+      <h3>The five groups</h3>
       <p class="lede">Every spec is in one of five groups. You only ever act on the first. From the hub on your phone (over your tailnet, or after one login with <span class="m">skitterspec hub password</span>'s password on the LAN), acting can be pressing a verb on the hub: the project's host runs your own <span class="m">claude</span> on that spec, and its questions and pages come back to you there. <span class="m">skitterspec host status</span> at the machine lists what it is running; changing the hub password logs a lost phone out. See <a href="hub.html#hosted">hosted agents</a>. To steer an agent that is already running ("skip the docs for now"), type to it in the <b>Messages</b> box on its agent page: a busy one reads it after its next tool call, and an idle one wakes for it.</p>
     </div>
     <div class="groups reveal">
@@ -722,6 +860,8 @@ az monitor app-insights query --app &lt;app-id&gt; --analytics-query "$(cat quer
     <div class="foot-links">
       <a href="index.html">Home</a>
       <a href="review.html">Review</a>
+      <a href="#runs">What runs where</a>
+      <a href="#day">A day</a>
       <a href="#waits">Waits</a>
       <a href="reference.html">Reference</a>
     </div>

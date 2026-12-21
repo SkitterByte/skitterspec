@@ -38,7 +38,7 @@ docs-freshness stamps are current.
 - [ ] Every command the triage table names exists.
 
   ```sh
-  for c in 'host status' 'host agents' 'host specs' 'spec-env run status --help' 'spec-env needs --help' 'canary status' 'hub status' 'status --board'; do skitterspec $c >/dev/null 2>/tmp/err.$$ ; grep -qi 'unknown' /tmp/err.$$ && echo "unknown: $c"; done; rm -f /tmp/err.$$; echo done
+  u=0; for c in 'host status' 'host agents' 'host specs' 'spec-env run status --help' 'spec-env needs --help' 'canary status' 'hub status' 'status --board'; do skitterspec $c 2>&1 | grep -qi 'unknown' && { echo "unknown: $c"; u=1; }; done; [ $u = 0 ] && echo "all commands known"
   ```
 
-  - Expect: prints `done` with no `unknown:` line
+  - Expect: prints `all commands known`
