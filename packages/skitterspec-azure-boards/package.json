@@ -34,6 +34,7 @@
     "prepare": "node ../../scripts/build-dist.js skitterspec-azure-boards",
     "prepack": "node ../../scripts/build-dist.js skitterspec-azure-boards"
   },
+  "homepage": "https://skitterbyte.github.io/skitterspec/azure-boards.html",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SkitterByte/skitterspec.git",

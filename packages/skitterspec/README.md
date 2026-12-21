@@ -1,5 +1,7 @@
 # @skitterbyte/skitterspec
 
+> **Docs:** [skitterbyte.github.io/skitterspec](https://skitterbyte.github.io/skitterspec/) · [review](https://skitterbyte.github.io/skitterspec/review.html) · [runbook](https://skitterbyte.github.io/skitterspec/runbook.html) · [hub](https://skitterbyte.github.io/skitterspec/hub.html) · [command reference](https://skitterbyte.github.io/skitterspec/reference.html)
+
 Spec-driven development for [Claude Code](https://claude.com/claude-code) — a
 **tracker-free** filesystem workflow. The everyday loop is five verbs:
 

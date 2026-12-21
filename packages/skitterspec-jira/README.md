@@ -1,5 +1,7 @@
 # @skitterbyte/skitterspec-jira
 
+> **Docs:** [skitterbyte.github.io/skitterspec/jira.html](https://skitterbyte.github.io/skitterspec/jira.html) — setup, end to end · [the base workflow](https://skitterbyte.github.io/skitterspec/) · [runbook](https://skitterbyte.github.io/skitterspec/runbook.html) · [command reference](https://skitterbyte.github.io/skitterspec/reference.html)
+
 Spec-driven development for Claude Code, with **one-way Jira Cloud sync** — a
 superset of [`@skitterbyte/skitterspec`](https://www.npmjs.com/package/@skitterbyte/skitterspec):
 the base filesystem workflow plus `/spec-push` · `/spec-status` and the

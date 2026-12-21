@@ -1,5 +1,7 @@
 # skitterspec (monorepo)
 
+> **Docs site:** [skitterbyte.github.io/skitterspec](https://skitterbyte.github.io/skitterspec/) · [review](https://skitterbyte.github.io/skitterspec/review.html) · [runbook](https://skitterbyte.github.io/skitterspec/runbook.html) · [hub](https://skitterbyte.github.io/skitterspec/hub.html) · [command reference](https://skitterbyte.github.io/skitterspec/reference.html) · [GitHub](https://skitterbyte.github.io/skitterspec/github.html) · [Azure Boards](https://skitterbyte.github.io/skitterspec/azure-boards.html)
+
 Spec-driven development for [Claude Code](https://claude.com/claude-code). This
 is a pnpm-workspaces monorepo: a private root (`skitterspec-monorepo`, never
 published) hosting the workspaces under `packages/`, plus a shared build that
@@ -12,13 +14,13 @@ together: a provider carries its tracker's sync, and the base answers the
 `skitterspec` command the skills run. Several providers can be installed
 globally side by side.
 
-| Package | What you get | README |
-|---------|--------------|--------|
-| [`@skitterbyte/skitterspec`](packages/skitterspec/README.md) | The base, tracker-free filesystem workflow. | [readme](packages/skitterspec/README.md) |
-| [`@skitterbyte/skitterspec-linear`](packages/skitterspec-linear/README.md) | Everything in the base **plus** Linear hybrid-sync. *Parked: not currently built or released ([RELEASING.md](RELEASING.md#parked-distributions)).* | [readme](packages/skitterspec-linear/README.md) |
-| [`@skitterbyte/skitterspec-jira`](packages/skitterspec-jira/README.md) | Everything in the base **plus** one-way Jira Cloud sync. *Parked: not currently built or released ([RELEASING.md](RELEASING.md#parked-distributions)).* | [readme](packages/skitterspec-jira/README.md) |
-| [`@skitterbyte/skitterspec-github`](packages/skitterspec-github/README.md) | Everything in the base **plus** one-way GitHub Issues + Projects sync. | [readme](packages/skitterspec-github/README.md) |
-| [`@skitterbyte/skitterspec-azure-boards`](packages/skitterspec-azure-boards/README.md) | Everything in the base **plus** one-way Azure Boards sync. | [readme](packages/skitterspec-azure-boards/README.md) |
+| Package | What you get | Docs |
+|---------|--------------|------|
+| [`@skitterbyte/skitterspec`](packages/skitterspec/README.md) | The base, tracker-free filesystem workflow. | [readme](packages/skitterspec/README.md) · [site](https://skitterbyte.github.io/skitterspec/) |
+| [`@skitterbyte/skitterspec-linear`](packages/skitterspec-linear/README.md) | Everything in the base **plus** Linear hybrid-sync. *Parked: not currently built or released ([RELEASING.md](RELEASING.md#parked-distributions)).* | [readme](packages/skitterspec-linear/README.md) · [site](https://skitterbyte.github.io/skitterspec/linear.html) |
+| [`@skitterbyte/skitterspec-jira`](packages/skitterspec-jira/README.md) | Everything in the base **plus** one-way Jira Cloud sync. *Parked: not currently built or released ([RELEASING.md](RELEASING.md#parked-distributions)).* | [readme](packages/skitterspec-jira/README.md) · [site](https://skitterbyte.github.io/skitterspec/jira.html) |
+| [`@skitterbyte/skitterspec-github`](packages/skitterspec-github/README.md) | Everything in the base **plus** one-way GitHub Issues + Projects sync. | [readme](packages/skitterspec-github/README.md) · [site](https://skitterbyte.github.io/skitterspec/github.html) |
+| [`@skitterbyte/skitterspec-azure-boards`](packages/skitterspec-azure-boards/README.md) | Everything in the base **plus** one-way Azure Boards sync. | [readme](packages/skitterspec-azure-boards/README.md) · [site](https://skitterbyte.github.io/skitterspec/azure-boards.html) |
 
 `packages/common` is private shared source, vendored into each distribution at
 build time — not published on its own.

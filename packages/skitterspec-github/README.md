@@ -1,5 +1,7 @@
 # @skitterbyte/skitterspec-github
 
+> **Docs:** [skitterbyte.github.io/skitterspec/github.html](https://skitterbyte.github.io/skitterspec/github.html) — setup, end to end · [the base workflow](https://skitterbyte.github.io/skitterspec/) · [runbook](https://skitterbyte.github.io/skitterspec/runbook.html) · [command reference](https://skitterbyte.github.io/skitterspec/reference.html)
+
 Spec-driven development for Claude Code, with **one-way GitHub sync** — a
 superset of [`@skitterbyte/skitterspec`](https://www.npmjs.com/package/@skitterbyte/skitterspec):
 the base filesystem workflow plus `/spec-push` · `/spec-status` · `/spec-list` · `/spec-claim`

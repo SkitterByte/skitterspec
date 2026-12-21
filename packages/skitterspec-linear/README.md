@@ -1,5 +1,7 @@
 # @skitterbyte/skitterspec-linear
 
+> **Docs:** [skitterbyte.github.io/skitterspec/linear.html](https://skitterbyte.github.io/skitterspec/linear.html) — setup, end to end · [the base workflow](https://skitterbyte.github.io/skitterspec/) · [runbook](https://skitterbyte.github.io/skitterspec/runbook.html) · [command reference](https://skitterbyte.github.io/skitterspec/reference.html)
+
 Spec-driven development for [Claude Code](https://claude.com/claude-code), **with one-way Linear sync**. A strict **superset** of
 [`@skitterbyte/skitterspec`](https://www.npmjs.com/package/@skitterbyte/skitterspec):
 everything in the base filesystem workflow, plus one-way sync from a spec up to
