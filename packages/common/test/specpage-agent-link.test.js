@@ -174,8 +174,8 @@ test('agent page: the header and the activity are live sections, and the live cl
   assert.match(html, /data-live="agent-head"/)
   assert.match(html, /data-live="activity"/)
   assert.match(html, /data-live="agent-body" data-live-merge="data-need-id"/)
-  assert.match(html, /<span data-live-anchor><\/span><\/main>/)
-  assert.match(html, /<script data-events="\.\.\/\.\.\/_events">/)
+  assert.match(html, /<span data-live-anchor><\/span><\/section>/)
+  assert.match(html, /<script data-events="\.\/_events">/)
   // The spec name leads back to the spec's page.
   assert.match(html, /href="\.\.\/\.\.\/p\/proj\/feat-alpha" data-spec-link/)
 })

@@ -107,8 +107,12 @@ test('a project lists In progress, no agent below Running, folded', () => {
   // A project's groups are on Running now (feat-hub-control-surface); Needs
   // you's rail says the same in a line.
   assert.match(renderHubPage(model, { now: NOW }), /In progress with nobody on it: feat-idle/)
+  // Running's groups (feat-hub-control-surface phase 3): working first, then
+  // in progress with nobody on it.
   const html = renderHubPage(model, { view: 'running', now: NOW })
-  assert.match(html, /<details data-fold="[^"]+" open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
-  assert.match(html, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>In progress, no agent<span class="mu">1<\/span>/)
-  assert.ok(html.indexOf('>Running<') < html.indexOf('In progress, no agent'))
+  const working = html.indexOf('Working. Nothing to do.')
+  const nobody = html.indexOf('In progress with nobody on it.')
+  assert.ok(working > 0 && nobody > working)
+  assert.ok(html.indexOf('feat-live') > working && html.indexOf('feat-live') < nobody, 'feat-live is working')
+  assert.ok(html.indexOf('feat-idle') > nobody, 'feat-idle has nobody on it')
 })

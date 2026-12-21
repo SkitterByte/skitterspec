@@ -27,7 +27,6 @@
 
 const { esc, sinceWords, commandHtml, resumeLine } = require('./page.js')
 const { ageWords } = require('./agents.js')
-const { liveScript } = require('../live.js')
 
 const STATE_WORD = Object.freeze({ working: 'Working', waiting: 'Waiting', gone: 'Gone' })
 const STATE_CHIP = Object.freeze({ working: 'run', waiting: 'needs', gone: '' })
@@ -274,9 +273,19 @@ const SENDING_JS = `(function () {
   }, true)
 })()`
 
-// The agent page's own pieces, on the spec page's tokens: a card per need,
-// and the review page's verdict bar, pinned.
+// The agent panel's own pieces, on the hub's tokens: its header, a card per
+// need, and the review page's verdict bar, pinned. Scoped to the panel, so
+// nothing here restyles Running beside it.
 const AGENT_CSS = `
+.agent { max-width:none }
+.agent .muted { color:var(--muted) }
+.agent .small { font-size:12px;line-height:18px }
+.agent .t-title { font-size:17px;line-height:24px;font-weight:600 }
+.agent .t-head { font-size:14px;line-height:20px;font-weight:600 }
+.agent .line { display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px }
+.agent .spec-head { gap:4px }
+.agent .receipt { border-style:solid }
+.agent .state.fail { border-color:var(--fail-ink);color:var(--fail-ink) }
 .agent .msgbox textarea { width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--ground);color:inherit }
 .agent .msgs { list-style:none;margin:0;padding:0 }
 .agent .msgs li { border-top:1px solid var(--line);padding-top:8px }
@@ -350,13 +359,30 @@ function assignmentHtml(agent, { action = '', unassigned = false } = {}) {
   return `<section class="stack g8">${done}${line}${form}</section>`
 }
 
-function renderAgentPage({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = '../../', now = new Date(), messages = [], messageAction = '', sentMessage = false, controls = [], controlAction = '', unassignAction = '', unassigned = false }) {
-  const { specCss } = require('../env/specpage.js')
+/**
+ * An empty board, for a panel drawn with no model (a test, a renderer that
+ * read nothing): Running beside it then says it has nothing, never a guess.
+ */
+function bareModel(now) {
+  return { ok: true, readAt: now.toISOString(), groups: { needsYou: [], running: [], inProgress: [], parked: [], done: [], backlog: [] }, projects: [], cannotTell: [], agents: [] }
+}
+
+// What Stop now does, said beside it (the canvas's Running board).
+const STOP_LINE = 'Stop now halts at once and keeps everything, uncommitted changes included. Then Resume.'
+
+/**
+ * The selected agent's panel on Running (feat-hub-control-surface phase 3):
+ * everything the agent page showed, in the same order and the same live
+ * sections. Who it is, then one of gone, needs or its latest activity, then
+ * its message box (the steer box, with Pause after this phase and Stop now in
+ * it where the run offers them), then its assignment. Pure.
+ */
+function agentPanelHtml({ project, name, agent = null, needs = null, phase = null, specHref = null, diffHref = null, threadHref = null, action = '', receipt = null, passId = '', hubHref = './', now = new Date(), messages = [], messageAction = '', sentMessage = false, controls = [], controlAction = '', unassignAction = '', unassigned = false }) {
   const parts = []
   if (!agent) {
     parts.push(
       `<header class="spec-head stack"><p class="small muted">${esc(project)}</p><h1 class="t-title">${esc(name)}</h1></header>`,
-      `<main class="stack g16 pad" data-live="agent-body"><section class="state"><h2 class="t-head">No agent by that name</h2><p class="muted">No session called ${esc(name)} has been seen in ${esc(project)} this week. Its heartbeat may have ended, or it was never numbered.</p><p><a class="btn" href="${esc(hubHref)}">Hub</a></p></section></main>`,
+      `<section class="stack g16" data-live="agent-body"><section class="state"><h2 class="t-head">No agent by that name</h2><p class="muted">No session called ${esc(name)} has been seen in ${esc(project)} this week. Its heartbeat may have ended, or it was never numbered.</p><p><a class="btn" href="running">Running</a></p></section></section>`,
     )
   } else {
     parts.push(headerHtml({ agent, project, phase, specHref, now }))
@@ -370,7 +396,7 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
       : receipt.ok
         ? `<p class="state receipt" role="status">Sent. ${esc(receipt.what)}</p>`
         : `<p class="state fail receipt" role="alert">Not sent: ${esc(receipt.why)}</p>`
-    if (said) parts.push(`<div class="pad">${said}</div>`)
+    if (said) parts.push(`<div>${said}</div>`)
     if (agent.state === 'gone') {
       // A GONE AGENT NEVER READS AS CURRENT: no needs, no activity, only that
       // it is gone and how to bring the work back.
@@ -396,10 +422,12 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
       const review = needs.needs.find((n) => n.kind === 'review')
       if (review) body.push(verdictBarHtml(review, { action, passId }))
     } else {
+      // ITS LAST STEP: the activity the agent page has always shown, the
+      // last tool, its target and how long ago. The hub keeps no longer log.
       const line = activityLine(agent)
       body.push(
         `<section class="state stack g4" data-live="working"><h2 class="t-head">${agent.state === 'working' ? 'Working' : 'Nothing waiting on you'}</h2>` +
-          (line ? `<p class="mono small" data-live="activity">${esc(line)}</p>` : `<p class="muted">${agent.state === 'working' ? 'No activity reported yet.' : 'It is at rest, waiting at its prompt.'}</p>`) +
+          (line ? `<p class="small muted">Its last step</p><p class="mono small" data-live="activity">${esc(line)}</p>` : `<p class="muted">${agent.state === 'working' ? 'No activity reported yet.' : 'It is at rest, waiting at its prompt.'}</p>`) +
           '</section>',
       )
     }
@@ -411,32 +439,29 @@ function renderAgentPage({ project, name, agent = null, needs = null, phase = nu
     // so a switch between working, needs and gone arrives whole; while a box
     // in it is being typed in, it is left alone and a new need is added
     // before the anchor instead (\`data-live-merge\`), never over the typing.
-    parts.push(`<main class="stack g16 pad" data-live="agent-body" data-live-merge="data-need-id">${body.join('')}<span data-live-anchor></span></main>`)
+    parts.push(`<section class="stack g16" data-live="agent-body" data-live-merge="data-need-id">${body.join('')}<span data-live-anchor></span></section>`)
     // OUTSIDE the live body, so a swap never takes a half-typed message with it.
     const msgs = messagesHtml({ agent, messages, action: messageAction, sentMessage, now, controls, controlAction })
-    if (msgs) parts.push(`<div class="pad">${msgs}</div>`)
+    if (msgs) parts.push(msgs)
+    if (controls.some((c) => c.value === 'stop')) parts.push(`<p class="cap mu">${esc(STOP_LINE)}</p>`)
     const assigned = assignmentHtml(agent, { action: unassignAction, unassigned })
-    if (assigned) parts.push(`<div class="pad">${assigned}</div>`)
+    if (assigned) parts.push(assigned)
   }
-  const title = agent ? `${agent.name}${agent.spec ? ` · ${agent.spec}` : ''}` : name
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<style>${specCss()}
-${AGENT_CSS}</style>
-</head>
-<body class="hub spec agent">
-<p class="small pad"><a href="${esc(hubHref)}">← Hub</a></p>
-${parts.join('\n')}
-<script>${AGENT_COPY_JS}</script>
-<script>${SENDING_JS}</script>
-${liveScript({ events: `${hubHref}_events` })}
-</body>
-</html>
-`
+  parts.push('<p class="cap mu">There is no delete, reset or cancel here.</p>')
+  return `<aside class="pane rail agent stack g16" aria-label="Selected agent" data-agent="${esc(`${project}/${name}`)}"><p class="sm13"><a href="running">\u2190 Running</a></p>${parts.join('\n')}</aside>`
+}
+
+/**
+ * The agent's page: Running with that agent selected (feat-hub-control-
+ * surface phase 3). The agent page's own layout is retired; its panel is
+ * drawn beside Running's tables, in the hub's frame, from `model` when the
+ * renderer passes one.
+ */
+function renderAgentPage(opts) {
+  const { project, name, model = null, now = new Date(), cssHref = './_hub.css', jsHref = './_hub.js' } = opts
+  const panel = agentPanelHtml(opts)
+  const { renderHubPage } = require('./page.js')
+  return renderHubPage(model || bareModel(now), { view: 'running', agentPanel: { html: panel, key: `${project}/${name}` }, extraCss: AGENT_CSS, extraJs: [AGENT_COPY_JS, SENDING_JS], cssHref, jsHref, now })
 }
 
 // ── sending an answer (decision 2) ─────────────────────────────────────────
@@ -586,6 +611,8 @@ module.exports = {
   verdictBarHtml,
   SENDING_JS,
   renderAgentPage,
+  agentPanelHtml,
+  STOP_LINE,
   requestFor,
   createNeedSender,
   createNeedsReader,

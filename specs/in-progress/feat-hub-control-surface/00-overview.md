@@ -149,7 +149,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 |---|-------|--------|------|
 | 1 | Frame: strip, nav, routes, keyboard, tokens | ✅ | [01-frame.md](01-frame.md) |
 | 2 | Needs you: queue, open item, running rail | ✅ | [02-needs-you.md](02-needs-you.md) |
-| 3 | Running: three groups, agent panel, stop cause | ⬜ | [03-running.md](03-running.md) |
+| 3 | Running: three groups, agent panel, stop cause | ✅ | [03-running.md](03-running.md) |
 | 4 | One spec: phases, mode, steer | ⬜ | [04-one-spec.md](04-one-spec.md) |
 | 5 | Waiting, and Start work / New idea | ⬜ | [05-waiting-start.md](05-waiting-start.md) |
 | 6 | Day: morning and evening | ⬜ | [06-day.md](06-day.md) |
@@ -179,3 +179,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   blanks and proofs in Hands link to the spec page instead. The rest of the
   old home lives on in the Running, Waiting and Day placeholders until their
   phases. `host/drive.js` and `env/manual.js` changed too (slots, step guide).
+- 2026-12-21 — Phase 3: "Worth a look" is a working agent quiet for 15
+  minutes, context at 60% or more, or one compaction in its current phase.
+  A usage limit is read from the session's error text (usage, 5-hour,
+  weekly or rate limit, 429); a bare "limit reached" is not, since a
+  context limit says the same. `host/drive.js` used to drop `stall` and
+  `error`, so the hub's "why it stopped" lines were always empty; they now
+  show. The side panel's step log is one line: the model keeps only the last
+  tool. `env/serve.js` changed too (it returns the run record).

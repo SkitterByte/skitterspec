@@ -170,15 +170,13 @@ test('each project lists its agents, each one tap from its feed page; one in no 
     beat('q', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at: ago(6 * MIN) }),
     beat('g', { name: 'SKS 3', project: null, cwd: '/elsewhere/tool', at: ago(WORKING_LIMIT_MS + MIN) }),
   ])
-  // A project's agents are listed on Running now (feat-hub-control-surface).
+  // Agents are rows on Running now (feat-hub-control-surface phase 3); one
+  // waiting on you is Needs you's, which links its feed page.
   const html = renderHubPage(m, { view: 'running', now: NOW })
-  const acme = html.split('id="p-acme"')[1].split('<section class="proj"')[0]
-  assert.match(acme, /Agents <span class="mu">2<\/span>/)
-  assert.match(acme, /<a class="cd hot" href="\.\/agent\/acme\/SKS%201">/, 'a waiting agent opens its feed page')
-  assert.match(acme, /<a class="cd" href="\.\/agent\/acme\/SKS%202">/)
-  const other = html.split('Other agents')[1]
-  assert.ok(other, 'an agent in no project on the board is still listed')
-  assert.match(other, /SKS 3/)
+  assert.match(html, /<a href="\.\/agent\/acme\/SKS%202">SKS 2<\/a>/, 'a working agent opens its feed page')
+  assert.match(renderHubPage(m, { now: NOW }), /href="\.\/agent\/acme\/SKS%201"/, 'a waiting agent opens its feed page')
+  const other = html.slice(html.indexOf('In progress with nobody on it'))
+  assert.ok(/SKS 3/.test(other), 'an agent in no project on the board is still listed')
   assert.match(other, /Not seen since/)
 })
 

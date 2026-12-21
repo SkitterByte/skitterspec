@@ -51,6 +51,17 @@ function sessionsFor(repo, opts = {}) {
     if (!s || typeof s !== 'object') continue
     const state = !running && (s.state === 'working' || s.state === 'queued') ? 'interrupted' : s.state
     sessions[k] = { target: k, verb: s.verb, state, wait: s.wait || null, sessionId: s.sessionId || null }
+    // How a run that stopped early stopped (feat-hub-control-surface phase 3):
+    // the host's one-line reason, a failed start's error, when it ended, and
+    // its cause in kinds. A record written before the cause existed has it
+    // sorted here from the same fields, so an older stall still says why.
+    if (state === 'stalled' || state === 'failed') {
+      if (s.stall && typeof s.stall === 'object') sessions[k].stall = { reason: s.stall.reason || null, at: s.stall.at || null, resumed: Boolean(s.stall.resumed) }
+      if (s.error) sessions[k].error = String(s.error)
+      const c = s.cause && typeof s.cause === 'object' && typeof s.cause.kind === 'string' ? s.cause : require('./server.js').stopCause({ ...s, state })
+      sessions[k].cause = { kind: c.kind, text: String(c.text || '') }
+    }
+    if (s.endedAt) sessions[k].endedAt = s.endedAt
   }
   // The slots a running host allows (feat-hub-control-surface phase 2), read
   // as the host reads them (`host/server.js`: its record's number, else 3);

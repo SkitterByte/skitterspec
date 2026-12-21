@@ -829,7 +829,7 @@ function controlStateFor(dir, config, spec, { agent = undefined } = {}) {
   } catch {
     held = false
   }
-  return { state: runState({ agent: a || null, hosted, held, run }), hosted, sessions, agent: a }
+  return { state: runState({ agent: a || null, hosted, held, run }), hosted, sessions, agent: a, run }
 }
 
 /** The sessions bound to this spec in this project. Never throws. */

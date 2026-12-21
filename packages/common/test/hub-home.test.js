@@ -174,8 +174,8 @@ test('a product is a badge on its spec, inside its project', () => {
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /<span class="sp">feat-bids<\/span>[^]*?<span class="chip">ereqs Tendering<\/span>/, 'in Needs you, the project and product')
   assert.match(html, /<span class="sp">feat-inbox<\/span>[^]*?<span class="chip">ereqs<\/span><\/a>/, 'the product named after its project adds nothing to the badge')
-  const ereqs = /<section class="proj" id="p-ereqs">(.*?)<\/section>/s.exec(renderHubPage(m, { view: 'running', now: NOW }))[1]
-  assert.match(ereqs, /<span class="nn">feat-run<\/span><span class="pb">Tendering<\/span>/, 'in its project, the product alone')
+  // Running is across projects (feat-hub-control-surface phase 3), so its row names both.
+  assert.match(renderHubPage(m, { view: 'running', now: NOW }), />feat-run<\/a><br><span class="chip">ereqs Tendering<\/span>/, 'on Running, the project and product')
   assert.doesNotMatch(/<section class="proj" id="p-solo">(.*?)<\/section>/s.exec(renderHubPage(m, { view: 'waiting', now: NOW }))[1], /class="pb"/, 'a project with no products badges nothing')
 })
 

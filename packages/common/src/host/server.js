@@ -135,6 +135,43 @@ function stallFrom(status, rec) {
   return { run: record.startedAt || null, reason: stallReason(rec) }
 }
 
+/*
+ * THE STOP CAUSE (feat-hub-control-surface phase 3): how a stalled or failed
+ * session stopped, sorted from the same inputs `stallReason` reads, so the hub
+ * can say it in words. `reason` stays as it is beside it.
+ *
+ *   usage-limit  the error text names a plan or rate limit
+ *   error        any other error text, or an `error_*` result subtype
+ *   turn-ended   the turn ended cleanly (`success`), or with a subtype this
+ *                does not know, kept raw in `text`
+ *
+ * WHAT WOULD FOOL THIS: the CLI's wording. claude reports a spent plan as an
+ * error result whose text says so ("Claude AI usage limit reached|<epoch>",
+ * "5-hour limit reached ∙ resets 3pm", "You've hit your limit"), and an API
+ * rate limit as a 429 or "rate limit". A limit worded some other way reads as
+ * `error`, never as `turn-ended`, and its text is kept either way: the person
+ * still reads what it said. Nothing is dropped. A bare "limit reached" is not
+ * taken as one, since a context or turn limit says the same.
+ */
+const USAGE_LIMIT_RE = /(?:usage|(?:5|five)[- ]hour|weekly|session) limit|hit your (?:usage )?limit|rate[ _-]?limit|too many requests|\b429\b/i
+
+/** `{ kind, text }` for a stopped session's record. Pure. */
+function stopCause(rec) {
+  const subtype = rec && rec.lastResult ? String(rec.lastResult) : ''
+  // A failed start's own error is why it failed; a turn's error text is why
+  // that turn ended. Either is kept, never both mixed.
+  const raw = rec && rec.state === 'failed' && rec.error ? String(rec.error) : String((rec && (rec.lastError || rec.error)) || '')
+  const first = raw.split('\n')[0].trim().slice(0, 200)
+  if (raw && USAGE_LIMIT_RE.test(raw)) return { kind: 'usage-limit', text: first }
+  if (first) return { kind: 'error', text: first }
+  if (/^error/i.test(subtype)) return { kind: 'error', text: subtype }
+  // `success` is the clean ending; anything else unknown is kept as said.
+  return { kind: 'turn-ended', text: subtype && subtype !== 'success' ? subtype.slice(0, 200) : '' }
+}
+
+// The states that carry a stop cause.
+const STOPPED_EARLY = new Set(['stalled', 'failed'])
+
 /** One line saying how the last turn ended, cut to 200 characters. Pure. */
 function stallReason(rec) {
   const subtype = rec && rec.lastResult ? String(rec.lastResult) : 'the turn ended'
@@ -228,7 +265,14 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
   const queued = [] // { target, verb, prompt?, resume? }
   const save = () => writeJson(sessionsFile, Object.fromEntries(sessions))
   const set = (t, patch) => {
-    sessions.set(t, { ...(sessions.get(t) || { target: t }), ...patch })
+    const next = { ...(sessions.get(t) || { target: t }), ...patch }
+    // A stalled or failed session carries its stop cause; any other state
+    // sheds it, so a resumed session never shows an old one.
+    if (patch && patch.state) {
+      if (STOPPED_EARLY.has(next.state)) next.cause = stopCause(next)
+      else delete next.cause
+    }
+    sessions.set(t, next)
     save()
   }
   const json = async (args) => {
@@ -778,7 +822,7 @@ function signatureOf(type, payload) {
   return JSON.stringify(payload)
 }
 
-module.exports = { createHost, placeFor, sameSecret, owedFrom, stallFrom, stallReason, STALL_PROMPT, wakePrompt, finishingVerb, messagesPrompt, scanFolders, scanBranches, sseFrame, signatureOf }
+module.exports = { createHost, placeFor, sameSecret, owedFrom, stallFrom, stallReason, stopCause, USAGE_LIMIT_RE, STALL_PROMPT, wakePrompt, finishingVerb, messagesPrompt, scanFolders, scanBranches, sseFrame, signatureOf }
 
 if (require.main === module) {
   const stateDir = path.resolve(process.argv[2])

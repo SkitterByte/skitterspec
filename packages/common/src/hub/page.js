@@ -119,7 +119,9 @@ const COPY_JS = `(function () {
   root.querySelectorAll('[data-copy]').forEach(function (b) {
     b.hidden = false
     b.addEventListener('click', function () {
-      var pre = b.closest('.sx').querySelector('pre')
+      var box = b.closest('.sx')
+      if (!box) return
+      var pre = box.querySelector('pre')
       var text = pre.textContent
       var said = function (word) { b.textContent = word; setTimeout(function () { b.textContent = 'Copy' }, 2000) }
       var fallback = function () { if (legacy(text)) said('Copied'); else { select(pre); said('Selected') } }
@@ -1231,7 +1233,7 @@ function fragmentBase(view, row) {
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  *   - `jsHref`   where the keyboard script is served (`hubJs().href`)
  */
-function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null } = {}) {
+function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [] } = {}) {
   const frame = require('./views/frame.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -1244,10 +1246,14 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
   ].filter(Boolean).join(' ')
   const filter = typeof project === 'string' && project ? project : null
   const seen = filterModel(model, filter)
-  const v = viewOf({ view, only, row }, model)
+  // An agent's panel (`agentpage.js`) is always drawn on Running.
+  const v = agentPanel ? 'running' : viewOf({ view, only, row }, model)
   let shape
   // System is where an unreadable board is looked into, so it is drawn anyway.
   if (v === 'system') shape = systemPlace(seen, { readLine, now, phone })
+  // Running draws an agent's panel even when the board could not be read:
+  // the panel reads the agent, not the board, and says so itself.
+  else if (v === 'running' && (model.ok || agentPanel)) shape = require('./views/running.js').runningPlace(seen, { readLine, now, panel: agentPanel ? agentPanel.html : null, selected: agentPanel ? agentPanel.key : null })
   else if (!model.ok) {
     shape = {
       cls: 'app list',
@@ -1265,6 +1271,13 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
   const names = [...(model.projects || []).map((p) => p.name), ...(model.cannotTell || []).map((x) => x.project)]
   const pf = v === 'spec' ? '' : frame.projectFilterHtml({ view: v, projects: names, project: filter })
   const opened = shape.open ? ` data-open="${esc(specHref(shape.open))}"` : ''
+  // WITH AN AGENT'S PANEL, MAIN IS NOT ONE LIVE SECTION: a swap of it would
+  // take a half-typed message with it. Its parts are each their own, and the
+  // live client re-reads this page's own address for them.
+  const liveMain = agentPanel ? '' : ' data-live="main"'
+  const live = agentPanel ? liveScript({ events: './_events' }) : liveScript({ events: './_events', fragment: fragmentBase(v, row) })
+  const css = extraCss ? `\n<style>${extraCss}</style>` : ''
+  const js = (extraJs || []).map((t) => `\n<script>${t}</script>`).join('')
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1280,14 +1293,14 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Hub">
 <meta name="theme-color" content="#0b5fd0">
-<script src="${esc(jsHref)}" defer></script>
+<script src="${esc(jsHref)}" defer></script>${css}
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
 ${header}${pf}
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main"${opened}>${shape.body}</main>
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}"${liveMain}${opened}>${shape.body}</main>
 ${frame.tabbarHtml({ view: navView, count: navCount, project: filter })}
-<script>${COPY_JS}</script>\n<script>${BADGE_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
-${liveScript({ events: './_events', fragment: fragmentBase(v, row) })}
+<script>${COPY_JS}</script>\n<script>${BADGE_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}${js}
+${live}
 </body>
 </html>
 `

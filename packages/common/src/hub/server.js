@@ -706,6 +706,23 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
     // Which item Now opens. Read here, not in the route: it changes what
     // is drawn, never which page is asked for.
     const q = new URLSearchParams(String(req.url || '').split('?')[1] || '')
+    // Running with an agent selected (feat-hub-control-surface phase 3):
+    // `running?agent=<project>/<name>` is the agent's page, as
+    // `agent/<project>/<name>` draws it.
+    // A name may hold a space (`SKS 2`), so this is not a row key's test.
+    const agentKey = String(q.get('agent') || '')
+    const picked = route.kind === 'index' && route.view === 'running' && agentKey.length <= 300 && /^[^/]+\/[^/]+$/.test(agentKey) ? agentKey : null
+    if (picked) {
+      const with_ = agent || (render && render.agent)
+      if (with_) {
+        const [project, name] = picked.split('/')
+        try {
+          return send(200, await with_.page({ project, name, host: hostOf(req), sent: false, sentMessage: false, unassigned: false }))
+        } catch (error) {
+          return send(500, `render failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+        }
+      }
+    }
     const draw = () =>
       render({
         view: route.view,
@@ -1001,6 +1018,10 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     // Running means proven running (feat-agent-liveness phase 3): the rest of
     // the board's running rows are in progress with no live agent on them.
     splitRunning(model)
+    // What each spec in flight can be told (feat-hub-control-surface phase 3):
+    // its hold, its run's mode and compactions, and the run controls its
+    // thread offers, read as the agent page reads them.
+    joinRunState(model)
     // Who may be assigned what (feat-hub-assign), read each request: the
     // pending records and the waits are ages too.
     require('./assign.js').joinAssign(model, { stateDir, waitArmed: waitArmedFor(stateDir), action: (project) => `/${ASSIGN_ROUTE}/${encodeURIComponent(project)}` })
@@ -1091,7 +1112,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
       return require('./assign.js').unassign(stateDir, model, { project, name, from })
     },
   }
-  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir })
+  render.agent = agentPages({ board, buildModel, reviewServerFor, forward: render.forward, repoOf, exec, stateDir, modelOf: (host) => modelFor({ host, drive: true }), cssHref, jsHref })
   // A verdict pressed on a row: checked against the board's row, sent through
   // the forwarder, and its outcome kept IN MEMORY for the row to show. It is
   // a receipt, not state: the project's pending store is the record, and a
@@ -1161,13 +1182,57 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
 }
 
 /**
+ * Each spec in flight, and each hosted run that stopped early, gains `run`:
+ * `{ held, auto, paused, working, controls, compactions }` (feat-hub-control-
+ * surface phase 3). The controls are the thread's own (`controls.controlsFor`),
+ * so Running offers exactly what the spec's reply box would. `compactions` is
+ * the count in the run's current phase, or null with no run record. A read
+ * that fails leaves `run` off the row: Running then offers no control and
+ * claims no hold, never a wrong one. Mutates `model`; never throws.
+ */
+function joinRunState(model, { stateFor = null } = {}) {
+  const read =
+    stateFor ||
+    ((r) => {
+      const { controlStateFor } = require('../env/serve.js')
+      return controlStateFor(r.repo, null, { folder: r.spec, path: null }, { agent: r.agent || null })
+    })
+  const { controlsFor } = require('../env/controls.js')
+  const { currentPhase } = require('../env/run.js')
+  const groups = model.groups || {}
+  const stopped = (r) => Boolean(r.hosted && (r.hosted.state === 'stalled' || r.hosted.state === 'failed' || r.hosted.state === 'interrupted' || r.hosted.state === 'stopped'))
+  const rows = [...(groups.running || []), ...(groups.inProgress || []), ...(groups.needsYou || []).filter(stopped)]
+  for (const r of rows) {
+    if (!r || !r.repo || !r.spec) continue
+    try {
+      const got = read(r)
+      if (!got || !got.state) continue
+      const rec = got.run && typeof got.run === 'object' ? got.run : null
+      const list = rec && Array.isArray(rec.compactions) ? rec.compactions : null
+      const at = rec ? currentPhase(rec) : null
+      r.run = {
+        held: Boolean(got.state.held),
+        auto: Boolean(got.state.auto),
+        paused: Boolean(got.state.paused),
+        working: Boolean(got.state.working),
+        controls: controlsFor(got.state),
+        compactions: list ? list.filter((c) => c && c.phase === at).length : null,
+      }
+    } catch {
+      /* cannot tell: no run state, so no control */
+    }
+  }
+  return model
+}
+
+/**
  * The agent page's two halves (feat-agent-feed): `page` draws one agent from
  * the board, its heartbeat and its spec's needs; `send` forwards an answer
  * to one of those needs and keeps what came back for the page to say, once.
  * The receipt is held IN MEMORY for a few minutes: the project's store is the
  * record, and a restart forgets only the line that said so.
  */
-function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null }) {
+function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec, stateDir, readNeeds = null, modelOf = null, cssHref = './_hub.css', jsHref = './_hub.js' }) {
   const ap = require('./agentpage.js')
   const needsOf = readNeeds || ap.createNeedsReader({ exec })
   const sendNeed = ap.createNeedSender({ repoOf, serverFor: reviewServerFor, forward })
@@ -1185,14 +1250,20 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
     return model
   }
   const page = async ({ project, name, host = '127.0.0.1', sent = false, sentMessage = false, unassigned = false }) => {
-    const model = await modelFor(host)
+    // THE AGENT IS DRAWN ON RUNNING (feat-hub-control-surface phase 3): the
+    // whole model, as Running reads it, when the renderer gives one; else
+    // the agent's own read, and Running beside it says only what that holds.
+    const model = modelOf ? await modelOf(host) : await modelFor(host)
     const agent = ap.findAgent(model, project, name)
     const row = agent && agent.row
     let needs = null
     if (agent && agent.state !== 'gone' && agent.spec) {
       needs = row && row.repo ? await needsOf({ repo: row.repo, spec: agent.spec }) : { ok: false, why: `${agent.spec} is not on the board, so its project cannot be asked` }
     }
-    const base = '../../'
+    // Every link and form is relative to the hub's root: the page carries
+    // `<base href="/">`, as every view does.
+    const base = './'
+    const self = `./${AGENT_ROUTE}/${encodeURIComponent(project)}/${encodeURIComponent(name)}`
     const specPlain = agent && agent.spec ? `${base}p/${encodeURIComponent(project)}/${encodeURIComponent(agent.spec)}` : null
     const specHref = specPlain
     const key = `${project}/${name}`
@@ -1208,13 +1279,13 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       specHref,
       diffHref: specPlain ? `${specPlain}?tab=review` : null,
       threadHref: specPlain ? `${specPlain}?tab=turn` : null,
-      action: `./${encodeURIComponent(name)}`,
+      action: self,
       receipt,
       passId: `hub-${require('node:crypto').randomBytes(8).toString('hex')}`,
       hubHref: base,
       // The messages sent to this session (feat-agent-inbox phase 3).
       messages: agent && stateDir ? require('./inbox.js').listMessages(stateDir, agent.session) : [],
-      messageAction: `./${encodeURIComponent(name)}/message`,
+      messageAction: `${self}/${MESSAGE_ROUTE}`,
       sentMessage,
       // THE RUN CONTROLS (feat-hub-run-controls), as the spec's thread offers
       // them, posted through the proxy to its control route.
@@ -1222,8 +1293,11 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
       controlAction: specPlain ? `${specPlain}/control` : '',
       // Release it from its spec (feat-hub-assign): only for a live agent
       // that is bound or being assigned.
-      unassignAction: agent && agent.state !== 'gone' && (agent.bound || agent.assignment) ? `./${encodeURIComponent(name)}/unassign` : '',
+      unassignAction: agent && agent.state !== 'gone' && (agent.bound || agent.assignment) ? `${self}/${UNASSIGN_ROUTE}` : '',
       unassigned,
+      model,
+      cssHref,
+      jsHref,
     })
   }
   // Never throws: a cannot-tell offers no control.
@@ -1450,6 +1524,7 @@ module.exports = {
   FRAGMENT_ROUTE,
   AGENT_ROUTE,
   agentPages,
+  joinRunState,
   tailnetPortFor,
   TAILNET_DOOR_ADDRESS,
   renderPlaceholder,
