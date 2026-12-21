@@ -481,7 +481,7 @@ function openItemHtml(r, ordered, model, { now = new Date(), flow = false, from 
   return (
     `<div class="rh"><a class="b gh bk only-narrow" href="./">${P.svg('back', 'ic')}Needs you</a>` +
     `<div class="a"><span class="tag">${esc(P.badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${P.arrowsHtml(r, ordered)}</div>` +
-    `<div class="mu sm13">${esc(where)}${agentLink}${P.remoteHtml(a)}</div></div>` +
+    `<div class="mu sm13">${[esc(where), `<a href="${esc(P.specHref(r))}" data-spec-page>Spec page</a>`].filter(Boolean).join(' · ')}${agentLink}${P.remoteHtml(a)}</div></div>` +
     `<div class="bd">${withNext(body, next)}</div>${frameHtml}`
   )
 }

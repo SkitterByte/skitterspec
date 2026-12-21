@@ -150,7 +150,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 1 | Frame: strip, nav, routes, keyboard, tokens | ✅ | [01-frame.md](01-frame.md) |
 | 2 | Needs you: queue, open item, running rail | ✅ | [02-needs-you.md](02-needs-you.md) |
 | 3 | Running: three groups, agent panel, stop cause | ✅ | [03-running.md](03-running.md) |
-| 4 | One spec: phases, mode, steer | ⬜ | [04-one-spec.md](04-one-spec.md) |
+| 4 | One spec: phases, mode, steer | ✅ | [04-one-spec.md](04-one-spec.md) |
 | 5 | Waiting, and Start work / New idea | ⬜ | [05-waiting-start.md](05-waiting-start.md) |
 | 6 | Day: morning and evening | ⬜ | [06-day.md](06-day.md) |
 | 7 | System and every state | ⬜ | [07-system-states.md](07-system-states.md) |
@@ -187,3 +187,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   `error`, so the hub's "why it stopped" lines were always empty; they now
   show. The side panel's step log is one line: the model keeps only the last
   tool. `env/serve.js` changed too (it returns the run record).
+- 2026-12-21 — Phase 4: the mode is shown read-only with the `/spec-auto`
+  command, because the hub forwards only its pinned writes and the run
+  page's `run/mode` toggle is not one of them (`hub-forward.test.js`).
+  Epic progress, commit count, per-phase test results and session length
+  are left out: nothing in the model carries them cheaply. Spec detail is
+  read per request by the new `hub/specread.js`.

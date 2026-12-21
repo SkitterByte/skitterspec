@@ -149,8 +149,9 @@ test('a card opens its item, and the item shows the spec\'s page through the hub
   }
   // In a project's section a card opens its item too.
   assert.match(renderHubPage(m, { view: 'waiting', now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
-  // A parked spec opened from its card is the item.
-  assert.match(renderHubPage(m, { row: 'alpha/feat-parked', now: NOW }), /<iframe class="pv" src="\.\/p\/alpha\/feat-parked"/)
+  // A parked spec opened from its card is its spec page, which links its
+  // own page through the hub (feat-hub-control-surface phase 4).
+  assert.match(renderHubPage(m, { row: 'alpha/feat-parked', now: NOW }), /<a class="btn" href="\.\/p\/alpha\/feat-parked">Its page<\/a>/)
 })
 
 test('a loopback-only review server is still shown: the hub reaches it over loopback', () => {

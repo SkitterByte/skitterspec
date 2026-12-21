@@ -543,3 +543,23 @@ body.ch-open .newmsg { left:20vw }
   .rt tr { border-bottom:1px solid var(--line);padding:8px 0 }
   .rt tbody th, .rt td { border-bottom:0;padding:2px 0 }
 }
+
+/* One spec (feat-hub-control-surface phase 4, Spec.dc.html): the spec, its
+   next action, mode and phases beside the agent and the ways to steer it.
+   Every control is a plain form to an existing route. */
+.app.spec .pane { padding:16px;min-width:0;display:flex;flex-direction:column;gap:12px }
+.app.spec .main .hd { display:flex;align-items:center;gap:8px;font:600 12px/18px var(--sans);color:var(--muted);padding:8px 0 0 }
+.app.spec .phs { list-style:none;margin:0;padding:0 }
+.app.spec .phs .card { padding:10px 12px }
+.app.spec .chip.done { background:var(--done-tint);color:var(--done-ink) }
+.app.spec form.ia { display:inline-block;margin:0 }
+.app.spec .top-al { align-items:flex-start }
+.app.spec .top-al .btn { min-width:150px }
+.app.spec .btn.stop { color:var(--fail-ink);border-color:currentColor }
+.app.spec .rail textarea { width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);color:inherit }
+.app.spec .rail .kv { grid-template-columns:84px minmax(0,1fr);margin:4px 0 0 }
+.app.spec .rail .kv dd { margin:0 }
+@media (max-width: 760px) {
+  .app.spec { grid-template-columns:minmax(0,1fr)!important }
+  .app.open.spec .rail { display:flex }
+}

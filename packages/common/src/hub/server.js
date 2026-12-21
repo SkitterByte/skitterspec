@@ -526,7 +526,12 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
       try {
         const out = await with_.message({ project: route.project, name: route.name, text: form.get('text') || form.get('note'), from })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
-        const back = `/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?message=queued`
+        // Sent from a spec's page (phase 4), it goes back there: `?back=<spec>`
+        // on the action, a folder name only, and the project is the route's.
+        const backTo = new URLSearchParams(String(req.url || '').split('?')[1] || '').get('back') || ''
+        const back = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/.test(backTo)
+          ? `/${SPEC_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(backTo)}?message=queued`
+          : `/${AGENT_ROUTE}/${encodeURIComponent(route.project)}/${encodeURIComponent(route.name)}?message=queued`
         return send(303, '', 'text/plain; charset=utf-8', { Location: back })
       } catch (error) {
         return send(500, `message failed: ${error.message}\n`, 'text/plain; charset=utf-8')
@@ -735,6 +740,8 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         flow: q.get('flow') === '1',
         only: route.only || null,
         started: q.get('started') === '1',
+        // A message sent from a spec's page comes back to it (phase 4).
+        ...(route.view === 'spec' && q.get('message') === 'queued' ? { sentMessage: true } : {}),
         // What Needs you just came from, and the step its item shows
         // (feat-hub-control-surface phase 2); passed only when asked for.
         ...(rowKey(q.get('from')) ? { from: q.get('from') } : {}),
@@ -1035,7 +1042,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     }
     return model
   }
-  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false } = {}) => {
+  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false, sentMessage = false } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const b = await board.get()
@@ -1059,7 +1066,17 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
         model.ideaDrive[p.name] = `/_drive/${encodeURIComponent(p.name)}`
       }),
     )
-    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone })
+    // ONE SPEC'S PAGE (feat-hub-control-surface phase 4): what the board does
+    // not carry, read from the spec's own files for the one row drawn, and
+    // the messages sent to the agent on it.
+    if (row && require('./page.js').viewOf({ view, only, row }, model) === 'spec') {
+      const r = Object.values(model.groups || {}).flat().find((x) => x && `${x.project}/${x.spec}` === row)
+      if (r) {
+        r.detail = require('./specread.js').readSpecDetail(r)
+        r.inbox = r.agent && r.agent.session && stateDir ? require('./inbox.js').listMessages(stateDir, r.agent.session) : null
+      }
+    }
+    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone, sentMessage })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()

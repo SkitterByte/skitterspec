@@ -5,7 +5,8 @@
  * Phase 3: Running's three groups (working, worth a look, nobody on it), each
  * row's existing control, the agent page drawn as Running with that agent
  * selected, a gone tab, a held spec and cannot tell. Later phases add their
- * own views here.
+ * own views here. Phase 4: one spec (running, waiting on you, not started,
+ * complete, no agent, page not served) and the reader behind it.
  */
 
 const { test } = require('node:test')
@@ -331,4 +332,211 @@ test('joinRunState: the thread\'s controls, the hold and this phase\'s compactio
   assert.deepStrictEqual(live.run.controls.map((c) => c.value), ['pause', 'stop'])
   assert.strictEqual(live.run.compactions, 2, 'only the current phase\'s')
   assert.strictEqual(broken.run, undefined, 'cannot tell: no control, no hold claimed')
+})
+
+// ---- one spec (phase 4) ---------------------------------------------------------
+
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { readSpecDetail, summaryOf } = require('../src/hub/specread.js')
+
+const DETAIL = Object.freeze({
+  folder: 'feat-wishlist',
+  bucket: 'in-progress',
+  kind: 'Feature',
+  epic: 'epic-saved-items',
+  summary: 'Let a signed-in shopper save products to a wishlist.',
+  phases: [
+    { n: 1, title: 'Data model', status: 'done', tasksTotal: 4, tasksDone: 4, manual: 0 },
+    { n: 2, title: 'Save and remove', status: 'in-progress', tasksTotal: 8, tasksDone: 5, manual: 0 },
+    { n: 3, title: 'Wishlist page', status: 'not-started', tasksTotal: 6, tasksDone: 0, manual: 0 },
+    { n: 4, title: 'Sync after sign-in', status: 'not-started', tasksTotal: 4, tasksDone: 0, manual: 2 },
+  ],
+  snapshots: [1],
+  branch: 'spec/feat-wishlist',
+  effective: { mode: 'auto', modeFrom: 'run', then: 'pr', thenFrom: 'run', active: true },
+})
+const specPage = (m, row, opts = {}) => renderHubPage(m, { view: 'spec', row, now: NOW, ...opts })
+const mainOf = (html) => /<main [^>]*>([\s\S]*)<\/main>/.exec(html)[1]
+
+test('spec, running: header, Next, the mode read-only, the phases and the steer rail', () => {
+  const m = model()
+  const wish = m.groups.running[0]
+  wish.detail = DETAIL
+  wish.inbox = [{ id: 'm1', text: 'Use the existing toast', at: ago(30 * MIN), deliveredAt: ago(29 * MIN) }]
+  const html = mainOf(specPage(m, 'alpha/feat-wishlist'))
+  assert.match(html, /<h1>feat-wishlist<\/h1><span class="chip acc" data-state="running"><span class="dot run"><\/span>Running · proven 40s ago<\/span>/)
+  assert.match(html, /<span class="chip">feature<\/span><span class="chip">epic: epic-saved-items<\/span>/)
+  assert.match(html, /branch <span class="mono">spec\/feat-wishlist<\/span>/)
+  assert.match(html, /<p data-summary>Let a signed-in shopper save products to a wishlist\.<\/p>/)
+  assert.match(html, /<span class="kh">Next: nothing from you\.<\/span>/)
+  // The mode, read-only: no form posts to the run page's mode write.
+  assert.match(html, /data-mode="auto"><span class="sm13"><span class="mu">Mode:<\/span> <strong>Autonomous<\/strong> <span class="mu">· from this spec&#39;s run<\/span><\/span>/)
+  assert.match(html, /When every phase is done it will<\/span> open a pull request/)
+  assert.match(html, /<pre>\/spec-auto off<\/pre>/)
+  assert.doesNotMatch(html, /run\/mode/)
+  // The phases: done with its snapshot, now with tasks and the last step, the
+  // stop at manual steps.
+  assert.match(html, /data-phase="1" data-status="done">[^]*?<a class="btn" href="p\/alpha\/feat-wishlist\/phase-1">Read the snapshot<\/a>/)
+  assert.match(html, /data-phase="2" data-status="in-progress">[^]*?5 of 8 tasks ticked · last: Edit src\/cart\.ts 40s ago · context 41%/)
+  assert.match(html, /data-phase="3" data-status="not-started">[^]*?6 tasks<\/span>/)
+  assert.match(html, /data-phase="4" data-status="not-started" data-stops>[^]*?has 2 manual steps: the run will stop here and ask you/)
+  // Its own tabs, through the hub.
+  for (const tab of ['spec', 'history', 'review']) assert.match(html, new RegExp(`href="p/alpha/feat-wishlist\\?tab=${tab}"`))
+  // The rail: the agent, the message box on its existing route, the last
+  // message, and the thread's own controls.
+  assert.match(html, /<a href="\.\/agent\/alpha\/SKS%201">SKS 1<\/a>/)
+  assert.match(html, /<form method="post" action="agent\/alpha\/SKS%201\/message\?back=feat-wishlist"/)
+  assert.match(html, /<textarea name="text"/)
+  assert.match(html, /data-last-message>Sent 10:30 · picked up 10:31: “Use the existing toast”/)
+  assert.match(html, /action="p\/alpha\/feat-wishlist\/control" class="ia"><input type="hidden" name="control" value="pause"><button class="btn" type="submit" data-control="pause">Pause after this phase<\/button><\/form><span class="cap mu grow">Finishes phase 2, then stops for your review\./)
+  assert.match(html, /data-control="stop" data-destructive>Stop now<\/button>/)
+  assert.doesNotMatch(html, /\bpark\b.*<form|name="park"/i, 'no park form')
+})
+
+test('spec, waiting on you: Next is you, and it opens in Needs you', () => {
+  const m = model()
+  const r = row('alpha', 'feat-review', 'needsYou', { type: 'review', sentence: 'Phase 2 of 4 is built and waits for your verdict.', agent: null })
+  m.groups.needsYou.push(r)
+  const html = mainOf(specPage(m, 'alpha/feat-review'))
+  assert.match(html, /data-state="needsYou"><span class="dot needs"><\/span>Waiting on you<\/span>/)
+  assert.match(html, /<span class="kh">Next: you\.<\/span><span>Phase 2 of 4 is built and waits for your verdict\.<\/span> <a href="\.\/\?row=alpha%2Ffeat-review">Open it in Needs you<\/a>/)
+  assert.match(html, /<a href="\.\/">Needs you<\/a>/, 'the way back is the view it is listed in')
+})
+
+test('spec, not started: the hosted Start verb, and the mode it would build in', () => {
+  const m = model()
+  const r = row('alpha', 'feat-later', 'backlog', { worktree: null, agent: null, sentence: 'It is ready to start.' })
+  r.detail = { ...DETAIL, phases: DETAIL.phases.map((p) => ({ ...p, status: 'not-started', tasksDone: 0 })), snapshots: [], branch: null, effective: { mode: 'supervised', modeFrom: 'default', then: 'pause', thenFrom: 'default', active: false } }
+  m.groups.backlog.push(r)
+  const html = mainOf(specPage(m, 'alpha/feat-later'))
+  assert.match(html, /<span class="dot "><\/span>Not started<\/span>/)
+  assert.match(html, /<strong>Supervised<\/strong> <span class="mu">· from the default<\/span>/)
+  assert.match(html, /<pre>\/spec-auto on<\/pre>/)
+  assert.match(html, /<input type="hidden" name="verb" value="start"><button class="b pri" type="submit">Start<\/button>/)
+  assert.match(html, /0 of 4 done/)
+  assert.doesNotMatch(html, /Read the snapshot|branch </)
+})
+
+test('spec, complete: no mode, no controls, and its page is not served', () => {
+  const m = model()
+  const r = row('alpha', 'bug-fixed', 'done', { served: false, agent: null, sentence: 'Done today.' })
+  r.detail = { ...DETAIL, phases: DETAIL.phases.map((p) => ({ ...p, status: 'done' })), effective: null }
+  m.groups.done.push(r)
+  const html = mainOf(specPage(m, 'alpha/bug-fixed'))
+  assert.match(html, /<span class="dot done"><\/span>Complete<\/span>/)
+  assert.match(html, /<a href="day">Day<\/a>/)
+  assert.doesNotMatch(html, /data-mode=/)
+  assert.match(html, /4 of 4 done/)
+  assert.doesNotMatch(html, /Read the snapshot/, 'a finished spec\'s page is not served, so no snapshot link')
+  assert.match(html, /It is complete, and a finished spec's page is not served\./)
+  assert.match(html, /It is complete\. Nothing to steer\./)
+})
+
+test('spec, no agent: says so, offers Resume as hosted and /spec-resume, and nothing to message', () => {
+  const m = model()
+  const idle = m.groups.inProgress.find((r) => r.spec === 'feat-idle')
+  idle.run = { held: false, auto: false, paused: false, working: false, controls: [], compactions: null }
+  const html = mainOf(specPage(m, 'beta/feat-idle'))
+  assert.match(html, /In progress · nobody on it<\/span>/)
+  assert.match(html, /data-agent="none"><p class="sm13 mu">No agent on this spec\.<\/p>/)
+  assert.match(html, /data-steer="none">No live agent to message\./)
+  assert.match(html, /name="verb" value="next"><button class="b pri" type="submit">Next phase<\/button>/)
+  assert.match(html, /\/spec-resume feat-idle/)
+  // Its phases were not read (no detail joined): said, with the board's bar.
+  assert.match(html, /data-phases="unknown">Its phases cannot be read here/)
+  assert.match(html, /data-mode="unknown"/)
+})
+
+test('spec stays silent about agents where none can be told: a project whose sessions never beat', () => {
+  const html = mainOf(specPage(model(), 'beta/feat-blind'))
+  assert.match(html, /Cannot tell whether an agent is on it/)
+  assert.doesNotMatch(html, /No agent on this spec/)
+})
+
+test('spec, page not served: no tab links, no control forms, and how to serve it', () => {
+  const m = model()
+  const wish = m.groups.running[0]
+  wish.served = false
+  wish.detail = DETAIL
+  const html = mainOf(specPage(m, 'alpha/feat-wishlist'))
+  assert.doesNotMatch(html, /href="p\/alpha\/feat-wishlist/, 'nothing links a page that is not there')
+  assert.doesNotMatch(html, /\/control"/)
+  assert.match(html, /Its page is not being served, so its spec, history and reviews are not linked here\./)
+  assert.match(html, /Its page is not being served, so Pause after this phase, Stop now are not offered here\./)
+  assert.match(html, /skitterspec spec-env review serve --host 0\.0\.0\.0/)
+  // The message box needs no page: it is the hub's own route.
+  assert.match(html, /action="agent\/alpha\/SKS%201\/message\?back=feat-wishlist"/)
+})
+
+test('spec: every spec name on Running and the rail links its spec page; ?row= for one that needs nothing opens it', () => {
+  const m = model()
+  assert.match(running(m), /<a href="spec\/alpha\/feat-wishlist">feat-wishlist<\/a>/)
+  const opened = renderHubPage(m, { row: 'beta/feat-idle', now: NOW })
+  assert.match(opened, /<main class="app open spec"[^>]*data-open="spec\/beta\/feat-idle">/)
+  const needs = renderHubPage({ ...m, groups: { ...m.groups, needsYou: [row('alpha', 'feat-review', 'needsYou', { type: 'review', agent: null })] } }, { now: NOW })
+  assert.match(needs, /<a href="spec\/alpha\/feat-review" data-spec-page>Spec page<\/a>/)
+})
+
+test('specread: tasks, manual steps, summary and branch from the spec\'s own files; unreadable is null', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-specread-'))
+  try {
+    const dir = path.join(root, 'specs', 'in-progress', 'feat-x')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '00-overview.md'), '# X\n\n> **Type:** Feature\n> **Epic:** `epic-y`\n\n## Summary\n\nIt does **one** thing. Then more.\n\n## Problem\n')
+    fs.writeFileSync(path.join(dir, '01-a.md'), '# Phase 1 — Alpha ✅\n\n> **Status:** Done\n\n## Tasks\n\n- [x] one\n- [x] two\n')
+    fs.writeFileSync(path.join(dir, '02-b.md'), '# Phase 2 — Beta 🔄\n\n> **Status:** In progress\n\n## Tasks\n\n- [x] one\n- [ ] two\n  continued\n- [ ] three\n')
+    fs.writeFileSync(path.join(dir, '03-c.md'), '# Phase 3 — Gamma ⬜\n\n## Tasks\n\n- [ ] one\n\n## Manual steps\n\n- [ ] Press the button\n- [x] Already done\n')
+    fs.mkdirSync(path.join(root, '.git'))
+    fs.writeFileSync(path.join(root, '.git', 'HEAD'), 'ref: refs/heads/spec/feat-x\n')
+    const d = readSpecDetail({ spec: 'feat-x', worktree: root, repo: root })
+    assert.strictEqual(d.kind, 'Feature')
+    assert.strictEqual(d.epic, 'epic-y')
+    assert.strictEqual(d.summary, 'It does one thing.')
+    assert.strictEqual(d.branch, 'spec/feat-x')
+    assert.deepStrictEqual(d.phases.map((p) => [p.n, p.title, p.status, p.tasksDone, p.tasksTotal, p.manual]), [
+      [1, 'Alpha', 'done', 2, 2, 0],
+      [2, 'Beta', 'in-progress', 1, 3, 0],
+      [3, 'Gamma', 'not-started', 0, 1, 1],
+    ])
+    assert.deepStrictEqual(d.snapshots, [], 'no snapshot kept is none drawn')
+    assert.strictEqual(d.effective.mode, 'supervised')
+    // Cannot tell is null, never an empty spec.
+    assert.strictEqual(readSpecDetail({ spec: 'feat-missing', worktree: root, repo: root }), null)
+    assert.strictEqual(readSpecDetail({ spec: 'feat-x', worktree: null, repo: null }), null)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+  assert.strictEqual(summaryOf('# X\n\n## Problem\n\nNo summary here.'), null)
+})
+
+test('the message route sends a message from a spec page back to it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-msg-back-'))
+  const sent = []
+  const agentStub = { message: async (m) => (sent.push(m), { ok: true, message: { id: 'x' } }), page: async () => '' }
+  const server = createHubServer({ agent: agentStub, pairsDir: dir, addressOf: () => '127.0.0.1' })
+  const { port } = await startHubServer(server, { port: 0 })
+  try {
+    const post = (url) =>
+      new Promise((resolve, reject) => {
+        const req = require('node:http').request({ host: '127.0.0.1', port, path: url, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: `http://127.0.0.1:${port}`, host: `127.0.0.1:${port}` } }, (res) => {
+          res.resume()
+          res.on('end', () => resolve(res))
+        })
+        req.on('error', reject)
+        req.end('text=hello')
+      })
+    const back = await post('/agent/alpha/SKS%201/message?back=feat-wishlist')
+    assert.strictEqual(back.statusCode, 303)
+    assert.strictEqual(back.headers.location, '/spec/alpha/feat-wishlist?message=queued')
+    const plain = await post('/agent/alpha/SKS%201/message')
+    assert.strictEqual(plain.headers.location, '/agent/alpha/SKS%201?message=queued', 'without it, as before')
+    const odd = await post('/agent/alpha/SKS%201/message?back=..%2Fx')
+    assert.strictEqual(odd.headers.location, '/agent/alpha/SKS%201?message=queued', 'a back that is not a folder name is ignored')
+    assert.strictEqual(sent.length, 3)
+  } finally {
+    server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

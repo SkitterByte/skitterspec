@@ -1120,7 +1120,7 @@ const POLL_JS = `(function () {
  *   Day is what moved today, the old Today filter.
  * - System is the strip's long form: the limits, the self-test, the read,
  *   each machine and the projects that could not be read.
- * - A spec is its item, as Needs you opens it.
+ * - A spec is its own page (`views/spec.js`, phase 4).
  *
  * An old address keeps its meaning: `?only=today` draws Day and
  * `?only=parked` Waiting (`server.js` keeps routing them as the home), and
@@ -1192,19 +1192,6 @@ function systemPlace(model, { readLine = '', now = new Date(), phone = null } = 
   return { cls: 'app list', cols: 'minmax(0,1fr)', body }
 }
 
-/** One spec's page: its item, as Needs you opens it (phase 4 gives it its own). */
-function specPlace(model, { row = null, flow = false, now = new Date() } = {}) {
-  const r = row ? Object.values(model.groups || {}).flat().find((x) => keyOf(x) === row) || null : null
-  if (!r) {
-    const [proj, spec] = String(row || '').split('/')
-    const body =
-      `<section class="pg"><section class="state" style="max-width:560px"><h2>${esc(spec || row || 'No spec named')} is not on the board</h2>` +
-      `<p class="mu">${proj ? `${esc(proj)} has no spec by that name in flight, or the board has not been read since it started.` : 'The address names no spec.'}</p><div><a class="b" href="./">Needs you</a></div></section></section>`
-    return { cls: 'app list', cols: 'minmax(0,1fr)', body }
-  }
-  return { cls: 'app open spec', cols: 'minmax(0,1fr)', open: r, body: `<section class="rd" id="item">${itemHtml(r, model.groups.needsYou || [], now, { flow })}</section>` }
-}
-
 /** Where a row's spec page is, relative to the page's base. Pure. */
 const specHref = (r) => `spec/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
 
@@ -1233,7 +1220,7 @@ function fragmentBase(view, row) {
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  *   - `jsHref`   where the keyboard script is served (`hubJs().href`)
  */
-function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [] } = {}) {
+function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [], sentMessage = false } = {}) {
   const frame = require('./views/frame.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -1260,7 +1247,7 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
       cols: 'minmax(0,1fr)',
       body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="${esc(frame.viewHref(v === 'spec' ? 'needs' : v, filter))}">Try again</a></div></section></section>`,
     }
-  } else if (v === 'spec') shape = specPlace(seen, { row, flow, now })
+  } else if (v === 'spec') shape = require('./views/spec.js').specPlace(seen, { row, now, sentMessage })
   else if (v === 'needs') shape = require('./views/needs.js').needsPlace(seen, { row, flow, from, step, readLine, now, started })
   else shape = homePlace(seen, { readLine, now, only: VIEW_ONLY[v], title: VIEW_TITLE[v], needs: false, item: false })
   const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
