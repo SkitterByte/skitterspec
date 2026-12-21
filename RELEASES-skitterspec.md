@@ -5,6 +5,64 @@ What's new for users of skitterspec. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 25.10.0 — 21 Dec 2026
+
+**Highlights:**
+- The relay can now send a notification to your phone when a run needs you, or when a machine goes quiet mid-run, so you no longer have to keep the hub open to notice.
+- The hub and review pages now open straight away on this machine and over your tailnet, with no pairing. Another device on your network gets a login page for a password you set once with skitterspec hub password.
+- While an agent works, the spec page's reply box offers Pause after this phase and Stop now, and a stopped or paused run offers Resume, from any paired device.
+- Autonomous runs now have an independent reviewer: each phase is read by a fresh session before it is committed, blocking findings are fixed and re-reviewed, and the run stops and asks you when one will not clear.
+
+### Agent
+- **New** — You can stop an agent session with skitterspec agent
+- **Fixed** — A session waiting in one spec's worktree is now woken by a verdict on the spec it is bound to as well, so a second spec's page no longer sits unpicked-up.
+- **Fixed** — A verdict or answer sent to a spec an agent is waiting on no longer shows "Not picked up after 2m" while it is being handled.
+
+### Canary
+- **New** — The hub and every release plan now say when the whole loop was last proven by skitterspec canary run, and on which version. Set hub.canary.every (for example "24h") to have the hub run it for you.
+- **New** — skitterspec canary run --drill stall and --drill host break a run on purpose, ending its session mid-turn or restarting the host at the final wait, and pass only if it recovers the way it should.
+- **New** — skitterspec canary run builds a small spec end to end in a scratch project with a real hosted session and reports every state it passed through, so you can check the unattended loop still works after a change. Settings under host in env.config.json now take effect, and starting a backlog spec from the host no longer fails.
+- **Fixed** — skitterspec canary run no longer hangs on a permission prompt with a real claude session, and shows each step as it happens.
+
+### Host
+- **Fixed** — A session started from the hub no longer asks on the page before writing its own scratch files.
+- **Fixed** — A session started from the hub now ends once its spec is complete, instead of waiting on a review that was already answered.
+- **Fixed** — A spec started from the hub no longer asks on the page for every edit its session makes.
+- **Fixed** — A hosted session no longer asks on the page for every edit when its worktree sits behind a symlink, as macOS temp folders do.
+
+### Hub
+- **New** — From the hub you can now hand a spec to an idle terminal tab, which starts or resumes it on its own, and release it again from the agent's page.
+- **New** — The hub and the board show the project you run from by its real name instead of "(here)", so it reads clearly on a phone.
+- **New** — The hub now opens at its plain address on every device. Links no longer carry codes, there is nothing to pair, and a browser on the Mac reaching the hub by its network address is let straight in.
+- **New** — The hub and review pages now open straight away on this machine and over your tailnet, with no pairing. Another device on your network gets a login page for a password you set once with skitterspec hub password.
+- **New** — A review now has one place to commit it, the review page, so a pass can no longer be committed twice from two screens. The thread still takes Request changes.
+- **New** — Epic pages, the day's recap and re-shown review banners now open in the hub too, so every link lands in one place.
+- **New** — A review link now opens the hub on that spec, so you land where its next action is instead of on the bare review page.
+- **New** — While an agent works, the spec page's reply box offers Pause after this phase and Stop now, and a stopped or paused run offers Resume, from any paired device.
+- **Fixed** — A review opened in the hub keeps its Commit buttons at the foot of the page, so you can commit where you finish reading a long diff.
+- **Fixed** — A spec's thread now reads like a chat: the reply box stays at the bottom of the window, with the conversation stacked above it, even when only a few messages have been sent.
+
+### Relay
+- **New** — The relay can now send a notification to your phone when a run needs you, or when a machine goes quiet mid-run, so you no longer have to keep the hub open to notice.
+
+### Review
+- **New** — A new bundled reviewer, { "use": "claude" }, has your own claude CLI read each diff in a fresh, read-only session and flag missing tasks, unproven acceptance criteria and correctness bugs on the review page.
+- **Fixed** — A review's thread now offers Commit and Commit & Continue beside Request changes, so you can commit from the hub without opening the changes first.
+- **Fixed** — A reviewer that could not run (missing, failed or timed out) is tried again on the next render, rather than its outcome being served from the cache for the same diff.
+- **Fixed** — When a reply cannot be sent, the thread's reply box now says so in one line with the status, instead of showing a raw error page, and keeps what you typed.
+
+### Run
+- **New** — Under auto, /spec-bug and /no-spec have the reviewer read the fix before showing it, and their one page is counted as the decision to land rather than an avoidable stop.
+- **New** — /spec-init now asks whether specs should run on their own by default, committing each green, reviewed phase without stopping and asking only once, at the end, whether to land.
+- **New** — Autonomous runs now have an independent reviewer: each phase is read by a fresh session before it is committed, blocking findings are fixed and re-reviewed, and the run stops and asks you when one will not clear.
+- **New** — In an autonomous run with a reviewer configured, a phase is no longer committed over a blocking finding or a review that did not run; set auto.gate to "off" to keep the old behaviour.
+
+### Settings
+- **New** — /spec-settings now lists update.detect, so you can see and turn off the notice that a newer skitterspec is installed.
+
+### Skills
+- **Fixed** — When a phase's manual steps can't be done until its code is committed, the spec page now asks for the Commit first and shows the steps only after it, instead of steps you can't do yet.
+
 ## 25.9.0 — 16 Dec 2026
 
 **Highlights:** Changes made while a spec is live now land on the running copy straight away, so you no longer commit, /spec-live off and /spec-live again to see a fix or the next phase.
