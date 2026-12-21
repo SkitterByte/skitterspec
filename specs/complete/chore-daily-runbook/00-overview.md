@@ -120,3 +120,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 - 2026-12-21 — Follow-ups surfaced at the grill: `skitterspec up` could start
   this project's host (a feature spec), and `host status` keeps a completed
   spec as "stopped early" (a `/spec-bug`). Both are out of scope here.
+- 2026-12-21 — Auto run: phase 1 (7c52596) and phase 2 (00d8db2), each
+  cleared review in two rounds. Ended on pause, with no compactions.
+- 2026-12-21 — Completed; all phases done, tests green.
