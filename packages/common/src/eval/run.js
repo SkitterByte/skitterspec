@@ -127,6 +127,18 @@ function lastWrite(dir) {
  * transcript goes quiet or the time runs out.
  * @returns {Promise<{ status: number|null, ended: null|'idle'|'timeout', error?: Error }>}
  */
+/**
+ * `dir` as the shell that sources `CLAUDE_ENV_FILE` reads it. On Windows that
+ * shell is Git Bash, whose PATH is colon-separated, so `C:\dir` would split
+ * at its drive colon and name nothing: it is written `/c/dir`. A path with
+ * no drive letter (a UNC share) is left as it is.
+ */
+function shPath(dir, platform = process.platform) {
+  if (platform !== 'win32') return dir
+  const m = /^([A-Za-z]):[\\/](.*)$/.exec(String(dir))
+  return m ? `/${m[1].toLowerCase()}/${m[2].replace(/\\/g, '/')}` : dir
+}
+
 /** Adds a SessionStart hook that puts `dir` first on every Bash command's PATH. */
 function pathHook(repo, dir) {
   const file = path.join(repo, '.claude', 'settings.json')
@@ -135,7 +147,7 @@ function pathHook(repo, dir) {
     cfg = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {}
   cfg.hooks = cfg.hooks || {}
-  const line = `export PATH=${JSON.stringify(dir)}:"$PATH"`
+  const line = `export PATH=${JSON.stringify(shPath(dir))}:"$PATH"`
   const command = `[ -n "$CLAUDE_ENV_FILE" ] && echo ${shq(line)} >> "$CLAUDE_ENV_FILE"; exit 0`
   cfg.hooks.SessionStart = [...(cfg.hooks.SessionStart || []), { hooks: [{ type: 'command', command }] }]
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -290,4 +302,4 @@ function formatRun(r) {
   return lines.join('\n') + '\n'
 }
 
-module.exports = { runScenario, runSession, formatRun, judge, phasesDone, loadScenario, scenarioNames, fixtureRepo }
+module.exports = { shPath, runScenario, runSession, formatRun, judge, phasesDone, loadScenario, scenarioNames, fixtureRepo }

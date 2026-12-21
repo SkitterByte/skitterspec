@@ -8,7 +8,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { runScenario, judge, loadScenario, scenarioNames, formatRun } = require('../src/eval/run.js')
+const { runScenario, judge, loadScenario, scenarioNames, formatRun, shPath } = require('../src/eval/run.js')
 
 const STUB = path.join(__dirname, '..', '..', '..', 'scripts', 'stub-claude.cjs')
 
@@ -116,6 +116,16 @@ test('a real run that cannot install skitterspec into the fixture says so, and r
   assert.deepStrictEqual(calls, ['init'])
 })
 
+// bug-windows-canary-eval-red: the hook's line is sourced by a POSIX shell
+// (Git Bash on Windows), where `C:\dir` on PATH splits at its colon.
+test('the PATH hook names a Windows directory the way its shell reads one', () => {
+  assert.strictEqual(shPath('C:\\Users\\me\\AppData\\Local\\Temp\\bin', 'win32'), '/c/Users/me/AppData/Local/Temp/bin')
+  assert.strictEqual(shPath('d:\\a\\b', 'win32'), '/d/a/b')
+  // Left alone: a path with no drive letter, and every path off Windows.
+  assert.strictEqual(shPath('\\\\Mac\\Home\\bin', 'win32'), '\\\\Mac\\Home\\bin')
+  assert.strictEqual(shPath('/tmp/C:/bin', 'darwin'), '/tmp/C:/bin')
+})
+
 test('a real run puts the engine under test first on the session PATH, not the global one', async () => {
   const os = require('node:os')
   const seen = {}
@@ -137,9 +147,10 @@ test('a real run puts the engine under test first on the session PATH, not the g
   }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-path-'))
   const r = await runScenario('two-green-phases', { run, root })
-  assert.ok(seen.shim.includes(path.resolve(__dirname, '..', 'bin', 'skitterspec.js')), seen.shim)
+  // The shim quotes its paths as JSON, so a Windows path's backslashes are doubled.
+  assert.ok(seen.shim.includes(JSON.stringify(path.resolve(__dirname, '..', 'bin', 'skitterspec.js'))), seen.shim)
   assert.strictEqual(fs.existsSync(seen.dir), false, 'the shim goes when the run ends')
-  assert.strictEqual(seen.after, path.join(seen.dir, 'skitterspec'), 'the hook puts the shim first after the profile')
+  assert.strictEqual(seen.after, shPath(path.join(seen.dir, 'skitterspec')), 'the hook puts the shim first after the profile')
   assert.strictEqual(r.engineCalls, 0)
   assert.match(formatRun(r), /engine: the session never ran this engine/)
   fs.rmSync(root, { recursive: true, force: true })

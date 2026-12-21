@@ -414,7 +414,34 @@ test('run: a session stuck mid-turn fails at the limit and is stopped with the h
 
 const ids = (r) => r.result.states.map((x) => x.id)
 
-test('run --drill stall: the session is ended mid-turn, resumed once, and the run completes', { timeout: 120_000 }, async () => {
+// bug-windows-canary-eval-red: the stall drill ends a session only when the
+// pid still has the start time the host recorded, and Windows has no start
+// time to read (`env/sandbox.js` procStart). So there the drill is refused up
+// front, by name, instead of building a project and failing at the kill.
+test('run --drill stall on Windows is refused before anything is built, saying why', async () => {
+  const root = tmp()
+  const out = []
+  const code = await canary.canaryCommand(['run', '--claude', STUB, '--drill', 'stall'], { out: { write: (s) => out.push(s) }, engine: ENGINE, hubDir: path.join(root, 'hub'), tmpRoot: path.join(root, 'tmp'), platform: 'win32' })
+  assert.strictEqual(code, 1)
+  assert.match(out.join(''), /the stall drill cannot run on Windows/)
+  assert.match(out.join(''), /--drill host/)
+  assert.strictEqual(fs.existsSync(path.join(root, 'hub')), false, 'no result was written')
+  assert.strictEqual(fs.existsSync(path.join(root, 'tmp')), false, 'no scratch project was built')
+})
+
+// Stays silent: the host drill needs no start time, and the stall drill is
+// fine wherever `ps` answers.
+test('only the stall drill, and only on Windows, is refused', () => {
+  assert.strictEqual(canary.drillRefusal('host', 'win32'), null)
+  assert.strictEqual(canary.drillRefusal(null, 'win32'), null)
+  assert.strictEqual(canary.drillRefusal('stall', 'darwin'), null)
+  assert.strictEqual(canary.drillRefusal('stall', 'linux'), null)
+  assert.match(canary.drillRefusal('stall', 'win32'), /Windows/)
+})
+
+const NO_STALL_DRILL = process.platform === 'win32' && 'the stall drill cannot run on Windows: no process start time to check the pid against'
+
+test('run --drill stall: the session is ended mid-turn, resumed once, and the run completes', { timeout: 120_000, skip: NO_STALL_DRILL }, async () => {
   const r = await realRun({ drill: 'stall' })
   assert.strictEqual(r.code, 0, JSON.stringify(r.result.failure))
   assert.strictEqual(r.result.drill, 'stall')
@@ -426,7 +453,7 @@ test('run --drill stall: the session is ended mid-turn, resumed once, and the ru
 // The stub's SIGTERM handler runs only once its pause is over, so it builds
 // both phases in the same process and then records a stop: the run
 // completes, with no resume. That is a recovery by another path.
-test('run --drill stall: a run that completes with no resume fails the drill, naming both', { timeout: 120_000 }, async () => {
+test('run --drill stall: a run that completes with no resume fails the drill, naming both', { timeout: 120_000, skip: NO_STALL_DRILL }, async () => {
   const r = await realRun({ stub: 'stop-on-term', drill: 'stall' })
   assert.strictEqual(r.code, 1)
   assert.strictEqual(r.result.failure.expected, 'one automatic resume after the kill')

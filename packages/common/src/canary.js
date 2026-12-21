@@ -696,7 +696,27 @@ async function runCanary({ engine, hubDir, claude = null, drill = null, schedule
  * The command
  * ------------------------------------------------------------------------ */
 
-async function canaryCommand(args, { out = process.stdout, engine, hubDir, env = process.env, version = null, tmpRoot = os.tmpdir(), limits = {}, pollMs = 500 } = {}) {
+/**
+ * Why a drill cannot run on this platform, or null when it can.
+ *
+ * The stall drill ends the session's process, and `killSession` signals a pid
+ * only while its start time still matches the one the host recorded.
+ * `procStart` reads that from `ps`, which Windows does not have, so there the
+ * check is cannot-tell and nothing is ever signalled. The drill is refused up
+ * front rather than failing at the kill after a project was built.
+ *
+ * WHAT WOULD FOOL THIS: it trusts the platform name, not a probe. A Windows
+ * that gains a start-time reader in `procStart` is still refused here until
+ * this is changed with it.
+ */
+function drillRefusal(drill, platform = process.platform) {
+  if (drill === 'stall' && platform === 'win32') {
+    return 'the stall drill cannot run on Windows: it ends a session only when the pid still has its recorded start time, and Windows has none to read. Run it on macOS or Linux, or use --drill host'
+  }
+  return null
+}
+
+async function canaryCommand(args, { out = process.stdout, engine, hubDir, env = process.env, version = null, tmpRoot = os.tmpdir(), limits = {}, pollMs = 500, platform = process.platform } = {}) {
   const say = (s) => out.write(s)
   const [sub, ...rest] = args
   const flags = { json: false, keep: false, claude: null, drill: null, scheduled: false }
@@ -739,6 +759,11 @@ async function canaryCommand(args, { out = process.stdout, engine, hubDir, env =
     say('skitterspec canary: --claude takes a path\n')
     return 1
   }
+  const refused = drillRefusal(flags.drill, platform)
+  if (refused) {
+    say(flags.json ? JSON.stringify({ ok: false, refused: true, drill: flags.drill, why: refused }, null, 2) + '\n' : `skitterspec canary: ${refused}\n`)
+    return 1
+  }
   if (!flags.json) say(`skitterspec canary: building a scratch project and running ${TOY} on auto${flags.claude ? ` with ${flags.claude}` : ' with a real claude session'}${flags.drill ? `, with the ${flags.drill} drill` : ''}\n`)
   // A real run takes minutes, so say each state as it comes: silence reads
   // as a hang. The report below still lists them all with their times.
@@ -749,4 +774,4 @@ async function canaryCommand(args, { out = process.stdout, engine, hubDir, env =
   return result.ok ? 0 : 1
 }
 
-module.exports = { canaryCommand, runCanary, follow, allowBuild, openQuestion, ALLOW, reachedBy, isDead, stallDrill, hostDrill, DrillFailure, transcriptHasToolCall, killSession, DRILLS, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }
+module.exports = { drillRefusal, canaryCommand, runCanary, follow, allowBuild, openQuestion, ALLOW, reachedBy, isDead, stallDrill, hostDrill, DrillFailure, transcriptHasToolCall, killSession, DRILLS, describe, reportLines, writeResult, lastResult, listResults, scratchEnv, buildScratch, scratchPaths, STEPS, TOY, USAGE }
