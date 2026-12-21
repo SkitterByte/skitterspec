@@ -172,3 +172,20 @@ test('what the hub page links to is served or answered in words, never a bare no
   const unpaired = await page(base, { cookie: null, query: '_day' })
   assert.doesNotMatch(await unpaired.text(), /feat-alpha-review/)
 })
+
+// feat-hub-control-surface phase 1: the hub page's views link to their own
+// paths, and the relay draws each of them, with the keyboard script.
+test('the hub page\'s view paths and its keyboard script are served here too', async (t) => {
+  const { base } = await startPaired(t)
+  await putSnapshot(base, 'mac-1', { model: modelWith(ROWS), machine: { id: 'mac-1', label: 'Laptop' } })
+  for (const [path, title] of [['running', /<h1 class="vt">Running<\/h1>/], ['waiting', /<h1 class="vt">Waiting<\/h1>/], ['day', /<h1 class="vt">Day<\/h1>/], ['system', /<h1 class="vt">System<\/h1>/], ['needs', /aria-label="Needs you"/]]) {
+    const res = await page(base, { query: path })
+    assert.equal(res.status, 200, path)
+    assert.match(await res.text(), title, path)
+  }
+  const spec = await (await page(base, { query: 'spec/alpha/feat-beta-running' })).text()
+  assert.match(spec, /<h1>feat-beta-running<\/h1>/)
+  const js = await fetch(`${base}/_hub.js`)
+  assert.equal(js.status, 200)
+  assert.match(await js.text(), /addEventListener\('keydown'/)
+})

@@ -91,3 +91,71 @@ test('STAYS SILENT: every route the hub has is found at the bare address', () =>
   for (const [url, method, kind] of found) assert.strictEqual(routeFor(url, { method }).kind, kind, `${method} ${url}`)
   assert.strictEqual(routeFor(`/${HUB}/`).kind, 'notfound', 'and an old token path is not')
 })
+
+// --- the views (feat-hub-control-surface phase 1) -----------------------------------
+
+test('the views have their own paths, each taking the project filter', () => {
+  assert.deepStrictEqual(routeFor('/running'), { kind: 'index', view: 'running' })
+  assert.deepStrictEqual(routeFor('/waiting?project=alpha'), { kind: 'index', view: 'waiting', project: 'alpha' })
+  assert.deepStrictEqual(routeFor('/day'), { kind: 'index', view: 'day' })
+  assert.deepStrictEqual(routeFor('/system'), { kind: 'index', view: 'system' })
+  assert.deepStrictEqual(routeFor('/needs?project=lsc%20app'), { kind: 'index', view: 'home', project: 'lsc app' }, 'Needs you under a filter')
+  assert.deepStrictEqual(routeFor('/spec/alpha/feat-x'), { kind: 'index', view: 'spec', row: 'alpha/feat-x' })
+  assert.deepStrictEqual(routeFor('/spec/a%20b/feat-x'), { kind: 'index', view: 'spec', row: 'a b/feat-x' })
+  assert.deepStrictEqual(routeFor('/_hub.js?v=abc'), { kind: 'js' })
+})
+
+test('each view\'s live sections are drawn as that view would draw them', () => {
+  assert.deepStrictEqual(routeFor('/_fragment/running/main?project=alpha'), { kind: 'fragment', key: 'main', view: 'running', project: 'alpha' })
+  assert.deepStrictEqual(routeFor('/_fragment/needs/sb'), { kind: 'fragment', key: 'sb', view: 'home' })
+  assert.deepStrictEqual(routeFor('/_fragment/spec/alpha/feat-x/main'), { kind: 'fragment', key: 'main', view: 'spec', row: 'alpha/feat-x' })
+  assert.deepStrictEqual(routeFor('/_fragment/main?project=beta'), { kind: 'fragment', key: 'main', view: 'home', project: 'beta' }, 'a filtered Needs you')
+})
+
+test('the old addresses keep their meaning: ?only=today is Day, ?only=parked Waiting, ?row= its item', () => {
+  // Routed as the home, as they always were; the page draws the view.
+  assert.deepStrictEqual(routeFor('/?only=today'), { kind: 'index', view: 'home', only: 'today' })
+  assert.deepStrictEqual(routeFor('/?only=parked'), { kind: 'index', view: 'home', only: 'parked' })
+  assert.strictEqual(routeFor('/?row=alpha%2Ffeat-x').kind, 'index')
+  assert.deepStrictEqual(routeFor('/?project=alpha'), { kind: 'redirect', to: './#p-alpha' }, 'the bare ?project= still goes to its section')
+  assert.strictEqual(routeFor('/agent/alpha/SKS%201').kind, 'agent')
+  assert.strictEqual(routeFor('/p/alpha/feat-x?tab=steps').kind, 'proxy')
+})
+
+test('stays silent: a view takes no write, and a path under a view is not found', () => {
+  for (const url of ['/running', '/waiting', '/day', '/system', '/needs', '/spec/a/b', '/_hub.js']) assert.strictEqual(routeFor(url, { method: 'POST' }).kind, 'method', `POST ${url}`)
+  for (const url of ['/running/x', '/spec/a', '/spec/a/b/c', '/system/x', '/_hub.js/x']) assert.strictEqual(routeFor(url).kind, 'notfound', url)
+})
+
+test('served: each view and every old address is drawn with what it asked for', async () => {
+  const asked = []
+  const server = createHubServer({ render: (opts) => (asked.push(opts), '<!doctype html><p>view</p>') })
+  const { port } = await startHubServer(server, { port: 0 })
+  const get = (p) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: p }, (res) => { let t = ''; res.on('data', (d) => (t += d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: t })) }).on('error', reject))
+  const pick = (o) => ({ view: o.view, row: o.row, project: o.project, only: o.only })
+  try {
+    for (const [url, want] of [
+      ['/running?project=alpha', { view: 'running', row: null, project: 'alpha', only: null }],
+      ['/spec/alpha/feat-x', { view: 'spec', row: 'alpha/feat-x', project: null, only: null }],
+      ['/?only=today', { view: 'home', row: null, project: null, only: 'today' }],
+      ['/?only=parked', { view: 'home', row: null, project: null, only: 'parked' }],
+      ['/?row=alpha%2Ffeat-x', { view: 'home', row: 'alpha/feat-x', project: null, only: null }],
+      ['/needs?project=beta', { view: 'home', row: null, project: 'beta', only: null }],
+    ]) {
+      const res = await get(url)
+      assert.strictEqual(res.status, 200, url)
+      assert.deepStrictEqual(pick(asked.at(-1)), want, url)
+    }
+    const js = await get('/_hub.js?v=1')
+    assert.strictEqual(js.status, 200)
+    assert.match(js.headers['content-type'], /^text\/javascript/)
+    assert.strictEqual(js.body, require('../src/hub/views/frame.js').KEYS_JS)
+    for (const [url, location] of [['/?view=parked', './?only=parked'], ['/_day', './?only=today'], ['/?project=alpha', './#p-alpha']]) {
+      const res = await get(url)
+      assert.strictEqual(res.status, 301, url)
+      assert.strictEqual(res.headers.location, location, url)
+    }
+  } finally {
+    server.close()
+  }
+})

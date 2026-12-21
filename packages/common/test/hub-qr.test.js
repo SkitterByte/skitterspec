@@ -141,7 +141,8 @@ test('the hub page draws the panel only when given one', () => {
   const without = renderHubPage(model, { view: 'now' })
   assert.doesNotMatch(without, /Open on your phone/)
   const phone = { url: 'http://h:7790/t/', svg: toSvg(encode('http://h:7790/t/')) }
-  const withPanel = renderHubPage(model, { view: 'now', phone })
+  // Behind the strip, on System (feat-hub-control-surface phase 1).
+  const withPanel = renderHubPage(model, { view: 'system', phone })
   assert.match(withPanel, /Open on your phone/)
   assert.match(withPanel, /<svg /)
   assert.strictEqual(phoneHtml(null), '')

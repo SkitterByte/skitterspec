@@ -147,7 +147,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 | # | Phase | Status | File |
 |---|-------|--------|------|
-| 1 | Frame: strip, nav, routes, keyboard, tokens | ⬜ | [01-frame.md](01-frame.md) |
+| 1 | Frame: strip, nav, routes, keyboard, tokens | ✅ | [01-frame.md](01-frame.md) |
 | 2 | Needs you: queue, open item, running rail | ⬜ | [02-needs-you.md](02-needs-you.md) |
 | 3 | Running: three groups, agent panel, stop cause | ⬜ | [03-running.md](03-running.md) |
 | 4 | One spec: phases, mode, steer | ⬜ | [04-one-spec.md](04-one-spec.md) |
@@ -165,3 +165,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 
 - 2026-12-21 — Spec created from the Claude Design canvas *Agent fleet
   control surface*; artboards and brief copied into `design/`.
+- 2026-12-21 — Phase 1: the relay renders the hub page, so
+  `packages/relay/src/render.js` and `server.js` changed too (outside
+  `Area:`). Needs you under a project filter lives at `/needs?project=x`,
+  because bare `/?project=x` keeps redirecting to `./#p-x`. Every page
+  carries `<base href="/">`. The agent page stays in its old frame until
+  phase 3.

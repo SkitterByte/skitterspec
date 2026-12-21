@@ -204,7 +204,8 @@ test('a waiting agent on no spec still needs you, and an entry with no age keeps
 
 test('stays silent with no agents at all: no Agents list, no counts, no markers', () => {
   const m = modelWith([])
-  const html = renderHubPage(m, { now: NOW })
+  // The page's own content: the frame's strip draws chips of its own.
+  const html = /<main [^>]*>([\s\S]*?)<\/main>/.exec(renderHubPage(m, { now: NOW }))[1]
   assert.doesNotMatch(html, /Agents <span|Other agents|class="sess"|class="chip /)
 })
 

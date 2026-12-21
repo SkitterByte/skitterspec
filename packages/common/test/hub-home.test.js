@@ -91,18 +91,20 @@ const PRODUCTS = {
   },
 }
 
-test('the home is the one place: Home and each project in the sidebar, no bar, no script but Copy\'s, the tab badge, the frame fitter and the live client', () => {
+test('the home sits in the frame: the four views with the count, the strip, no sidebar, and only the page\'s own scripts', () => {
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
   const { COPY_JS, BADGE_JS, FIT_JS } = require('../src/hub/page.js')
   assert.deepStrictEqual([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]), [COPY_JS, BADGE_JS, FIT_JS], 'Copy\'s, the tab badge, and the frame fitter the item always carries (bug-hub-fold-collapses)')
-  assert.deepStrictEqual(html.match(/<script[^>]*>/gi), ['<script>', '<script>', '<script>', '<script data-events="./_events" data-fragment="./_fragment/">'])
+  assert.deepStrictEqual(html.match(/<script[^>]*>/gi), ['<script src="./_hub.js" defer>', '<script>', '<script>', '<script>', '<script data-events="./_events" data-fragment="./_fragment/">'], 'and the keyboard, served like the stylesheet')
   assert.match(html, /<body class="hub c">/)
-  const sb = /<nav class="sb" aria-label="Hub" data-live="sb"[^>]*>(.*?)<\/nav>/s.exec(html)[1]
-  assert.match(sb, /<a class="v on" href="\.\/" aria-current="page">Home<span class="o">2<\/span><\/a>/)
-  assert.match(sb, /<a class="v" href="\.\/#p-alpha">alpha<span class="o">1<\/span><\/a>/)
-  assert.match(sb, /<a class="v" href="\.\/#p-beta">beta<span class="o">1<\/span><\/a>/)
-  assert.doesNotMatch(html, /_day|\?view=|\?project=/, 'no link to a place that is gone')
-  assert.doesNotMatch(html, /<nav class="nb"/, 'one place needs no bar')
+  const top = /<header class="top" data-live="sb"[^>]*>(.*?)<\/header>/s.exec(html)[1]
+  const nav = /<nav class="nav views" aria-label="Views">(.*?)<\/nav>/s.exec(top)[1]
+  assert.deepStrictEqual([...nav.matchAll(/<a[^>]*>([^<]+)/g)].map((m) => m[1].trim()), ['Needs you', 'Running', 'Waiting', 'Day'], 'four views, never more')
+  assert.match(nav, /<a class="on" aria-current="page" href="\.\/" data-key="1">Needs you <span class="n">2<\/span><\/a>/)
+  assert.match(top, /aria-label="Status"/, 'the strip is on the page')
+  assert.doesNotMatch(html, /<nav class="sb"/, 'the sidebar went with the frame')
+  assert.doesNotMatch(html, /_day|\?view=/, 'no link to a place that is gone')
+  assert.match(html, /<nav class="tabbar" aria-label="Views" data-live="tabs">/, 'the phone\'s tab bar, which the stylesheet shows under 760px')
   assert.match(html, /<title>\(2\) Hub<\/title>/, 'the count is in the title, so a browser tab shows it')
 })
 
@@ -152,9 +154,12 @@ test('Today and Parked are filters on every project\'s specs, each link keeping 
   const parked = renderHubPage(m, { only: 'parked', now: NOW })
   const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(parked)[1]
   assert.match(alpha, /feat-parked/)
-  assert.doesNotMatch(alpha, /feat-backlog|bug-fixed/)
+  // `?only=parked` draws Waiting now (feat-hub-control-surface): parked, and
+  // not started yet; what finished today is Day's.
+  assert.match(alpha, /feat-backlog/)
+  assert.doesNotMatch(alpha, /bug-fixed/)
   assert.match(parked, /<a class="on" aria-current="true" href="\.\/\?only=parked#p-alpha">Parked<\/a>/)
-  assert.match(parked, /Needs you<span class="mu">2<\/span>/, 'a filter never hides what needs you')
+  assert.match(parked, /Needs you <span class="n">2<\/span>/, 'a filter never hides what needs you: the nav carries its count')
   const today = renderHubPage(m, { only: 'today', now: NOW })
   assert.match(/<section class="proj" id="p-alpha">(.*?)<\/section>/s.exec(today)[1], /bug-fixed/)
   assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(today)[1], /feat-build/)
@@ -176,7 +181,7 @@ test('a product is a badge on its spec, inside its project', () => {
 
 // --- the tab carries the count (phase 2) --------------------------------------------
 
-test('the tab\'s title and icon carry the Needs you count, and the sidebar carries what they should become', () => {
+test('the tab\'s title and icon carry the Needs you count, and the header carries what they should become', () => {
   const { faviconHref, faviconSvg } = require('../src/hub/icon.js')
   const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
   assert.match(html, /<title>\(2\) Hub<\/title>/)
@@ -184,7 +189,7 @@ test('the tab\'s title and icon carry the Needs you count, and the sidebar carri
   assert.strictEqual(icon, faviconHref(2).replace(/&/g, '&amp;'))
   assert.match(faviconSvg(2), /<circle[^>]*\/><text[^>]*>2<\/text>/, 'a badge with the count')
   assert.match(faviconSvg(14), />9\+<\/text>/, 'nine and over is 9+')
-  const sb = /<nav class="sb" aria-label="Hub" data-live="sb" data-title="([^"]*)" data-icon="([^"]*)">/.exec(html)
+  const sb = /<header class="top" data-live="sb" data-title="([^"]*)" data-icon="([^"]*)">/.exec(html)
   assert.strictEqual(sb[1], '(2) Hub')
   assert.strictEqual(sb[2], icon, 'the swapped section names the same icon the page was drawn with')
 })

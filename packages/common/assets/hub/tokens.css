@@ -1,6 +1,10 @@
-/* Skitterspec hub tokens. Source of truth: the Skitterspec hub design system. */
+/* Skitterspec hub tokens. Source of truth: the Claude Design canvas *Agent
+   fleet control surface* (specs/…/feat-hub-control-surface/design/hub.css),
+   whose palette is this one value for value; the dark scheme is ours. */
 :root {
   color-scheme: light;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ground: #ffffff;
   --sunken: #f6f7f9;
   --line: #e1e3e8;

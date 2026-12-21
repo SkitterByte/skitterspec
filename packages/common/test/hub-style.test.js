@@ -193,11 +193,12 @@ test('phone: the home is one column, its tap targets are 44px, and nothing it dr
     const px = all.map((b) => (b.body.match(/min-height\s*:\s*(\d+)px/) || [])[1]).filter(Boolean).map(Number)
     return px.length ? Math.max(...px) : 0
   }
-  for (const target of ['.c .nl .secs summary', '.c .nl .needs summary', '.c .proj .pill2 a', '.c .nl .proj > details > summary', '.c .cd', '.hub .b']) {
+  for (const target of ['.c .nl .secs summary', '.c .nl .needs summary', '.c .proj .pill2 a', '.c .nl .proj > details > summary', '.c .cd', '.hub .b', '.hub .tabbar a', '.hub .pf .chip', '.top .strip1']) {
     assert.ok(min(target) >= 44, `${target} is at least 44px tall on a phone`)
   }
   assert.match(phone, /\.app \{ grid-template-columns:minmax\(0,1fr\)!important \}/, 'one column')
-  assert.match(phone, /\.sb, \.only-wide \{ display:none!important \}/, 'the sidebar folds away')
+  assert.match(phone, /\.only-wide \{ display:none!important \}/, 'what is for a wide screen folds away')
+  assert.match(phone, /\.top \.nav, \.top \.strip, \.top \.btn \{ display:none!important \}/, 'the nav moves to the tab bar and the strip folds to one line')
   assert.match(RULES, /\.nl, \.needs, \.proj, \.proj details, \.proj \.stack \{ min-width:0 \}/, 'no section is pushed wider than the screen by its content')
   assert.match(RULES, /\.c \.cd \.nn \{ overflow-wrap:anywhere \}/, 'a long spec name wraps inside its card')
   const board = { ok: true, data: { groups: { needsYou: [{ project: 'a-project-with-a-long-name', repo: '/r', spec: 'feat-a-spec-name-long-enough-to-push-a-phone-sideways-if-it-could', verb: 'verdict', type: 'review', text: '', sentence: 's' }], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } }
@@ -207,7 +208,9 @@ test('phone: the home is one column, its tap targets are 44px, and nothing it dr
   }
 })
 
-test('stays silent: the wide layout keeps its sidebar, list and item, and no phone bar is left behind', () => {
-  assert.doesNotMatch(RULES, /\.nb\b/, 'the bottom bar went with the places')
-  assert.match(RULES, /\.app \{ display:grid;grid-template-columns:200px 392px minmax\(0,1fr\);flex:1 \}/)
+test('stays silent: the wide layout keeps its list and item, and the tab bar and one-line strip stay on the phone', () => {
+  assert.doesNotMatch(RULES, /\.nb\b|\.sb\b/, 'the bottom bar and the sidebar went with the places')
+  assert.match(RULES, /\.app \{ display:grid;grid-template-columns:392px minmax\(0,1fr\);flex:1 \}/)
+  const wide = RULES.split(/@media not all and \(max-width: 760px\)/).slice(1).join('\n')
+  assert.match(wide, /\.tabbar, \.top \.strip1 \{ display:none!important \}/)
 })

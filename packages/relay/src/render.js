@@ -21,7 +21,6 @@
 
 const { renderHubPage } = require('@skitterbyte/skitterspec-common/src/hub/page.js')
 const { GROUP_ORDER } = require('@skitterbyte/skitterspec-common/src/hub/data.js')
-const { liveScript } = require('@skitterbyte/skitterspec-common/src/live.js')
 const crypto = require('node:crypto')
 
 const HEARTBEAT_MS = 30_000
@@ -117,9 +116,9 @@ function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, 
 }
 
 /*
- * THE NOTIFICATIONS TOGGLE (feat-needs-push phase 2). One block, drawn twice:
- * at the foot of the sidebar on a wide screen and under the Now list on a
- * phone, where the sidebar is not shown. It starts hidden and the script
+ * THE NOTIFICATIONS TOGGLE (feat-needs-push phase 2). One block, drawn twice
+ * under the list's read line: with Unpair on a wide screen, alone on a
+ * phone. It starts hidden and the script
  * decides what it says, because only the browser knows whether it can push.
  *
  * PERMISSION IS ASKED ONLY ON THE PRESS. A page that asks on load is denied
@@ -195,10 +194,11 @@ const PUSH_JS = `(function () {
 })()`
 
 /** The toggle, and its script, on a page `renderHubPage` drew. */
+// Under the read line at the foot of the list (feat-hub-control-surface took
+// the sidebar away): Unpair with it on a wide screen, away from a thumb.
 function withPush(html) {
   return html
-    .replace('</nav>', `${PUSH_BLOCK}${UNPAIR}</nav>`)
-    .replace(/(<p class="mu sm13 only-narrow"[^>]*>[^<]*<\/p>)/, `$1<div class="only-narrow">${PUSH_BLOCK}</div>`)
+    .replace(/(<p class="mu sm13 rl"[^>]*>[^<]*<\/p>)/, `$1<div class="only-wide">${PUSH_BLOCK}${UNPAIR}</div><div class="only-narrow">${PUSH_BLOCK}</div>`)
     .replace('</body>', `<script>${PUSH_JS}</script>\n</body>`)
 }
 
@@ -229,14 +229,14 @@ function emptyPage({ cssHref = './_hub.css', unreadable = [] } = {}) {
  * The hub's live script is taken out: the relay has no event stream, and a
  * stream that never connects would show "Reconnecting" for ever.
  */
-function renderRelayPage({ snapshots = [], unreadable = [], writes = [], now = new Date(), heartbeatMs = HEARTBEAT_MS, cssHref = './_hub.css', view = 'now', row = null, flow = false, project = null, product = null } = {}) {
+function renderRelayPage({ snapshots = [], unreadable = [], writes = [], now = new Date(), heartbeatMs = HEARTBEAT_MS, cssHref = './_hub.css', jsHref = './_hub.js', view = 'now', row = null, flow = false, project = null, product = null } = {}) {
   if (!snapshots.length) return emptyPage({ cssHref, unreadable })
   const model = mergeModels(snapshots, { now, heartbeatMs, unreadable, writes })
   // NO SELF-REFRESH. A page that reloads itself jumps a phone back to the
   // top, so a reader scrolling to an answer never reaches it, and a reload
   // under a half-typed answer loses it. The reader pulls to refresh, and the
   // read line says when the rows were read.
-  return withPush(renderHubPage(model, { view, row, flow, project, product, cssHref, now }).replace(liveScript({ events: './_events', fragment: './_fragment/' }), ''))
+  return withPush(renderHubPage(model, { view, row, flow, project, product, cssHref, jsHref, now }).replace(/<script data-events="[^"]*" data-fragment="[^"]*">[\s\S]*?<\/script>/, ''))
 }
 
 /** The page an unpaired browser gets: a code box, and no row text at all. */

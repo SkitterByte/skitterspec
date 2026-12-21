@@ -345,33 +345,6 @@ function counts(model) {
 }
 
 /**
- * The sidebar (feat-hub-agents-home): Home, then each project as a link to
- * its section, with its Needs you count, then the ones that could not be
- * read. There are no other places to list.
- */
-function sidebarHtml(model, { readLine = '', phone = null } = {}) {
-  const c = counts(model)
-  const entry = (p) => {
-    const n = p.rows.filter((r) => r.group === 'needsYou').length
-    const live = p.rows.filter((r) => r.group === 'running' || r.group === 'inProgress').length
-    const tail = n ? `<span class="o">${n}</span>` : `<span>${live || ''}</span>`
-    return `<a class="v" href="./#${esc(sectionId(p.name))}">${esc(p.name)}${tail}</a>`
-  }
-  const unread = model.cannotTell.map((x) => `<a class="v" href="./">${esc(x.project)}<span>not read</span></a>`).join('')
-  // The tab's count rides on this section (feat-hub-agents-home phase 2):
-  // the title and icon it should carry, which BADGE_JS copies to the tab
-  // whenever a live update swaps the section in.
-  const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
-  return (
-    `<nav class="sb" aria-label="Hub" data-live="sb" data-title="${esc(title)}" data-icon="${esc(faviconHref(c.needs))}">` +
-    `<a class="v on" href="./" aria-current="page">Home${c.needs ? `<span class="o">${c.needs}</span>` : ''}</a>` +
-    `<div class="cap">Projects</div>${model.projects.map(entry).join('')}${unread}` +
-    phoneHtml(phone) +
-    `<div class="mu" style="${phone ? '' : 'margin-top:auto;'}padding:8px 10px;font-size:12px">${esc(readLine)}</div></nav>`
-  )
-}
-
-/**
  * "Open on your phone" (feat-hub-address, phase 3): the QR code of the best
  * link a phone can reach. Only drawn when the page was opened on this
  * machine's loopback, so `phone` is null everywhere else: on a phone it would
@@ -862,8 +835,11 @@ function agentCardHtml(a, model, now) {
 const SPEC_GROUPS = ['running', 'inProgress', 'backlog', 'parked', 'done']
 const SPEC_HEADING = Object.freeze({ running: 'Running', inProgress: 'In progress, no agent', backlog: 'Backlog', parked: 'Parked', done: 'Done today' })
 // The filters (decision 1): Today is what moved today, Parked what waits.
-const ONLY = Object.freeze({ today: ['running', 'done'], parked: ['parked'] })
-const ONLY_WORD = Object.freeze({ today: 'Today', parked: 'Parked' })
+// Running (feat-hub-control-surface phase 1) is the third: what is in flight.
+const ONLY = Object.freeze({ today: ['running', 'done'], parked: ['parked'], running: ['running', 'inProgress'], waiting: ['parked', 'backlog'] })
+// Waiting is what is not moving on purpose: parked, and not started yet.
+const ONLY_WORD = Object.freeze({ today: 'Today', parked: 'Parked', running: 'Running', waiting: 'Waiting' })
+const ONLY_PILL = Object.freeze({ today: 'today', parked: 'parked', waiting: 'parked' })
 
 function specGroupHtml(project, group, rows, { open, shown }) {
   if (!rows.length) return ''
@@ -904,17 +880,25 @@ function projectHtml(p, model, { only, shown, open, agents, now }) {
   return (
     `<section class="proj" id="${esc(sectionId(p.name))}"><details data-fold="${esc(`project:${p.name}`)}"${open ? ' open' : ''}>` +
     `<summary><span class="dot ${needs ? 'needs' : live ? 'run' : ''}" style="width:8px;height:8px"></span><span class="pn">${esc(p.name)}</span>${tail}${svg('fold')}</summary>` +
-    `<div class="stack g8" style="padding:4px 0 14px">${filtersHtml(p.name, only)}${agentList}${groups}${empty}${filtered}${ideas}</div></details></section>`
+    `<div class="stack g8" style="padding:4px 0 14px">${filtersHtml(p.name, ONLY_PILL[only] || null)}${agentList}${groups}${empty}${filtered}${ideas}</div></details></section>`
   )
 }
 
-function homePlace(model, { row = null, flow = false, readLine = '', now = new Date(), started = false, only = null } = {}) {
+/**
+ * The home's list and item (feat-hub-agents-home), which every view drew
+ * from until its own phase replaces it (feat-hub-control-surface phase 1):
+ * `title` heads the list, `needs: false` leaves the Needs you strip out (a
+ * view that is not Needs you), and `item: false` draws the list alone.
+ */
+function homePlace(model, { row = null, flow = false, readLine = '', now = new Date(), started = false, only = null, title = null, needs: withNeeds = true, item: withItem = true } = {}) {
   const g = model.groups
   // Any card opens here, so the item is looked up in every group.
   const chosen = row ? Object.values(g).flat().find((r) => keyOf(r) === row) || null : null
   const shown = chosen || g.needsYou[0] || null
   const entries = needsEntries(model)
-  const strip = entries.length
+  const strip = !withNeeds
+    ? ''
+    : entries.length
     ? `<section class="needs" aria-label="Needs you"><details data-fold="needsYou" open><summary><span class="dot needs" style="width:8px;height:8px"></span>Needs you<span class="mu">${entries.length}</span>${svg('fold')}</summary><div class="stack g8">${entries.map((e) => needCardHtml(e, model, shown)).join('')}</div></details></section>`
     : `<p class="mu" style="padding:6px 0 16px">Nothing needs you.${model.projects.length ? ` Read at ${esc(timeOf(model.readAt))}.` : ''}</p>`
   // Agents by project. One whose project is not a section here is listed
@@ -938,7 +922,16 @@ function homePlace(model, { row = null, flow = false, readLine = '', now = new D
   }
   const ordered = model.projects.map((p, i) => ({ p, i })).sort((x, y) => weight(x.p) - weight(y.p) || x.i - y.i).map((x) => x.p)
   const single = model.projects.length === 1
+  // A view that is not Needs you leaves out a project with nothing of its
+  // group, no agent and no idea: a section saying "nothing" is not news.
+  const shownGroups = only && ONLY[only] ? ONLY[only] : null
+  const has = (p) => {
+    if (!title || !shownGroups) return true
+    const ideas = (model.ideas || {})[p.name]
+    return p.rows.some((r) => shownGroups.includes(r.group)) || (agentsBy.get(p.name) || []).length > 0 || Boolean(ideas && (ideas.why || (ideas.ideas || []).length))
+  }
   const sections = ordered
+    .filter(has)
     .map((p) => projectHtml(p, model, { only, shown, open: single || weight(p) < 2 || Boolean(shown && shown.project === p.name), agents: agentsBy.get(p.name) || [], now }))
     .join('')
   const others = elsewhere.length
@@ -947,10 +940,24 @@ function homePlace(model, { row = null, flow = false, readLine = '', now = new D
   const unreadAgents = model.agentsUnreadable
     ? `<p class="mu sm13">The agents' heartbeats could not be read (${esc(model.agentsUnreadable)}). This says nothing about which agents are running.</p>`
     : ''
-  const none = !model.projects.length && !model.cannotTell.length ? '<p class="mu">No project has been seen on this machine yet.</p>' : ''
+  const none = !model.projects.length && !model.cannotTell.length
+    ? '<p class="mu">No project has been seen on this machine yet.</p>'
+    : title && !sections && !others && model.projects.length
+      ? `<p class="mu">Nothing ${esc((ONLY_WORD[only] || title).toLowerCase())} in ${model.projects.length === 1 ? esc(model.projects[0].name) : 'any project'}.</p>`
+      : ''
+  // The plan's limits and the last self-test are the strip's now, on every
+  // screen; a failed scheduled self-test is a need, so Needs you still says it.
+  const canary = withNeeds && model.canary && model.canary.need ? canaryHtml(model.canary) : ''
+  // Where New idea and Start work land until their sheets are built: the
+  // backlog and each project's ideas are on Waiting.
+  const lede = only === 'waiting'
+    ? '<p class="mu sm13" id="start">Start work from Backlog: each spec opens with the line that starts an agent on it.</p><p class="mu sm13" id="ideas">Add an idea with /spec-idea in any session; each project lists its ideas, with Spec it.</p>'
+    : ''
+  const heading = title ? `<h1 class="vt">${esc(title)}</h1>${lede}` : ''
   const list =
-    `<div class="nl" style="padding:12px 14px"><h1 class="only-narrow" style="font-size:20px;padding:4px 0 8px">Hub</h1>${limitsHtml(model.limits, now)}${canaryHtml(model.canary)}${strip}` +
-    `<div class="secs">${sections}${others}</div>${cannotTellHtml(model.cannotTell)}${unreadAgents}${none}<p class="mu sm13 only-narrow" style="padding-top:12px">${esc(readLine)}</p></div>`
+    `<div class="nl" style="padding:12px 14px">${heading}${canary}${strip}` +
+    `<div class="secs">${sections}${others}</div>${cannotTellHtml(model.cannotTell)}${unreadAgents}${none}<p class="mu sm13 rl" style="padding-top:12px">${esc(readLine)}</p></div>`
+  if (!withItem) return { cls: 'app list', cols: 'minmax(0,1fr)', body: list }
   // JUST STARTED FROM THE HUB (feat-hub-followups phase 5): a spec Spec it
   // created is not on the board until its next read, so its item says so,
   // and stays open, rather than showing some other row in its place.
@@ -958,9 +965,9 @@ function homePlace(model, { row = null, flow = false, readLine = '', now = new D
     const [proj, spec] = String(row).split('/')
     const wait = `<div class="rh"><a class="b gh bk only-narrow" href="./">${svg('back', 'ic')}Home</a><div class="a"><h1>${esc(spec || row)}</h1></div>` +
       `<div class="mu sm13">${esc(proj || '')}</div></div><div class="bd"><section class="state"><h2>Starting</h2><p class="mu">Its hosted session has started. It shows here, with its first question, once the board is read again, usually within 20 seconds.</p><div><a class="b" href="./?row=${esc(encodeURIComponent(row))}&amp;started=1">Check again</a></div></section></div>`
-    return { cls: 'app open', cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${wait}</section>` }
+    return { cls: 'app open', cols: '392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${wait}</section>` }
   }
-  return { cls: `app${chosen ? ' open' : ''}`, cols: '200px 392px minmax(0,1fr)', body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now, { flow })}</section>` }
+  return { cls: `app${chosen ? ' open' : ''}`, cols: '392px minmax(0,1fr)', open: shown, body: `${list}<section class="rd" id="item">${itemHtml(shown, g.needsYou, now, { flow })}</section>` }
 }
 
 /**
@@ -1090,7 +1097,135 @@ const POLL_JS = `(function () {
   }, 5000)
 })()`
 
-function renderHubPage(model, { row = null, flow = false, only = null, refreshing = false, cssHref = './_hub.css', now = new Date(), started = false, phone = null } = {}) {
+/* ----------------------------------------------------------------- views */
+
+/*
+ * THE VIEWS (feat-hub-control-surface phase 1). Four that never grow in
+ * number, System behind the strip, and one spec's page. Until a later phase
+ * gives a view its own module under `views/`, it draws its title and the
+ * home's content for its group, so nothing the home showed is lost:
+ *
+ * - Needs you is the home as it was: what needs you, then each project.
+ * - Running is what is in flight (running, in progress with nobody on it)
+ *   and every agent; Waiting is what is parked, with each project's ideas;
+ *   Day is what moved today, the old Today filter.
+ * - System is the strip's long form: the limits, the self-test, the read,
+ *   each machine and the projects that could not be read.
+ * - A spec is its item, as Needs you opens it.
+ *
+ * An old address keeps its meaning: `?only=today` draws Day and
+ * `?only=parked` Waiting (`server.js` keeps routing them as the home), and
+ * `?row=` opens that item in Needs you, or its spec when it needs nothing.
+ */
+const VIEW_ONLY = Object.freeze({ running: 'running', waiting: 'waiting', day: 'today' })
+const VIEW_TITLE = Object.freeze({ needs: 'Needs you', running: 'Running', waiting: 'Waiting', day: 'Day', system: 'System' })
+
+/** Which view a request draws. Unknown names (an old `view`) are Needs you. Pure. */
+function viewOf({ view = null, only = null, row = null, spec = null } = {}, model = null) {
+  if (view === 'spec' || spec) return 'spec'
+  if (view === 'running' || view === 'waiting' || view === 'day' || view === 'system') return view
+  if (only === 'today') return 'day'
+  if (only === 'parked') return 'waiting'
+  // A row that needs nothing opens as its spec, not as Needs you's item.
+  if (row && model && model.ok) {
+    const all = Object.values(model.groups || {}).flat()
+    const hit = all.find((r) => keyOf(r) === row)
+    if (hit && hit.group !== 'needsYou') return 'spec'
+  }
+  return 'needs'
+}
+
+/**
+ * The model narrowed to one project (`?project=<name>`): its rows, its
+ * agents, its ideas, and its cannot-tell. The count on the tab is the whole
+ * model's, drawn before this. Pure: the model is not changed.
+ */
+function filterModel(model, project) {
+  if (!project || !model) return model
+  const groups = {}
+  for (const [k, rows] of Object.entries(model.groups || {})) groups[k] = rows.filter((r) => r.project === project)
+  const pick = (o) => (o && Object.prototype.hasOwnProperty.call(o, project) ? { [project]: o[project] } : {})
+  return {
+    ...model,
+    groups,
+    projects: (model.projects || []).filter((p) => p.name === project),
+    cannotTell: (model.cannotTell || []).filter((c) => c.project === project),
+    agents: (model.agents || []).filter((a) => projectOf(a, model) === project),
+    ideas: pick(model.ideas),
+    ideaDrive: pick(model.ideaDrive),
+  }
+}
+
+/** Each machine, as the strip names it, in a list. */
+function machinesHtml(model, now) {
+  const { machinesOf, whenWords } = require('./views/frame.js')
+  const rows = machinesOf(model).map((m) => {
+    const state = m.seen ? (m.here ? 'this machine, drawing this page' : 'an agent there is beating') : `not seen${m.at ? ` since ${whenWords(m.at, now)}` : ''}; shown as last read, not as empty`
+    return `<li class="f fw"><span class="dot ${m.seen ? 'ok' : 'unk'}"></span><span>${esc(m.label)}</span><span class="mu sm13">${esc(state)}</span></li>`
+  })
+  return `<section class="sec"><h2>Machines</h2><ul class="stack g8">${rows.join('')}</ul></section>`
+}
+
+/** System: the strip's long form (phase 7 gives it the canvas's layout). */
+function systemPlace(model, { readLine = '', now = new Date(), phone = null } = {}) {
+  const limits = model.limits ? limitsHtml(model.limits, now) : '<p class="mu sm13">Plan limits: cannot tell — no usage reading was joined to this page.</p>'
+  const { canaryLine } = require('./canary.js')
+  const canary = model.canary ? canaryHtml(model.canary) : `<p class="mu sm13">${esc(cap(canaryLine(null)))}.</p>`
+  const unreadAgents = model.agentsUnreadable ? `<p class="mu sm13">The agents' heartbeats could not be read (${esc(model.agentsUnreadable)}).</p>` : ''
+  const body =
+    `<section class="pg stack" style="gap:20px;max-width:720px"><h1 class="vt">System</h1>` +
+    `<section class="sec"><h2>Plan limits</h2>${limits}</section>` +
+    `<section class="sec"><h2>Self-test</h2>${canary}</section>` +
+    `<section class="sec"><h2>The board</h2><p class="mu sm13 rl">${esc(readLine)}</p>${cannotTellHtml(model.cannotTell || [])}${unreadAgents}</section>` +
+    machinesHtml(model, now) +
+    `<section class="sec"><h2>Access</h2><p class="mu sm13"><a href="_relay-pair">Pair a device with the relay</a></p>${phoneHtml(phone)}</section>` +
+    `</section>`
+  return { cls: 'app list', cols: 'minmax(0,1fr)', body }
+}
+
+/** One spec's page: its item, as Needs you opens it (phase 4 gives it its own). */
+function specPlace(model, { row = null, flow = false, now = new Date() } = {}) {
+  const r = row ? Object.values(model.groups || {}).flat().find((x) => keyOf(x) === row) || null : null
+  if (!r) {
+    const [proj, spec] = String(row || '').split('/')
+    const body =
+      `<section class="pg"><section class="state" style="max-width:560px"><h2>${esc(spec || row || 'No spec named')} is not on the board</h2>` +
+      `<p class="mu">${proj ? `${esc(proj)} has no spec by that name in flight, or the board has not been read since it started.` : 'The address names no spec.'}</p><div><a class="b" href="./">Needs you</a></div></section></section>`
+    return { cls: 'app list', cols: 'minmax(0,1fr)', body }
+  }
+  return { cls: 'app open spec', cols: 'minmax(0,1fr)', open: r, body: `<section class="rd" id="item">${itemHtml(r, model.groups.needsYou || [], now, { flow })}</section>` }
+}
+
+/** Where a row's spec page is, relative to the page's base. Pure. */
+const specHref = (r) => `spec/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
+
+/** The live client's fragment base for a view, under `<base href="/">`. */
+function fragmentBase(view, row) {
+  if (view === 'needs') return './_fragment/'
+  if (view === 'spec') {
+    const [p, s] = String(row || '').split('/')
+    return `./_fragment/spec/${encodeURIComponent(p || '')}/${encodeURIComponent(s || '')}/`
+  }
+  return `./_fragment/${view}/`
+}
+
+/**
+ * The whole page: the frame, and the view inside it.
+ *
+ * @param {object} model  `buildModel`'s answer
+ * @param {object} opts
+ *   - `view`     `needs` (the default; any unknown name), `running`,
+ *                `waiting`, `day`, `system` or `spec`
+ *   - `row`      the item opened, as `<project>/<spec>` (also the spec a
+ *                `spec` view draws)
+ *   - `project`  the project filter, or null for every project
+ *   - `only`     the old filters: `today` draws Day, `parked` Waiting
+ *   - `refreshing` a newer read is under way; the strip says so
+ *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
+ *   - `jsHref`   where the keyboard script is served (`hubJs().href`)
+ */
+function renderHubPage(model, { view = null, row = null, project = null, flow = false, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null } = {}) {
+  const frame = require('./views/frame.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
   const readLine = [
@@ -1100,21 +1235,37 @@ function renderHubPage(model, { row = null, flow = false, only = null, refreshin
     model.agentsUnreadable ? `The agents' heartbeats cannot be read (${model.agentsUnreadable}).` : '',
     refreshing ? 'Reading again.' : '',
   ].filter(Boolean).join(' ')
+  const filter = typeof project === 'string' && project ? project : null
+  const seen = filterModel(model, filter)
+  const v = viewOf({ view, only, row }, model)
   let shape
-  if (!model.ok) {
+  // System is where an unreadable board is looked into, so it is drawn anyway.
+  if (v === 'system') shape = systemPlace(seen, { readLine, now, phone })
+  else if (!model.ok) {
     shape = {
-      cls: 'app',
-      cols: '200px minmax(0,1fr)',
-      body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="">Try again</a></div></section></section>`,
+      cls: 'app list',
+      cols: 'minmax(0,1fr)',
+      body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="${esc(frame.viewHref(v === 'spec' ? 'needs' : v, filter))}">Try again</a></div></section></section>`,
     }
-  } else shape = homePlace(model, { row, flow, readLine, now, started, only: ONLY[only] ? only : null })
+  } else if (v === 'spec') shape = specPlace(seen, { row, flow, now })
+  else if (v === 'needs') shape = homePlace(seen, { row, flow, readLine, now, started, only: null })
+  else shape = homePlace(seen, { readLine, now, only: VIEW_ONLY[v], title: VIEW_TITLE[v], needs: false, item: false })
+  const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
+  const icon = faviconHref(c.needs)
+  const navView = v === 'spec' || v === 'system' ? null : v
+  const navCount = filter ? counts(seen).needs : c.needs
+  const header = frame.headerHtml(seen, { view: navView, count: navCount, project: filter, title, icon, now, refreshing })
+  const names = [...(model.projects || []).map((p) => p.name), ...(model.cannotTell || []).map((x) => x.project)]
+  const pf = v === 'spec' ? '' : frame.projectFilterHtml({ view: v, projects: names, project: filter })
+  const opened = shape.open ? ` data-open="${esc(specHref(shape.open))}"` : ''
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${c.needs ? `(${c.needs}) ` : ''}Hub</title>
-<link rel="icon" type="image/svg+xml" href="${esc(faviconHref(c.needs))}">
+<base href="/">
+<title>${title}</title>
+<link rel="icon" type="image/svg+xml" href="${esc(icon)}">
 <link rel="stylesheet" href="${esc(cssHref)}">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./_icon-180.png">
@@ -1122,11 +1273,14 @@ function renderHubPage(model, { row = null, flow = false, only = null, refreshin
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Hub">
 <meta name="theme-color" content="#0b5fd0">
+<script src="${esc(jsHref)}" defer></script>
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main">${sidebarHtml(model, { readLine, phone })}${shape.body}</main>
+${header}${pf}
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}" data-live="main"${opened}>${shape.body}</main>
+${frame.tabbarHtml({ view: navView, count: navCount, project: filter })}
 <script>${COPY_JS}</script>\n<script>${BADGE_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}
-${liveScript({ events: './_events', fragment: './_fragment/' })}
+${liveScript({ events: './_events', fragment: fragmentBase(v, row) })}
 </body>
 </html>
 `
@@ -1142,4 +1296,7 @@ module.exports = {
   ideasHtml,
   limitsHtml,
   canaryHtml,
+  viewOf,
+  filterModel,
+  specHref,
   answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, homePlace, needsEntries, sectionId, sinceWords, resumeLine, segsHtml, keyOf, esc, TYPE_WORD }

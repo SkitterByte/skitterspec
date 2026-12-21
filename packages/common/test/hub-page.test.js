@@ -90,7 +90,8 @@ test('a project that cannot be read is named as such, in the sidebar and on its 
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /<h2>gamma could not be read<\/h2>/)
   assert.match(html, /There is no telling what is in flight there/)
-  assert.match(html, /gamma<span>not read<\/span>/)
+  // The sidebar went with feat-hub-control-surface; System lists it.
+  assert.match(renderHubPage(m, { view: 'system', now: NOW }), /<h2>gamma could not be read<\/h2>/)
   assert.match(html, /Read 10:42\. gamma did not answer\./)
   assert.doesNotMatch(html, /id="p-gamma"/, 'no section of guesses for it')
 })
@@ -441,8 +442,8 @@ test('a checks file that cannot be read applies nothing and says so in the read 
   const m = buildModel({ board: BOARD, now: NOW, checks: { ok: false, why: 'not JSON' } })
   assert.strictEqual(m.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check')
   const html = renderHubPage(m, { now: NOW })
-  const sb = /<nav class="sb" aria-label="Hub" data-live="sb"[^>]*>(.*?)<\/nav>/s.exec(html)[1]
-  assert.match(sb, /Your Check answers cannot be read \(not JSON\), so none is applied\./, 'in the read line, which a phone sees under the list')
+  const line = /<p class="mu sm13 rl"[^>]*>(.*?)<\/p>/s.exec(html)[1]
+  assert.match(line, /Your Check answers cannot be read \(not JSON\), so none is applied\./, 'in the read line, under the list')
 })
 
 test('checks.json: absent, readable, corrupt; each answer round-trips; a corrupt file is kept', () => {

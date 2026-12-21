@@ -39,6 +39,13 @@ const DEFAULT_PORT = 7790
 const DEFAULT_HOST = '0.0.0.0'
 const DAY_ROUTE = '_day'
 const CSS_ROUTE = '_hub.css'
+// The keyboard script (feat-hub-control-surface phase 1), served like the
+// stylesheet: one file, cached, under an address that changes with it.
+const JS_ROUTE = '_hub.js'
+// The views (phase 1). `needs` is Needs you under a project filter: the bare
+// `/?project=` is an old address that still goes to a project's section.
+const VIEW_ROUTES = new Set(['needs', 'running', 'waiting', 'day', 'system'])
+const SPEC_ROUTE = 'spec'
 // `p`, not a word: the index's own places are all query strings, so this
 // never shadows one, and one letter keeps the forwarded address short.
 const PROXY_ROUTE = 'p'
@@ -62,7 +69,7 @@ const UNASSIGN_ROUTE = 'unassign'
 const MANIFEST_ROUTE = 'manifest.webmanifest'
 const ICON_ROUTE = /^_icon-(\d+)\.png$/
 // Every first path segment the hub answers to, the icons aside.
-const KNOWN_FIRST = new Set([DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
+const KNOWN_FIRST = new Set([...VIEW_ROUTES, SPEC_ROUTE, JS_ROUTE, DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -237,6 +244,10 @@ function routeFor(url, { method = 'GET' } = {}) {
   // does, so it is drawn exactly as the page around it would draw it.
   if (segments.length === 1 && segments[0] === EVENTS_ROUTE) return { kind: 'events' }
   if (segments.length === 2 && segments[0] === FRAGMENT_ROUTE) return { kind: 'fragment', key: segments[1], ...indexOf(rawQuery) }
+  // A view's section (phase 1): `_fragment/<view>/<key>`, and a spec's
+  // `_fragment/spec/<project>/<spec>/<key>`, drawn as that view would be.
+  if (segments[0] === FRAGMENT_ROUTE && segments.length === 3 && VIEW_ROUTES.has(segments[1])) return { kind: 'fragment', key: segments[2], ...viewOf(segments[1], rawQuery) }
+  if (segments[0] === FRAGMENT_ROUTE && segments.length === 5 && segments[1] === SPEC_ROUTE) return { kind: 'fragment', key: segments[4], view: 'spec', row: `${segments[2]}/${segments[3]}` }
   // ONE HOME (feat-hub-agents-home). The old places' addresses are sent to
   // it, or to the part of it they named, so a saved link still opens.
   if (segments.length === 0) {
@@ -247,16 +258,29 @@ function routeFor(url, { method = 'GET' } = {}) {
   // `_day` was Today: it is the home's Today filter now.
   if (segments.length === 1 && segments[0] === DAY_ROUTE) return { kind: 'redirect', to: './?only=today' }
   if (segments.length === 1 && segments[0] === CSS_ROUTE) return { kind: 'css' }
+  if (segments.length === 1 && segments[0] === JS_ROUTE) return { kind: 'js' }
+  // THE VIEWS (feat-hub-control-surface phase 1), each taking the project
+  // filter, and one spec's page.
+  if (segments.length === 1 && VIEW_ROUTES.has(segments[0])) return { kind: 'index', ...viewOf(segments[0], rawQuery) }
+  if (segments.length === 3 && segments[0] === SPEC_ROUTE) return { kind: 'index', view: 'spec', row: `${segments[1]}/${segments[2]}` }
   if (segments.length === 1 && segments[0] === MANIFEST_ROUTE) return { kind: 'manifest' }
   const icon = segments.length === 1 ? ICON_ROUTE.exec(segments[0]) : null
   if (icon) return { kind: 'icon', size: Number(icon[1]) }
   return { kind: 'notfound' }
 }
 
-/** What an index query asks of the home: `{ view: 'home', only? }`. Pure. */
+/** What an index query asks of the home: `{ view: 'home', only?, project? }`. Pure. */
 function indexOf(rawQuery) {
-  const only = new URLSearchParams(rawQuery || '').get('only')
-  return { view: 'home', ...(only === 'today' || only === 'parked' ? { only } : {}) }
+  const q = new URLSearchParams(rawQuery || '')
+  const only = q.get('only')
+  const project = q.get('project')
+  return { view: 'home', ...(only === 'today' || only === 'parked' ? { only } : {}), ...(project ? { project } : {}) }
+}
+
+/** A view's route: `{ view, project? }`, `needs` being the home. Pure. */
+function viewOf(name, rawQuery) {
+  const project = new URLSearchParams(rawQuery || '').get('project')
+  return { view: name === 'needs' ? 'home' : name, ...(project ? { project } : {}) }
 }
 
 /**
@@ -369,6 +393,16 @@ function hubCss({ dir = CSS_DIR, fsImpl = fs } = {}) {
 }
 
 /**
+ * The keyboard script (feat-hub-control-surface phase 1), with the address
+ * the page links it by: a hash of the text, as the stylesheet's is.
+ */
+function hubJs() {
+  const text = require('./views/frame.js').KEYS_JS
+  const hash = crypto.createHash('sha256').update(text).digest('hex').slice(0, 10)
+  return { text, href: `./${JS_ROUTE}?v=${hash}` }
+}
+
+/**
  * The name the reader used to reach this server, from the Host header, so the
  * links on the page point at the same door: a phone on the tailnet gets
  * tailnet links. Anything that is not a plain host name or IPv4 address is
@@ -388,7 +422,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ render = renderPlaceholder, css = '', forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
+function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().text, forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
   // `door: 'tailnet'` is the listener `tailscale serve` proxies to (decision 10).
   const tailnetDoor = door === 'tailnet'
   const whoFrom = addressOf || (tailnetDoor ? () => TAILNET_DOOR_ADDRESS : (req) => req.socket && req.socket.remoteAddress)
@@ -416,6 +450,7 @@ function createHubServer({ render = renderPlaceholder, css = '', forward = null,
     }
     if (route.kind === 'method') return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
     if (route.kind === 'css') return send(200, css, 'text/css; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
+    if (route.kind === 'js') return send(200, js, 'text/javascript; charset=utf-8', { 'Cache-Control': 'private, max-age=86400' })
     if (route.kind === 'redirect') return send(301, '', 'text/plain; charset=utf-8', { Location: route.to })
     // THE LOGIN, the one route a device that is out may use.
     const loginAction = `/${LOGIN_ROUTE}`
@@ -650,7 +685,9 @@ function createHubServer({ render = renderPlaceholder, css = '', forward = null,
       render({
         view: route.view,
         host: hostOf(req),
-        row: q.get('row'),
+        // A spec's page names its row in the path; the home in the query.
+        row: route.row || q.get('row'),
+        project: route.project || null,
         // Next for you (feat-hub-verdicts, decision 6): the item is shown as a
         // step through Needs you, with a way to skip and a way to stop.
         flow: q.get('flow') === '1',
@@ -844,7 +881,7 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false, names = n
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.css', stateDir = null, phoneLink = null } = {}) {
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.css', jsHref = hubJs().href, stateDir = null, phoneLink = null } = {}) {
   const { runCli, readBoard, reviewServerFor, buildModel, cached } = require('./data.js')
   const { createForwarder, createVerdictSender, createAnswerSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
@@ -878,6 +915,9 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     joinUsage(model, stateDir ? readUsage(stateDir) : null, new Date())
     // The last canary (feat-run-canary phase 3), read each request: its age.
     model.canary = stateDir ? require('./canary.js').canaryView(stateDir) : null
+    // This machine, as the strip names it (feat-hub-control-surface phase 1),
+    // read and never minted: the beat hook mints it.
+    model.machine = thisMachine(stateDir)
     // A Steps row's open manual steps, read from its worktree each request,
     // so a step ticked a moment ago is gone (feat-manual-steps-inline).
     const { stepsForRow } = require('../env/manual.js')
@@ -909,7 +949,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     }
     return model
   }
-  const render = async ({ host = '127.0.0.1', row = null, flow = false, only = null, started = false } = {}) => {
+  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, only = null, started = false } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const b = await board.get()
@@ -933,7 +973,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
         model.ideaDrive[p.name] = `/_drive/${encodeURIComponent(p.name)}`
       }),
     )
-    return renderHubPage(model, { row, flow, only, refreshing: b.refreshing, cssHref, started, phone })
+    return renderHubPage(model, { view, row, project, flow, only, refreshing: b.refreshing, cssHref, jsHref, started, phone })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()
@@ -1154,6 +1194,24 @@ function agentPages({ board, buildModel, reviewServerFor, forward, repoOf, exec,
   return { page, send, message }
 }
 
+/**
+ * This machine's `{ id, label }` from `machine.json`, else its short host
+ * name with no id. Never throws, never writes.
+ */
+function thisMachine(stateDir) {
+  const { MACHINE_FILE } = require('../../assets/hooks/agent-beat.cjs')
+  const short = String(os.hostname() || '').split('.')[0].trim() || null
+  if (stateDir) {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(stateDir, MACHINE_FILE), 'utf8'))
+      if (m && typeof m.id === 'string' && m.id) return { id: m.id, label: (typeof m.label === 'string' && m.label.trim()) || short }
+    } catch {
+      // no record yet, or one that cannot be read: named by host alone
+    }
+  }
+  return { id: null, label: short }
+}
+
 /** Is an `agent wait` armed for a session on this machine? Never throws. */
 function waitArmedFor(stateDir) {
   return (session) => {
@@ -1333,6 +1391,8 @@ module.exports = {
   createHubServer,
   hubRenderer,
   hubCss,
+  hubJs,
+  JS_ROUTE,
   CSS_ROUTE,
   hostOf,
   DAY_ROUTE,

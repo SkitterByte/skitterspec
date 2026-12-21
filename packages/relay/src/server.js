@@ -34,7 +34,7 @@ const crypto = require('node:crypto')
 const { createStore, validId } = require('./store.js')
 const { createQueue, outcomeOf } = require('./queue.js')
 const { renderRelayPage, pairPage, mergeModels, HEARTBEAT_MS } = require('./render.js')
-const { hubCss } = require('@skitterbyte/skitterspec-common/src/hub/server.js')
+const { hubCss, hubJs } = require('@skitterbyte/skitterspec-common/src/hub/server.js')
 const icons = require('@skitterbyte/skitterspec-common/src/hub/icon.js')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -159,6 +159,8 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
   const notifier = createNotifier({ store, subs, subject: pushSubject, now, rowUrl, silentMs, log, ...(pushSend ? { sendImpl: pushSend } : {}) })
   if (watch) notifier.start()
   const sheet = hubCss()
+  // The hub page's keyboard script (feat-hub-control-surface), served as the hub serves it.
+  const keys = hubJs()
   // Hubs holding a long-poll open, by machine id: woken when a write queues.
   const waiters = new Map()
   const wake = (machine) => {
@@ -194,6 +196,10 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
     // --------------------------------------------------------------- browser
     if (url.pathname === '/_hub.css' && (req.method === 'GET' || req.method === 'HEAD')) {
       return send(res, 200, sheet.text, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=86400' })
+    }
+
+    if (url.pathname === '/_hub.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return send(res, 200, keys.text, 'text/javascript; charset=utf-8', { 'cache-control': 'public, max-age=86400' })
     }
 
     if (url.pathname === '/pair') {
@@ -259,7 +265,11 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
     // Agents place, which the relay does draw.
     if (parts[0] === 'agent') return send(res, 303, '', 'text/plain; charset=utf-8', { location: '/?view=agents' })
 
-    if (url.pathname === '/' || url.pathname === '/_day') {
+    // The hub page's views (feat-hub-control-surface), drawn here as there:
+    // `/running`, `/waiting`, `/day`, `/system`, `/needs`, and a spec's page.
+    const VIEWS = ['running', 'waiting', 'day', 'system', 'needs']
+    const viewPath = parts.length === 1 && VIEWS.includes(parts[0]) ? parts[0] : parts.length === 3 && parts[0] === 'spec' ? 'spec' : null
+    if (url.pathname === '/' || url.pathname === '/_day' || viewPath) {
       if (!paired(req)) return html(res, 200, pairPage({ cssHref: sheet.href }))
       const { snapshots, unreadable } = store.list()
       const q = url.searchParams
@@ -270,8 +280,9 @@ function createRelay({ dataDir, secret, now = () => new Date(), heartbeatMs = HE
         now: now(),
         heartbeatMs,
         cssHref: sheet.href,
-        view: url.pathname === '/_day' ? 'today' : q.get('view') || 'now',
-        row: q.get('row'),
+        view: viewPath && viewPath !== 'needs' ? viewPath : url.pathname === '/_day' ? 'today' : q.get('view') || 'now',
+        row: viewPath === 'spec' ? `${parts[1]}/${parts[2]}` : q.get('row'),
+        jsHref: keys.href,
         flow: q.get('flow') === '1',
         project: q.get('project'),
         product: q.get('product'),
