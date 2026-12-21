@@ -71,7 +71,7 @@ test('past two missed heartbeats the machine is cannot-tell, its rows kept and g
   const html = await (await page(base)).text()
   assert.match(html, /last seen 2026-12-11 12:00 UTC — cannot tell/i)
   for (const r of ROWS) assert.ok(html.includes(r.spec), `stale page dropped ${r.spec}`)
-  assert.match(html, /class="cd[^"]*\bstale\b/)
+  assert.match(html, /class="row[^"]*\bstale\b/)
 })
 
 test('inside two heartbeats the machine is current and nothing is greyed', async (t) => {
@@ -80,7 +80,7 @@ test('inside two heartbeats the machine is current and nothing is greyed', async
   clock.at = new Date(clock.at.getTime() + 59_000)
   const html = await (await page(base)).text()
   assert.doesNotMatch(html, /cannot tell/)
-  assert.doesNotMatch(html, /class="cd[^"]*\bstale\b/)
+  assert.doesNotMatch(html, /class="(?:cd|row)[^"]*\bstale\b/)
 })
 
 test('an empty store says no machine has connected, not that nothing is in flight', async (t) => {
@@ -100,7 +100,7 @@ test('two machines are grouped by label; one machine keeps its project names', (
 
 test('a local row carries no stale class', () => {
   const html = renderHubPage(modelWith(ROWS), { now: NOW })
-  assert.doesNotMatch(html, /class="cd[^"]*\bstale\b/)
+  assert.doesNotMatch(html, /class="(?:cd|row)[^"]*\bstale\b/)
 })
 
 test('the relay draws no row as served and links to no project server', () => {

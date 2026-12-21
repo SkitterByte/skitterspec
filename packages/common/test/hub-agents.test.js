@@ -127,7 +127,9 @@ test('a waiting agent is drawn on its card: badge, Waiting with its age', () => 
   const m = modelWith([beat('a', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at: ago(6 * MIN) })])
   const html = renderHubPage(m, { now: NOW })
   assert.match(html, /<span class="sess">SKS 1<\/span>feat-alpha/)
-  assert.match(html, /<span class="chip needs">Waiting 6m<\/span>/)
+  // Needs you's row says how long it has waited; its item says who waits.
+  assert.match(html, /<span class="kh t-needs">Give a verdict<\/span><span class="mu"> · 6m<\/span>/)
+  assert.match(html, /<dt>Agent<\/dt><dd>SKS 1 · Waiting 6m<\/dd>/)
 })
 
 test('a fresh working agent reads Working; a stale one reads Not seen since, never Working', () => {
@@ -168,7 +170,8 @@ test('each project lists its agents, each one tap from its feed page; one in no 
     beat('q', { name: 'SKS 1', state: 'waiting', cwd: path.join(WT, 'alpha'), at: ago(6 * MIN) }),
     beat('g', { name: 'SKS 3', project: null, cwd: '/elsewhere/tool', at: ago(WORKING_LIMIT_MS + MIN) }),
   ])
-  const html = renderHubPage(m, { now: NOW })
+  // A project's agents are listed on Running now (feat-hub-control-surface).
+  const html = renderHubPage(m, { view: 'running', now: NOW })
   const acme = html.split('id="p-acme"')[1].split('<section class="proj"')[0]
   assert.match(acme, /Agents <span class="mu">2<\/span>/)
   assert.match(acme, /<a class="cd hot" href="\.\/agent\/acme\/SKS%201">/, 'a waiting agent opens its feed page')
@@ -188,9 +191,12 @@ test('Needs you names the agent, the spec and the need, opens the agent page, an
     now: NOW,
   })
   joinAgents(two, { ok: true, beats: [beat('n', { name: 'SKS 4', state: 'waiting', cwd: path.join(WT, 'new'), at: ago(2 * MIN) }), beat('o', { name: 'SKS 5', state: 'waiting', cwd: path.join(WT, 'old'), at: ago(20 * MIN) })] }, NOW)
-  const strip = /<section class="needs" aria-label="Needs you">(.*?)<\/section>/s.exec(renderHubPage(two, { now: NOW }))[1]
+  const page = renderHubPage(two, { now: NOW })
+  const strip = /<section class="nl q" aria-label="Needs you">(.*?)<\/section>/s.exec(page)[1]
   assert.ok(strip.indexOf('feat-old') < strip.indexOf('feat-new'), 'waiting longest first, whatever the board\'s order')
-  assert.match(strip, /href="\.\/agent\/acme\/SKS%205"[^>]*>.*?<span class="sess">SKS 5<\/span>feat-old/s)
+  // A row opens its item here (feat-hub-control-surface); the item links the agent's page.
+  assert.match(strip, /href="\.\/\?row=acme%2Ffeat-old"[^>]*>.*?<span class="sess">SKS 5<\/span>feat-old/s)
+  assert.match(page.slice(page.indexOf('<section class="rd" id="item">')), /<h1>feat-old<\/h1>[^]*?<a href="\.\/agent\/acme\/SKS%205">SKS 5<\/a>/)
 })
 
 test('a waiting agent on no spec still needs you, and an entry with no age keeps the board\'s order after the rest', () => {
@@ -198,7 +204,7 @@ test('a waiting agent on no spec still needs you, and an entry with no age keeps
   const { needsEntries } = require('../src/hub/page.js')
   const entries = needsEntries(m)
   assert.deepStrictEqual(entries.map((e) => (e.row ? e.row.spec : e.agent.name)), ['SKS 9', 'feat-alpha'], 'the aged one first; the row with no waiting agent after it')
-  const strip = /<section class="needs" aria-label="Needs you">(.*?)<\/section>/s.exec(renderHubPage(m, { now: NOW }))[1]
+  const strip = /<section class="nl q" aria-label="Needs you">(.*?)<\/section>/s.exec(renderHubPage(m, { now: NOW }))[1]
   assert.match(strip, /<span class="sess">SKS 9<\/span><span class="mu">No spec<\/span>/)
 })
 

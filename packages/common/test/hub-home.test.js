@@ -108,31 +108,32 @@ test('the home sits in the frame: the four views with the count, the strip, no s
   assert.match(html, /<title>\(2\) Hub<\/title>/, 'the count is in the title, so a browser tab shows it')
 })
 
-test('Needs you comes first, across projects, then a section per project', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
-  const list = /<div class="nl"[^>]*>(.*?)<section class="rd"/s.exec(html)[1]
-  const strip = /<section class="needs" aria-label="Needs you">(.*?)<\/section>/s.exec(list)[1]
-  assert.match(strip, /Needs you<span class="mu">2<\/span>/)
+test('Needs you is one queue across projects; each project\'s groups are on the view that holds them', () => {
+  const m = buildModel({ board: BOARD, now: NOW })
+  const html = renderHubPage(m, { now: NOW })
+  const strip = /<section class="nl q" aria-label="Needs you">(.*?)<\/section><section class="rd"/s.exec(html)[1]
+  assert.match(strip, /2 need you · longest wait first/)
   assert.ok(strip.indexOf('feat-review') >= 0 && strip.indexOf('feat-due') > strip.indexOf('feat-review'), 'the board\'s order where no age says otherwise')
-  assert.match(strip, /<span class="ss"><b>Review<\/b>Phase 1 of 3 is built and waits for your verdict\.<\/span>/)
-  assert.match(strip, /<a class="cd chk" href="\.\/\?row=beta%2Ffeat-due">/, 'a row with no agent opens its spec')
-  assert.ok(list.indexOf('class="needs"') < list.indexOf('id="p-alpha"'))
-  const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(list)[1]
+  assert.match(strip, /<span class="kh t-needs">Give a verdict<\/span><br><span class="sp">feat-review<\/span><br><span class="sm13 mu">Phase 1 of 3 is built and waits for your verdict\.<\/span>/)
+  assert.match(strip, /<a class="row" href="\.\/\?row=beta%2Ffeat-due">/, 'a row with no agent opens its spec')
+  assert.doesNotMatch(html, /<section class="proj"/, 'no project sections on Needs you: the rail has each project')
+  const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(renderHubPage(m, { view: 'waiting', now: NOW }))[1]
   const groups = [...alpha.matchAll(/<\/span>([^<]+)<span class="mu">(\d+)<\/span><svg/g)].map((m) => [m[1], Number(m[2])])
-  assert.deepStrictEqual(groups, [['Backlog', 1], ['Parked', 1], ['Done today', 1]], 'its own specs by group, Needs you being the strip')
+  assert.deepStrictEqual(groups, [['Parked', 1], ['Backlog', 1]], 'its own specs by group, Waiting\'s two')
   assert.doesNotMatch(alpha, /feat-due|feat-build|feat-held/, 'only this project\'s rows')
   assert.match(alpha, /<details data-fold="alpha:backlog"><summary>/, 'the backlog stays closed')
   assert.match(alpha, /<details data-fold="alpha:parked" open><summary>/)
   assert.match(alpha, /<a href="\.\/\?row=alpha%2Ffeat-backlog"|href="\.\/\?row=alpha%2Ffeat-backlog"/, 'every spec opens its page')
 })
 
-test('a project with a need opens first, and one with nothing in flight folds below', () => {
+test('the rail lists every project, one with something running first, then the rest in the board\'s order', () => {
   const board = JSON.parse(JSON.stringify(BOARD))
   board.data.projects = [{ name: 'quiet', repo: '/q' }, { name: 'alpha', repo: '/a' }, { name: 'beta', repo: '/b' }]
   board.data.groups.needsYou = board.data.groups.needsYou.filter((x) => x.project === 'beta')
   const html = renderHubPage(buildModel({ board, now: NOW }), { now: NOW })
-  const order = [...html.matchAll(/<section class="proj" id="p-(\w+)"><details data-fold="project:\w+"( open)?>/g)].map((m) => [m[1], Boolean(m[2])])
-  assert.deepStrictEqual(order, [['beta', true], ['alpha', false], ['quiet', false]])
+  const rail = /<aside class="rail" aria-label="Running">(.*?)<\/aside>/s.exec(html)[1]
+  const order = [...rail.matchAll(/<div class="stack g4" id="p-(\w+)">/g)].map((m) => m[1])
+  assert.deepStrictEqual(order, ['beta', 'alpha', 'quiet'])
 })
 
 test('stays silent: a project with no agents and an empty backlog is one quiet line, not an empty board', () => {
@@ -141,16 +142,16 @@ test('stays silent: a project with no agents and an empty backlog is one quiet l
   const m = buildModel({ board, now: NOW })
   assert.deepStrictEqual(m.projects, [{ name: 'quiet', repo: '/q', rows: [] }], 'listed, though nothing names it')
   const html = renderHubPage(m, { now: NOW })
-  const section = /<section class="proj" id="p-quiet">(.*?)<\/section>/s.exec(html)[1]
-  assert.match(section, /<p class="mu sm13">Nothing in flight\.<\/p>/)
+  const section = html.split('id="p-quiet">')[1].split('</aside>')[0]
+  assert.match(section, /<span class="kh sm13">quiet<\/span><span class="sm13 mu end">idle<\/span>/)
   assert.doesNotMatch(section, /Agents|Backlog|Running|could not|cannot tell/i)
   assert.doesNotMatch(html, /class="needs"|<span class="o">/, 'nothing counted')
 })
 
 test('Today and Parked are filters on every project\'s specs, each link keeping its place', () => {
   const m = buildModel({ board: BOARD, now: NOW })
-  const all = renderHubPage(m, { now: NOW })
-  assert.match(all, /<nav class="pill2" aria-label="Show"><a class="on" aria-current="true" href="\.\/#p-alpha">All<\/a><a href="\.\/\?only=today#p-alpha">Today<\/a><a href="\.\/\?only=parked#p-alpha">Parked<\/a><\/nav>/)
+  // All goes to Needs you at the project, which is its block in the rail.
+  assert.match(renderHubPage(m, { now: NOW }), /<div class="stack g4" id="p-alpha">/)
   const parked = renderHubPage(m, { only: 'parked', now: NOW })
   const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(parked)[1]
   assert.match(alpha, /feat-parked/)
@@ -165,17 +166,17 @@ test('Today and Parked are filters on every project\'s specs, each link keeping 
   assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(today)[1], /feat-build/)
   assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(parked)[1], /feat-held/)
   const odd = renderHubPage(m, { only: 'nonsense', now: NOW })
-  assert.match(odd, /<a class="on" aria-current="true" href="\.\/#p-alpha">All<\/a>/, 'an unknown filter is All')
+  assert.match(odd, /<main class="app nv"/, 'an unknown filter is Needs you, unfiltered')
 })
 
 test('a product is a badge on its spec, inside its project', () => {
   const m = buildModel({ board: PRODUCTS, now: NOW })
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /<span class="nn">feat-bids<\/span><span class="pb">ereqs Tendering<\/span>/, 'in Needs you, the project and product')
-  assert.match(html, /<span class="nn">feat-inbox<\/span><span class="pb">ereqs<\/span>/, 'the product named after its project adds nothing to the badge')
-  const ereqs = /<section class="proj" id="p-ereqs">(.*?)<\/section>/s.exec(html)[1]
+  assert.match(html, /<span class="sp">feat-bids<\/span>[^]*?<span class="chip">ereqs Tendering<\/span>/, 'in Needs you, the project and product')
+  assert.match(html, /<span class="sp">feat-inbox<\/span>[^]*?<span class="chip">ereqs<\/span><\/a>/, 'the product named after its project adds nothing to the badge')
+  const ereqs = /<section class="proj" id="p-ereqs">(.*?)<\/section>/s.exec(renderHubPage(m, { view: 'running', now: NOW }))[1]
   assert.match(ereqs, /<span class="nn">feat-run<\/span><span class="pb">Tendering<\/span>/, 'in its project, the product alone')
-  assert.doesNotMatch(/<section class="proj" id="p-solo">(.*?)<\/section>/s.exec(html)[1], /class="pb"/, 'a project with no products badges nothing')
+  assert.doesNotMatch(/<section class="proj" id="p-solo">(.*?)<\/section>/s.exec(renderHubPage(m, { view: 'waiting', now: NOW }))[1], /class="pb"/, 'a project with no products badges nothing')
 })
 
 

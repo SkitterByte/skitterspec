@@ -227,11 +227,11 @@ test('each placeholder view draws its title and its group\'s content from the ho
 
 test('?row= opens the item in Needs you when it needs you, and its spec when it needs nothing', () => {
   const needs = renderHubPage(model(), { row: 'alpha/feat-review', now: NOW })
-  assert.match(needs, /<main class="app open" style="grid-template-columns:392px minmax\(0,1fr\)" data-live="main" data-open="spec\/alpha\/feat-review">/)
-  assert.match(needs, /<section class="needs" aria-label="Needs you">/)
+  assert.match(needs, /<main class="app nv open" style="grid-template-columns:[^"]*" data-live="main" data-open="spec\/alpha\/feat-review">/)
+  assert.match(needs, /<section class="nl q" aria-label="Needs you">/)
   const spec = renderHubPage(model(), { row: 'beta/feat-build', now: NOW })
   assert.match(spec, /<main class="app open spec"[^>]*data-open="spec\/beta\/feat-build">/)
-  assert.doesNotMatch(spec, /<section class="needs"/)
+  assert.doesNotMatch(spec, /<section class="nl q"/)
   assert.match(spec, /data-fragment="\.\/_fragment\/spec\/beta\/feat-build\/"/, 'its live sections are its own')
 })
 

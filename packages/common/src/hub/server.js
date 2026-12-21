@@ -504,7 +504,10 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
         // An idea comes back as the spec it became (phase 5).
         const fresh = out.target && out.target !== form.get('target') ? '&started=1' : ''
-        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${encodeURIComponent(`${route.project}/${out.target || form.get('target')}`)}${fresh}` })
+        const row = `${route.project}/${out.target || form.get('target')}`
+        const next = fresh ? null : nextOf(req, row)
+        if (next) return send(303, '', 'text/plain; charset=utf-8', { Location: onTo(next, row) })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${encodeURIComponent(row)}${fresh}` })
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
@@ -552,6 +555,8 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         const spec = form.get('spec') || ''
         const out = await with_.assign({ project: route.project, spec, name: form.get('agent') || '', from })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+        const next = nextOf(req, `${route.project}/${spec}`)
+        if (next) return send(303, '', 'text/plain; charset=utf-8', { Location: onTo(next, `${route.project}/${spec}`) })
         return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${encodeURIComponent(`${route.project}/${spec}`)}` })
       } catch (error) {
         return send(500, `assign failed: ${error.message}\n`, 'text/plain; charset=utf-8')
@@ -588,6 +593,8 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
       try {
         const out = await answerTo({ project: route.project, spec: route.spec, answer: form.get('answer'), until: form.get('until') })
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
+        const next = nextOf(req, `${route.project}/${route.spec}`, form)
+        if (next) return send(303, '', 'text/plain; charset=utf-8', { Location: onTo(next, `${route.project}/${route.spec}`) })
         const row = encodeURIComponent(`${route.project}/${route.spec}`)
         return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${row}` })
       } catch (error) {
@@ -618,6 +625,11 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         if (!out.ok && out.status === 404) return send(404, `${out.why}\n`, 'text/plain; charset=utf-8')
         // Taken: on to Next for you (decision 6). Anything else: back to the
         // row, which says what happened.
+        // Taken, from Needs you's item with a next one named
+        // (feat-hub-control-surface phase 2): that one opens, saying this
+        // one was taken. Refused: back to this row, which says why.
+        const next = out.ok ? nextOf(req, `${route.project}/${route.spec}`, form) : null
+        if (next) return send(303, '', 'text/plain; charset=utf-8', { Location: onTo(next, `${route.project}/${route.spec}`) })
         const row = encodeURIComponent(`${route.project}/${route.spec}`)
         return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${row}${out.ok ? '&flow=1' : ''}` })
       } catch (error) {
@@ -628,6 +640,16 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
       const forwardTo = forward || (render && render.forward)
       if (!forwardTo) return send(404, 'not found\n', 'text/plain; charset=utf-8')
       let body = null
+      // A step pressed on Needs you (feat-hub-control-surface phase 2) names
+      // `back=hub` on its action: taken, it comes back to its item on the hub
+      // rather than to the spec's Steps tab. The flag is the hub's and is not
+      // sent on; a refusal still goes to the tab, which says why.
+      const fromHub = req.method === 'POST' && route.path.length === 2 && route.path[1] === 'step' && new URLSearchParams(route.query || '').get('back') === 'hub'
+      if (fromHub) {
+        const q = new URLSearchParams(route.query || '')
+        q.delete('back')
+        route = { ...route, query: q.toString() }
+      }
       if (req.method === 'POST') {
         // A screenshot is bigger than any other write; only its route gets the room.
         const limit = route.path.length === 2 && route.path[1] === 'attach' ? require('../env/attach.js').MAX_ATTACH_BODY : MAX_FORWARD_BYTES
@@ -653,6 +675,9 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         }
         // A form answer is sent back to its page with a redirect, already
         // rewritten to the hub's address by the forwarder.
+        if (fromHub && out.status === 303 && out.location && !/[?&]err=/.test(out.location)) {
+          return send(303, '', 'text/plain; charset=utf-8', { 'X-Content-Type-Options': 'nosniff', Location: `/?row=${encodeURIComponent(`${route.project}/${route.path[0]}`)}` })
+        }
         return send(out.status, out.body, out.type, { 'X-Content-Type-Options': 'nosniff', ...(out.location ? { Location: out.location } : {}) })
       } catch (error) {
         return send(502, `forward failed: ${error.message}\n`, 'text/plain; charset=utf-8')
@@ -693,6 +718,10 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         flow: q.get('flow') === '1',
         only: route.only || null,
         started: q.get('started') === '1',
+        // What Needs you just came from, and the step its item shows
+        // (feat-hub-control-surface phase 2); passed only when asked for.
+        ...(rowKey(q.get('from')) ? { from: q.get('from') } : {}),
+        ...(/^\d{1,3}$/.test(q.get('step') || '') ? { step: Number(q.get('step')) } : {}),
       })
     if (route.kind === 'fragment') {
       try {
@@ -709,6 +738,29 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
     }
   })
 }
+
+/**
+ * A row's key, `<project>/<spec>`, as the hub's own links write it, or null.
+ * Pure. Never a path: the redirect it goes into is always the hub's own `/`.
+ */
+function rowKey(v) {
+  const s = typeof v === 'string' ? v : ''
+  return s.length <= 300 && /^[^/\s]+\/[^/\s]+$/.test(s) ? s : null
+}
+
+/**
+ * The next Needs you item a form named, on its action (`?next=<row>`) or as
+ * a `next` field, or null: none named, not a row's key, or the row the form
+ * was about. Pure.
+ */
+function nextOf(req, here, form = null) {
+  const q = new URLSearchParams(String((req && req.url) || '').split('?')[1] || '')
+  const next = rowKey(q.get('next')) || rowKey(form && form.get('next'))
+  return next && next !== here ? next : null
+}
+
+/** Where a taken action goes when a next item was named: it, saying where from. Pure. */
+const onTo = (next, from) => `/?row=${encodeURIComponent(next)}&from=${encodeURIComponent(from)}`
 
 /**
  * A write came from the hub's own page: its Origin (or, without one, its
@@ -920,8 +972,12 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     model.machine = thisMachine(stateDir)
     // A Steps row's open manual steps, read from its worktree each request,
     // so a step ticked a moment ago is gone (feat-manual-steps-inline).
-    const { stepsForRow } = require('../env/manual.js')
+    const { stepsForRow, stepGuideForRow } = require('../env/manual.js')
     for (const r of Object.values(model.groups || {}).flat()) r.manual = stepsForRow(r)
+    // And, where its page is served, each step's scripts, what it wants back
+    // and the presses already recorded, for Needs you to draw one at a time
+    // (feat-hub-control-surface phase 2). Only a served page has a step route.
+    for (const r of model.groups.needsYou || []) if (r.manual && r.served) r.stepGuide = stepGuideForRow(r)
     // Hosted sessions (feat-hub-hosted-agents phase 4): each row's session, read
     // from its project's host record every request. The forms post to
     // `_drive/<project>`; whoever sees the page is in (feat-hub-easy-access).
@@ -932,6 +988,15 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
       if (!hosted.has(r.repo)) hosted.set(r.repo, sessionsFor(r.repo))
       r.hosted = hosted.get(r.repo).sessions[r.spec] || null
       r.drive = drive ? { action: `/_drive/${encodeURIComponent(r.project)}` } : null
+    }
+    // Each project's runner as the rail draws it (feat-hub-control-surface
+    // phase 2): whether its host runs, the slots it allows, and its sessions.
+    model.hosts = {}
+    for (const p of model.projects || []) {
+      if (!p.repo) continue
+      if (!hosted.has(p.repo)) hosted.set(p.repo, sessionsFor(p.repo))
+      const h = hosted.get(p.repo)
+      model.hosts[p.name] = { running: h.running, maxSessions: h.maxSessions === undefined ? null : h.maxSessions, sessions: h.sessions }
     }
     // Running means proven running (feat-agent-liveness phase 3): the rest of
     // the board's running rows are in progress with no live agent on them.
@@ -949,7 +1014,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     }
     return model
   }
-  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, only = null, started = false } = {}) => {
+  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const b = await board.get()
@@ -973,7 +1038,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
         model.ideaDrive[p.name] = `/_drive/${encodeURIComponent(p.name)}`
       }),
     )
-    return renderHubPage(model, { view, row, project, flow, only, refreshing: b.refreshing, cssHref, jsHref, started, phone })
+    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()

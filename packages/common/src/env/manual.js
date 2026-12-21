@@ -602,6 +602,43 @@ function stepsForRow(r) {
   }
 }
 
+/**
+ * A board row's open steps as the hub's Needs you draws them one at a time
+ * (feat-hub-control-surface phase 2): the first phase that owes any, each
+ * step with its scripts and what it wants back, and the presses already
+ * recorded in the project's steps store. Null whenever it cannot tell, as
+ * `stepsForRow` is.
+ *
+ * WHAT WOULD FOOL THIS: the store is read where the project's review server
+ * keeps it, under the checkout whose `.spec-env` names that server. A store
+ * that is absent reads as no entries, and an absence proves nothing, so the
+ * hub only ever says what an entry it found says, never "not sent".
+ * `entries` is null when the store is there but unreadable.
+ */
+function stepGuideForRow(r) {
+  if (!r || r.type !== 'steps' || !r.worktree || !r.spec) return null
+  try {
+    const { findSpecFolder } = require('./resolve.js')
+    const hit = findSpecFolder(r.spec, r.worktree)
+    if (!hit) return null
+    const g = guide(hit.path)
+    if (!g) return null
+    const p = g.find((x) => x.steps.length)
+    if (!p) return null
+    const folder = path.basename(hit.path)
+    let entries = []
+    if (r.repo) {
+      const { readSteps } = require('./steps.js')
+      const { reviewOutPath } = require('./review.js')
+      const read = readSteps(reviewOutPath(r.repo, folder, null), folder)
+      entries = read.corrupt ? null : (read.store && read.store.entries) || []
+    }
+    return { phase: { n: p.n, title: p.title || '' }, steps: p.steps, entries, spec: r.spec }
+  } catch {
+    return null
+  }
+}
+
 // --- the guide: every phase's steps, with what each wants back ------------------
 //
 // THE SPEC PAGE'S STEPS TAB (feat-spec-page-questions phase 5) reads every open
@@ -935,6 +972,7 @@ module.exports = {
   labelOf,
   copyBlockHtml,
   stepsForRow,
+  stepGuideForRow,
   stepsPanelHtml,
   parseManualSteps,
   manualSteps,

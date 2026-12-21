@@ -460,3 +460,52 @@ body.ch-open .newmsg { left:20vw }
   .c .proj .pill2 a { min-height:44px;display:inline-flex;align-items:center;padding:0 14px }
   .c .proj .pill2 { flex-wrap:wrap }
 }
+
+/* Needs you (feat-hub-control-surface phase 2, Main.dc.html): the queue, the
+   open item and the running rail, three columns on a wide screen. A row is
+   the canvas's: the kind in its tone, the wait, the spec, one sentence and
+   the project's chip. The rail is quiet: sunken, small, nothing to press. */
+.t-needs { color:var(--needs-ink) }
+.t-wait { color:var(--wait-ink) }
+.t-done { color:var(--done-ink) }
+.kh { font-weight:600 }
+.g2 { gap:2px }
+.g4 { gap:4px }
+.nv .hd { display:flex;align-items:center;gap:8px;font:600 12px/18px var(--sans);color:var(--muted);padding:4px 0 8px }
+.nv .hd .end, .nv .end { margin-left:auto }
+.nv .nl { padding:16px;gap:8px }
+.hub a.row, .hub div.row { display:flex;gap:10px;padding:10px 12px;border-radius:8px;align-items:flex-start;color:var(--ink);text-decoration:none;min-width:0 }
+.hub a.row:hover { background:var(--sunken) }
+.hub .row.sel { background:var(--accent-tint) }
+.hub .row.off, .hub .row.stale { opacity:.55 }
+.row .grow, .rail .grow { flex:1 1 0;min-width:0;overflow-wrap:anywhere }
+.row .i { margin-top:2px }
+.nv .chip, .rail .chip { display:inline-flex;align-items:center;gap:4px;background:var(--chip);color:var(--chip-ink);font-size:12px;line-height:18px;padding:0 6px;border-radius:6px;white-space:nowrap;margin:0 }
+.nv .chip.unk { background:none;border:1px dashed var(--edge);color:var(--muted) }
+.nv .rd .kh { display:flex;align-items:center;gap:6px;font-size:13px }
+.nv .rd .step { font-size:16px;line-height:22px;font-weight:600 }
+.nv .kv { display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 12px;font-size:13px }
+.nv .kv dt { color:var(--muted) }
+.say { border-radius:8px;padding:8px 12px;font-size:13px;line-height:20px }
+.say.done { background:var(--done-tint);color:var(--done-ink) }
+.say.wait { background:var(--wait-tint);color:var(--wait-ink) }
+.hub pre.code { font:400 13px/20px var(--mono);background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:8px 12px;overflow-x:auto;white-space:pre;margin:0 }
+.card { border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--ground) }
+.card.unk { border:1px dashed var(--edge) }
+.card.cur { border-color:var(--accent);gap:12px }
+.hands ol { list-style:none;margin:0;padding:0 }
+.stp { display:flex;gap:12px;align-items:flex-start }
+.stp .num, .hub .stp a.num { width:24px;height:24px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font:600 12px/16px var(--sans);background:var(--chip);color:var(--chip-ink);text-decoration:none }
+.stp .num.ok { background:var(--done-tint);color:var(--done-ink) }
+.stp .num.cur { background:var(--accent);color:var(--on-accent) }
+.rail { padding:16px;display:flex;flex-direction:column;gap:16px;min-width:0;background:var(--sunken);border-left:1px solid var(--line) }
+.rail .hd { padding:4px 0 0 }
+.rail .card { padding:8px 10px;gap:2px }
+.ch-wide .app > .rail { display:none }
+@media (max-width: 760px) {
+  .nv .nl { padding:8px 0 }
+  .hub a.row, .hub div.row { min-height:44px;padding:12px 16px;border-radius:0;border-bottom:1px solid var(--line) }
+  .rail { border-left:0;border-top:1px solid var(--line) }
+  .app.open .rail { display:none }
+  .nv .kv { grid-template-columns:minmax(0,1fr) }
+}

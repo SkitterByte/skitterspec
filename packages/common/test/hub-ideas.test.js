@@ -131,7 +131,8 @@ test('hub: each project\'s section lists its ideas, read from that project', asy
   const server = createHubServer({ render: hubRenderer({ run }) })
   const { port } = await startHubServer(server, { port: 0 })
   try {
-    const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
+    // Each project's ideas are on Waiting now (feat-hub-control-surface).
+    const html = await (await fetch(`http://127.0.0.1:${port}/waiting`)).text()
     const alpha = html.split('id="p-alpha"')[1]
     assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
     assert.match(alpha, /#9<\/span> Nine/)
@@ -146,7 +147,7 @@ test('page: a spec Spec it just started, not yet on the board, opens as Starting
   const { buildModel } = require('../src/hub/data.js')
   const m = buildModel({ board: { ok: true, data: { groups: { needsYou: [{ project: 'alpha', repo: null, spec: 'feat-other', verb: 'verdict', type: 'review', text: 'x', sentence: 'x' }], running: [], parked: [], done: [], backlog: [] }, cannotTell: [] } } })
   const html = renderHubPage(m, { row: 'alpha/feat-new', started: true })
-  assert.match(html, /<main class="app open"/)
+  assert.match(html, /<main class="app nv open"/)
   assert.match(html, /<h1>feat-new<\/h1>/)
   assert.match(html, /<h2>Starting<\/h2>/)
   assert.match(html, /href="\.\/\?row=alpha%2Ffeat-new&amp;started=1">Check again/)

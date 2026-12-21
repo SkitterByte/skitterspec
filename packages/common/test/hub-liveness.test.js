@@ -104,7 +104,10 @@ test('a project lists In progress, no agent below Running, folded', () => {
     cannotTell: [],
     agents: [],
   }
-  const html = renderHubPage(model, { now: NOW })
+  // A project's groups are on Running now (feat-hub-control-surface); Needs
+  // you's rail says the same in a line.
+  assert.match(renderHubPage(model, { now: NOW }), /In progress with nobody on it: feat-idle/)
+  const html = renderHubPage(model, { view: 'running', now: NOW })
   assert.match(html, /<details data-fold="[^"]+" open><summary><span class="dot run"[^>]*><\/span>Running<span class="mu">1<\/span>/)
   assert.match(html, /<details data-fold="[^"]+"><summary><span class="dot "[^>]*><\/span>In progress, no agent<span class="mu">1<\/span>/)
   assert.ok(html.indexOf('>Running<') < html.indexOf('In progress, no agent'))

@@ -537,7 +537,12 @@ function verbsFor(r) {
   return r.type === 'complete' ? ['complete', 'pr', 'resume'] : ['next', 'resume']
 }
 
-function hostedHtml(r) {
+// The verbs Enter may press on Needs you (feat-hub-control-surface phase 2):
+// those that start or carry on a run. Complete and Open PR land or push, so
+// they are never a key's to press.
+const SAFE_VERB = new Set(['start', 'next', 'resume'])
+
+function hostedHtml(r, { primary = false } = {}) {
   const h = r.hosted || null
   const state = h ? HOSTED_WORD[h.state] || h.state : null
   // A run that stopped early says why (feat-run-stall-watchdog): the host's
@@ -548,8 +553,10 @@ function hostedHtml(r) {
   // from there, so it says the session's state and nothing more. Nor can a
   // row drawn with no drive action.
   if (r.relayed || !r.drive) return h ? `<div class="sec">${line}</div>` : ''
-  const form = (fields, label, cls = 'b') =>
-    `<form method="post" action="${esc(r.drive.action)}" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${cls}" type="submit">${esc(label)}</button></form>`
+  const form = (fields, label, cls = 'b') => {
+    const mark = !primary ? '' : fields.verb && SAFE_VERB.has(fields.verb) && /\bpri\b/.test(cls) ? ' data-primary' : fields.verb && !SAFE_VERB.has(fields.verb) ? ' data-destructive' : ''
+    return `<form method="post" action="${esc(r.drive.action)}" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${cls}" type="submit"${mark}>${esc(label)}</button></form>`
+  }
   const buttons = h && BUSY.has(h.state)
     ? form({ target: r.spec, stop: '1' }, 'Stop', 'b gh')
     : early || (h && h.state === 'stalled')
@@ -1224,7 +1231,7 @@ function fragmentBase(view, row) {
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  *   - `jsHref`   where the keyboard script is served (`hubJs().href`)
  */
-function renderHubPage(model, { view = null, row = null, project = null, flow = false, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null } = {}) {
+function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null } = {}) {
   const frame = require('./views/frame.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -1248,7 +1255,7 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
       body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="${esc(frame.viewHref(v === 'spec' ? 'needs' : v, filter))}">Try again</a></div></section></section>`,
     }
   } else if (v === 'spec') shape = specPlace(seen, { row, flow, now })
-  else if (v === 'needs') shape = homePlace(seen, { row, flow, readLine, now, started, only: null })
+  else if (v === 'needs') shape = require('./views/needs.js').needsPlace(seen, { row, flow, from, step, readLine, now, started })
   else shape = homePlace(seen, { readLine, now, only: VIEW_ONLY[v], title: VIEW_TITLE[v], needs: false, item: false })
   const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
   const icon = faviconHref(c.needs)
@@ -1299,4 +1306,6 @@ module.exports = {
   viewOf,
   filterModel,
   specHref,
-  answerHtml, verdictsHtml, sentHtml, answerHtml, nextFor, NEXT_JS, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, homePlace, needsEntries, sectionId, sinceWords, resumeLine, segsHtml, keyOf, esc, TYPE_WORD }
+  answerHtml, verdictsHtml, sentHtml, nextFor, nextHtml, NEXT_JS,
+  // What Needs you (views/needs.js) draws its item with.
+  svg, cap, SERVE, HOSTED_WORD, badgeOf, openHref, agentLink, projectOf, agentState, checkHtml, hostedHtml, assignHtml, questionsHtml, stepsLinkHtml, stepsPanelHtml, arrowsHtml, pageSrc, remoteHtml, cannotTellHtml, ageWords, renderHubPage, commandHtml, COPY_JS, cardHtml, itemHtml, homePlace, needsEntries, sectionId, sinceWords, resumeLine, segsHtml, keyOf, esc, TYPE_WORD }

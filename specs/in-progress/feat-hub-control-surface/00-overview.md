@@ -148,7 +148,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | Frame: strip, nav, routes, keyboard, tokens | ✅ | [01-frame.md](01-frame.md) |
-| 2 | Needs you: queue, open item, running rail | ⬜ | [02-needs-you.md](02-needs-you.md) |
+| 2 | Needs you: queue, open item, running rail | ✅ | [02-needs-you.md](02-needs-you.md) |
 | 3 | Running: three groups, agent panel, stop cause | ⬜ | [03-running.md](03-running.md) |
 | 4 | One spec: phases, mode, steer | ⬜ | [04-one-spec.md](04-one-spec.md) |
 | 5 | Waiting, and Start work / New idea | ⬜ | [05-waiting-start.md](05-waiting-start.md) |
@@ -171,3 +171,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   because bare `/?project=x` keeps redirecting to `./#p-x`. Every page
   carries `<base href="/">`. The agent page stays in its old frame until
   phase 3.
+- 2026-12-21 — Phase 2: "Allow or refuse" and "Read a new spec" are not
+  drawn, because the model holds no permission prompt or spec-authoring
+  verdict to prove them (decision 1). A finished spec is headlined "Every
+  phase is done" and offers Complete, Open PR and Resume, since the hub
+  can't tell trunk from PR landing. Hands' copy-all, message steps with
+  blanks and proofs in Hands link to the spec page instead. The rest of the
+  old home lives on in the Running, Waiting and Day placeholders until their
+  phases. `host/drive.js` and `env/manual.js` changed too (slots, step guide).

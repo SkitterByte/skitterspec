@@ -44,14 +44,19 @@ function sessionsFor(repo, opts = {}) {
   if (!repo) return { running: false, sessions: {} }
   const dir = (opts.stateDirFor || hostStateDir)(repo)
   const rec = readJson(path.join(dir, 'sessions.json')) || {}
-  const running = Boolean(runningHost(repo, opts))
+  const cfg = runningHost(repo, opts)
+  const running = Boolean(cfg)
   const sessions = {}
   for (const [k, s] of Object.entries(rec)) {
     if (!s || typeof s !== 'object') continue
     const state = !running && (s.state === 'working' || s.state === 'queued') ? 'interrupted' : s.state
     sessions[k] = { target: k, verb: s.verb, state, wait: s.wait || null, sessionId: s.sessionId || null }
   }
-  return { running, sessions }
+  // The slots a running host allows (feat-hub-control-surface phase 2), read
+  // as the host reads them (`host/server.js`: its record's number, else 3);
+  // null where no host runs.
+  const maxSessions = cfg ? (Number.isInteger(cfg.maxSessions) && cfg.maxSessions > 0 ? cfg.maxSessions : 3) : null
+  return { running, sessions, maxSessions }
 }
 
 function call(cfg, method, route, body) {

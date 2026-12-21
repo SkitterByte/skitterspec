@@ -121,14 +121,14 @@ test('stays silent: an older engine with no types, or a verb this page does not 
   assert.strictEqual(m.ok, true)
   assert.strictEqual(m.groups.needsYou[0].type, 'look', 'listed under Needs you as look, never dropped')
   assert.strictEqual(m.groups.needsYou[0].sentence, 'something new', 'the shorthand stands in for a missing sentence')
-  assert.match(renderHubPage(m, { now: NOW }), /<b>Look<\/b>something new/)
+  assert.match(renderHubPage(m, { now: NOW }), /<span class="kh t-wait">Look at it<\/span>[^]*?<span class="sm13 mu">something new<\/span>/)
 })
 
 test('stays silent: a branch with no spec is work under way, drawn as running', () => {
   const board = { ok: true, data: { groups: { running: [r('alpha', '/a', 'bump-deps', null, '(no spec)', { sentence: 'Work with no spec, in its own worktree.' })] } } }
   const m = buildModel({ board, now: NOW })
   assert.strictEqual(m.groups.running[0].type, null)
-  assert.match(renderHubPage(m, { now: NOW }), /Work with no spec, in its own worktree\./)
+  assert.match(renderHubPage(m, { view: 'running', now: NOW }), /Work with no spec, in its own worktree\./)
 })
 
 // --- the links ---------------------------------------------------------------------
@@ -140,7 +140,7 @@ test('a card opens its item, and the item shows the spec\'s page through the hub
   assert.strictEqual(m.groups.running[0].served, false, 'beta has no server')
   assert.strictEqual(m.groups.done[0].served, false, 'a finished spec has no page to open')
   const html = renderHubPage(m, { now: NOW })
-  assert.match(html, /<a class="cd hot on" href="\.\/\?row=alpha%2Ffeat-review" aria-current="true">/)
+  assert.match(html, /<a class="row sel" href="\.\/\?row=alpha%2Ffeat-review" aria-current="true">/)
   assert.match(html, /<iframe class="pv" src="\.\/p\/alpha\/feat-review" title="feat-review, its page"[^>]*><\/iframe>/)
   assert.match(html, /<details class="st"><summary>Start an agent on it/, 'beside a page, the start line folds away')
   for (const only of [null, 'today', 'parked']) {
@@ -148,7 +148,7 @@ test('a card opens its item, and the item shows the spec\'s page through the hub
     assert.ok(!page.includes(':7760') && !page.includes('/tok/'), `${only}: the project's server and token never reach the browser`)
   }
   // In a project's section a card opens its item too.
-  assert.match(renderHubPage(m, { now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
+  assert.match(renderHubPage(m, { view: 'waiting', now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
   // A parked spec opened from its card is the item.
   assert.match(renderHubPage(m, { row: 'alpha/feat-parked', now: NOW }), /<iframe class="pv" src="\.\/p\/alpha\/feat-parked"/)
 })
@@ -205,14 +205,14 @@ test('every value is escaped', () => {
 test('Now: the item is the row the address names, else the first Needs you row', () => {
   const m = buildModel({ board: BOARD, serverFor: up, host: '127.0.0.1', now: NOW })
   const first = renderHubPage(m, { now: NOW })
-  assert.match(first, /<main class="app" /, 'no row named: a phone shows the list')
+  assert.match(first, /<main class="app nv" /, 'no row named: a phone shows the list')
   assert.match(first, /<section class="rd" id="item">.*<h1>feat-review<\/h1>/s)
   const second = renderHubPage(m, { row: 'beta/feat-due', now: NOW })
-  assert.match(second, /<main class="app open" /, 'a row named: a phone shows the item in place of the list')
-  assert.match(second, /<section class="rd" id="item">.*<h1>feat-due<\/h1>.*<div class="mu sm13">Check: Its wait should be over: the deploy\.<\/div>/s)
+  assert.match(second, /<main class="app nv open" /, 'a row named: a phone shows the item in place of the list')
+  assert.match(second, /<section class="rd" id="item">.*<h1>feat-due<\/h1>.*A wait is due<\/p><h2 class="step">Its wait should be over: the deploy\.<\/h2>/s)
   assert.match(second, /<a class="b gh bk only-narrow" href="\.\/">/, 'a way back to the list on a phone')
   const unknown = renderHubPage(m, { row: 'nobody/nothing', now: NOW })
-  assert.match(unknown, /<main class="app" /)
+  assert.match(unknown, /<main class="app nv" /)
   assert.match(unknown, /<section class="rd" id="item">.*<h1>feat-review<\/h1>/s, 'an address that names no row shows the first')
 })
 
@@ -246,7 +246,7 @@ test('every command shown has a Copy button over exactly its text', () => {
 
 
 test('the phase bar is drawn from the board\'s own words, and never guessed', () => {
-  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { now: NOW })
+  const html = renderHubPage(buildModel({ board: BOARD, now: NOW }), { view: 'running', now: NOW })
   assert.match(html, /<div class="segs" role="img" aria-label="4 phases, 1 done"><i class="d"><\/i><i class="r"><\/i><i class="x"><\/i><i class="x"><\/i><\/div>/)
   const { segsHtml } = require('../src/hub/page.js')
   assert.strictEqual(segsHtml({ text: 'backlog · ready', group: 'backlog' }), '')
@@ -363,10 +363,12 @@ test('the served hub draws the home, reads each project\'s ideas from its own ch
     assert.strictEqual(home.status, 200)
     assert.match(home.body, /<title>\(2\) Hub<\/title>/)
     assert.match(home.body, /feat-review/)
-    const alpha = home.body.split('id="p-alpha"')[1].split('<section class="proj"')[0]
+    // Each project's ideas are on Waiting now (feat-hub-control-surface).
+    const waiting = await get(port, `/waiting`)
+    const alpha = waiting.body.split('id="p-alpha"')[1].split('<section class="proj"')[0]
     assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
     assert.match(alpha, /A thought/)
-    assert.match(home.body.split('id="p-beta"')[1], /Cannot tell: the tracker did not answer/, 'an unreadable list says so, never none')
+    assert.match(waiting.body.split('id="p-beta"')[1], /Cannot tell: the tracker did not answer/, 'an unreadable list says so, never none')
     await get(port, `/?only=parked`)
     const ideaReads = asked.filter((x) => x[0] === 'idea').map((x) => x[1])
     assert.deepStrictEqual([...new Set(ideaReads)].sort(), ['/a', '/b'], 'each project read from its own checkout')
