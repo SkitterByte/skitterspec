@@ -1,0 +1,16 @@
+{
+  "issue": "e16b42a1f10f919c2b784d0f68587a5623d0ee4c",
+  "issueFields": {
+    "description": "a666f339e7c818d1a75cb2225f29b6583892acb9",
+    "state": "5767f380fa5d574444763a1753c78be1df8d9037",
+    "descriptionStream": "16c7fe7ae7baeb13c0706d2689d54c28e86233db"
+  },
+  "subIssues": {
+    "#654": "794b431e279c3d4947dac3be588fff9168b82bcd",
+    "#655": "d5357ffd38a2ed1d2a290444226c28665b05ea86"
+  },
+  "subIssueStreams": {
+    "#654": "9391df0f8566868d9e77b52e568c36d9134d6147",
+    "#655": "00c4b96d4641bd003982d296be135e2b06960d63"
+  }
+}
