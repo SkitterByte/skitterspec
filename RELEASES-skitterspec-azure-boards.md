@@ -5,6 +5,11 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.9.1 — 21 Dec 2026
+
+### Canary
+- **Fixed** — On Windows, the canary's stall drill now says up front that it cannot run there, instead of failing part-way through.
+
 ## 5.9.0 — 21 Dec 2026
 
 **Highlights:**
