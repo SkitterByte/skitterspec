@@ -108,7 +108,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | # | Phase | Status | File |
 |---|-------|--------|------|
 | 1 | What runs where, and the day template | ✅ | [01-what-runs-where.md](01-what-runs-where.md) |
-| 2 | Is it stuck? triage, cross-links, freshness stamps | ⬜ | [02-stuck-triage.md](02-stuck-triage.md) |
+| 2 | Is it stuck? triage, cross-links, freshness stamps | ✅ | [02-stuck-triage.md](02-stuck-triage.md) |
 
 ## Open questions
 

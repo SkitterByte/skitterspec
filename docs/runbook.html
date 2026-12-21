@@ -11,7 +11,9 @@ covers:
   - packages/common/src/env/resume.js
   - packages/common/src/env/disposition.js
   - packages/common/src/tada/todo.js
-verified: 53e536050921
+  - packages/common/src/up.js
+  - packages/common/src/host/**
+verified: 7c52596eedbc
 -->
 <html lang="en">
 <head>
@@ -775,6 +777,47 @@ verified: 53e536050921
   </div>
 </section>
 
+<!-- ============ IS IT STUCK? ============ -->
+<section id="stuck">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="eyebrow">Is it stuck?</div>
+      <h2>Confirm first. Then do the smallest thing.</h2>
+      <p class="lede">A quiet run is usually working: a long test suite looks exactly like a hang. Each row gives the signal in the words the hub or the CLI uses, a read-only command that shows what is really going on, and what to do about it. Nothing here discards work. Stop leaves the worktree as it is, uncommitted changes included.</p>
+    </div>
+    <div class="table-wrap reveal">
+      <table>
+        <thead><tr><th>You see</th><th>It means</th><th>Confirm with</th><th>Then</th></tr></thead>
+        <tbody>
+          <tr><td><b>Look</b> · <em>stopped early</em></td><td>A run ended its turn with phases left and asked you nothing. The host has already resumed it once, by itself.</td><td><span class="m">skitterspec host status</span> (the reason is on the session's line) · <span class="m">skitterspec spec-env run status &lt;spec&gt;</span> (stops, compactions)</td><td>Resume on the card. If the reason is a usage limit, wait until the plan's 5h ring resets, or Resume will fail again straight away.</td></tr>
+          <tr><td><em>interrupted</em></td><td>The host restarted (a reboot, <span class="m">skitterspec restart</span>) while the session was mid-turn.</td><td><span class="m">skitterspec host status</span></td><td>Resume. It continues the same session.</td></tr>
+          <tr><td><em>queued</em></td><td>The project already has <span class="m">host.maxSessions</span> (3) sessions working.</td><td><span class="m">skitterspec host status</span></td><td>Nothing. It starts when one finishes or stops to wait on you.</td></tr>
+          <tr><td>Agent <em>not seen since</em> &lt;time&gt;</td><td>Its <span class="m">claude</span> process has exited (a crash, a closed tab, a reboot), or its heartbeat can't be proven (it came from another machine).</td><td><span class="m">skitterspec host agents</span>: <em>gone</em> means the process has exited, <em>cannot-tell</em> means it can't be proven</td><td>A hosted session: Resume. A tab: run the <span class="m">claude --resume</span> line the card shows, or <span class="m">/spec-resume &lt;spec&gt;</span> in a new tab.</td></tr>
+          <tr><td><em>Answer not picked up</em> · <em>Not picked up · 2m</em></td><td>Your verdict or answer arrived, but nothing is waiting for it. The card says why: the agent is busy, it has stopped at a prompt, or no agent is open.</td><td>The card's own line · <span class="m">skitterspec host status</span></td><td>Busy: leave it, it reads the answer when it stops. At a prompt: <span class="m">/spec-resume &lt;spec&gt;</span> in its tab. No agent: Resume in the card's Hosted agent section.</td></tr>
+          <tr><td><b>Pick up</b></td><td>A verdict was sent while nothing was listening, for example after a session was cleared or a terminal closed.</td><td><span class="m">skitterspec spec-env review waiting</span></td><td><span class="m">/spec-reviewed &lt;code&gt;</span> in a session in that project, or <span class="m">--drop &lt;code&gt;</span> to disown it.</td></tr>
+          <tr><td>A <em>Running</em> card that hasn't moved</td><td>The agent's state is working, but its last tool was a long time ago.</td><td>The agent page's activity line · the end of <span class="m">&lt;project&gt;/.spec-env/host/&lt;spec&gt;.jsonl</span></td><td>Read the transcript before doing anything. Steer it with a message, or press Stop now and then Resume.</td></tr>
+          <tr><td>Context ring amber (60%) or red (80%)</td><td>The session's context is filling up. At the limit it compacts and carries on, and the run records each compaction.</td><td><span class="m">skitterspec spec-env run status &lt;spec&gt;</span> (its <em>context: compacted N&times;</em> line)</td><td>Nothing while the phase finishes. If one phase keeps compacting, press Pause after this phase. Each phase starts from the spec files and the git log, so <span class="m">/spec-resume &lt;spec&gt;</span> in a new tab loses nothing.</td></tr>
+          <tr><td><em>Stopped</em>, with a count of uncommitted files</td><td>Someone pressed Stop now. Every session on that spec has its next tool call refused until the stop is lifted.</td><td>The card · <span class="m">~/.skitterspec/hub/holds/</span></td><td>Resume or Resume on auto on the hub, or <span class="m">skitterspec agent release &lt;spec&gt;</span> in your own terminal. A Claude session is refused that command.</td></tr>
+          <tr><td><em>cannot tell</em></td><td>skitterspec couldn't read something: a store, a project's checkout, a heartbeat from another machine. It never means <em>nothing</em>.</td><td>The card names what. Run <span class="m">skitterspec status --board</span> from that project.</td><td>Look, don't act. Fix whatever it couldn't read, for example a missing worktree or a VM that isn't running. Never cancel or delete anything because of a cannot-tell.</td></tr>
+          <tr><td>Canary <em>failed</em></td><td>The whole loop (host to <span class="m">claude</span> to commit) didn't finish on this machine.</td><td><span class="m">skitterspec canary status</span> names the state it was waiting for and where the transcript is kept</td><td>Read that transcript. The usual causes are the <span class="m">claude</span> CLI being logged out or newly updated, or the plan limit. Then run the canary again.</td></tr>
+          <tr><td><em>Reconnecting</em>, or old times on the hub</td><td>The hub lost a host's event stream, or its board read is slow. It never shows old data as current.</td><td><span class="m">skitterspec hub status</span> · <span class="m">~/.skitterspec/hub/hub.log</span></td><td>Give it ten seconds, since the page re-reads itself. If it stays, run <span class="m">skitterspec up</span>, which restarts a hub on older code, or <span class="m">skitterspec restart</span>.</td></tr>
+          <tr><td>A project with specs but no hosted session</td><td>Its host hasn't started yet. See <a href="#runs">What runs where</a>.</td><td><span class="m">skitterspec host status</span> in that project</td><td>Nothing is wrong. Press a verb, or run <span class="m">skitterspec host start</span>.</td></tr>
+          <tr><td><span class="m">host status</span> lists a finished spec as <em>stopped early</em></td><td>A known false signal: the spec has completed, but its run record still says active.</td><td>The spec is in <span class="m">specs/complete/</span></td><td>Ignore it. The fix is tracked in <a href="https://github.com/SkitterByte/skitterspec/issues/657">#657</a>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="reveal" style="margin-top:26px;">
+      <h3 style="margin-bottom:8px;">When in doubt, in this order</h3>
+      <ol class="plain">
+        <li><b>Read before acting.</b> A hosted session's transcript is <span class="m">&lt;project&gt;/.spec-env/host/&lt;spec&gt;.jsonl</span>. The host's log is <span class="m">~/.skitterspec/host/&lt;project&gt;-&lt;id&gt;/host.log</span>, the hub's is <span class="m">~/.skitterspec/hub/hub.log</span>, and the review server's is <span class="m">&lt;project&gt;/.spec-env/logs/review-serve.log</span>.</li>
+        <li><b><span class="m">skitterspec restart</span></b> from the project. It stops and starts the hub and that project's review server, and the links survive. A host restarted afterwards picks up its waiting sessions again.</li>
+        <li><b><span class="m">/spec-resume &lt;spec&gt;</span> in a new tab.</b> It rebuilds the worktree if this machine has none, shows what the spec is blocked on, and carries on from the spec files and the git log, never from memory.</li>
+        <li><b>Never reach for the eraser.</b> Don't delete a worktree, reset a branch or cancel a spec to make a signal go away. If it is a skitterspec bug, <span class="m">/spec-report-issue</span> sends it upstream.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
 <!-- ============ WAITS ============ -->
 <section id="waits">
   <div class="wrap">
@@ -862,6 +905,7 @@ az monitor app-insights query --app &lt;app-id&gt; --analytics-query "$(cat quer
       <a href="review.html">Review</a>
       <a href="#runs">What runs where</a>
       <a href="#day">A day</a>
+      <a href="#stuck">Is it stuck?</a>
       <a href="#waits">Waits</a>
       <a href="reference.html">Reference</a>
     </div>

@@ -11,7 +11,7 @@ covers:
   - packages/common/src/env/controls.js
   - packages/common/assets/hooks/usage-tee.cjs
   - packages/relay/**
-verified: 02112345307e
+verified: 7c52596eedbc
 -->
 <html lang="en">
 <head>
@@ -619,7 +619,7 @@ verified: 02112345307e
     <div class="section-head reveal">
       <div class="eyebrow">Hosted agents</div>
       <h2>Start a spec from your phone, with no terminal open.</h2>
-      <p class="lede">Each project can run a host, <span class="m">skitterspec host</span>, that runs your own <span class="m">claude</span> CLI headless, one session per spec, in that spec's worktree. Its questions and permission prompts come to the spec's page, its review pages to the hub, and the answer you press wakes the same session, however long it waited.</p>
+      <p class="lede">Each project can run a host, <span class="m">skitterspec host</span>, that runs your own <span class="m">claude</span> CLI headless, one session per spec, in that spec's worktree. Its questions and permission prompts come to the spec's page, its review pages to the hub, and the answer you press wakes the same session, however long it waited. How the hub, each project's review server and its host fit together, and who starts each one, is in <a href="runbook.html#runs">the runbook's What runs where</a>.</p>
     </div>
     <ol class="plain reveal">
       <li><b>Open it on the phone.</b> Over your tailnet the phone is in with nothing to do. Over the LAN it gets the login page once, for the password set with <span class="m">skitterspec hub password</span> (see <b>Who gets in</b> below).</li>
@@ -662,6 +662,7 @@ verified: 02112345307e
     <div class="section-head reveal">
       <div class="eyebrow">Limits</div>
       <h2>What it will not do, and what it will not claim.</h2>
+      <p class="lede">For telling a stuck run from a quiet one, signal by signal, see <a href="runbook.html#stuck">Is it stuck?</a> in the runbook.</p>
     </div>
     <ol class="plain reveal">
       <li><b>It writes nothing of its own but Check answers and relay pairing codes.</b> Every request that is not a GET is refused, except a login, a Check's answer and a relay pairing code, the last two kept in the hub's own state; the writes it forwards to a project's review server (a verdict or answer from a spec's page, and a Commit, Commit &amp; Continue or answer given on an item); and a verb or Stop, forwarded to the project's host. The project's server or host validates each of them; the hub never writes a project's files, and starts no review server to deliver one.</li>
