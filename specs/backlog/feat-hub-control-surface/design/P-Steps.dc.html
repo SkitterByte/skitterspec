@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone, manual steps</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub ph">
+<header class="top"><b>Fleet</b><a class="vit end" href="P-Running.dc.html"><span class="dot ok"></span>All fine · read 2s ago · 5h 38%</a></header>
+<div class="pane g16" style="flex: 1">
+<a href="P-Needs.dc.html" class="f" style="min-height: 44px; margin: -12px 0">‹ Needs you · 8 of 10</a>
+<div class="f fw"><span class="chip needs">Do 3 manual steps</span><span class="chip">billing-api</span><span class="cap mut end">12m</span></div>
+<span class="b">feat-webhooks</span>
+<p class="step">Only you can do these. 2 of 3 done.</p>
+<div class="f t-done" style="min-height: 44px"><span>✓</span><span>1 · Create the webhook endpoint in the payment console</span></div>
+<div class="f t-done" style="min-height: 44px"><span>✓</span><span>2 · Store the signing secret in the staging vault <span class="mut">· done in your terminal</span></span></div>
+<div class="card" style="border-color: #0b5fd0; gap: 12px">
+<span class="b">3 · Send a test event from the console</span>
+<span class="sm mut">Then say what came back. The agent reads it before it carries on.</span>
+<div class="col g4"><span class="sm b">What happened?</span>
+<button class="btn" style="justify-content: flex-start; background: #eef4ff; border-color: #0b5fd0">It arrived</button>
+<button class="btn" style="justify-content: flex-start">It failed</button>
+<button class="btn" style="justify-content: flex-start">I could not send it</button></div>
+<label class="col g4"><span class="sm b">Status and event id, or the error</span><textarea class="field mono">200 · evt_3PqL82</textarea></label>
+<button class="btn pri">Send result</button>
+<span class="cap mut">Long output? Send it from your desk: the step keeps what you typed here.</span>
+</div>
+<hr class="sep">
+<button class="btn">Copy all remaining commands</button>
+<button class="btn">Leave this for my desk</button>
+<p class="cap mut">Leaving it keeps it in Needs you at its age. The agent stays paused, with no time limit, and carries on once the last step has its result.</p>
+</div>
+<nav class="tabbar" aria-label="Views"><a class="on" href="P-Needs.dc.html"><span class="n">10</span>Needs you</a><a href="P-Running.dc.html"><span class="b">4</span>Running</a><a href="#"><span class="b">13</span>Waiting</a><a href="P-Day.dc.html"><span class="b">Mon</span>Day</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

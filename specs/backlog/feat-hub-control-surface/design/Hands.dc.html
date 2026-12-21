@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A phase you run by hand</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.opt{justify-content:flex-start}
+.opt.on{background:#eef4ff;border-color:#0b5fd0}
+.stp{display:flex;gap:12px;align-items:flex-start}
+.num{width:24px;height:24px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font:600 12px/16px var(--sans);background:var(--chip);color:var(--chip-ink)}
+.num.ok{background:#eaf8ee;color:#1a6b30}
+.num.cur{background:#0b5fd0;color:#fff}
+.hl{background:#fdf4d8}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a class="on" href="Main.dc.html">Needs you <span class="n">6</span></a>
+<a href="Running.dc.html">Running</a>
+<a href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 1s ago</a>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Self-test passed 08:12</a>
+<span class="vit">5h <span class="bar"><i style="width: 44%"></i></span> 44% · resets 13:40</span>
+<span class="vit">7d <span class="bar"><i style="width: 62%"></i></span> 62% · resets Thu</span>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>studio-mac</a>
+<a class="btn" href="Start.dc.html">New idea <span class="kbd">i</span></a>
+<a class="btn" href="Start.dc.html">Start work <span class="kbd">s</span></a>
+</div>
+</header>
+
+<div class="cols">
+<section class="pane q" aria-label="Needs you">
+<div class="hd"><span class="dot needs"></span>6 need you · longest wait first<span class="end"><span class="kbd">j</span> <span class="kbd">k</span></span></div>
+<div class="col g2">
+<a class="row sel" href="#open"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 8.5V4a1 1 0 0 1 2 0v3.5M7 7V3a1 1 0 0 1 2 0v4M9 7V3.8a1 1 0 0 1 2 0V8M11 6.5a1 1 0 0 1 2 0V9a5 5 0 0 1-5 5 4.5 4.5 0 0 1-3.8-2L3 9.8a1 1 0 0 1 1.6-1.2L5 9"/></svg><span class="grow"><span class="b t-needs">Run a phase by hand</span><span class="mut"> · 14m</span><br>chore-backfill-currency<br><span class="sm mut">Step 3 of 4 · run the backfill, send the output</span></span><span class="chip">ledger</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6.3 6.3a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3M8 11.3v.1"/></svg><span class="grow"><span class="b t-needs">Answer in your own words</span><span class="mut"> · 11m</span><br>feat-multi-currency<br><span class="sm mut">Which customers keep USD after the move?</span></span><span class="chip">ledger</span></a>
+<a class="row" href="Review.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7l3 3v8H3zM5.5 9l1.8 1.8L10.5 7.5"/></svg><span class="grow"><span class="b t-needs">Give a verdict</span><span class="mut"> · 9m</span><br>feat-search-filters<br><span class="sm mut">Phase 3 of 4 · tests green</span></span><span class="chip">storefront</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h1M7 4h6M3 8h1M7 8h6M3 12h1M7 12h6"/></svg><span class="grow"><span class="b t-needs">Do 1 manual step</span><span class="mut"> · 6m</span><br>feat-webhooks<br><span class="sm mut">Send a test event, say what came back</span></span><span class="chip">billing-api</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/></svg><span class="grow"><span class="b t-needs">Allow or refuse</span><span class="mut"> · 3m</span><br>chore-ci-cache<br><span class="sm mut">Wants to push its branch</span></span><span class="chip">docs-site</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7l3 3v8H3zM6 7h4M6 10h4"/></svg><span class="grow"><span class="b t-needs">Read a new spec</span><span class="mut"> · 1m</span><br>feat-gift-cards<br><span class="sm mut">One careful read, then commit and start</span></span><span class="chip">storefront</span></a>
+</div>
+</section>
+
+<section class="pane main" id="open" aria-label="Open item">
+<div class="col g16 read">
+<div class="f fw"><span class="chip">ledger</span><a href="Spec.dc.html" class="b">chore-backfill-currency</a><span class="chip">chore</span><span class="chip acc">run by you</span><span class="mut sm end">1 of 6 · waiting 14m</span></div>
+<h2 class="step">Phase 3 is yours: two queries against the production database.</h2>
+<p>The spec says a person runs this phase. The agent wrote both queries and tested them on a copy. It has no access to production and is not given any. It is paused, with no time limit, and reads each result you send before it asks for the next step.</p>
+
+<div class="stp"><span class="num ok">✓</span><span class="grow sm"><span class="b">Read both queries</span> · <span class="mut">approved as written, 09:42</span></span></div>
+
+<div class="stp"><span class="num ok">✓</span><div class="grow col g4"><span class="sm"><span class="b">Count the rows to change</span> <span class="chip">KQL · read only</span> · <span class="mut">result sent 09:51</span></span>
+<div class="f"><pre class="code grow">rows_to_backfill
+1284</pre><a class="btn pl" href="#">Edit result</a></div>
+<div class="say done">The agent's reading: this matches the copy, 1,284 rows. It went on to step 3.</div></div></div>
+
+<div class="stp"><span class="num cur">3</span>
+<div class="card grow" style="border-color: #0b5fd0; gap: 12px">
+<div class="f fw"><span class="b">Run the backfill</span><span class="chip wait">SQL · writes</span><span class="cap mut end">Where: ledger-prod, in your own SQL client</span></div>
+<p class="sm">Inside a transaction. It ends with a count, so you can check before you commit: commit only if the count is 0.</p>
+<div class="f top-al"><pre class="code grow">BEGIN;
+UPDATE payments SET currency = 'GBP'
+ WHERE currency IS NULL AND created_at &gt;= '2024-03-01';
+SELECT count(*) FROM payments WHERE currency IS NULL;
+-- COMMIT only if the count above is 0, else ROLLBACK</pre><button class="btn">Copy</button></div>
+<div class="col g4"><span class="sm b">What happened?</span>
+<div class="f fw"><button class="btn opt on">It ran as expected</button><button class="btn opt">It ran, but not as expected</button><button class="btn opt">I did not run it</button></div></div>
+<label class="col g4"><span class="sm b">Paste what your client printed</span>
+<textarea class="field mono" style="min-height: 96px">UPDATE 1284
+ count
+-------
+     0
+COMMIT</textarea></label>
+<label class="col g4"><span class="sm b">Anything the agent should know <span class="mut">(optional)</span></span>
+<textarea class="field" style="min-height: 44px">Took about 40s. Replica lag reached 12s, then recovered.</textarea></label>
+<div class="say info">Checked before sending: nothing that looks like a password, key or connection string. Paste only what the step asks for. It is kept on this phase's record and shown again at review.</div>
+<div class="f fw"><button class="btn pri">Send result <span class="kbd" style="color: inherit; background: none; border-color: currentColor">Enter</span></button><button class="btn pl">Attach a file instead</button><button class="btn pl">Something went wrong</button></div>
+</div></div>
+
+<div class="stp"><span class="num">4</span><span class="grow sm"><span class="b">Check the revenue dashboard</span><br><span class="mut">It will ask what you see: no "unknown currency" line, still one, or something else in your words.</span></span></div>
+
+<hr class="sep">
+<p class="sm">When step 4 has an answer, the agent reads all four results, writes up the phase, and it comes back to you as a verdict like any other phase.</p>
+<p class="sm mut">Nothing here undoes a step you ran. If you need a rollback, ask for one: it arrives as a new step for you to read and run yourself.</p>
+<p class="cap mut">After you send, the next item opens: Answer in your own words · feat-multi-currency.</p>
+</div>
+</section>
+
+<aside class="pane rail" aria-label="This phase's record">
+<div class="hd">This phase's record</div>
+<div class="kv">
+<span>Run by</span><span>You</span>
+<span>Agent access</span><span>None to ledger-prod</span>
+<span>Planned as</span><span>By hand, in the spec</span>
+<span>Started</span><span>09:40</span>
+<span>Waiting since</span><span>09:51 · 14m</span>
+</div>
+<hr class="sep">
+<div class="hd">Evidence so far</div>
+<div class="col g4 sm">
+<span><span class="mut">09:42</span> You approved both queries</span>
+<span><span class="mut">09:51</span> Count: 1,284 · matched</span>
+<span class="mut">Step 3 and 4 results land here</span>
+</div>
+<hr class="sep">
+<div class="hd">Someone else runs it</div>
+<button class="btn">Copy the steps to send</button>
+<p class="cap mut">Copies the queries and what each step asks back. Paste their output here when it arrives: it is recorded as entered by you, for them.</p>
+<hr class="sep">
+<button class="btn">Leave it for later</button>
+<p class="cap mut">It stays in Needs you at its age. Steps already sent stay sent.</p>
+</aside>
+</div>
+
+<div class="pane" style="border-top: 1px solid var(--line); background: var(--sunken)">
+<h2>Other moments in a phase run by hand</h2>
+<div class="grid">
+
+<section class="card" style="background: var(--ground)">
+<div class="f"><span class="chip needs">The result does not match</span></div>
+<pre class="code">rows_to_backfill
+1287</pre>
+<div class="say needs">Expected 1,284. Three more rows have no currency and a 2019 date; the copy had none. It will not go on with a mismatch unless you say so.</div>
+<label class="col g4"><span class="sm">What are these rows? <span class="mut">(optional)</span></span><textarea class="field" style="min-height: 44px"></textarea></label>
+<div class="f fw"><button class="btn pri">Ask for an adjusted query</button><button class="btn">Carry on as written</button><button class="btn pl">Stop the phase here</button></div>
+</section>
+
+<section class="card" style="background: var(--ground)">
+<div class="f"><span class="chip fail">Something went wrong</span></div>
+<label class="col g4"><span class="sm">Paste the error</span><textarea class="field mono" style="min-height: 44px">ERROR: deadlock detected</textarea></label>
+<div class="col g4"><span class="sm">Did anything change?</span><div class="f fw"><button class="btn opt">No, it rolled back</button><button class="btn opt">Yes, part of it</button><button class="btn opt on">I cannot tell</button></div></div>
+<button class="btn pri">Send to the agent</button>
+<p class="cap mut">It answers with a step to find out, then a corrected step, both for you to read. It never assumes a half-run step is fine.</p>
+</section>
+
+<section class="card" style="background: var(--ground)">
+<div class="f"><span class="chip wait">Held: looks like a secret</span></div>
+<pre class="code">Server=ledger-prod.internal;
+Database=ledger;
+<span class="hl">Password=••••••••••••</span>
+UPDATE 1284</pre>
+<div class="say wait">Line 3 looks like a connection string with a password. Nothing was sent or kept. Remove the line to send.</div>
+<button class="btn" disabled>Send result</button>
+</section>
+
+<section class="card unk" style="background: var(--ground)">
+<div class="f"><span class="chip unk">The agent cannot tell</span></div>
+<p class="sm">The output has no row count, so it cannot tell whether the update ran. It asks one thing:</p>
+<label class="col g4"><span class="sm b">How many rows did UPDATE report?</span><input class="field" style="max-width: 160px" placeholder="for example 1284"></label>
+<div class="f fw"><button class="btn pri">Send</button><button class="btn pl">I don't know, check it for me</button></div>
+<p class="cap mut">"Check it for me" adds a read-only count step for you to run. Fleet itself never queries ledger-prod.</p>
+</section>
+
+<section class="card" style="background: var(--ground)">
+<div class="f"><span class="chip">Too big to paste</span></div>
+<p class="sm">That is 48,210 lines. The agent needs the count and the first 20 rows, not all of it.</p>
+<div class="f fw"><button class="btn pri">Keep the count and first 20 rows</button><button class="btn">Attach the whole export</button></div>
+<p class="cap mut">Trimming happens on your machine, before anything is sent.</p>
+</section>
+
+<section class="card" style="background: var(--ground)">
+<div class="f"><span class="chip needs">Answer in your own words</span><span class="chip">feat-multi-currency</span></div>
+<p class="step">Three customers bill in USD but are based in the UK. Which of them keep USD after the move, and why?</p>
+<p class="sm mut">No preset answers: this one needs your words. A short answer is fine; it asks again if it is unclear.</p>
+<textarea class="field" style="min-height: 72px">Acme and Brightline keep USD, their contracts say so. Move Corvid to GBP from January.</textarea>
+<div class="f fw"><button class="btn pri">Send answer</button><button class="btn pl">I need to ask someone first</button></div>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

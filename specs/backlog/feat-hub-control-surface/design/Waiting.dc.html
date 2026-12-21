@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Waiting</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a href="Main.dc.html">Needs you <span class="n">10</span></a>
+<a href="Running.dc.html">Running</a>
+<a class="on" href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 2s ago</a>
+<span class="vit">5h <span class="bar"><i style="width: 38%"></i></span> 38% · resets 13:40</span>
+<span class="vit">7d <span class="bar"><i style="width: 61%"></i></span> 61%</span>
+<a class="btn" href="Start.dc.html">New idea <span class="kbd">i</span></a>
+</div>
+</header>
+
+<div class="pane" style="gap: 16px">
+<div class="f fw"><h1>Waiting</h1><span class="mut">Nothing here needs you today. It is what comes next, and what is held elsewhere.</span><span class="end f"><span class="chip acc">All projects</span><span class="chip">storefront</span><span class="chip">billing-api</span><span class="chip">ledger</span><span class="chip">docs-site</span><span class="chip unk">mobile</span></span></div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start">
+<section class="col" aria-label="Parked">
+<div class="hd"><span class="dot wait"></span>Parked · 4</div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">feat-sso-okta</a><span class="chip">billing-api</span></div><span class="sm">Waiting on the security team's review of the callback URL.</span><span class="sm t-wait">Asks you tomorrow, Tue 22 Dec</span><span class="cap mut">Ends when: their ticket is approved</span></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">fix-cart-rounding</a><span class="chip">storefront</span></div><span class="sm">Phase 3 waits for 5 days of production data after the deploy.</span><span class="sm t-wait">Asks you Sat 26 Dec · day 2 of 5</span><span class="cap mut">Ends when: zero rounding mismatches in the daily report</span></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">chore-drop-legacy-api</a><span class="chip">ledger</span></div><span class="sm">Waiting on the mobile repo's 3.2 release.</span><span class="sm mut">No date. Asks when feat-api-v2 in mobile lands.</span></div>
+<div class="card unk"><div class="f"><span class="grow">feat-offline-cart</span><span class="chip unk">mobile</span></div><span class="sm mut">Cannot tell. Parked when last read at 07:55, on win-vm.</span></div>
+</section>
+
+<section class="col" aria-label="Not started">
+<div class="hd"><span class="dot"></span>Not started · 5</div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow b">feat-gift-cards</a><span class="chip">storefront</span></div><span class="sm">Written, waiting for your one read.</span><a class="btn" href="Main.dc.html">Read it in Needs you</a></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow b">feat-saved-searches</a><span class="chip">storefront</span></div><span class="sm">Ready · 3 phases · storefront has 1 free slot</span><a class="btn pri" href="Start.dc.html">Start…</a></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow b">chore-log-retention</a><span class="chip">billing-api</span></div><span class="sm">Ready · 2 phases</span><a class="btn" href="Start.dc.html">Start…</a></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">feat-wishlist-share</a><span class="chip">storefront</span></div><span class="sm mut">Blocked behind feat-wishlist, which is running (2 of 4).</span></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">feat-price-alerts</a><span class="chip">storefront</span></div><span class="sm mut">Blocked behind feat-wishlist-share, not started.</span></div>
+</section>
+
+<section class="col" aria-label="Ideas">
+<div class="hd"><span class="dot"></span>Ideas · 4</div>
+<div class="card"><span>Bulk refund from the orders list</span><div class="f"><span class="chip">billing-api</span><span class="cap mut grow">Thu</span><a class="btn" href="Start.dc.html">Turn into a spec</a></div></div>
+<div class="card"><span>Show stock count on the product card</span><div class="f"><span class="chip">storefront</span><span class="cap mut grow">Fri</span><a class="btn" href="Start.dc.html">Turn into a spec</a></div></div>
+<div class="card"><span>Nightly export to the data warehouse</span><div class="f"><span class="chip">ledger</span><span class="cap mut grow">Fri</span><a class="btn" href="Start.dc.html">Turn into a spec</a></div></div>
+<div class="card"><span>Dark mode for the docs</span><div class="f"><span class="chip">docs-site</span><span class="cap mut grow">08:40</span><a class="btn" href="Start.dc.html">Turn into a spec</a></div></div>
+<p class="cap mut">Turning an idea into a spec starts an agent that interviews you. Its questions arrive in Needs you.</p>
+</section>
+
+<section class="col" aria-label="Done today">
+<div class="hd"><span class="dot ok"></span>Done today · 3</div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">fix-empty-cart-crash</a><span class="chip">storefront</span></div><span class="sm t-done">Complete · merged 08:55</span></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">chore-eslint-9</a><span class="chip">ledger</span></div><span class="sm t-done">Complete · pull request merged 09:30</span></div>
+<div class="card"><div class="f"><a href="Spec.dc.html" class="grow">feat-fax-receipts</a><span class="chip">billing-api</span></div><span class="sm mut">Cancelled 09:12 · “No customer has asked for it”</span></div>
+<a class="sm" href="Day.dc.html">The whole day is in Day</a>
+</section>
+</div>
+
+<section class="card" aria-label="Epic">
+<div class="f fw"><h2>Epic: Saved items</h2><span class="chip">storefront</span><span class="f sm"><span class="bar" style="width: 120px"><i style="width: 30%; background: #1f7a38"></i></span>1 of 5 complete · 1 running</span><span class="end sm"><span class="b">To unblock the most:</span> nothing to do now. feat-wishlist unblocks two when it lands.</span></div>
+<div class="f fw top-al g12">
+<div class="card grow" style="min-width: 180px"><span class="chip done">complete</span><span>feat-product-save-api</span></div>
+<div class="card grow" style="min-width: 180px; border-color: #0b5fd0"><span class="chip acc">running · 2 of 4</span><span class="b">feat-wishlist</span><span class="cap mut">needs feat-product-save-api</span></div>
+<div class="card grow" style="min-width: 180px"><span class="chip">can start now</span><span class="b">feat-saved-searches</span><span class="cap mut">needs feat-product-save-api</span><a class="btn pri" href="Start.dc.html">Start…</a></div>
+<div class="card grow" style="min-width: 180px"><span class="chip">waits</span><span>feat-wishlist-share</span><span class="cap mut">needs feat-wishlist</span></div>
+<div class="card grow" style="min-width: 180px"><span class="chip">waits</span><span>feat-price-alerts</span><span class="cap mut">needs feat-wishlist-share</span></div>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

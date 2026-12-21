@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a href="Main.dc.html">Needs you <span class="n">11</span></a>
+<a href="Running.dc.html">Running</a>
+<a href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot wait"></span>Live feed slow · read 48s ago</a>
+<a class="vit" href="System.dc.html"><span class="dot wait"></span><span class="t-wait b">Self-test failed 10:40</span></a>
+<span class="vit">5h <span class="bar"><i style="width: 38%"></i></span> 38% · resets 13:40</span>
+<span class="vit">7d <span class="bar"><i style="width: 61%"></i></span> 61% · resets Thu</span>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>studio-mac</a>
+<a class="vit" href="System.dc.html"><span class="dot unk"></span>win-vm · not seen since 07:55</a>
+</div>
+</header>
+
+<div class="pane" style="gap: 16px">
+<div class="f fw"><h1>System</h1><span class="mut">Can you trust what the other screens say? Opened from the strip at the top of every screen.</span></div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: start">
+<section class="card" style="gap: 12px; border-color: #c08a12" aria-label="Self-test">
+<div class="f"><h2 class="grow">Self-test</h2><span class="chip wait">failed 10:40</span></div>
+<p class="step">The whole loop is broken on studio-mac: agents cannot start.</p>
+<p class="sm">The self-test starts an agent, has it do a trivial task and waits for its commit. It got as far as starting the agent.</p>
+<pre class="code">✓ service is up
+✓ workspace created
+✖ agent started
+    Not logged in · run /login
+– agent committed   (not reached)</pre>
+<div class="say wait">Most likely: last night's update logged the agent out. Log in again in a terminal on studio-mac, then run the self-test again. Fleet never asks for or shows a password or key.</div>
+<div class="f fw"><button class="btn pri">Run the self-test again</button><span class="cap mut">Takes about a minute. Running agents are not touched.</span></div>
+<hr class="sep">
+<div class="kv"><span>Last passed</span><span>Today 08:12</span><span>Runs</span><span>Every 2 hours, and after a restart</span><span>History</span><span>10:40 failed · 08:12 passed · Fri 16:10 passed · Fri 14:10 passed</span></div>
+</section>
+
+<div class="col g16">
+<section class="card" style="gap: 12px" aria-label="Plan limits">
+<h2>Plan limits</h2>
+<div class="col g4"><div class="f"><span class="b grow">5-hour window</span><span class="sm">38% used · resets 13:40</span></div><span class="bar" style="width: 100%; height: 8px"><i style="width: 38%"></i></span></div>
+<div class="col g4"><div class="f"><span class="b grow">7-day window</span><span class="sm">61% used · resets Thu 09:00</span></div><span class="bar" style="width: 100%; height: 8px"><i style="width: 61%"></i></span></div>
+<p class="sm mut">4 agents are running. At this rate the 5-hour window lasts until its reset. Each extra run uses it up faster.</p>
+<div class="card unk"><span class="sm mut">When usage cannot be read, this says “Cannot tell · last read 09:50”, and the bars are drawn empty with a dashed edge, never at 0%.</span></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Live feed">
+<div class="f"><h2 class="grow">Live feed</h2><span class="chip wait">slow</span></div>
+<div class="scroll"><table class="t">
+<thead><tr><th scope="col" style="width: 34%">Project</th><th scope="col" style="width: 33%">Last read</th><th scope="col" style="width: 33%">Runner</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">storefront</th><td>3s ago</td><td>Up</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">billing-api</th><td class="t-wait b">48s ago · reading again</td><td>Up</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">ledger</th><td>2s ago</td><td>Up</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">docs-site</th><td>2s ago</td><td class="mut">Not started · normal</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">mobile</th><td class="mut">Cannot tell · 07:55</td><td class="mut">Cannot tell</td></tr>
+</tbody></table></div>
+<p class="sm mut">Wait a few seconds. If a project stays old, restart the services:</p>
+<div class="f"><pre class="code grow">[YOUR RESTART COMMAND]</pre><button class="btn">Copy</button></div>
+</section>
+</div>
+
+<div class="col g16">
+<section class="card" style="gap: 12px" aria-label="Machines">
+<h2>Machines</h2>
+<div class="card"><div class="f"><span class="dot ok"></span><span class="b grow">studio-mac</span><span class="sm">This machine · reachable</span></div><span class="sm mut">4 projects · 4 agents running · heard from 2s ago</span></div>
+<div class="card unk"><div class="f"><span class="dot unk"></span><span class="b grow">win-vm</span><span class="sm">Not seen since 07:55</span></div><span class="sm mut">1 project · 2 specs were in flight. Its items stay on every screen, greyed, as last read.</span><span class="sm">1 answer is queued for it and delivers when it is back.</span><span class="cap mut">Off, asleep or unreachable: Fleet cannot tell which. Look, do not act.</span></div>
+<div class="say info">A phone notification was sent once at 08:10: “win-vm went silent with work in flight.”</div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Access">
+<h2>Access and notifications</h2>
+<div class="kv" style="grid-template-columns: 150px minmax(0, 1fr)">
+<span>This machine</span><span>No login</span>
+<span>Your private network</span><span>No login · 2 devices</span>
+<span>Local network</span><span>Password, once per device · 1 device</span>
+<span>Relay for your phone</span><span>On · reads state and queues answers</span>
+<span>Notify me when</span><span>Something starts needing me · a machine with work goes silent</span>
+</div>
+<p class="cap mut">A device that is not logged in sees a login field and nothing about projects, specs or agents.</p>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

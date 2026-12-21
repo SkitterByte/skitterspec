@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phase review</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.diff{font:400 13px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto}
+.diff div{padding:0 12px}
+.diff .a{background:#eaf8ee}.diff .d{background:#fdecea}.diff .h{color:#5c6070;background:#f6f7f9}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a class="on" href="Main.dc.html">Needs you <span class="n">10</span></a>
+<a href="Running.dc.html">Running</a>
+<a href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 2s ago</a>
+<span class="vit">5h <span class="bar"><i style="width: 38%"></i></span> 38%</span>
+<span class="vit">7d <span class="bar"><i style="width: 61%"></i></span> 61%</span>
+</div>
+</header>
+
+<div class="f fw" style="padding: 12px 16px; border-bottom: 1px solid #e1e3e8; gap: 8px 12px">
+<a href="Main.dc.html" class="sm">Needs you</a><span class="mut">›</span>
+<span class="chip">storefront</span><a href="Spec.dc.html" class="b">feat-search-filters</a>
+<h1 style="font-size: 17px">Phase 2 of 4 · Filter panel</h1>
+<span class="chip done">142 tests passed</span><span class="chip fail">1 blocking finding</span><span class="chip">2 advisory</span>
+<span class="mut sm end">6 files · +214 −38 · 4 of 6 read · waiting 41m</span>
+</div>
+
+<div class="cols">
+<nav class="pane" style="flex: 1 1 260px; max-width: 300px" aria-label="Changed files">
+<div class="hd">Summary</div>
+<p class="sm">Adds the filter panel with price, brand and in-stock filters, kept in the URL so a filtered page can be shared. No change to the search API.</p>
+<div class="hd">Files <span class="end"><span class="kbd">[</span> <span class="kbd">]</span> move · <span class="kbd">r</span> read</span></div>
+<div class="col g2 sm">
+<a class="row" href="#"><span class="t-done">✓</span><span class="grow mono">FilterPanel.tsx</span><span class="mut">+96</span></a>
+<a class="row sel" href="#"><span class="dot needs" style="margin-top: 6px"></span><span class="grow mono b">useFilters.ts</span><span class="mut">+58 −4</span></a>
+<a class="row" href="#"><span class="t-done">✓</span><span class="grow mono">search/page.tsx</span><span class="mut">+21 −30</span></a>
+<a class="row" href="#"><span class="t-done">✓</span><span class="grow mono">filters.test.ts</span><span class="mut">+34</span></a>
+<a class="row" href="#"><span class="t-done">✓</span><span class="grow mono">PriceRange.tsx</span><span class="mut">+5 −4</span></a>
+<a class="row" href="#"><span class="dot" style="margin-top: 6px"></span><span class="grow mono">docs/search.md</span><span class="mut">new</span></a>
+</div>
+<div class="hd">Tests</div>
+<p class="sm"><span class="t-done b">142 passed</span> · pnpm test · 1m 48s<br><span class="mut">9 new in filters.test.ts</span></p>
+<div class="hd">Reviewers</div>
+<div class="col g4 sm">
+<a class="row" href="#" style="padding: 6px 12px"><span class="chip fail">blocking</span><span class="grow">Brand filter is not escaped in the URL</span></a>
+<a class="row" href="#" style="padding: 6px 12px"><span class="chip">advisory</span><span class="grow">PriceRange re-renders on every key</span></a>
+<a class="row" href="#" style="padding: 6px 12px"><span class="chip">advisory</span><span class="grow">docs/search.md has no example</span></a>
+</div>
+</nav>
+
+<section class="pane main" aria-label="Change in context">
+<div class="f fw"><span class="mono b">src/search/useFilters.ts</span><span class="mut sm">+58 −4</span><span class="end f"><button class="btn">Note on this file <span class="kbd">n</span></button><button class="btn">Mark read <span class="kbd">r</span></button></span></div>
+<div class="card" style="padding: 0; gap: 0; overflow: hidden">
+<div class="diff">
+<div class="h">@@ -18,10 +18,22 @@ export function useFilters() {</div>
+<div>   const params = useSearchParams();</div>
+<div>   const router = useRouter();</div>
+<div class="d">-  const brand = params.get('brand');</div>
+<div class="a">+  const brand = params.getAll('brand');</div>
+<div class="a">+  const inStock = params.get('stock') === '1';</div>
+<div>   </div>
+<div class="a">+  function setBrand(next: string[]) {</div>
+<div class="a">+    const q = new URLSearchParams(params);</div>
+<div class="a">+    q.delete('brand');</div>
+<div class="a">+    next.forEach((b) =&gt; q.append('brand', b));</div>
+<div class="a">+    router.replace('?' + q.toString() + '&amp;label=' + next.join(','));</div>
+</div>
+<div style="padding: 10px 12px; border-top: 1px solid #e1e3e8; border-bottom: 1px solid #e1e3e8; background: #fdecea" class="col g4">
+<div class="f fw"><span class="chip fail">blocking · reviewer: security</span><span class="sm b">Line 29: the label is added to the URL unescaped</span></div>
+<p class="sm">A brand named “A&amp;B” breaks the query, and the value is shown back on the page. Use <span class="mono">q.set('label', …)</span>.</p>
+<div class="f fw"><button class="btn">Ask the agent to fix it</button><button class="btn">Spin off as a new spec</button><button class="btn">Dismiss with a reason</button></div>
+</div>
+<div class="diff">
+<div class="a">+  }</div>
+<div>   </div>
+<div class="h">@@ -41,6 +53,14 @@</div>
+<div class="a">+  function clearAll() {</div>
+<div class="a">+    router.replace(pathname);</div>
+<div class="a">+  }</div>
+</div>
+<div style="padding: 10px 12px; border-top: 1px solid #e1e3e8; background: #eef4ff" class="col g4">
+<div class="f fw"><span class="chip acc">your note · unresolved</span><span class="sm b">Line 54</span><span class="end f"><button class="btn pl">Edit</button><button class="btn pl">Resolve</button></span></div>
+<p class="sm">Clear all should keep the search term. Right now it drops <span class="mono">?q=</span> as well.</p>
+</div>
+</div>
+<p class="cap mut">Click a line number to leave a note on that line. Notes go to the agent with your verdict, as one message.</p>
+</section>
+</div>
+
+<footer class="f fw" style="padding: 12px 16px; border-top: 1px solid #e1e3e8; background: #f6f7f9; gap: 8px 12px">
+<div class="col g2 grow" style="min-width: 260px">
+<span class="b">One verdict for this phase</span>
+<span class="sm t-wait">You left 1 note that is not resolved, so this phase cannot be committed as it is. Send it back, or resolve the note.</span>
+</div>
+<button class="btn pri">Send back with 1 note <span class="kbd" style="color: inherit; background: none; border-color: currentColor">Enter</span></button>
+<button class="btn">Discuss first</button>
+<button class="btn" disabled>Approve and commit</button>
+<button class="btn" disabled>Approve and build phase 3</button>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

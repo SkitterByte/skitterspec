@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Needs you</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a class="on" href="Main.dc.html">Needs you <span class="n">10</span></a>
+<a href="Running.dc.html">Running</a>
+<a href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 2s ago</a>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Self-test passed 08:12</a>
+<span class="vit">5h <span class="bar"><i style="width: 38%"></i></span> 38% · resets 13:40</span>
+<span class="vit">7d <span class="bar"><i style="width: 61%"></i></span> 61% · resets Thu</span>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>studio-mac</a>
+<a class="vit" href="System.dc.html"><span class="dot unk"></span>win-vm · not seen since 07:55</a>
+<a class="btn" href="Start.dc.html">New idea <span class="kbd">i</span></a>
+<a class="btn" href="Start.dc.html">Start work <span class="kbd">s</span></a>
+</div>
+</header>
+
+<div class="cols">
+<section class="pane q" aria-label="Needs you">
+<div class="hd"><span class="dot needs"></span>10 need you · longest wait first<span class="end"><span class="kbd">j</span> <span class="kbd">k</span></span></div>
+<div class="col g2">
+<a class="row sel" href="#open"><svg class="i t-wait" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5h5l3 3v5l-3 3h-5l-3-3v-5zM8 5.5v3M8 10.8v.1"/></svg><span class="grow"><span class="b t-wait">A run stopped</span><span class="mut"> · 11h</span><br>feat-refund-partial<br><span class="sm mut">Two tests red it could not fix</span></span><span class="chip">billing-api</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13V3M3 13h10M6 10l2.5-3 2 1.5L13 5"/></svg><span class="grow"><span class="b t-needs">Sign off a proof</span><span class="mut"> · 10h</span><br>fix-cart-rounding<br><span class="sm mut">Evidence gathered after last night's deploy</span></span><span class="chip">storefront</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-wait" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3l2 1.5"/></svg><span class="grow"><span class="b t-wait">A wait is due</span><span class="mut"> · 9h</span><br>chore-vendor-sdk-4<br><span class="sm mut">Has the vendor shipped 4.2?</span></span><span class="chip">billing-api</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7l3 3v8H3zM6 7h4M6 10h4"/></svg><span class="grow"><span class="b t-needs">Read a new spec</span><span class="mut"> · 52m</span><br>feat-gift-cards<br><span class="sm mut">One careful read, then commit and start</span></span><span class="chip">storefront</span></a>
+<a class="row" href="Review.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7l3 3v8H3zM5.5 9l1.8 1.8L10.5 7.5"/></svg><span class="grow"><span class="b t-needs">Give a verdict</span><span class="mut"> · 41m</span><br>feat-search-filters<br><span class="sm mut">Phase 2 of 4 · tests green · 1 blocking finding</span></span><span class="chip">storefront</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6.3 6.3a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3M8 11.3v.1"/></svg><span class="grow"><span class="b t-needs">Answer a question</span><span class="mut"> · 33m</span><br>feat-export-csv<br><span class="sm mut">Quote every field, or only those with commas?</span></span><span class="chip">ledger</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/></svg><span class="grow"><span class="b t-needs">Allow or refuse</span><span class="mut"> · 20m</span><br>chore-ci-cache<br><span class="sm mut">Wants to push its branch</span></span><span class="chip">docs-site</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-needs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h1M7 4h6M3 8h1M7 8h6M3 12h1M7 12h6"/></svg><span class="grow"><span class="b t-needs">Do 3 manual steps</span><span class="mut"> · 12m</span><br>feat-webhooks<br><span class="sm mut">Register the endpoint in the payment console</span></span><span class="chip">billing-api</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 5.5v5M4.5 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM4.5 10.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM11.5 10.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM11.5 10.5V8A2.5 2.5 0 0 0 9 5.5H7.5"/></svg><span class="grow"><span class="b t-needs">Open the pull request</span><span class="mut"> · 6m</span><br>chore-node-22<br><span class="sm mut">Every phase is done</span></span><span class="chip">ledger</span></a>
+<a class="row" href="Kinds.dc.html"><svg class="i t-wait" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11v8h-11zM2.5 4.5L8 9l5.5-4.5"/></svg><span class="grow"><span class="b t-wait">Your answer was not delivered</span><span class="mut"> · 2m</span><br>bug-login-loop<br><span class="sm mut">The terminal session that asked is busy</span></span><span class="chip">storefront</span></a>
+</div>
+</section>
+
+<section class="pane main" id="open" aria-label="Open item">
+<div class="col g16 read">
+<div class="f fw"><span class="chip">billing-api</span><a href="Spec.dc.html" class="b">feat-refund-partial</a><span class="chip">feature</span><span class="chip">autonomous</span><span class="mut sm end">1 of 10 · waiting 11h</span></div>
+<h2 class="step">The run stopped: two tests are red and it could not fix them.</h2>
+<p>Phase 3 of 5. It tried twice, then stopped at 22:04 and kept everything. Phases 1 and 2 are committed; phase 3's changes are uncommitted in its workspace. Nothing is lost.</p>
+<pre class="code">✖ refund › rejects a refund larger than the captured amount
+    expected 422, got 500
+✖ refund › partial refund keeps the remaining balance
+    expected 1250, got 0
+
+126 passed · 2 failed · pnpm test</pre>
+<div class="card sunk">
+<h3>What it tried</h3>
+<p class="sm">1. Clamped the refund to the captured amount in <span class="mono">refund.ts</span>. Same two failures.</p>
+<p class="sm">2. Moved validation into the handler. The first test passed, the second did not, so it reverted.</p>
+<p class="sm mut">Its guess: the balance is read before the ledger row is written. It did not want to change the ledger without you.</p>
+</div>
+<label class="col g4"><span class="sm b">Tell it what to do differently (optional)</span>
+<textarea class="field" placeholder="For example: you may change the ledger write order"></textarea></label>
+<div class="f fw">
+<button class="btn pri">Resume supervised <span class="kbd" style="color: inherit; background: none; border-color: currentColor">Enter</span></button>
+<button class="btn">Resume autonomous</button>
+<a class="btn pl" href="Review.dc.html">Read phase 3's changes</a>
+<a class="btn pl" href="Start.dc.html">Hand to a terminal session</a>
+</div>
+<p class="sm mut">Supervised finishes phase 3 and stops for your verdict. A hosted slot is free in billing-api, and the 5-hour window has room, so it starts at once.</p>
+<hr class="sep">
+<div class="f fw sm"><span class="chip done">1 Schema · committed</span><span class="chip done">2 Refund endpoint · committed</span><span class="chip wait">3 Partial amounts · stopped here</span><span class="chip">4 Ledger entries</span><span class="chip">5 Docs</span></div>
+<p class="cap mut">After you act, the next item opens: Sign off a proof · fix-cart-rounding.</p>
+</div>
+</section>
+
+<aside class="pane rail" aria-label="Running">
+<div class="hd"><span class="dot run"></span>4 running · leave them alone<a class="end" href="Running.dc.html">All</a></div>
+<div class="col g4">
+<div class="f"><span class="b sm">storefront</span><span class="cap mut end">2 of 3 slots · 1 queued</span></div>
+<div class="card" style="background: var(--ground)"><div class="f"><span class="dot run"></span><span class="grow">feat-wishlist</span><span class="cap mut">2 of 4</span></div><span class="cap mut">Ran the test suite · 40s ago · context 41%</span></div>
+<div class="card" style="background: var(--ground)"><div class="f"><span class="dot run"></span><span class="grow">chore-image-pipeline</span><span class="cap mut">1 of 2</span></div><span class="cap mut">Edited resize.ts · 8s ago · context 22%</span></div>
+<span class="cap mut">Queued: bug-price-flash, starts when a slot frees</span>
+</div>
+<div class="col g4">
+<div class="f"><span class="b sm">billing-api</span><span class="cap mut end">1 of 3 slots</span></div>
+<div class="card" style="background: var(--ground)"><div class="f"><span class="dot run"></span><span class="grow">feat-invoice-pdf</span><span class="cap mut">4 of 6</span></div><span class="cap mut">Long test run · 6m ago · context 68%</span></div>
+</div>
+<div class="col g4">
+<div class="f"><span class="b sm">ledger</span><span class="cap mut end">1 of 3 slots</span></div>
+<div class="card" style="background: var(--ground)"><div class="f"><span class="dot run"></span><span class="grow">feat-catalog-sync</span><span class="cap mut">3 of 5</span></div><span class="cap mut">Started a migration · 2m ago · context 55%</span></div>
+<span class="cap mut">In progress with nobody on it: feat-audit-log</span>
+</div>
+<div class="col g4">
+<div class="f"><span class="b sm">docs-site</span><span class="cap mut end">idle</span></div>
+<span class="cap mut">Runner not started yet. That is normal: any action starts it.</span>
+</div>
+<div class="col g4">
+<div class="f"><span class="b sm">mobile</span><span class="chip unk end">cannot tell</span></div>
+<div class="card unk"><span class="cap mut">On win-vm, not seen since 07:55. Two specs were in flight. Shown as last read, not as empty.</span></div>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

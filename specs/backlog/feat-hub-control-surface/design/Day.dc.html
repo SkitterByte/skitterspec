@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Day</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a href="Main.dc.html">Needs you <span class="n">10</span></a>
+<a href="Running.dc.html">Running</a>
+<a href="Waiting.dc.html">Waiting</a>
+<a class="on" href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 2s ago</a>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Self-test passed 08:12</a>
+<span class="vit">5h <span class="bar"><i style="width: 4%"></i></span> 4% · fresh window</span>
+<span class="vit">7d <span class="bar"><i style="width: 58%"></i></span> 58% · resets Thu</span>
+</div>
+</header>
+
+<div class="pane" style="gap: 16px">
+<div class="f fw"><h1>Day</h1><span class="f" role="group" aria-label="Which bookend" style="gap: 0"><button class="btn pri" style="border-radius: 6px 0 0 6px">Morning</button><button class="btn" style="border-radius: 0">Evening</button><button class="btn" style="border-radius: 0 6px 6px 0">Fortnight</button></span><span class="mut">Mon 21 Dec, 08:20 · your last working day was Fri 18 Dec</span></div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); align-items: start">
+<section class="col g12" aria-label="Morning">
+<div class="hd">Morning · where you left off</div>
+<div class="card sunk">
+<h3>Pick up first</h3>
+<p>Clear the three that waited over the weekend, oldest first. Then start at most one new run per project.</p>
+<div class="f fw"><a class="btn pri" href="Main.dc.html">Open Needs you · 10</a><span class="cap mut">about 5 minutes</span></div>
+</div>
+<div class="card"><div class="f"><span class="b grow">billing-api</span><span class="chip needs">3 need you</span></div><span class="sm">Left Friday with feat-refund-partial running overnight. It stopped at 22:04 on red tests. feat-invoice-pdf was mid phase 4 and is running again.</span><span class="sm mut">Open: 4 in progress · 1 parked · 1 ready</span></div>
+<div class="card"><div class="f"><span class="b grow">storefront</span><span class="chip needs">4 need you</span></div><span class="sm">fix-cart-rounding deployed Friday 17:10; its proof is ready to sign off. feat-gift-cards was written Friday and waits for your read.</span><span class="sm mut">Open: 5 in progress · 1 parked · 1 ready, free slot</span></div>
+<div class="card"><div class="f"><span class="b grow">ledger</span><span class="chip needs">2 need you</span></div><span class="sm">chore-node-22 finished every phase. feat-audit-log has nobody on it: its terminal was closed.</span></div>
+<div class="card"><div class="f"><span class="b grow">docs-site</span><span class="chip needs">1 needs you</span></div><span class="sm mut">Quiet. One permission request from this morning.</span></div>
+<div class="card unk"><div class="f"><span class="b grow">mobile</span><span class="chip unk">cannot tell</span></div><span class="sm mut">win-vm has not been seen since 07:55. This is what was read then, not what is true now.</span></div>
+<div class="card">
+<div class="f"><h3 class="grow">Standup</h3><button class="btn">Copy</button></div>
+<p class="sm">Friday: landed the empty-cart fix, deployed cart rounding, wrote the gift cards spec.</p>
+<p class="sm">Today: unblock partial refunds, sign off rounding, start saved searches.</p>
+<p class="sm">Blocked: SSO waits on the security review, due tomorrow.</p>
+</div>
+</section>
+
+<section class="col g12" aria-label="Evening">
+<div class="hd">Evening · what Friday 18 Dec came to</div>
+<div class="card"><h3 class="t-done">Landed</h3>
+<p class="sm">storefront · fix-empty-cart-crash merged · fix-cart-rounding deployed</p>
+<p class="sm">ledger · chore-eslint-9 merged</p>
+<p class="sm">billing-api · feat-refund-partial phases 1 and 2 committed</p></div>
+<div class="card"><h3>Explored, not kept</h3>
+<p class="sm">billing-api · tried streaming the invoice PDF; reverted, the library buffers anyway</p>
+<p class="sm">storefront · feat-fax-receipts cancelled: “No customer has asked for it”</p></div>
+<div class="card"><h3>Still in flight</h3>
+<p class="sm">6 running or paused across 3 projects. Hosted runs keep going and stop by themselves at their next need. A laptop that sleeps pauses them.</p></div>
+<div class="card" style="border-color: #c08a12"><h3>Before you close the lid</h3>
+<p class="sm">feat-sso-okta is waiting on another person and is not parked. Park it and say when to ask again.</p>
+<div class="f fw"><a class="btn" href="Spec.dc.html">Park feat-sso-okta…</a></div></div>
+<div class="card">
+<div class="f"><h3 class="grow">Standup</h3><button class="btn">Copy</button></div>
+<p class="sm">Done: empty-cart fix, cart rounding deployed, ESLint 9.</p>
+<p class="sm">In flight: partial refunds (overnight run), invoice PDF, wishlist.</p>
+<p class="sm">Next: sign off rounding once Monday's numbers are in.</p>
+</div>
+</section>
+
+<section class="col g12" aria-label="Fortnight">
+<div class="hd">Fortnight · is less review letting more through?</div>
+<p class="sm mut">From records, not memory. 7–20 Dec against the fortnight before.</p>
+<div class="scroll"><table class="t">
+<thead><tr><th scope="col" style="width: 46%"><br></th><th scope="col" style="width: 27%">Autonomous</th><th scope="col" style="width: 27%">Supervised</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">Specs completed</th><td>11</td><td>6</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">Defects that escaped</th><td class="t-wait b">3 · was 1</td><td>1 · was 1</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">Blocking findings dismissed</th><td>4</td><td>0</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">Advisory findings ignored</th><td>19 of 31</td><td>5 of 12</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">Runs that stopped early</th><td>5</td><td>1</td></tr>
+</tbody></table></div>
+<div class="card"><h3>The three that escaped</h3>
+<p class="sm"><a href="Spec.dc.html">bug-login-loop</a> · from feat-session-refresh · a dismissed blocking finding said this</p>
+<p class="sm"><a href="Spec.dc.html">fix-cart-rounding</a> · from feat-multi-currency · no finding raised</p>
+<p class="sm"><a href="Spec.dc.html">bug-price-flash</a> · from feat-search-filters phase 1 · no finding raised</p></div>
+<div class="card"><h3>Time on the tooling</h3><p class="sm">3h 10m: two self-test failures (logged out after an update), one stuck queue. Was 1h 20m.</p></div>
+<div class="card unk"><span class="sm mut">mobile is not counted: its records on win-vm could not be read. The numbers above are for four projects, not five.</span></div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

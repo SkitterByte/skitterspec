@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone, phase review</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.diff{font:400 12px/18px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto}
+.diff div{padding:0 10px;min-width:max-content}
+.diff .a{background:#eaf8ee}.diff .d{background:#fdecea}
+</style>
+</helmet>
+<div class="hub ph">
+<header class="top"><a href="P-Needs.dc.html" class="f" style="min-height: 32px">‹ Needs you</a><span class="vit end"><span class="dot ok"></span>read 2s ago</span></header>
+<div class="pane g12" style="flex: 1">
+<div class="f fw"><span class="chip">storefront</span><span class="b">feat-search-filters</span></div>
+<h1 style="font-size: 17px; line-height: 24px">Phase 2 of 4 · Filter panel</h1>
+<div class="f fw"><span class="chip done">142 tests passed</span><span class="chip fail">1 blocking</span><span class="chip">2 advisory</span></div>
+<p class="sm">Adds the filter panel with price, brand and in-stock filters, kept in the URL so a filtered page can be shared.</p>
+<div class="card" style="background: #fdecea; border-color: #fdecea"><span class="sm b t-fail">Blocking · security</span><span class="sm">useFilters.ts line 29: the label is added to the URL unescaped.</span><div class="f fw"><button class="btn">Ask it to fix</button><button class="btn">Dismiss…</button></div></div>
+<div class="hd">6 files · 4 read</div>
+<div class="col" style="gap: 0; margin: 0 -16px">
+<a class="row" href="#"><span class="t-done">✓</span><span class="grow mono">FilterPanel.tsx</span><span class="mut sm">+96</span></a>
+<div class="row" style="flex-direction: column; background: #eef4ff; gap: 8px">
+<div class="f" style="align-self: stretch"><span class="dot needs"></span><span class="grow mono b">useFilters.ts</span><span class="mut sm">+58 −4</span></div>
+<div class="card" style="padding: 0; background: #fff; align-self: stretch; overflow: hidden"><div class="diff">
+<div class="d">-  const brand = params.get('brand');</div>
+<div class="a">+  const brand = params.getAll('brand');</div>
+<div class="a">+  function clearAll() {</div>
+<div class="a">+    router.replace(pathname);</div>
+<div class="a">+  }</div>
+</div></div>
+<div class="say info" style="align-self: stretch; background: #fff"><span class="b">Your note, unresolved:</span> Clear all should keep the search term.</div>
+<div class="f" style="align-self: stretch"><button class="btn grow">Note on this file</button><button class="btn grow">Mark read</button></div>
+</div>
+<a class="row" href="#"><span class="t-done">✓</span><span class="grow mono">search/page.tsx</span><span class="mut sm">+21 −30</span></a>
+<a class="row" href="#"><span class="mut">3 more files</span></a>
+</div>
+</div>
+<footer class="col" style="padding: 12px 16px; border-top: 1px solid #e1e3e8; background: #f6f7f9">
+<span class="sm t-wait">Your 1 note is unresolved, so this cannot be committed as it is.</span>
+<button class="btn pri">Send back with 1 note</button>
+<div class="f"><button class="btn grow">Discuss first</button><button class="btn grow" disabled>Approve…</button></div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

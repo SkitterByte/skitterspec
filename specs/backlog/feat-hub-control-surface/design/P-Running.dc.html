@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone, running and wrong</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub ph">
+<header class="top"><b>Fleet</b><a class="vit end" href="#"><span class="dot wait"></span><span class="t-wait b">5h window 86% · resets 13:40</span></a></header>
+<div class="say wait" style="border-radius: 0; padding: 8px 16px">Start nothing new until 13:40. Runs already going carry on.</div>
+<div class="pane g12" style="flex: 1">
+<div class="hd"><span class="dot wait"></span>Worth a look · 2</div>
+<div class="card" style="border-color: #0b5fd0; gap: 12px">
+<div class="f"><span class="b grow">feat-catalog-sync</span><span class="chip">ledger</span></div>
+<span class="t-wait b">Has not moved for 47m</span>
+<span class="sm">Possibly hung, possibly a long task. Its last step: started a database migration at 10:41. The process is alive and using CPU.</span>
+<button class="btn">Read its last steps</button>
+<button class="btn">Send it a message</button>
+<div class="f"><button class="btn grow">Pause after phase</button><button class="btn grow">Stop now</button></div>
+<span class="cap mut">Stop keeps everything, uncommitted changes included.</span>
+</div>
+<div class="card"><div class="f"><span class="grow">feat-report-builder</span><span class="chip">billing-api</span></div><span class="sm t-wait">Context 92% · compacted 3 times this phase</span><button class="btn">Pause after this phase</button></div>
+
+<div class="hd"><span class="dot"></span>Nobody on it · 5</div>
+<div class="card"><div class="f"><span class="grow">chore-deps-jan</span><span class="chip">storefront</span></div><span class="sm">Interrupted: the machine restarted mid-step.</span><button class="btn">Resume</button></div>
+<div class="card"><div class="f"><span class="grow">feat-tax-rules</span><span class="chip">billing-api</span></div><span class="sm">Ended early with work left. Cause: usage limit.</span><button class="btn" disabled>Resume at 13:40</button></div>
+<div class="card unk"><div class="f"><span class="grow">2 specs on win-vm</span><span class="chip unk">mobile</span></div><span class="sm mut">Cannot tell. Last read 07:55. Look, do not act.</span></div>
+<a href="#" class="f" style="min-height: 44px">2 more: agent gone, stopped by you</a>
+
+<div class="hd"><span class="dot run"></span>Working · 4 · 1 queued</div>
+<a href="#" class="f" style="min-height: 44px">Nothing to do. Show them</a>
+</div>
+<nav class="tabbar" aria-label="Views"><a href="P-Needs.dc.html"><span class="n">10</span>Needs you</a><a class="on" href="P-Running.dc.html"><span class="b">4</span>Running</a><a href="#"><span class="b">13</span>Waiting</a><a href="P-Day.dc.html"><span class="b">Mon</span>Day</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":1340}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

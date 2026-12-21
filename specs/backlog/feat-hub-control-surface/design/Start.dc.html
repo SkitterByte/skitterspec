@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start work</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a href="Main.dc.html">Needs you <span class="n">7</span></a>
+<a href="Running.dc.html">Running</a>
+<a class="on" href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 2s ago</a>
+<span class="vit">5h <span class="bar"><i style="width: 38%"></i></span> 38% · resets 13:40</span>
+<span class="vit">7d <span class="bar"><i style="width: 61%"></i></span> 61%</span>
+</div>
+</header>
+
+<div class="pane" style="gap: 16px">
+<div class="f fw"><h1>Start work</h1><span class="mut">Every start is a fixed action. You never type a prompt to begin work.</span><span class="end cap mut"><span class="kbd">s</span> start · <span class="kbd">i</span> idea · <span class="kbd">Esc</span> close</span></div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: start">
+<section class="card" style="gap: 12px" aria-label="Start a ready spec">
+<div class="f fw"><h2 class="grow">Start feat-saved-searches</h2><span class="chip">storefront</span></div>
+<p class="sm mut">Ready · 3 phases · part of epic Saved items · you read the spec on Friday</p>
+<div class="col g4"><span class="sm b">How much do you want to review?</span>
+<label class="card" style="flex-direction: row; background: #eef4ff; border-color: #0b5fd0"><input type="radio" name="mode" checked style="margin-top: 3px"><span class="grow"><span class="b">Autonomous</span><br><span class="sm">It builds every phase and commits each one. You review once, at the end. It stops for red tests, a blocking finding, manual steps or an open decision.</span></span></label>
+<label class="card" style="flex-direction: row"><input type="radio" name="mode" style="margin-top: 3px"><span class="grow"><span class="b">Supervised</span><br><span class="sm">It stops after each phase for your verdict.</span></span></label>
+</div>
+<div class="col g4"><span class="sm b">When every phase is done</span>
+<span class="f" role="group" aria-label="Run ends by" style="gap: 0"><button class="btn" style="border-radius: 6px 0 0 6px">Pause</button><button class="btn" style="border-radius: 0">Push the branch</button><button class="btn pri" style="border-radius: 0 6px 6px 0">Open a pull request</button></span>
+</div>
+<div class="say info">storefront has 1 free slot of 3, so it starts at once. The 5-hour window is 38% used and resets at 13:40.</div>
+<div class="f"><button class="btn pri">Start</button><button class="btn">Cancel</button><span class="cap mut">You can change the mode later, mid-run too.</span></div>
+</section>
+
+<div class="col g16">
+<section class="card" style="gap: 12px" aria-label="When not to start">
+<div class="f fw"><h2 class="grow">Start chore-log-retention</h2><span class="chip">billing-api</span></div>
+<div class="say wait">The 5-hour window is 86% used and resets at 13:40. A run started now will probably stall part-way. Start it at 13:40 instead?</div>
+<div class="f fw"><button class="btn pri">Start at 13:40</button><button class="btn">Start now anyway</button><button class="btn">Cancel</button></div>
+<p class="cap mut">And when all 3 slots are in use: “It will queue, 2nd in line. It starts when a slot frees.”</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Refused">
+<h2>Refused, in the service's own words</h2>
+<div class="say fail">billing-api said: “feat-refund-partial's worktree has uncommitted changes — commit or stash them before starting another phase.”</div>
+<div class="f fw"><a class="btn" href="Spec.dc.html">Open feat-refund-partial</a><span class="cap mut">Nothing was started. Fleet passes actions on; each project's service checks them and can refuse.</span></div>
+</section>
+</div>
+
+<div class="col g16">
+<section class="card" style="gap: 12px" aria-label="New idea">
+<div class="f"><h2 class="grow">New idea</h2><span class="kbd">i</span></div>
+<label class="col g4"><span class="sm">One line. Not a spec yet.</span><input class="field" value="Bulk refund from the orders list"></label>
+<div class="f fw"><span class="sm mut">Project</span><span class="chip acc">billing-api</span><span class="chip">storefront</span><span class="chip">ledger</span><span class="chip">docs-site</span></div>
+<div class="f"><button class="btn pri">Save idea <span class="kbd" style="color: inherit; background: none; border-color: currentColor">Enter</span></button><button class="btn">Save and turn into a spec</button></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Turn an idea into a spec">
+<h2>Turn “Bulk refund from the orders list” into a spec</h2>
+<p class="sm">This starts an agent that interviews you. Its questions arrive in Needs you, one at a time. When the spec is written you read it once, then commit and start.</p>
+<div class="f"><button class="btn pri">Start the interview</button><button class="btn">Not now</button></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Hand to a terminal session">
+<h2>Hand feat-audit-log to a terminal session</h2>
+<p class="sm mut">Sessions you opened yourself in ledger. Fleet can wake only those that are listening. It never types into your terminal.</p>
+<label class="card" style="flex-direction: row; background: #eef4ff; border-color: #0b5fd0"><input type="radio" name="term" checked style="margin-top: 3px"><span class="grow"><span class="b">ledger · tab 2</span><br><span class="sm">Idle 12m · listening</span></span></label>
+<label class="card" style="flex-direction: row"><input type="radio" name="term" disabled style="margin-top: 3px"><span class="grow mut"><span class="b">ledger · tab 1</span><br><span class="sm">Busy on feat-export-csv</span></span></label>
+<label class="card unk" style="flex-direction: row"><input type="radio" name="term" disabled style="margin-top: 3px"><span class="grow mut"><span class="b">ledger · tab 3</span><br><span class="sm">Not listening. Type this in it yourself:</span><br><span class="mono">/spec-resume feat-audit-log</span></span></label>
+<div class="f"><button class="btn pri">Hand it over</button><button class="btn">Resume as hosted instead</button></div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

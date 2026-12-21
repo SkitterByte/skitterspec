@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Running</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<header class="top">
+<b>Fleet</b>
+<nav class="nav" aria-label="Views">
+<a href="Main.dc.html">Needs you <span class="n">10</span></a>
+<a class="on" href="Running.dc.html">Running</a>
+<a href="Waiting.dc.html">Waiting</a>
+<a href="Day.dc.html">Day</a>
+</nav>
+<div class="f fw end" style="gap: 4px 16px">
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Live · read 2s ago</a>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>Self-test passed 08:12</a>
+<span class="vit">5h <span class="bar hot"><i style="width: 86%"></i></span> <span class="t-wait b">86% · resets 13:40</span></span>
+<span class="vit">7d <span class="bar"><i style="width: 61%"></i></span> 61% · resets Thu</span>
+<a class="vit" href="System.dc.html"><span class="dot ok"></span>studio-mac</a>
+<a class="vit" href="System.dc.html"><span class="dot unk"></span>win-vm · not seen since 07:55</a>
+</div>
+</header>
+<div class="say wait" style="border-radius: 0; padding: 8px 16px">The 5-hour window is nearly used. Start nothing new until 13:40: a run started now would stall part-way. Runs already going carry on.</div>
+
+<div class="cols">
+<section class="pane main" aria-label="Agents">
+<div class="f fw"><h1>Running</h1><span class="mut">4 working · 1 queued · 2 worth a look · 5 with nobody on them</span><span class="end f"><span class="chip acc">All projects</span><span class="chip">storefront</span><span class="chip">billing-api</span><span class="chip">ledger</span><span class="chip">docs-site</span><span class="chip unk">mobile</span></span></div>
+
+<div class="hd"><span class="dot run"></span>Working. Nothing to do.</div>
+<div class="scroll"><table class="t">
+<thead><tr><th scope="col" style="width: 23%">Spec</th><th scope="col" style="width: 13%">Agent</th><th scope="col" style="width: 9%">Phase</th><th scope="col" style="width: 27%">Doing now</th><th scope="col" style="width: 9%">Context</th><th scope="col" style="width: 19%">What to do</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">feat-wishlist</a><br><span class="chip">storefront</span></th><td>Hosted 3<br><span class="mut">autonomous</span></td><td>2 of 4</td><td>Ran the test suite<br><span class="mut">40s ago</span></td><td>41%</td><td class="mut">Nothing</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">chore-image-pipeline</a><br><span class="chip">storefront</span></th><td>Hosted 5<br><span class="mut">autonomous</span></td><td>1 of 2</td><td>Edited resize.ts<br><span class="mut">8s ago</span></td><td>22%</td><td class="mut">Nothing</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">feat-invoice-pdf</a><br><span class="chip">billing-api</span></th><td>Hosted 2<br><span class="mut">supervised</span></td><td>4 of 6</td><td>Running pnpm test<br><span class="mut">quiet for 6m · this suite usually takes 8m</span></td><td>68%</td><td class="mut">Nothing. A long test run looks like this.</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">bug-price-flash</a><br><span class="chip">storefront</span></th><td>Queued<br><span class="mut">2nd in line</span></td><td>1 of 2</td><td class="mut">Waiting for a slot. 3 of 3 are in use.</td><td class="mut">–</td><td class="mut">Nothing. It starts when a slot frees.</td></tr>
+</tbody></table></div>
+
+<div class="hd"><span class="dot wait"></span>Worth a look. Read first, then decide.</div>
+<div class="scroll"><table class="t"><tbody>
+<tr style="background: #eef4ff"><th scope="row" style="width: 23%; font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html" class="b">feat-catalog-sync</a><br><span class="chip">ledger</span></th><td style="width: 13%">Hosted 1<br><span class="mut">autonomous</span></td><td style="width: 9%">3 of 5</td><td style="width: 27%"><span class="t-wait b">Has not moved for 47m</span><br><span class="mut">Last: started a database migration</span></td><td style="width: 9%">55%</td><td style="width: 19%">Read its last steps, open on the right</td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">feat-report-builder</a><br><span class="chip">billing-api</span></th><td>Terminal<br><span class="mut">listening</span></td><td>2 of 3</td><td><span class="t-wait b">Context filling up</span><br><span class="mut">Compacted 3 times in this phase · 12s ago</span></td><td class="t-wait b">92%</td><td><button class="btn">Pause after this phase</button></td></tr>
+</tbody></table></div>
+
+<div class="hd"><span class="dot"></span>In progress with nobody on it. Each keeps all its work.</div>
+<div class="scroll"><table class="t"><tbody>
+<tr><th scope="row" style="width: 23%; font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">feat-tax-rules</a><br><span class="chip">billing-api</span></th><td style="width: 13%">Hosted<br><span class="mut">ended 09:02</span></td><td style="width: 9%">2 of 4</td><td style="width: 27%"><span class="b">Ended early with work left</span><br><span class="mut">Asked nothing. Retried once already. Cause: usage limit.</span></td><td style="width: 9%" class="mut">–</td><td style="width: 19%"><button class="btn" disabled>Resume at 13:40</button></td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">chore-deps-jan</a><br><span class="chip">storefront</span></th><td>Hosted<br><span class="mut">ended 07:51</span></td><td>1 of 1</td><td><span class="b">Interrupted</span><br><span class="mut">The machine restarted mid-step</span></td><td class="mut">–</td><td><button class="btn">Resume</button><br><span class="cap mut">Same session, where it left off</span></td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">feat-audit-log</a><br><span class="chip">ledger</span></th><td>Terminal<br><span class="mut">gone 08:20</span></td><td>2 of 3</td><td><span class="b">Agent gone</span><br><span class="mut">Its terminal was closed</span></td><td class="mut">–</td><td><button class="btn">Copy resume command</button><br><span class="cap mut">Or: Resume as hosted</span></td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f"><a href="Spec.dc.html">feat-loyalty-points</a><br><span class="chip">storefront</span></th><td>Held<br><span class="mut">since Fri 17:40</span></td><td>3 of 6</td><td><span class="b">Stopped by you</span><br><span class="mut">Every session on this spec is held</span></td><td class="mut">–</td><td><button class="btn">Resume…</button><br><span class="cap mut">Supervised or autonomous</span></td></tr>
+<tr><th scope="row" style="font-size: 13px; font-weight: 400; color: #1b1b1f">2 specs on win-vm<br><span class="chip unk">mobile</span></th><td class="mut">Cannot tell</td><td class="mut">Cannot tell</td><td><span class="b">Cannot tell</span><br><span class="mut">The VM is off or unreachable. Last read 07:55: both were running.</span></td><td class="mut">?</td><td>Look, do not act. <a href="System.dc.html">Machines</a></td></tr>
+</tbody></table></div>
+<p class="cap mut">docs-site is idle: its runner has not been started yet. That is normal until work is requested; any action starts it.</p>
+</section>
+
+<aside class="pane rail" style="max-width: 400px; flex-basis: 360px" aria-label="Selected agent">
+<div class="f"><span class="chip">ledger</span><a href="Spec.dc.html" class="b">feat-catalog-sync</a></div>
+<p class="step">Possibly hung, possibly a long task. Read what it is doing before you touch it.</p>
+<div class="card" style="background: #fff">
+<h3>Its last steps</h3>
+<div class="kv" style="grid-template-columns: 52px minmax(0, 1fr)">
+<span>10:41</span><span>Started <span class="mono">pnpm db:migrate</span>, still running</span>
+<span>10:40</span><span>Wrote migration 0042_catalog_index</span>
+<span>10:36</span><span>Tests green, 88 passed</span>
+<span>10:31</span><span>Edited sync/worker.ts</span>
+</div>
+<span class="cap mut">The process is alive and using CPU. The migration builds an index on 4.1M rows.</span>
+</div>
+<p class="sm">This looks like a long task, not a hang. The smallest safe thing is to leave it, or ask.</p>
+<label class="col g4"><span class="sm b">Steer it</span>
+<textarea class="field" placeholder="It reads this after its current step"></textarea></label>
+<div class="f fw"><button class="btn pri">Send</button><button class="btn">Pause after this phase</button></div>
+<hr class="sep">
+<div class="f fw"><button class="btn">Stop now</button><span class="cap mut grow" style="min-width: 180px">Halts at once and keeps everything, uncommitted changes included. Then Resume.</span></div>
+<p class="cap mut">There is no delete, reset or cancel here. None of them clears a warning.</p>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

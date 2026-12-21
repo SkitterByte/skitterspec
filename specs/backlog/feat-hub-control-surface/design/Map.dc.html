@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Information architecture</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<div class="pane" style="gap: 16px; padding: 24px">
+<div class="f fw"><h1>Information architecture</h1><span class="mut">Four views that never grow in number, one strip that is on all of them, and two screens you drill into.</span></div>
+
+<section class="card sunk" aria-label="The strip">
+<div class="f fw"><h2>The strip</h2><span class="chip">on every screen</span><span class="sm mut end">Click any part to open System</span></div>
+<p class="sm">Answers “can I trust what I see, and should I start anything?” without a click: how fresh the data is, when the loop was last proven, both plan-limit windows with their reset times, and each machine. Calm grey when fine, amber and a sentence when not.</p>
+</section>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: stretch">
+<section class="card" style="border-color: #0b5fd0" aria-label="Needs you">
+<div class="f"><h2 class="grow">Needs you</h2><span class="kbd">1</span></div>
+<span class="chip acc" style="align-self: flex-start">home · job 1 and 2</span>
+<p class="sm">One queue across every project, longest wait first. The oldest item is already open in the middle with its one action. On the right, a quiet glance at what is running.</p>
+<p class="sm mut">Act, and the next item opens. Empty means proven empty.</p>
+</section>
+<section class="card" aria-label="Running">
+<div class="f"><h2 class="grow">Running</h2><span class="kbd">2</span></div>
+<span class="chip" style="align-self: flex-start">job 4</span>
+<p class="sm">Every agent in three groups: working, worth a look, and in progress with nobody on it. Each row says what it means and the smallest safe thing to do.</p>
+<p class="sm mut">A spec is “running” only while a live agent is proven to be on it.</p>
+</section>
+<section class="card" aria-label="Waiting">
+<div class="f"><h2 class="grow">Waiting</h2><span class="kbd">3</span></div>
+<span class="chip" style="align-self: flex-start">job 3 and 5</span>
+<p class="sm">What is not moving on purpose: parked with its date, not started (ready or blocked), ideas, done today, and each epic with what unblocks the most.</p>
+<p class="sm mut">Where new work starts from.</p>
+</section>
+<section class="card" aria-label="Day">
+<div class="f"><h2 class="grow">Day</h2><span class="kbd">4</span></div>
+<span class="chip" style="align-self: flex-start">job 6</span>
+<p class="sm">Morning: where each project was left and what to pick up first. Evening: what landed, what was dropped, what is in flight. Fortnight: whether less review lets more through.</p>
+<p class="sm mut">Each ends in a three-line standup to copy.</p>
+</section>
+</div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: stretch">
+<section class="card" aria-label="One spec">
+<h3>One spec</h3>
+<p class="sm">Reached from any spec name. Its phases, its live agent, and every way to steer: message, pause after this phase, stop now, resume, switch mode, park.</p>
+</section>
+<section class="card" aria-label="Phase review">
+<h3>Phase review</h3>
+<p class="sm">Reached from a verdict row. Full width: files, the change in context, tests, findings, your notes, and one verdict bar that will not commit over an unresolved note.</p>
+</section>
+<section class="card" aria-label="Start work">
+<h3>Start work, New idea</h3>
+<p class="sm">Small sheets over any view, on <span class="kbd">s</span> and <span class="kbd">i</span>. Fixed actions only: mode, how the run ends, start.</p>
+</section>
+<section class="card" aria-label="System">
+<h3>System</h3>
+<p class="sm">Behind the strip. Self-test with its output and a run-again, plan limits, per-project freshness, machines, access.</p>
+</section>
+</div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-items: start">
+<section class="card" aria-label="How a person moves">
+<h3>How a person moves</h3>
+<p class="sm">1. Open from a bookmark. The tab title already carried the count.</p>
+<p class="sm">2. Glance at the strip. Grey: carry on. Amber: read the sentence.</p>
+<p class="sm">3. Act on the open item. The next opens by itself. Repeat until “Nothing needs you”.</p>
+<p class="sm">4. Glance right at Running. Go to Running only if something is in “worth a look”.</p>
+<p class="sm">5. Close it. Projects are a filter on every view, never a place you have to visit.</p>
+</section>
+<section class="card" aria-label="Keyboard">
+<h3>Keyboard</h3>
+<div class="kv" style="grid-template-columns: 110px minmax(0, 1fr)">
+<span><span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> <span class="kbd">4</span></span><span>The four views</span>
+<span><span class="kbd">j</span> <span class="kbd">k</span></span><span>Next and previous item or row</span>
+<span><span class="kbd">Enter</span></span><span>The one action of the open item</span>
+<span><span class="kbd">o</span></span><span>Open the item's spec</span>
+<span><span class="kbd">s</span> <span class="kbd">i</span></span><span>Start work · new idea</span>
+<span><span class="kbd">[</span> <span class="kbd">]</span> <span class="kbd">r</span> <span class="kbd">n</span></span><span>In a review: file, mark read, note</span>
+<span><span class="kbd">p</span></span><span>Filter by project</span>
+</div>
+<p class="cap mut">Shortcuts fire only when focus is not in a field. Nothing destructive has one.</p>
+</section>
+<section class="card" aria-label="Phone">
+<h3>On a phone</h3>
+<p class="sm">The same four views become four buttons at the foot, with the count on Needs you. The strip folds to one line: one dot, one sentence, tap for System.</p>
+<p class="sm">The three columns become three steps: the queue, then the open item full screen, then back. Running is one card per agent.</p>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone, answer while the laptop sleeps</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub ph">
+<header class="top"><b>Fleet</b><a class="vit end" href="P-Running.dc.html"><span class="dot unk"></span><span class="t-wait b">studio-mac not seen since 12:40</span></a></header>
+<div class="say wait" style="border-radius: 0; padding: 8px 16px">The laptop is asleep or offline. Hosted runs are paused with it. What you answer now is queued.</div>
+<div class="pane g16" style="flex: 1">
+<a href="P-Needs.dc.html" class="f" style="min-height: 44px; margin: -12px 0">‹ Needs you · 6 of 10</a>
+<div class="f fw"><span class="chip needs">Answer a question</span><span class="chip">ledger</span><span class="cap mut end">33m at 12:40</span></div>
+<span class="b">feat-export-csv</span>
+<p class="step">Quote every field in the CSV, or only fields that contain a comma, quote or newline?</p>
+<p class="sm mut">The agent says: the spec asks for “standard CSV”. Quoting everything is safest for spreadsheets; quoting only when needed keeps files smaller.</p>
+<div class="col">
+<button class="btn" style="justify-content: flex-start; background: #eef4ff; border-color: #0b5fd0">Quote every field</button>
+<button class="btn" style="justify-content: flex-start">Only when needed</button>
+</div>
+<label class="col g4"><span class="sm">Or in your own words</span><textarea class="field"></textarea></label>
+<button class="btn pri">Queue this answer</button>
+<div class="say info">Queued 13:05: “Quote every field.” Delivers when the laptop is back. <a href="#">Take it back</a></div>
+<p class="cap mut">It will not be applied twice. If you answer again at your desk first, this one is dropped and says “already handled”.</p>
+</div>
+<nav class="tabbar" aria-label="Views"><a class="on" href="P-Needs.dc.html"><span class="n">10</span>Needs you</a><a href="P-Running.dc.html"><span class="b">?</span>Running</a><a href="#"><span class="b">13</span>Waiting</a><a href="P-Day.dc.html"><span class="b">Mon</span>Day</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

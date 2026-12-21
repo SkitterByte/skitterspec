@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Every state</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.tab{display:inline-flex;align-items:center;gap:6px;border:1px solid #e1e3e8;border-bottom:0;border-radius:8px 8px 0 0;padding:4px 12px;font-size:12px;background:#f6f7f9}
+</style>
+</helmet>
+<div class="hub">
+<div class="pane" style="gap: 16px; padding: 24px">
+<div class="f fw"><h1>Every state a screen can be in</h1><span class="mut">Three answers, not two: yes, no and cannot tell. Old data always says how old it is.</span></div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-items: start">
+
+<section class="card" style="gap: 12px" aria-label="All clear">
+<div class="hd">Needs you · empty, and proven empty</div>
+<p class="step">Nothing needs you.</p>
+<p class="sm">All 5 projects were read 2s ago. 4 agents are working and 1 is queued. You can close this.</p>
+<div class="f fw sm mut"><span class="dot ok"></span>Self-test passed 08:12<span>·</span>Next wait comes due tomorrow</div>
+<p class="cap mut">No illustration, no celebration. A healthy, busy system looks calm.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Loading">
+<div class="hd">Needs you · first read after a restart</div>
+<p class="step">At least 4 need you. Still reading 2 of 5 projects.</p>
+<div class="col g4 sm">
+<div class="f"><span class="dot ok"></span><span class="grow">storefront</span><span class="mut">read · 3 need you</span></div>
+<div class="f"><span class="dot ok"></span><span class="grow">ledger</span><span class="mut">read · 1 needs you</span></div>
+<div class="f"><span class="dot ok"></span><span class="grow">docs-site</span><span class="mut">read · none</span></div>
+<div class="f"><span class="dot unk"></span><span class="grow">billing-api</span><span class="mut">reading…</span></div>
+<div class="f"><span class="dot unk"></span><span class="grow">mobile</span><span class="mut">reading…</span></div>
+</div>
+<p class="cap mut">Rows appear as each project answers, and you can act on them at once. The count says “at least” until every project is read. It never shows 0 while reading.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Stale">
+<div class="hd">Any screen · lost connection, old data</div>
+<div class="say wait">The live feed dropped 40s ago. This is what was true at 10:58:12. Reconnecting…</div>
+<div class="row off" style="padding: 0"><span class="grow"><span class="b">Answer a question</span><span class="mut"> · 33m at 10:58</span><br>feat-export-csv</span><span class="chip">ledger</span></div>
+<p class="sm">Rows stay, greyed, with their age frozen at the last read. Buttons still work: an answer is sent when the feed is back, and says so.</p>
+<p class="cap mut">After 2 minutes the banner adds: “Still no feed. Restart the services”, with the command to copy.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Cannot tell">
+<div class="hd">Needs you · one project cannot be read</div>
+<p class="step">6 need you, and <span class="t-wait">mobile cannot be read</span>, so there may be more.</p>
+<div class="card unk"><div class="f"><span class="chip unk">cannot tell</span><span class="b grow">mobile</span><span class="cap mut">on win-vm</span></div><span class="sm mut">Not seen since 07:55. Then: 1 question was waiting, 2 specs running. Shown as last read, never as nothing.</span><a class="sm" href="System.dc.html">See machines</a></div>
+<p class="cap mut">A dashed edge always means cannot tell. The row sits in the list at the age it had, so it is not lost under newer items. The tab title reads “6+ Fleet”.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Failed">
+<div class="hd">Whole product · failed</div>
+<p class="step">Fleet cannot reach its service on studio-mac.</p>
+<p class="sm">Nothing on this page is current. The last full read was at 10:58. Agents that were running are probably still running: they do not depend on this page.</p>
+<div class="f"><pre class="code grow">[YOUR START COMMAND]</pre><button class="btn">Copy</button></div>
+<div class="f fw"><button class="btn pri">Try again</button><span class="cap mut">Trying again every 5s.</span></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Machine asleep">
+<div class="hd">Phone, through the relay · the laptop is asleep</div>
+<div class="say wait">studio-mac has not been seen since 12:40. Hosted runs are paused with it. Answers you give now are queued.</div>
+<div class="row off" style="padding: 0"><span class="grow"><span class="b">Allow or refuse</span><span class="mut"> · 20m at 12:40</span><br>chore-ci-cache</span><span class="chip">docs-site</span></div>
+<div class="say info">Queued 13:05: “Allow this once.” Delivers when the laptop is back. <a href="#">Take it back</a></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Not logged in">
+<div class="hd">Another device on the local network · not logged in</div>
+<p class="step">Fleet</p>
+<label class="col g4"><span class="sm">Password for this machine</span><input class="field" type="password" aria-label="Password"></label>
+<div class="f"><button class="btn pri">Log in</button><span class="cap mut">Once per device.</span></div>
+<p class="cap mut">Nothing about projects, specs or agents is on this page: no names, no counts, not in the tab title either.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Scripts off">
+<div class="hd">Any screen · scripts off</div>
+<div class="say unk">This page does not update itself here. It was read at 10:58:12. <a href="#">Read again</a></div>
+<p class="sm">Everything can still be read. Each button is a plain form, so a verdict, an answer or a start still works and comes back with a page saying what happened.</p>
+<p class="cap mut">Missing without scripts: live ages, keyboard shortcuts, line notes in a review. File notes still work.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Tab title and icon">
+<div class="hd">Tab title and home-screen icon</div>
+<div class="f fw"><span class="tab"><span class="n">10</span>Fleet</span><span class="tab">Fleet · all clear</span><span class="tab"><span class="n">6+</span>Fleet</span><span class="tab">? Fleet · no feed</span></div>
+<p class="sm">The count is what needs you. “+” means a project could not be read. “?” means the count itself is old. It is never 0 unless every project was read and none needs you.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Running empty">
+<div class="hd">Running · nothing running</div>
+<p class="step">No agents are working, and nothing is queued.</p>
+<p class="sm">Proven for 4 projects, read 2s ago. 3 specs are in progress with nobody on them; they are listed below with what each needs.</p>
+<p class="sm mut">docs-site's runner has not been started. That is normal until work is requested; any action starts it.</p>
+<div class="f fw"><a class="btn" href="Waiting.dc.html">See what is ready to start</a></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Review states">
+<div class="hd">Phase review · parts that can be missing</div>
+<div class="say unk">Tests: cannot tell. The result file is missing from the workspace. This is not a pass.</div>
+<div class="say info">Reviewers: 2 of 3 have reported. Security is still reading. You can give a verdict now; Approve waits for it.</div>
+<div class="say wait">This phase moved on while you read: the agent pushed 1 more commit at 11:04. <a href="#">Show what changed since</a></div>
+<p class="cap mut">A file too large to show says so, with its size and a link to it in the workspace, and counts as not read.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Waiting and Day empty">
+<div class="hd">Waiting and Day · empty</div>
+<p class="sm"><span class="b">Parked:</span> Nothing is parked. A spec you park shows here with what it waits on and when it asks.</p>
+<p class="sm"><span class="b">Ideas:</span> No ideas yet. Press <span class="kbd">i</span> anywhere to note one.</p>
+<p class="sm"><span class="b">Done today:</span> Nothing finished yet today.</p>
+<p class="sm"><span class="b">Morning, first day:</span> No earlier working day on record, so there is no “where you left off”. Here is what is open now.</p>
+<p class="sm"><span class="b">Fortnight:</span> Not enough history: 6 days of records. The first comparison is ready on 4 Jan.</p>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

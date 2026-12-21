@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Every kind of need</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hub.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hub">
+<div class="pane" style="gap: 16px; padding: 24px">
+<div class="f fw"><h1>Every kind of need, and its one action</h1><span class="mut">Each of these is what the middle of Needs you shows when that row is open. A stopped run and a phase verdict have their own screens.</span></div>
+
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-items: start">
+
+<section class="card" style="gap: 12px" aria-label="Question">
+<div class="f fw"><span class="chip needs">Answer a question</span><span class="chip">ledger</span><a href="Spec.dc.html" class="b">feat-export-csv</a><span class="cap mut end">33m</span></div>
+<p class="step">Quote every field in the CSV, or only fields that contain a comma, quote or newline?</p>
+<p class="sm mut">The agent says: the spec asks for “standard CSV”. Quoting everything is safest for spreadsheets; quoting only when needed keeps files about 15% smaller.</p>
+<div class="col g4"><button class="btn" style="justify-content: flex-start; background: #eef4ff; border-color: #0b5fd0">Quote every field</button><button class="btn" style="justify-content: flex-start">Only when needed</button></div>
+<label class="col g4"><span class="sm">Or answer in your own words</span><textarea class="field" style="min-height: 44px"></textarea></label>
+<div class="f"><button class="btn pri">Send answer</button><span class="cap mut">It is paused with no time limit and continues as soon as you answer.</span></div>
+<div class="say done">Sent 10:58 · picked up 10:58 · the agent is working again.</div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Permission">
+<div class="f fw"><span class="chip needs">Allow or refuse</span><span class="chip">docs-site</span><a href="Spec.dc.html" class="b">chore-ci-cache</a><span class="cap mut end">20m</span></div>
+<p class="step">It wants to push its branch to the remote.</p>
+<pre class="code">git push -u origin spec/chore-ci-cache</pre>
+<p class="sm mut">Why it asks: pushing is outside what it may do alone. It says it needs the branch on the remote to see whether the CI cache is hit.</p>
+<div class="f fw"><button class="btn pri">Allow this once</button><button class="btn">Refuse</button></div>
+<p class="cap mut">Fleet never answers a permission by itself. Your choice is passed to docs-site, which can still refuse.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="New spec">
+<div class="f fw"><span class="chip needs">Read a new spec</span><span class="chip">storefront</span><a href="Spec.dc.html" class="b">feat-gift-cards</a><span class="cap mut end">52m</span></div>
+<p class="step">This is your one careful read. After it, the agent builds what this says.</p>
+<div class="card sunk"><span class="sm"><span class="b">Goal.</span> A shopper can buy a gift card, and redeem one at checkout against any order.</span><span class="sm mut">4 phases · 2 decisions the agent made · 1 open question · Docs: checkout</span><a href="#" class="sm">Open the full spec, 3 min read</a></div>
+<div class="say wait">1 question is still open in the spec: “Do gift cards expire?” An autonomous run would stop on it.</div>
+<div class="f fw"><button class="btn pri">Commit it and start building…</button><button class="btn">Commit only</button><button class="btn">Send back with notes</button></div>
+<p class="cap mut">Commit and start asks supervised or autonomous, and how the run ends.</p>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Manual steps">
+<div class="f fw"><span class="chip needs">Do 3 manual steps</span><span class="chip">billing-api</span><a href="Spec.dc.html" class="b">feat-webhooks</a><span class="cap mut end">12m</span></div>
+<p class="step">Only you can do these. 1 of 3 done.</p>
+<div class="f sm t-done"><span>✓</span><span>1 · Create the webhook endpoint in the payment console</span></div>
+<div class="card" style="border-color: #0b5fd0">
+<span class="b">2 · Store the signing secret in the staging vault</span>
+<span class="sm mut">Run this in your own terminal. It prompts for the secret; do not paste it here.</span>
+<div class="f"><pre class="code grow">pnpm vault set WEBHOOK_SIGNING_SECRET --env staging</pre><button class="btn">Copy</button></div>
+<div class="f fw"><button class="btn pri">Done, next step</button><button class="btn pl">Something went wrong</button></div>
+</div>
+<div class="col g4"><span class="sm mut">3 · Send a test event from the console, then say what came back</span><span class="cap mut">This step asks for a result, not a tick: a status code and the event id. The agent reads it before it carries on.</span></div>
+<div class="f fw"><button class="btn">Copy all remaining commands</button><a class="btn pl" href="Hands.dc.html">A whole phase run by hand</a></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Proof">
+<div class="f fw"><span class="chip needs">Sign off a proof</span><span class="chip">storefront</span><a href="Spec.dc.html" class="b">fix-cart-rounding</a><span class="cap mut end">10h</span></div>
+<p class="step">Did the fix hold in production? Only you can say it passed.</p>
+<p class="sm mut">Pass means: no order since the deploy has a total that differs from the sum of its lines.</p>
+<pre class="code">orders since deploy (Fri 17:10)   1,284
+total ≠ sum(lines)                    0
+before the fix, same window          37</pre>
+<p class="sm">The agent's reading: this meets the bar. <span class="mut">Advice only.</span></p>
+<div class="f fw"><button class="btn go">It passed</button><button class="btn">It did not pass</button><button class="btn pl">Gather it again</button></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Wait is due">
+<div class="f fw"><span class="chip wait">A wait is due</span><span class="chip">billing-api</span><a href="Spec.dc.html" class="b">chore-vendor-sdk-4</a><span class="cap mut end">9h</span></div>
+<p class="step">It is the date you said to check: has the vendor shipped SDK 4.2?</p>
+<div class="kv"><span>Waiting on</span><span>Vendor SDK 4.2, which fixes token refresh</span><span>Ends when</span><span>The 4.2 tag is on their releases page</span><span>Parked</span><span>9 Dec, by you · phase 2 of 3</span></div>
+<div class="col g8">
+<div class="f fw"><button class="btn pri">Yes, resume</button><span class="cap mut">Starts phase 2, autonomous as before.</span></div>
+<div class="f fw"><button class="btn">Not yet, ask me again on</button><input class="field" style="width: 130px" value="Mon 28 Dec" aria-label="Ask again on"></div>
+<div class="f fw"><button class="btn">Stop asking</button><span class="cap mut">It stays parked, without a date.</span></div>
+</div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Finished spec">
+<div class="f fw"><span class="chip done">Every phase is done</span><span class="chip">ledger</span><a href="Spec.dc.html" class="b">chore-node-22</a><span class="cap mut end">6m</span></div>
+<p class="step">Ready for a pull request.</p>
+<p class="sm">3 phases committed · 212 tests passed · no blocking findings · 3 advisory.</p>
+<div class="f fw"><button class="btn pri">Open the pull request</button><a class="btn pl" href="Review.dc.html">Read all changes first</a></div>
+<hr class="sep">
+<p class="sm mut">The same row later, once the pull request is merged on the host:</p>
+<div class="f fw"><button class="btn go">Complete and close</button><span class="cap mut">Marks the spec complete and removes its workspace.</span></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Blocking findings before a pull request">
+<div class="f fw"><span class="chip fail">2 blocking findings</span><span class="chip">storefront</span><a href="Spec.dc.html" class="b">feat-search-filters</a></div>
+<p class="step">Deal with each one before the pull request is marked ready.</p>
+<div class="card"><span class="sm b">Brand filter is not escaped in the URL</span><div class="f fw"><button class="btn pri">Fix it</button><button class="btn">New spec</button><button class="btn">Dismiss…</button></div></div>
+<div class="card"><span class="sm b">Spec says filters persist; they reset on sign-out</span><label class="col g4"><span class="sm">Reason for dismissing, kept on record</span><input class="field" value="Reset on sign-out is intended; spec wording to be fixed"></label><div class="f"><button class="btn">Dismiss with this reason</button></div></div>
+<div class="f fw"><button class="btn" disabled>Mark the pull request ready</button><span class="cap mut">1 of 2 dealt with.</span></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Answer not delivered">
+<div class="f fw"><span class="chip wait">Your answer was not delivered</span><span class="chip">storefront</span><a href="Spec.dc.html" class="b">bug-login-loop</a><span class="cap mut end">2m</span></div>
+<p class="step">You answered at 10:56. The terminal session that asked is busy, so nothing has read it yet.</p>
+<div class="card sunk"><span class="sm">“Yes, expire the session after 30 minutes idle.”</span><span class="cap mut">Held safely. It is delivered once and cannot be applied twice.</span></div>
+<div class="f fw"><button class="btn pri">Wait for it</button><button class="btn">Copy a nudge for that terminal</button></div>
+<hr class="sep">
+<p class="sm mut">The other two reasons change the one action:</p>
+<div class="f fw sm"><span class="grow">The agent is gone.</span><button class="btn">Resume and deliver</button></div>
+<div class="f fw sm"><span class="grow">The session sits at a prompt and is not listening.</span><button class="btn">Copy what to type</button></div>
+</section>
+
+<section class="card" style="gap: 12px" aria-label="Already handled">
+<div class="f fw"><span class="chip">After you act</span></div>
+<p class="step">Pressing twice, or late, never does the work twice.</p>
+<div class="say done">Sent. Picked up by Hosted 2 at 11:02. Moved to Running.</div>
+<div class="say info">Already handled: you approved this phase from your phone at 10:47. Nothing was done again.</div>
+<div class="say info">Already decided elsewhere: this phase was committed from a terminal at 10:51. Your verdict was not needed.</div>
+<div class="say fail">billing-api refused: “phase 3 is not the current phase.” Nothing changed.</div>
+<div class="say wait">Queued. Delivers when win-vm is back. <a href="#">Take it back</a></div>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1750}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
