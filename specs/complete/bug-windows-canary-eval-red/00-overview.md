@@ -71,7 +71,7 @@ machine. The three tests that failed in CI are proven only by a Windows run.
       JSON-quoted path.
 - [x] `docs/reference.html` says the stall drill is refused on Windows.
 - [x] New tests green; `pnpm test` green.
-- [ ] The branch's `windows (node 24)` CI job is green.
+- [x] The branch's `windows (node 24)` CI job is green.
 
 ## Impact
 
@@ -91,3 +91,5 @@ machine. The three tests that failed in CI are proven only by a Windows run.
 - 2026-12-21 — Fixed: drill refusal, shell-form PATH, tests; suite green.
 - 2026-12-21 — The live-round-trip CRLF failure reported with this is not in
   these runs; it was pinned by `c2f0b224` on 2026-12-16.
+- 2026-12-21 — Windows proven: the branch's `windows (node 24)` job passed (CI run 50826426187).
+- 2026-12-21 — Completed; fix done, tests green on macOS, Linux and Windows.
