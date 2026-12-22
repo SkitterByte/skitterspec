@@ -133,3 +133,48 @@ test('page: a backlog spec offers Start even when it already has a worktree', ()
 test('page: a ?paired=1 landing draws nothing about pairing', () => {
   assert.doesNotMatch(renderHubPage(modelWith({}), { view: 'projects', paired: true }), /This device is paired/)
 })
+
+// ---- Start work's run flags (feat-hub-control-surface phase 5) ---------------------
+
+test('drive: Start work\'s mode and ending go through as the start verb\'s run flags, and nothing else', async () => {
+  const h = await hub()
+  try {
+    assert.strictEqual((await h.post('target=feat-x&verb=start&mode=auto&then=pr')).status, 303)
+    assert.deepStrictEqual(h.calls[0], { project: 'alpha', target: 'feat-x', verb: 'start', stop: false, run: { auto: true, then: 'pr' } })
+    assert.strictEqual((await h.post('target=feat-x&verb=start&mode=supervised&then=pr')).status, 303)
+    assert.deepStrictEqual(h.calls[1], { project: 'alpha', target: 'feat-x', verb: 'start', stop: false }, 'supervised asks for no flag, so its ending is not sent')
+    assert.strictEqual((await h.post('target=feat-x&verb=start&mode=yolo')).status, 400)
+    assert.strictEqual((await h.post('target=feat-x&verb=start&mode=auto&prompt=x')).status, 400)
+    assert.strictEqual(h.calls.length, 2)
+  } finally {
+    h.close()
+  }
+})
+
+test('driver: run flags are checked here and sent to the host as auto and then; none sends the body as before', async () => {
+  const sent = []
+  const drive = createDriver({ repoOf: async () => '/repo/alpha', runningHostImpl: () => ({ port: 1, control: 'c' }), callImpl: async (cfg, method, route, body) => (sent.push(body), { status: 202, json: { state: 'queued' } }) })
+  assert.strictEqual((await drive({ project: 'alpha', target: 'feat-x', verb: 'start', run: { auto: true, then: 'push' } })).ok, true)
+  assert.deepStrictEqual(sent[0], { target: 'feat-x', verb: 'start', auto: true, then: 'push' })
+  assert.strictEqual((await drive({ project: 'alpha', target: 'feat-x', verb: 'start', run: { auto: true, then: null } })).ok, true)
+  assert.deepStrictEqual(sent[1], { target: 'feat-x', verb: 'start', auto: true })
+  assert.strictEqual((await drive({ project: 'alpha', target: 'feat-x', verb: 'start', run: { auto: true, then: 'deploy' } })).status, 400)
+  assert.strictEqual((await drive({ project: 'alpha', target: 'feat-x', verb: 'complete', run: { auto: true } })).status, 400, 'only start and next take a flag')
+  assert.strictEqual(sent.length, 2)
+})
+
+test('drive: from the Start work panel, a refusal is drawn in it, in the host\'s words', async () => {
+  const pairsDir = tmp()
+  const pages = []
+  const server = createHubServer({ pairsDir, drive: async () => ({ ok: false, status: 409, why: 'feat-x already has a hosted session (waiting)' }), render: async (o) => (pages.push(o), '<p>panel</p>') })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  try {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/_drive/alpha?panel=start&spec=alpha%2Ffeat-x`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'target=feat-x&verb=start&mode=auto&then=pause' })
+    assert.strictEqual(r.status, 409)
+    assert.strictEqual(await r.text(), '<p>panel</p>')
+    assert.deepStrictEqual(pages[0].panel, { kind: 'start', spec: 'alpha/feat-x', refusal: 'feat-x already has a hosted session (waiting)' })
+  } finally {
+    server.close()
+    fs.rmSync(pairsDir, { recursive: true, force: true })
+  }
+})

@@ -20,7 +20,9 @@
  * state (`state.js`) and never in a project; and a POST to
  * `/_forward/<project>/<spec>`, a verdict pressed or a question answered on
  * a hub row, sent to that project's review server and written by it, never
- * by the hub (feat-hub-verdicts).
+ * by the hub (feat-hub-verdicts); and a POST to `/_idea/<project>`, a new
+ * idea's text, sent to that project's host, whose `idea` verb runs
+ * `skitterspec idea add` there (feat-hub-control-surface phase 5).
  *
  * Dependency-free, in the shape of `env/serve.js`: pure functions for the
  * route, the settings and the addresses, an injectable render callback, and a
@@ -56,6 +58,11 @@ const FORWARD_ROUTE = '_forward'
 const LOGIN_ROUTE = '_login'
 const DRIVE_ROUTE = '_drive'
 const RELAY_PAIR_ROUTE = '_relay-pair'
+// A new idea (feat-hub-control-surface phase 5): `_idea/<project>`, a POST
+// only, forwarded to that project's host `idea` verb. The hub writes nothing.
+const IDEA_ROUTE = '_idea'
+// The two panels that open over any view (phase 5), `?panel=start|idea`.
+const PANELS = new Set(['start', 'idea'])
 const EVENTS_ROUTE = '_events'
 const FRAGMENT_ROUTE = '_fragment'
 // One agent's page (feat-agent-feed): `agent/<project>/<name>`.
@@ -69,7 +76,7 @@ const UNASSIGN_ROUTE = 'unassign'
 const MANIFEST_ROUTE = 'manifest.webmanifest'
 const ICON_ROUTE = /^_icon-(\d+)\.png$/
 // Every first path segment the hub answers to, the icons aside.
-const KNOWN_FIRST = new Set([...VIEW_ROUTES, SPEC_ROUTE, JS_ROUTE, DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
+const KNOWN_FIRST = new Set([...VIEW_ROUTES, SPEC_ROUTE, JS_ROUTE, DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, IDEA_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -212,6 +219,11 @@ function routeFor(url, { method = 'GET' } = {}) {
   }
   if (segments[0] === DRIVE_ROUTE && segments.length === 2) {
     return verb === 'POST' ? { kind: 'drive', project: segments[1] } : { kind: 'method' }
+  }
+  // A new idea (phase 5): a POST only, like every write here. A GET would
+  // be a link that writes.
+  if (segments[0] === IDEA_ROUTE && segments.length === 2) {
+    return verb === 'POST' ? { kind: 'idea', project: segments[1] } : { kind: 'method' }
   }
   // A verdict pressed on a hub row (feat-hub-verdicts): a POST, and only a
   // POST, for the same reason as a Check's.
@@ -422,7 +434,7 @@ function hostOf(req) {
 // would refuse as too long reaches it and is refused there, in its words.
 const MAX_ANSWER_FORM_BYTES = 64 * 1024
 
-function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().text, forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
+function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().text, forward = null, check = null, verdict = null, answerTo = null, pairsDir = null, drive = null, idea = null, events = null, agent = null, door = 'main', addressOf = null } = {}) {
   // `door: 'tailnet'` is the listener `tailscale serve` proxies to (decision 10).
   const tailnetDoor = door === 'tailnet'
   const whoFrom = addressOf || (tailnetDoor ? () => TAILNET_DOOR_ADDRESS : (req) => req.socket && req.socket.remoteAddress)
@@ -498,9 +510,19 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
       if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
       const form = new URLSearchParams(body)
       const keys = [...form.keys()]
-      if (keys.some((k) => k !== 'target' && k !== 'verb' && k !== 'stop')) return send(400, 'a spec and a verb only — no free text reaches a session\n', 'text/plain; charset=utf-8')
+      // `mode` and `then` are Start work's run flags (phase 5): `mode=auto`
+      // asks for `--auto` and `then` its ending, each checked against a fixed
+      // set by `parseRun`, here and again by the host. Supervised asks for
+      // neither, so an ending picked beside it is not sent.
+      if (keys.some((k) => k !== 'target' && k !== 'verb' && k !== 'stop' && k !== 'mode' && k !== 'then')) return send(400, 'a spec and a verb only — no free text reaches a session\n', 'text/plain; charset=utf-8')
+      const mode = form.get('mode')
+      if (mode !== null && mode !== 'auto' && mode !== 'supervised') return send(400, 'mode is auto or supervised\n', 'text/plain; charset=utf-8')
+      const run = mode === 'auto' ? { run: { auto: true, then: form.get('then') || null } } : {}
+      // From the Start work panel, a refusal is drawn in it, in the host's words.
+      const panel = panelOf(req)
       try {
-        const out = await driveWith({ project: route.project, target: form.get('target'), verb: form.get('verb'), stop: form.get('stop') === '1' })
+        const out = await driveWith({ project: route.project, target: form.get('target'), verb: form.get('verb'), stop: form.get('stop') === '1', ...run })
+        if (!out.ok && panel && panel.kind === 'start') return send(out.status || 400, await drawPanel({ ...panel, refusal: out.why }))
         if (!out.ok) return send(out.status || 400, `${out.why}\n`, 'text/plain; charset=utf-8')
         // An idea comes back as the spec it became (phase 5).
         const fresh = out.target && out.target !== form.get('target') ? '&started=1' : ''
@@ -511,6 +533,49 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
+    }
+    if (route.kind === 'idea') return ideaIt(route)
+    // A new idea (phase 5): same origin, its text and nothing else, sent to
+    // the project's host, which runs `skitterspec idea add` there. The hub
+    // writes no file. `and=spec` then sends the existing `spec` verb on the
+    // id the host answered with. From the panel, every refusal is drawn in
+    // it, in the host's own words, with the typed text kept.
+    async function ideaIt(route) {
+      const driveWith = drive || (render && render.drive)
+      const add = idea || (render && render.idea) || (driveWith && driveWith.idea)
+      if (!add || !pairsDir) return send(405, 'the hub is read-only\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const body = await readLimited(req, 4096)
+      if (body === null) return send(413, 'too large\n', 'text/plain; charset=utf-8')
+      const form = new URLSearchParams(body)
+      if ([...form.keys()].some((k) => k !== 'text' && k !== 'and')) return send(400, 'an idea is its text only\n', 'text/plain; charset=utf-8')
+      const and = form.get('and') || ''
+      if (and !== '' && and !== 'spec') return send(400, 'and is spec or nothing\n', 'text/plain; charset=utf-8')
+      const text = form.get('text') || ''
+      const panel = panelOf(req) || null
+      const refuse = async (status, why, extra = {}) =>
+        panel && panel.kind === 'idea'
+          ? send(status, await drawPanel({ ...panel, to: route.project, refusal: why, text, ...extra }))
+          : send(status, `${why}\n`, 'text/plain; charset=utf-8')
+      try {
+        const out = await add({ project: route.project, text })
+        if (!out.ok) return refuse(out.status || 400, out.why)
+        if (and !== 'spec') {
+          const at = panel && panel.at ? panel.at : 'waiting'
+          const saved = out.id ? `&saved=${encodeURIComponent(out.id)}` : '&saved=1'
+          return send(303, '', 'text/plain; charset=utf-8', { Location: `/${at}?panel=idea&to=${encodeURIComponent(route.project)}${saved}` })
+        }
+        if (!out.id || !driveWith) return refuse(502, `${route.project} saved the idea but named no id to turn into a spec — Turn into a spec is on Waiting`, { saved: out.id || '1' })
+        const made = await driveWith({ project: route.project, target: out.id, verb: 'spec', stop: false })
+        if (!made.ok) return refuse(made.status || 400, made.why, { saved: out.id })
+        return send(303, '', 'text/plain; charset=utf-8', { Location: `/?row=${encodeURIComponent(`${route.project}/${made.target || out.id}`)}&started=1` })
+      } catch (error) {
+        return send(500, `idea failed: ${error.message}\n`, 'text/plain; charset=utf-8')
+      }
+    }
+    // A panel drawn over its view (phase 5): a refusal, kept in the panel.
+    async function drawPanel(panel) {
+      return render({ view: panel.at || 'waiting', host: hostOf(req), row: null, project: null, panel })
     }
     if (route.kind === 'agent-message') return message(route)
     // Free text into a session that can run code (feat-agent-inbox decision
@@ -746,6 +811,8 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         // (feat-hub-control-surface phase 2); passed only when asked for.
         ...(rowKey(q.get('from')) ? { from: q.get('from') } : {}),
         ...(/^\d{1,3}$/.test(q.get('step') || '') ? { step: Number(q.get('step')) } : {}),
+        // Start work or New idea, open over the view (phase 5).
+        ...(panelOf(req) ? { panel: panelOf(req) } : {}),
       })
     if (route.kind === 'fragment') {
       try {
@@ -785,6 +852,28 @@ function nextOf(req, here, form = null) {
 
 /** Where a taken action goes when a next item was named: it, saying where from. Pure. */
 const onTo = (next, from) => `/?row=${encodeURIComponent(next)}&from=${encodeURIComponent(from)}`
+
+/**
+ * The panel a request asks for (phase 5), from its query, or null:
+ * `{ kind, spec?, to?, saved?, at? }`. `spec` is a row's key, `to` a
+ * project's name, `saved` an idea's handle, `at` the view under a form's
+ * panel. Each is dropped when it is not in its shape. Pure.
+ */
+function panelOf(req) {
+  const q = new URLSearchParams(String((req && req.url) || '').split('?')[1] || '')
+  const kind = q.get('panel')
+  if (!PANELS.has(kind)) return null
+  const to = q.get('to')
+  const saved = q.get('saved')
+  const at = q.get('at')
+  return {
+    kind,
+    ...(rowKey(q.get('spec')) ? { spec: q.get('spec') } : {}),
+    ...(typeof to === 'string' && /^[^/\s]{1,200}$/.test(to) ? { to } : {}),
+    ...(saved && (saved === '1' || require('../host/verbs.js').IDEA.test(saved)) ? { saved } : {}),
+    ...(at && VIEW_ROUTES.has(at) ? { at } : {}),
+  }
+}
 
 /**
  * A write came from the hub's own page: its Origin (or, without one, its
@@ -971,6 +1060,12 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     if (!ideaReads.has(repo)) ideaReads.set(repo, cached(() => exec(['idea', 'list', '--json'], { cwd: repo }), { ttlMs: 5 * 60_000, stale: true }))
     return ideaReads.get(repo).get()
   }
+  const epicReads = new Map()
+  const epicOf = (repo, epic) => {
+    const k = `${repo}\u0000${epic}`
+    if (!epicReads.has(k)) epicReads.set(k, cached(() => exec(['epic', 'status', epic, '--json'], { cwd: repo }), { ttlMs: 5 * 60_000, stale: true }))
+    return epicReads.get(k).get()
+  }
   // The model every place is drawn from, with what each request joins to it.
   // Split out of `render` so the relay client (feat-hosted-hub-relay-reach-the)
   // sends exactly what the page draws, never a second reading of it.
@@ -1042,7 +1137,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     }
     return model
   }
-  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false, sentMessage = false } = {}) => {
+  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false, sentMessage = false, panel = null } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const b = await board.get()
@@ -1076,7 +1171,27 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
         r.inbox = r.agent && r.agent.session && stateDir ? require('./inbox.js').listMessages(stateDir, r.agent.session) : null
       }
     }
-    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone, sentMessage })
+    // EACH EPIC ON WAITING (feat-hub-control-surface phase 5): the epics the
+    // board names (an `epic-` spec), each read with `epic status --json` from
+    // its own project and kept for five minutes, as ideas are. Read only for
+    // Waiting, the one view that draws them.
+    if (require('./page.js').viewOf({ view, only, row }, model) === 'waiting') {
+      model.epics = {}
+      const named = Object.values(model.groups || {}).flat().filter((r) => r && r.repo && /^epic-/.test(r.spec))
+      await Promise.all(
+        named.map(async (r) => {
+          const at = (model.epics[r.project] = model.epics[r.project] || {})
+          try {
+            const read = await epicOf(r.repo, r.spec)
+            const v = read && read.value
+            at[r.spec] = v && v.ok && v.data && Array.isArray(v.data.members) ? v.data : { why: (v && v.reason) || 'its status could not be read' }
+          } catch (error) {
+            at[r.spec] = { why: error.message }
+          }
+        }),
+      )
+    }
+    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone, sentMessage, panel })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()
@@ -1115,6 +1230,16 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
   }
   render.forward = createForwarder({ repoOf, serverFor: reviewServerFor })
   render.drive = require('../host/drive.js').createDriver({ repoOf })
+  // A new idea (phase 5): through the project's host, then its list is read
+  // again on the next page, so the idea just saved is on it.
+  render.idea = async ({ project, text }) => {
+    const out = await render.drive.idea({ project, text })
+    if (out.ok) {
+      const repo = await repoOf(project)
+      if (repo) ideaReads.delete(repo)
+    }
+    return out
+  }
   // Assignments (feat-hub-assign), judged against a model read fresh for the
   // request, never a cached one: an idle agent is a matter of seconds.
   render.assignment = {

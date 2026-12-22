@@ -6,7 +6,9 @@
  * row's existing control, the agent page drawn as Running with that agent
  * selected, a gone tab, a held spec and cannot tell. Later phases add their
  * own views here. Phase 4: one spec (running, waiting on you, not started,
- * complete, no agent, page not served) and the reader behind it.
+ * complete, no agent, page not served) and the reader behind it. Phase 5:
+ * Waiting (parked, not started, ideas, done today, epics, and cannot tell)
+ * and the Start work and New idea panels over any view.
  */
 
 const { test } = require('node:test')
@@ -539,4 +541,220 @@ test('the message route sends a message from a spec page back to it', async () =
     server.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+// ---- Waiting, and Start work / New idea (phase 5) --------------------------------
+
+const waiting = require('../src/hub/views/waiting.js')
+const startView = require('../src/hub/views/start.js')
+
+/** One of each thing Waiting draws, and the readings a Start panel draws from. */
+function waitingModel({ fiveHour = 38, slots = { using: 1, max: 3 } } = {}) {
+  const parked = row('alpha', 'feat-sso', 'parked', { verb: 'parked', on: '2026-12-22', sentence: 'Waits on security review: the callback URL (until 2026-12-22).' })
+  const held = row('beta', 'chore-drop-legacy', 'parked', { verb: 'held', sentence: 'Phase 2 waits on feat-api-v2.' })
+  const ready = row('alpha', 'feat-saved-searches', 'backlog', { verb: 'start', worktree: null, sentence: 'Ready to start.', start: "cd /alpha && claude '/spec-start feat-saved-searches'" })
+  const blocked = row('alpha', 'feat-price-alerts', 'backlog', { verb: 'blocked', worktree: null, sentence: 'Waits on feat-wishlist-share.' })
+  const done = row('beta', 'fix-empty-cart', 'done', { verb: 'done', sentence: 'Finished today.' })
+  const epic = row('alpha', 'epic-saved-items', 'inProgress', { verb: 'next', sentence: 'Phase 1 of 1 is ready to build.' })
+  const sessions = {}
+  for (let i = 0; i < slots.using; i++) sessions[`feat-w${i}`] = { target: `feat-w${i}`, state: 'working' }
+  const rows = [parked, held, ready, blocked, done, epic]
+  return {
+    ok: true,
+    readAt: NOW.toISOString(),
+    groups: { needsYou: [], running: [], inProgress: [epic], parked: [parked, held], done: [done], backlog: [ready, blocked] },
+    projects: [
+      { name: 'alpha', repo: '/alpha', rows: rows.filter((r) => r.project === 'alpha') },
+      { name: 'beta', repo: '/beta', rows: rows.filter((r) => r.project === 'beta') },
+    ],
+    cannotTell: [],
+    agents: [],
+    hosts: { alpha: { running: true, maxSessions: slots.max, sessions }, beta: { running: false, maxSessions: null, sessions: {} } },
+    limits: { state: 'ok', at: ago(MIN), fiveHour: { state: 'ok', pct: fiveHour, resetsAt: new Date(NOW.getTime() + 160 * MIN).toISOString() }, sevenDay: { state: 'ok', pct: 61, resetsAt: ago(-3 * 24 * 60 * MIN) } },
+    ideas: { alpha: { ideas: [{ id: 'k1', title: 'Bulk refund from the orders list', date: '2026-12-18' }] }, beta: { why: 'the tracker did not answer' } },
+    ideaDrive: { alpha: '/_drive/alpha', beta: '/_drive/beta' },
+    epics: {
+      alpha: {
+        'epic-saved-items': {
+          members: [{ spec: 'feat-product-save-api', bucket: 'complete' }, { spec: 'feat-wishlist', bucket: 'in-progress' }, { spec: 'feat-saved-searches', bucket: 'backlog' }, { spec: 'feat-wishlist-share', bucket: 'backlog' }],
+          progress: { done: 1, total: 4, inFlight: 1 },
+          groups: { ready: ['feat-saved-searches'], waiting: ['feat-wishlist-share'], inFlight: ['feat-wishlist'], done: ['feat-product-save-api'] },
+          steps: [{ spec: 'feat-wishlist', verb: 'complete', unblocks: ['feat-wishlist-share'] }, { spec: 'feat-saved-searches', verb: 'start', unblocks: [] }],
+          blocked: [{ spec: 'feat-wishlist-share', by: [{ raw: 'feat-wishlist', state: 'unmet' }] }],
+        },
+      },
+    },
+  }
+}
+
+const wmain = (html) => /<main [^>]*>([\s\S]*?)<\/main>/.exec(html)[1]
+const colOf = (html, label) => new RegExp(`<section class="col stack g8" aria-label="${label}">(.*?)</section>`, 's').exec(html)[1]
+const sheetOf = (html) => (/<\/main>(<div class="sheet"[\s\S]*?)\n<nav class="tabbar"/.exec(html) || [])[1] || null
+
+test('waiting: parked says what it waits on, when it asks next and what ends it', () => {
+  const html = wmain(renderHubPage(waitingModel(), { view: 'waiting', now: NOW }))
+  assert.match(html, /<h1 class="vt">Waiting<\/h1>/)
+  const parked = colOf(html, 'Parked')
+  assert.match(parked, /Parked · 2/)
+  assert.match(parked, /href="spec\/alpha\/feat-sso">feat-sso<\/a><span class="chip">alpha<\/span>/)
+  assert.match(parked, /Waits on security review: the callback URL \(until 2026-12-22\)\./, 'the engine\'s own words for the wait')
+  assert.match(parked, /<span class="sm t-wait">Asks you tomorrow, Tue 22 Dec<\/span>/)
+  assert.match(parked, /Ends when: you say it has happened, with \/spec-resume feat-sso\./)
+  assert.match(parked, /chore-drop-legacy[^]*No date\. It does not ask on its own\.[^]*Ends when: what it waits on lands\./, 'a phase held on another spec')
+})
+
+test('waiting: not started is ready with its free-slot note and Start, or blocked behind a named spec', () => {
+  const html = wmain(renderHubPage(waitingModel(), { view: 'waiting', now: NOW }))
+  const col = colOf(html, 'Not started')
+  assert.match(col, /Not started · 2/)
+  assert.match(col, /feat-saved-searches[^]*Ready · alpha has 2 free slots of 3[^]*<a class="btn" href="waiting\?panel=start&amp;spec=alpha%2Ffeat-saved-searches">Start…<\/a>/)
+  assert.match(col, /feat-price-alerts<\/a>[^]*Blocked\. Waits on feat-wishlist-share\./)
+  assert.ok(col.indexOf('feat-saved-searches') < col.indexOf('feat-price-alerts'), 'ready first')
+  assert.doesNotMatch(col.split('feat-price-alerts')[1], /Start…/, 'a blocked spec offers no start')
+})
+
+test('waiting: ideas with Turn into a spec; a list that could not be read says so, never none', () => {
+  const html = wmain(renderHubPage(waitingModel(), { view: 'waiting', now: NOW }))
+  const ideas = colOf(html, 'Ideas')
+  assert.match(ideas, /Ideas · 1/)
+  assert.match(ideas, /<form method="post" action="\/_drive\/alpha" class="ia"><input type="hidden" name="target" value="idea:k1"><input type="hidden" name="verb" value="spec"><button class="btn" type="submit">Turn into a spec<\/button><\/form>/, 'the existing spec verb')
+  assert.match(ideas, /Cannot tell: the tracker did not answer<\/span><span class="chip unk">beta<\/span>/)
+  assert.match(ideas, /href="waiting\?panel=idea">New idea<\/a>/)
+  const none = waitingModel()
+  delete none.ideas
+  assert.match(colOf(wmain(renderHubPage(none, { view: 'waiting', now: NOW })), 'Ideas'), /Cannot tell: the ideas are not read on this page\./, 'no reading at all is cannot tell, not none')
+})
+
+test('stays silent: projects whose lists are read and empty say no ideas, once, and draw no cannot tell', () => {
+  const m = waitingModel()
+  m.ideas = { alpha: { ideas: [] }, beta: { ideas: [] } }
+  const ideas = colOf(wmain(renderHubPage(m, { view: 'waiting', now: NOW })), 'Ideas')
+  assert.match(ideas, /Ideas · 0/)
+  assert.match(ideas, /No ideas waiting in any project\./)
+  assert.doesNotMatch(ideas, /Cannot tell/)
+})
+
+test('waiting: done today, and each epic with its members and what unblocks the most', () => {
+  const html = wmain(renderHubPage(waitingModel(), { view: 'waiting', now: NOW }))
+  assert.match(colOf(html, 'Done today'), /fix-empty-cart[^]*Finished today\.[^]*<a class="sm" href="day">The whole day is in Day<\/a>/)
+  const epic = /<section class="card" aria-label="Epic epic-saved-items" data-epic="epic-saved-items">(.*?)<\/section>/s.exec(html)[1]
+  assert.match(epic, /1 of 4 complete · 1 in flight/)
+  assert.match(epic, /To unblock the most:<\/span> feat-wishlist unblocks 1 \(feat-wishlist-share\) when it completes\./)
+  assert.match(epic, /data-member="feat-saved-searches"><span class="chip">can start now<\/span>/)
+  assert.match(epic, /data-member="feat-wishlist-share"><span class="chip">waits<\/span><span>feat-wishlist-share<\/span><span class="cap mu">needs feat-wishlist<\/span>/)
+  const unread = waitingModel()
+  unread.epics = { alpha: { 'epic-saved-items': { why: 'skitterspec epic status exited 1' } } }
+  assert.match(wmain(renderHubPage(unread, { view: 'waiting', now: NOW })), /<section class="card unk" aria-label="Epic epic-saved-items">.*Cannot tell: skitterspec epic status exited 1\./s)
+  assert.strictEqual(waiting.unblockWords({ steps: [], groups: { ready: [] } }), 'Nothing to do now.')
+})
+
+test('waiting: ?only=parked is Waiting; an empty board says nothing is there, column by column', () => {
+  assert.match(renderHubPage(waitingModel(), { only: 'parked', now: NOW }), /<h1 class="vt">Waiting<\/h1>/)
+  const m = waitingModel()
+  m.groups = { needsYou: [], running: [], inProgress: [], parked: [], done: [], backlog: [] }
+  m.projects.forEach((p) => (p.rows = []))
+  const html = wmain(renderHubPage(m, { view: 'waiting', now: NOW }))
+  assert.match(colOf(html, 'Parked'), /Nothing parked\./)
+  assert.match(colOf(html, 'Not started'), /Nothing in any backlog\./)
+})
+
+test('start: the panel opens over any view, from the frame\'s buttons and the s and i keys', () => {
+  for (const [view, here] of [['needs', './'], ['running', 'running'], ['waiting', 'waiting'], ['system', 'system']]) {
+    const html = renderHubPage(waitingModel(), { view, now: NOW })
+    assert.ok(html.includes(`href="${here}?panel=idea" data-key="i">New idea`), `${view}: New idea opens over it`)
+    assert.ok(html.includes(`href="${here}?panel=start" data-key="s">Start work`), `${view}: Start work too`)
+    assert.strictEqual(sheetOf(html), null, `${view}: no panel unless asked`)
+  }
+  const filtered = renderHubPage(waitingModel(), { view: 'waiting', project: 'alpha', now: NOW })
+  assert.ok(filtered.includes('href="waiting?project=alpha&amp;panel=start" data-key="s"'), 'keeping the project filter')
+  const spec = renderHubPage(waitingModel(), { view: 'spec', row: 'alpha/feat-saved-searches', now: NOW })
+  assert.ok(spec.includes('href="spec/alpha/feat-saved-searches?panel=start" data-key="s"'), 'and over a spec\'s page')
+  const over = renderHubPage(waitingModel(), { view: 'running', panel: { kind: 'start' }, now: NOW })
+  const sheet = sheetOf(over)
+  assert.match(sheet, /<div class="sheet" role="dialog" aria-modal="false" aria-label="Start work" data-panel="start">/)
+  assert.match(sheet, /<a class="btn" href="running" data-close>Close<\/a>/, 'Close goes back to the view under it')
+  assert.match(sheet, /href="running\?panel=start&amp;spec=alpha%2Ffeat-saved-searches"/, 'no spec named: the ready ones, each opening its own')
+  assert.doesNotMatch(sheet, /feat-price-alerts/, 'a blocked spec is not offered')
+  assert.match(wmain(over), /Running/, 'the view is still drawn under it')
+})
+
+test('start: supervised or autonomous and how it ends, sent as the start verb\'s run flags through the drive route', () => {
+  const sheet = sheetOf(renderHubPage(waitingModel(), { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW }))
+  const form = /<form method="post" action="([^"]*)" class="stack g8" data-start="alpha\/feat-saved-searches">(.*?)<\/form>/s.exec(sheet)
+  assert.strictEqual(form[1], '/_drive/alpha?panel=start&amp;spec=alpha%2Ffeat-saved-searches')
+  assert.match(form[2], /<input type="hidden" name="target" value="feat-saved-searches"><input type="hidden" name="verb" value="start">/)
+  assert.deepStrictEqual([...form[2].matchAll(/name="mode" value="(\w+)"/g)].map((m) => m[1]), ['auto', 'supervised'])
+  assert.deepStrictEqual([...form[2].matchAll(/name="then" value="(\w+)"/g)].map((m) => m[1]), require('../src/host/verbs.js').THEN.slice(), 'exactly the endings the verb takes')
+  assert.doesNotMatch(form[2], /<textarea|name="prompt"/, 'no free text')
+  assert.match(form[2], /<div class="say info">alpha has 2 free slots of 3, so it starts at once\.<\/div>/)
+  assert.match(form[2], /<div class="say info">The 5-hour window is 38% used and resets at 13:40\.<\/div>/)
+})
+
+test('start: it says it will queue when every slot is in use, and warns over 80% of the 5h window', () => {
+  const sheet = sheetOf(renderHubPage(waitingModel({ fiveHour: 86, slots: { using: 3, max: 3 } }), { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW }))
+  assert.match(sheet, /<div class="say wait">All 3 of alpha&#39;s slots are in use, so it will queue\. It starts when a slot frees\.<\/div>/)
+  assert.match(sheet, /<div class="say wait">The 5-hour window is 86% used and resets at 13:40\. A run started now may stop part-way at the limit\.<\/div>/)
+  const at80 = sheetOf(renderHubPage(waitingModel({ fiveHour: 80 }), { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW }))
+  assert.doesNotMatch(at80, /may stop part-way/, 'over 80%, not at it')
+  const unknown = waitingModel()
+  unknown.limits = { state: 'none', why: 'no reading yet' }
+  delete unknown.hosts
+  const blind = sheetOf(renderHubPage(unknown, { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW }))
+  assert.match(blind, /Cannot tell whether alpha has a free slot/)
+  assert.match(blind, /The 5-hour window: cannot tell how much is used\./, 'never 0%')
+  assert.deepStrictEqual(startView.slotOf(waitingModel(), 'beta'), { kind: 'off' }, 'a host not running yet')
+})
+
+test('start: a refusal shows the host\'s own words and that nothing started', () => {
+  const sheet = sheetOf(renderHubPage(waitingModel(), { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches', refusal: "feat-saved-searches's worktree has uncommitted changes — commit or stash them" }, now: NOW }))
+  assert.match(sheet, /<div class="say fail" data-refused>alpha said: “feat-saved-searches&#39;s worktree has uncommitted changes — commit or stash them”<\/div>/)
+  assert.match(sheet, /Nothing was started\./)
+  assert.match(sheet, /<a class="btn" href="spec\/alpha\/feat-saved-searches">Open feat-saved-searches<\/a>/)
+})
+
+test('start: a page that cannot drive offers the start line, and a spec gone from the board says so', () => {
+  const m = waitingModel()
+  m.groups.backlog[0].drive = null
+  const sheet = sheetOf(renderHubPage(m, { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW }))
+  assert.doesNotMatch(sheet, /<form/)
+  assert.match(sheet, /\/spec-start feat-saved-searches/)
+  assert.match(sheetOf(renderHubPage(waitingModel(), { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-gone' }, now: NOW })), /alpha\/feat-gone is not on the board/)
+})
+
+test('hand to a terminal: the existing assign, each tab idle and listening, busy, or not listening with the line to type', () => {
+  const m = waitingModel()
+  const r = m.groups.backlog[0]
+  const tab = (session, name, state, extra = {}) => agent(session, name, state, null, { project: 'alpha', row: null, spec: null, ...extra })
+  m.agents = [tab('t1', 'alpha 2', 'waiting'), tab('t2', 'alpha 1', 'working', { bound: 'feat-export' }), tab('t3', 'alpha 3', 'waiting'), tab('t4', 'beta 1', 'waiting', { project: 'beta' })]
+  r.assign = { action: '/_assign/alpha', verb: '/spec-start feat-saved-searches --auto --then pause', agents: ['alpha 2'], pending: null }
+  const sheet = sheetOf(renderHubPage(m, { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW }))
+  const hand = /<section class="card" aria-label="Hand to a terminal session" data-hand>(.*?)<\/section>/s.exec(sheet)[1]
+  assert.match(hand, /<form method="post" action="\/_assign\/alpha" class="stack g8"><input type="hidden" name="spec" value="feat-saved-searches">/)
+  assert.match(hand, /data-tab="listening"><input type="radio" name="agent" value="alpha 2" checked>.*Idle · listening/s)
+  assert.match(hand, /data-tab="busy"><input type="radio" name="agent" disabled>.*Busy on feat-export/s)
+  assert.match(hand, /data-tab="not-listening">.*alpha 3.*Not listening\. Type this in it yourself:.*\/spec-start feat-saved-searches --auto --then pause/s)
+  assert.doesNotMatch(hand, /beta 1/, 'only that project\'s tabs')
+  delete r.assign
+  assert.doesNotMatch(sheetOf(renderHubPage(m, { view: 'waiting', panel: { kind: 'start', spec: 'alpha/feat-saved-searches' }, now: NOW })), /data-hand/, 'a row the hub may not assign draws no hand-over')
+})
+
+test('new idea: one line and a project picker, posted to _idea/<project>, Save or Save and turn into a spec', () => {
+  const sheet = sheetOf(renderHubPage(waitingModel(), { view: 'needs', panel: { kind: 'idea', to: 'beta' }, now: NOW }))
+  assert.match(sheet, /aria-label="New idea" data-panel="idea"/)
+  assert.match(sheet, /<a class="chip" href="\.\/\?panel=idea&amp;to=alpha">alpha<\/a><a class="chip acc" href="\.\/\?panel=idea&amp;to=beta" aria-current="true">beta<\/a>/, 'the picker is links: it works with scripts off')
+  const form = /<form method="post" action="([^"]*)" class="stack g8">(.*?)<\/form>/s.exec(sheet)
+  assert.strictEqual(form[1], '/_idea/beta?panel=idea&amp;to=beta')
+  assert.match(form[2], /<input class="ta" name="text" maxlength="300" required autofocus value="">/)
+  assert.match(form[2], /<button class="btn pri" type="submit" name="and" value="" data-primary>Save idea<\/button><button class="btn" type="submit" name="and" value="spec">Save and turn into a spec<\/button>/)
+  const saved = sheetOf(renderHubPage(waitingModel(), { view: 'waiting', panel: { kind: 'idea', to: 'alpha', saved: 'idea:k2' }, now: NOW }))
+  assert.match(saved, /Saved as <span class="mono">idea:k2<\/span> to alpha's ideas\./)
+  const refused = sheetOf(renderHubPage(waitingModel(), { view: 'waiting', panel: { kind: 'idea', to: 'alpha', refusal: 'nothing landed — the base moved', text: 'Bulk <refund>' }, now: NOW }))
+  assert.match(refused, /<div class="say fail" data-refused>alpha said: “nothing landed — the base moved”<\/div>/)
+  assert.match(refused, /value="Bulk &lt;refund&gt;"/, 'the typed text is kept, escaped')
+})
+
+test('stays silent: a project with no checkout is not offered for an idea', () => {
+  const m = waitingModel()
+  m.projects.push({ name: 'remote', repo: null, rows: [] })
+  assert.doesNotMatch(sheetOf(renderHubPage(m, { view: 'waiting', panel: { kind: 'idea' }, now: NOW })), /remote/)
 })

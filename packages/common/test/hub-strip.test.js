@@ -212,8 +212,9 @@ test('each placeholder view draws its title and its group\'s content from the ho
   assert.match(waiting, /<h1 class="vt">Waiting<\/h1>/)
   assert.match(waiting, /feat-parked/)
   assert.match(waiting, /feat-later/, 'not started yet is Waiting\'s too')
-  assert.match(waiting, /id="start"/, 'where Start work lands')
-  assert.match(waiting, /id="ideas"/, 'and New idea')
+  // Start work and New idea are panels over any view now (phase 5); Waiting links both.
+  assert.match(waiting, /href="waiting\?panel=start&amp;spec=[^"]*feat-later"|aria-label="Not started"/, 'where Start work lands')
+  assert.match(waiting, /href="waiting\?panel=idea"/, 'and New idea')
   const day = main(renderHubPage(model(), { view: 'day', now: NOW }))
   assert.match(day, /bug-fixed/)
   const system = main(renderHubPage(model(), { view: 'system', now: NOW }))

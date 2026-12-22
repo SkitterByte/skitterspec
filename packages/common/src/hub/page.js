@@ -1220,7 +1220,7 @@ function fragmentBase(view, row) {
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  *   - `jsHref`   where the keyboard script is served (`hubJs().href`)
  */
-function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [], sentMessage = false } = {}) {
+function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [], sentMessage = false, panel = null } = {}) {
   const frame = require('./views/frame.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -1235,6 +1235,9 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
   const seen = filterModel(model, filter)
   // An agent's panel (`agentpage.js`) is always drawn on Running.
   const v = agentPanel ? 'running' : viewOf({ view, only, row }, model)
+  // This page's own address, where Start work and New idea open over it
+  // (phase 5) and where their Close goes back to.
+  const here = v === 'spec' && row ? specHref({ project: String(row).split('/')[0], spec: String(row).split('/')[1] || '' }) : frame.viewHref(v === 'spec' ? 'needs' : v, filter)
   let shape
   // System is where an unreadable board is looked into, so it is drawn anyway.
   if (v === 'system') shape = systemPlace(seen, { readLine, now, phone })
@@ -1249,12 +1252,16 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
     }
   } else if (v === 'spec') shape = require('./views/spec.js').specPlace(seen, { row, now, sentMessage })
   else if (v === 'needs') shape = require('./views/needs.js').needsPlace(seen, { row, flow, from, step, readLine, now, started })
+  else if (v === 'waiting') shape = require('./views/waiting.js').waitingPlace(seen, { readLine, now, here })
   else shape = homePlace(seen, { readLine, now, only: VIEW_ONLY[v], title: VIEW_TITLE[v], needs: false, item: false })
   const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
   const icon = faviconHref(c.needs)
   const navView = v === 'spec' || v === 'system' ? null : v
   const navCount = filter ? counts(seen).needs : c.needs
-  const header = frame.headerHtml(seen, { view: navView, count: navCount, project: filter, title, icon, now, refreshing })
+  const header = frame.headerHtml(seen, { view: navView, count: navCount, project: filter, title, icon, now, refreshing, here })
+  // Start work or New idea, over the view and outside `<main>`, so a live
+  // swap of the view never takes a half-typed idea with it.
+  const sheet = panel ? require('./views/start.js').panelHtml(seen, panel, { here, now }) : ''
   const names = [...(model.projects || []).map((p) => p.name), ...(model.cannotTell || []).map((x) => x.project)]
   const pf = v === 'spec' ? '' : frame.projectFilterHtml({ view: v, projects: names, project: filter })
   const opened = shape.open ? ` data-open="${esc(specHref(shape.open))}"` : ''
@@ -1284,7 +1291,7 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
 ${header}${pf}
-<main class="${shape.cls}" style="grid-template-columns:${shape.cols}"${liveMain}${opened}>${shape.body}</main>
+<main class="${shape.cls}" style="grid-template-columns:${shape.cols}"${liveMain}${opened}>${shape.body}</main>${sheet}
 ${frame.tabbarHtml({ view: navView, count: navCount, project: filter })}
 <script>${COPY_JS}</script>\n<script>${BADGE_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}${js}
 ${live}

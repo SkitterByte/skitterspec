@@ -117,13 +117,13 @@ test('Needs you is one queue across projects; each project\'s groups are on the 
   assert.match(strip, /<span class="kh t-needs">Give a verdict<\/span><br><span class="sp">feat-review<\/span><br><span class="sm13 mu">Phase 1 of 3 is built and waits for your verdict\.<\/span>/)
   assert.match(strip, /<a class="row" href="\.\/\?row=beta%2Ffeat-due">/, 'a row with no agent opens its spec')
   assert.doesNotMatch(html, /<section class="proj"/, 'no project sections on Needs you: the rail has each project')
-  const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(renderHubPage(m, { view: 'waiting', now: NOW }))[1]
-  const groups = [...alpha.matchAll(/<\/span>([^<]+)<span class="mu">(\d+)<\/span><svg/g)].map((m) => [m[1], Number(m[2])])
-  assert.deepStrictEqual(groups, [['Parked', 1], ['Backlog', 1]], 'its own specs by group, Waiting\'s two')
-  assert.doesNotMatch(alpha, /feat-due|feat-build|feat-held/, 'only this project\'s rows')
-  assert.match(alpha, /<details data-fold="alpha:backlog"><summary>/, 'the backlog stays closed')
-  assert.match(alpha, /<details data-fold="alpha:parked" open><summary>/)
-  assert.match(alpha, /<a href="\.\/\?row=alpha%2Ffeat-backlog"|href="\.\/\?row=alpha%2Ffeat-backlog"/, 'every spec opens its page')
+  // Waiting (phase 5) is one set of columns across projects, each card naming its project.
+  const waiting = /<div class="wgrid">(.*?)<\/div><p class="mu sm13 rl">/s.exec(renderHubPage(m, { view: 'waiting', now: NOW }))[1]
+  const col = (label) => new RegExp(`<section class="col stack g8" aria-label="${label}">(.*?)</section>`, 's').exec(waiting)[1]
+  assert.match(col('Parked'), /Parked · 2[^]*feat-parked[^]*feat-held/, 'every project\'s parked specs')
+  assert.match(col('Not started'), /Not started · 2[^]*feat-backlog[^]*feat-backlog-2/, 'and not started')
+  assert.doesNotMatch(waiting, /feat-due|feat-build/, 'only Waiting\'s rows')
+  assert.match(waiting, /href="spec\/alpha\/feat-backlog"/, 'every spec opens its page')
 })
 
 test('the rail lists every project, one with something running first, then the rest in the board\'s order', () => {
@@ -153,18 +153,19 @@ test('Today and Parked are filters on every project\'s specs, each link keeping 
   // All goes to Needs you at the project, which is its block in the rail.
   assert.match(renderHubPage(m, { now: NOW }), /<div class="stack g4" id="p-alpha">/)
   const parked = renderHubPage(m, { only: 'parked', now: NOW })
-  const alpha = /<section class="proj" id="p-alpha">(.*?)<\/section><section class="proj"/s.exec(parked)[1]
-  assert.match(alpha, /feat-parked/)
-  // `?only=parked` draws Waiting now (feat-hub-control-surface): parked, and
-  // not started yet; what finished today is Day's.
-  assert.match(alpha, /feat-backlog/)
-  assert.doesNotMatch(alpha, /bug-fixed/)
-  assert.match(parked, /<a class="on" aria-current="true" href="\.\/\?only=parked#p-alpha">Parked<\/a>/)
+  // `?only=parked` draws Waiting (feat-hub-control-surface phase 5): its
+  // Parked and Not started columns, across projects; finished today is its
+  // Done today column, and the whole day is Day's.
+  const col = (html, label) => new RegExp(`<section class="col stack g8" aria-label="${label}">(.*?)</section>`, 's').exec(html)[1]
+  assert.match(col(parked, 'Parked'), /feat-parked/)
+  assert.match(col(parked, 'Not started'), /feat-backlog/)
+  assert.doesNotMatch(col(parked, 'Parked') + col(parked, 'Not started'), /bug-fixed/)
+  assert.match(parked, /<h1 class="vt">Waiting<\/h1>/)
   assert.match(parked, /Needs you <span class="n">2<\/span>/, 'a filter never hides what needs you: the nav carries its count')
   const today = renderHubPage(m, { only: 'today', now: NOW })
   assert.match(/<section class="proj" id="p-alpha">(.*?)<\/section>/s.exec(today)[1], /bug-fixed/)
   assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(today)[1], /feat-build/)
-  assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(parked)[1], /feat-held/)
+  assert.match(col(parked, 'Parked'), /feat-held/)
   const odd = renderHubPage(m, { only: 'nonsense', now: NOW })
   assert.match(odd, /<main class="app nv"/, 'an unknown filter is Needs you, unfiltered')
 })
@@ -176,7 +177,7 @@ test('a product is a badge on its spec, inside its project', () => {
   assert.match(html, /<span class="sp">feat-inbox<\/span>[^]*?<span class="chip">ereqs<\/span><\/a>/, 'the product named after its project adds nothing to the badge')
   // Running is across projects (feat-hub-control-surface phase 3), so its row names both.
   assert.match(renderHubPage(m, { view: 'running', now: NOW }), />feat-run<\/a><br><span class="chip">ereqs Tendering<\/span>/, 'on Running, the project and product')
-  assert.doesNotMatch(/<section class="proj" id="p-solo">(.*?)<\/section>/s.exec(renderHubPage(m, { view: 'waiting', now: NOW }))[1], /class="pb"/, 'a project with no products badges nothing')
+  assert.match(renderHubPage(m, { view: 'waiting', now: NOW }), /href="spec\/solo\/feat-solo">feat-solo<\/a><span class="chip">solo<\/span><\/div>/, 'a project with no products badges its name only')
 })
 
 

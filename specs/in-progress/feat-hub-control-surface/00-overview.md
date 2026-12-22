@@ -151,7 +151,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 2 | Needs you: queue, open item, running rail | ✅ | [02-needs-you.md](02-needs-you.md) |
 | 3 | Running: three groups, agent panel, stop cause | ✅ | [03-running.md](03-running.md) |
 | 4 | One spec: phases, mode, steer | ✅ | [04-one-spec.md](04-one-spec.md) |
-| 5 | Waiting, and Start work / New idea | ⬜ | [05-waiting-start.md](05-waiting-start.md) |
+| 5 | Waiting, and Start work / New idea | ✅ | [05-waiting-start.md](05-waiting-start.md) |
 | 6 | Day: morning and evening | ⬜ | [06-day.md](06-day.md) |
 | 7 | System and every state | ⬜ | [07-system-states.md](07-system-states.md) |
 | 8 | Phase review page | ⬜ | [08-review.md](08-review.md) |
@@ -193,3 +193,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   Epic progress, commit count, per-phase test results and session length
   are left out: nothing in the model carries them cheaply. Spec detail is
   read per request by the new `hub/specread.js`.
+- 2026-12-22 — Phase 5: host verb `idea` takes one line of at most 300
+  characters, refuses control characters and a leading `--` (it would be
+  read as an `idea add` flag such as `--dir`), and runs no session. The
+  hub's `POST /_idea/<project>` sits behind the access rule and accepts only
+  `text` and `and`. `_drive` now takes `mode` and `then` for Start. Epics on
+  Waiting are read with `epic status --json`, cached for five minutes. The
+  agent page and the relay don't draw the panels yet; a refusal redraws over
+  Waiting rather than the view the panel was opened from.

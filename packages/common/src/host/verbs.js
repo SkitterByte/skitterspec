@@ -20,6 +20,11 @@ const VERBS = Object.freeze({
   spec: { target: 'idea', where: 'primary', prompt: (t) => `/spec ${t}` },
   complete: { target: 'spec', where: 'worktree', prompt: (t) => `/spec-complete ${t}` },
   pr: { target: 'spec', where: 'worktree', prompt: (t) => `/spec-pr ${t}` },
+  // NO SESSION (feat-hub-control-surface phase 5, decision 2): `idea` runs
+  // `skitterspec idea add <text>` in the project and returns its answer. It
+  // is posted to the host's `/idea`, never to `/run`, so it has no prompt
+  // and no session can be started with it (`parseRun` refuses it).
+  idea: { target: 'text', where: 'primary', session: false, args: (text) => ['idea', 'add', text, '--json'] },
 })
 
 // Appended to every hosted session's system prompt. Fixed text.
@@ -55,6 +60,7 @@ function parseRun(target, verb, flags = null) {
     return { ok: false, why: `unknown verb: ${String(verb)} (${Object.keys(VERBS).join(', ')})` }
   }
   const v = VERBS[verb]
+  if (v.session === false) return { ok: false, why: `${verb} starts no session: it is posted to the host's /${verb}` }
   const t = typeof target === 'string' ? target : ''
   if (v.target === 'idea' ? !IDEA.test(t) : !SPEC_NAME.test(t)) {
     return { ok: false, why: v.target === 'idea' ? `${verb} takes an idea: idea:<id> or #<n>` : `not a spec name: ${t}` }
@@ -62,6 +68,39 @@ function parseRun(target, verb, flags = null) {
   const f = parseRunFlags(verb, flags)
   if (!f.ok) return f
   return f.run ? { ok: true, verb, target: t, run: f.run } : { ok: true, verb, target: t }
+}
+
+/*
+ * AN IDEA'S TEXT (phase 5). The one verb whose target is words, and the words
+ * go to `skitterspec idea add` as ONE argv element (an execFile, no shell),
+ * never into a session's prompt. Folded to one line and trimmed; refused when
+ * empty, longer than IDEA_MAX, holding a control character, or starting with
+ * `--`, which `ideacmd.js`'s argument parser would read as one of its flags
+ * (`--dir` would point the write at another checkout).
+ */
+const IDEA_MAX = 300
+
+/** `{ ok, text }` or `{ ok: false, why }`. Pure. */
+function parseIdea(text) {
+  if (typeof text !== 'string') return { ok: false, why: 'an idea is one line of text' }
+  const t = text.replace(/\r\n?|\n/g, ' ').replace(/[ \t]+/g, ' ').trim()
+  if (!t) return { ok: false, why: 'nothing to capture — give the idea some text' }
+  if (t.length > IDEA_MAX) return { ok: false, why: `an idea is one line, at most ${IDEA_MAX} characters` }
+  if (/[\u0000-\u001f\u007f]/.test(t)) return { ok: false, why: 'an idea cannot hold control characters' }
+  if (t.startsWith('--')) return { ok: false, why: 'an idea cannot start with --' }
+  return { ok: true, text: t }
+}
+
+/**
+ * The handle `spec` takes for an idea `idea add --json` just answered with:
+ * a tracker's `#<n>` where it gives one, else `idea:<id>`. Null when the
+ * answer names neither in a shape `IDEA` accepts. Pure.
+ */
+function ideaHandle(answer) {
+  if (!answer || typeof answer !== 'object') return null
+  const tries = [answer.identifier, answer.id !== undefined && answer.id !== null ? `idea:${answer.id}` : null]
+  for (const h of tries) if (typeof h === 'string' && IDEA.test(h)) return h
+  return null
 }
 
 function promptFor(verb, target, run = null) {
@@ -88,4 +127,4 @@ function ideaPrompt(idea, spec) {
   return `/spec ${idea} — write it as ${spec}. Its --docs worktree is already provisioned and this session stands in it, so every question you ask reaches ${spec}'s page.`
 }
 
-module.exports = { VERBS, THEN, HOST_NOTE, SPEC_NAME, IDEA, parseRun, parseRunFlags, promptFor, specNameFor, ideaPrompt }
+module.exports = { VERBS, THEN, HOST_NOTE, SPEC_NAME, IDEA, IDEA_MAX, parseIdea, ideaHandle, parseRun, parseRunFlags, promptFor, specNameFor, ideaPrompt }

@@ -133,9 +133,10 @@ test('hub: each project\'s section lists its ideas, read from that project', asy
   try {
     // Each project's ideas are on Waiting now (feat-hub-control-surface).
     const html = await (await fetch(`http://127.0.0.1:${port}/waiting`)).text()
-    const alpha = html.split('id="p-alpha"')[1]
-    assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
-    assert.match(alpha, /#9<\/span> Nine/)
+    // Waiting's Ideas column (phase 5), each idea naming its project.
+    const ideas = /<section class="col stack g8" aria-label="Ideas">(.*?)<\/section>/s.exec(html)[1]
+    assert.match(ideas, /Ideas · 1/)
+    assert.match(ideas, /<span>Nine<\/span><div class="f fw"><span class="chip">alpha<\/span><span class="cap mu mono">#9<\/span>/)
     assert.deepStrictEqual(asked, ['/repo/alpha'])
   } finally {
     server.close()

@@ -14,7 +14,7 @@ const { spawn } = require('node:child_process')
 
 const { hostStateDir } = require('./command.js')
 const { readPid, isAlive } = require('../env/supervise.js')
-const { parseRun } = require('./verbs.js')
+const { parseRun, parseIdea } = require('./verbs.js')
 
 const BIN = path.join(__dirname, '..', '..', 'bin', 'skitterspec.js')
 
@@ -101,27 +101,53 @@ function startHostFor(repo) {
 /**
  * `drive({ project, target, verb })` or `drive({ project, target, stop: true })`.
  * `{ ok, status, why }`. The verb is checked here AND by the host: the hub
- * forwards nothing the host would not accept.
+ * forwards nothing the host would not accept. `run` (phase 5) is a start's
+ * or a next's run flags, `{ auto: true, then }`, checked by `parseRun` here
+ * and again by the host; a drive with none sends the same body as ever.
  */
 function createDriver({ repoOf, runningHostImpl = runningHost, startHost = startHostFor, callImpl = call }) {
-  return async function drive({ project, target, verb = null, stop = false }) {
-    if (!stop) {
-      const p = parseRun(target, verb)
-      if (!p.ok) return { ok: false, status: 400, why: p.why }
-    }
+  const hostFor = async (project, { start = true } = {}) => {
     const repo = await repoOf(project)
     if (!repo) return { ok: false, status: 404, why: `${project} is not a project the hub knows` }
     let cfg = runningHostImpl(repo)
-    if (!cfg && !stop) {
+    if (!cfg && start) {
       if (!(await startHost(repo))) return { ok: false, status: 502, why: `could not start ${project}'s host — run skitterspec host start in it` }
       cfg = runningHostImpl(repo)
     }
     if (!cfg) return { ok: false, status: 409, why: `${project}'s host is not running` }
-    const r = stop ? await callImpl(cfg, 'POST', '/stop', { target }) : await callImpl(cfg, 'POST', '/run', { target, verb })
+    return { ok: true, cfg }
+  }
+  const drive = async function drive({ project, target, verb = null, stop = false, run = null }) {
+    // An ending left empty is no ending: `parseRun` takes `then` as absent.
+    const flags = !stop && run ? { auto: run.auto, ...(run.then !== null && run.then !== undefined && run.then !== '' ? { then: run.then } : {}) } : {}
+    if (!stop) {
+      const p = parseRun(target, verb, run ? flags : null)
+      if (!p.ok) return { ok: false, status: 400, why: p.why }
+    }
+    const h = await hostFor(project, { start: !stop })
+    if (!h.ok) return h
+    const r = stop ? await callImpl(h.cfg, 'POST', '/stop', { target }) : await callImpl(h.cfg, 'POST', '/run', { target, verb, ...flags })
     const okStatus = stop ? 200 : 202
     if (r.status === okStatus) return { ok: true, status: 200, state: r.json && r.json.state, target: (r.json && r.json.target) || target }
     return { ok: false, status: r.status || 502, why: (r.json && r.json.error) || `${project}'s host answered ${r.status}` }
   }
+  /**
+   * A NEW IDEA (feat-hub-control-surface phase 5): the text, checked here and
+   * again by the host, posted to the project's host `/idea`, which runs
+   * `skitterspec idea add`. The hub writes nothing: `{ ok, status, id, title }`
+   * from the host's answer, or `{ ok: false, status, why }` in its words.
+   * Starts the host on first use, as a verb does.
+   */
+  drive.idea = async function idea({ project, text }) {
+    const p = parseIdea(text)
+    if (!p.ok) return { ok: false, status: 400, why: p.why }
+    const h = await hostFor(project)
+    if (!h.ok) return h
+    const r = await callImpl(h.cfg, 'POST', '/idea', { text: p.text })
+    if (r.status === 201 && r.json && r.json.ok === true) return { ok: true, status: 201, id: r.json.id || null, title: r.json.title || p.text }
+    return { ok: false, status: r.status || 502, why: (r.json && r.json.error) || `${project}'s host answered ${r.status}` }
+  }
+  return drive
 }
 
 module.exports = { runningHost, sessionsFor, createDriver }

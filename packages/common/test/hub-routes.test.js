@@ -92,6 +92,16 @@ test('STAYS SILENT: every route the hub has is found at the bare address', () =>
   assert.strictEqual(routeFor(`/${HUB}/`).kind, 'notfound', 'and an old token path is not')
 })
 
+test('a new idea (phase 5): _idea/<project> is one more write, a POST only, and nothing else changes', () => {
+  assert.deepStrictEqual(routeFor('/_idea/alpha', { method: 'POST' }), { kind: 'idea', project: 'alpha' })
+  assert.strictEqual(routeFor('/_idea/alpha').kind, 'method', 'a GET would be a link that writes')
+  assert.strictEqual(routeFor('/_idea/alpha', { method: 'PUT' }).kind, 'method')
+  assert.strictEqual(routeFor(`/${HUB}/_idea/alpha`, { method: 'POST' }).kind, 'notfound', 'an old token path')
+  // A panel is a read: it opens on any view's GET and is never a write.
+  for (const url of ['/?panel=start', '/waiting?panel=idea&to=alpha', '/spec/a/b?panel=start']) assert.strictEqual(routeFor(url).kind, 'index', url)
+  assert.strictEqual(routeFor('/waiting?panel=idea', { method: 'POST' }).kind, 'method')
+})
+
 // --- the views (feat-hub-control-surface phase 1) -----------------------------------
 
 test('the views have their own paths, each taking the project filter', () => {

@@ -23,7 +23,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 
 const { stalledOf } = require('../env/needs.js')
-const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt, SPEC_NAME } = require('./verbs.js')
+const { parseRun, promptFor, VERBS, specNameFor, ideaPrompt, SPEC_NAME, parseIdea, ideaHandle } = require('./verbs.js')
 const { runSession } = require('./session.js')
 const bridge = require('./bridge.js')
 const roster = require('./roster.js')
@@ -492,6 +492,38 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     return { ok: true, spec, worktree: m[1] }
   }
 
+  /**
+   * THE `idea` VERB (feat-hub-control-surface phase 5, decision 2): run
+   * `skitterspec idea add <text> --json` in the project, through the same
+   * engine every other host command runs through, and hand back its answer.
+   * No session, no prompt: the text is one argv element of an execFile, so
+   * it reaches the idea store and nothing else. The idea store is what
+   * writes (`ideacmd.js`); this only carries its words back.
+   *
+   *   201 { ok, id, title, ... }       the store's own answer, `id` the handle `spec` takes
+   *   409 { error }                    the store refused, in its words
+   *   400 { error }                    the text was refused before anything ran
+   *   502 { error }                    it answered in no shape this reads
+   *
+   * WHAT WOULD FOOL THIS: an engine that printed JSON with no `ok` is read as
+   * a failure, never as a capture: a 201 is said only on `ok: true`.
+   */
+  async function addIdea(text) {
+    const p = parseIdea(text)
+    if (!p.ok) return { status: 400, body: { error: p.why } }
+    const out = await run(VERBS.idea.args(p.text))
+    let answer = null
+    try {
+      answer = JSON.parse(String((out && out.stdout) || ''))
+    } catch {
+      answer = null
+    }
+    if (answer && answer.ok === true) return { status: 201, body: { ...answer, id: ideaHandle(answer) } }
+    if (answer && typeof answer.refused === 'string') return { status: 409, body: { error: answer.refused } }
+    const said = String((out && out.stderr) || '').trim().split('\n')[0]
+    return { status: 502, body: { error: said ? `skitterspec idea add failed: ${said}` : 'skitterspec idea add printed nothing this host can read' } }
+  }
+
   async function start(target, verb, flags = null) {
     const p = parseRun(target, verb, flags)
     if (!p.ok) return { status: 400, body: { error: p.why } }
@@ -785,6 +817,18 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
         if (!specsCache.at) await refresh()
         return reply(200, { project: cfg.project, ...specsCache })
       }
+      // A new idea (feat-hub-control-surface phase 5): its text only.
+      if (req.method === 'POST' && req.url === '/idea') {
+        let b
+        try {
+          b = JSON.parse(body || '{}')
+        } catch {
+          return reply(400, { error: 'not JSON' })
+        }
+        if (!b || typeof b !== 'object' || Object.keys(b).some((k) => k !== 'text')) return reply(400, { error: 'text only — an idea is its words and nothing else' })
+        const r = await addIdea(b.text)
+        return reply(r.status, r.body)
+      }
       if (req.method === 'POST' && (req.url === '/run' || req.url === '/stop')) {
         let b
         try {
@@ -803,7 +847,7 @@ function createHost(stateDir, { runSessionImpl = runSession, exec, waitImpl, git
     })
   }
 
-  return { handler, start, stop, list, live, waits, queued, afterTurn, checkInbox, refresh, close, subscribe, agents: () => agentsCache, specs: () => specsCache }
+  return { handler, start, stop, addIdea, list, live, waits, queued, afterTurn, checkInbox, refresh, close, subscribe, agents: () => agentsCache, specs: () => specsCache }
 }
 
 /** One server-sent event. The payload is JSON on a single `data:` line. Pure. */

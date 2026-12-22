@@ -243,12 +243,17 @@ function navHtml({ view = 'needs', count = 0, project = null } = {}) {
   return `<nav class="nav views" aria-label="Views">${links}</nav>`
 }
 
-/** New idea and Start work: where new work comes from, on `i` and `s`. */
-function startButtonsHtml({ project = null } = {}) {
-  const q = project ? `?project=${encodeURIComponent(project)}` : ''
+/**
+ * New idea and Start work: where new work comes from, on `i` and `s`. Each
+ * opens its panel over the page it is on (phase 5): `here` is that page's
+ * own address, and the panel is `?panel=idea` or `?panel=start` on it.
+ */
+function startButtonsHtml({ project = null, here = null } = {}) {
+  const at = here || viewHref('needs', project)
+  const href = (kind) => `${at}${at.includes('?') ? '&' : '?'}panel=${kind}`
   return (
-    `<a class="btn" href="waiting${esc(q)}#ideas" data-key="i">New idea <span class="kbd">i</span></a>` +
-    `<a class="btn" href="waiting${esc(q)}#start" data-key="s">Start work <span class="kbd">s</span></a>`
+    `<a class="btn" href="${esc(href('idea'))}" data-key="i">New idea <span class="kbd">i</span></a>` +
+    `<a class="btn" href="${esc(href('start'))}" data-key="s">Start work <span class="kbd">s</span></a>`
   )
 }
 
@@ -285,11 +290,11 @@ function projectFilterHtml({ view = 'needs', projects = [], project = null, path
  * `BADGE_JS` copies on every live swap (the key `sb` is the one that script
  * and the live client have always used for it).
  */
-function headerHtml(model, { view = 'needs', count = 0, project = null, title = 'Hub', icon = '', now = new Date(), refreshing = false } = {}) {
+function headerHtml(model, { view = 'needs', count = 0, project = null, title = 'Hub', icon = '', now = new Date(), refreshing = false, here = null } = {}) {
   return (
     `<header class="top" data-live="sb" data-title="${esc(title)}" data-icon="${esc(icon)}">` +
     `<a class="brand" href="./">Hub</a>${navHtml({ view, count, project })}` +
-    `<div class="f fw end hdr">${stripHtml(model, { now, refreshing })}${startButtonsHtml({ project })}</div>` +
+    `<div class="f fw end hdr">${stripHtml(model, { now, refreshing })}${startButtonsHtml({ project, here })}</div>` +
     `</header>`
   )
 }
@@ -299,7 +304,7 @@ function headerHtml(model, { view = 'needs', count = 0, project = null, title = 
 /**
  * The keyboard (Map.dc.html): `1`–`4` the views, `j`/`k` the next and
  * previous row, Enter the open item's primary button, `o` its spec, `s`
- * Start work, `i` New idea, `p` the project filter.
+ * Start work, `i` New idea, `p` the project filter, Esc closes a panel.
  *
  * It only ever follows a link or presses a button the page already draws, so
  * with it off nothing is lost. A key pressed while focus is in a field, or
@@ -324,8 +329,10 @@ const KEYS_JS = `(function () {
   }
   document.addEventListener('keydown', function (e) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
-    if (inField(e.target)) return
     var k = e.key
+    // Esc closes a panel, from its text box too: Close is a link back.
+    if (k === 'Escape') { if (go(document.querySelector('.sheet [data-close]'))) e.preventDefault(); return }
+    if (inField(e.target)) return
     if (k >= '1' && k <= '4') { if (go(document.querySelector('.top .nav [data-key="' + k + '"]'))) e.preventDefault(); return }
     if (k === 's' || k === 'i') { if (go(document.querySelector('.top [data-key="' + k + '"]'))) e.preventDefault(); return }
     if (k === 'p') {

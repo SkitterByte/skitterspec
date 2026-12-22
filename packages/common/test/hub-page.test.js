@@ -147,8 +147,8 @@ test('a card opens its item, and the item shows the spec\'s page through the hub
     const page = renderHubPage(m, { only, row: 'alpha/feat-parked', now: NOW })
     assert.ok(!page.includes(':7760') && !page.includes('/tok/'), `${only}: the project's server and token never reach the browser`)
   }
-  // In a project's section a card opens its item too.
-  assert.match(renderHubPage(m, { view: 'waiting', now: NOW }), /<a class="cd" href="\.\/\?row=alpha%2Ffeat-parked">/)
+  // On Waiting a card opens its spec (phase 5), which is the item for a row needing nothing.
+  assert.match(renderHubPage(m, { view: 'waiting', now: NOW }), /<a class="grow" href="spec\/alpha\/feat-parked">/)
   // A parked spec opened from its card is its spec page, which links its
   // own page through the hub (feat-hub-control-surface phase 4).
   assert.match(renderHubPage(m, { row: 'alpha/feat-parked', now: NOW }), /<a class="btn" href="\.\/p\/alpha\/feat-parked">Its page<\/a>/)
@@ -366,10 +366,11 @@ test('the served hub draws the home, reads each project\'s ideas from its own ch
     assert.match(home.body, /feat-review/)
     // Each project's ideas are on Waiting now (feat-hub-control-surface).
     const waiting = await get(port, `/waiting`)
-    const alpha = waiting.body.split('id="p-alpha"')[1].split('<section class="proj"')[0]
-    assert.match(alpha, /Ideas <span class="mu">1<\/span>/)
-    assert.match(alpha, /A thought/)
-    assert.match(waiting.body.split('id="p-beta"')[1], /Cannot tell: the tracker did not answer/, 'an unreadable list says so, never none')
+    // Waiting's Ideas column (phase 5), every project's in one, each naming its project.
+    const ideas = /<section class="col stack g8" aria-label="Ideas">(.*?)<\/section>/s.exec(waiting.body)[1]
+    assert.match(ideas, /Ideas · 1/)
+    assert.match(ideas, /<span>A thought<\/span><div class="f fw"><span class="chip">alpha<\/span>/)
+    assert.match(ideas, /Cannot tell: the tracker did not answer<\/span><span class="chip unk">beta<\/span>/, 'an unreadable list says so, never none')
     await get(port, `/?only=parked`)
     const ideaReads = asked.filter((x) => x[0] === 'idea').map((x) => x[1])
     assert.deepStrictEqual([...new Set(ideaReads)].sort(), ['/a', '/b'], 'each project read from its own checkout')
@@ -421,8 +422,8 @@ test('Ask later moves the Check to Parked until its day, then asks again', () =>
   const before = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-07' })
   assert.ok(!before.groups.needsYou.some((x) => x.spec === 'feat-due'))
   assert.match(before.groups.parked.find((x) => x.spec === 'feat-due').sentence, /Asking again on 2026-12-10\./)
-  const parked = /<details data-fold="beta:parked" open>(.*?)<\/details>/s.exec(renderHubPage(before, { only: 'parked', now: NOW }))[1]
-  assert.match(parked, /<a class="cd" href="\.\/\?row=beta%2Ffeat-due">.*Asking again on 2026-12-10\./s, 'in its project\'s Parked, saying the day it will ask again')
+  const parked = /<section class="col stack g8" aria-label="Parked">(.*?)<\/section>/s.exec(renderHubPage(before, { only: 'parked', now: NOW }))[1]
+  assert.match(parked, /<a class="grow" href="spec\/beta\/feat-due">.*Asking again on 2026-12-10\./s, 'in Waiting\'s Parked, saying the day it will ask again')
   const on = buildModel({ board: BOARD, now: NOW, checks, today: '2026-12-10' })
   assert.strictEqual(on.groups.needsYou.find((x) => x.spec === 'feat-due').type, 'check', 'its day has come')
 })
