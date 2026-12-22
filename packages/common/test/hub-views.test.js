@@ -16,7 +16,14 @@
  * phone at 375px, each view's phone markup and the stylesheet's phone rules.
  */
 
-const { test } = require('node:test')
+const { test, after } = require('node:test')
+
+// The renderer's grace timers are unref'd, as they must be in the hub, and
+// the slow-read cases hold a read that has not settled, so nothing else keeps
+// the event loop open while they wait: Node 22 then cancels the rest of the
+// file. A served hub keeps its loop alive; this stands in for it.
+const alive = setInterval(() => {}, 1000)
+after(() => clearInterval(alive))
 const assert = require('node:assert')
 
 const { renderHubPage } = require('../src/hub/page.js')
