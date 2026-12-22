@@ -4,7 +4,7 @@ github_issue_id: "#667"
 
 # Phase 9 — Phone pass and docs ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Done · steps open
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done · phone check deferred
 
 **Goal:** every view works at 375px as the `P-*` boards show, and the docs
 describe the new hub. Proven by the phone cases in `hub-views.test.js` and
