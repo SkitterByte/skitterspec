@@ -8,7 +8,9 @@
  * own views here. Phase 4: one spec (running, waiting on you, not started,
  * complete, no agent, page not served) and the reader behind it. Phase 5:
  * Waiting (parked, not started, ideas, done today, epics, and cannot tell)
- * and the Start work and New idea panels over any view.
+ * and the Start work and New idea panels over any view. Phase 6: Day's
+ * Morning and Evening, an unreadable project, a digest that failed, the
+ * standup's copy markup, and the renderer's reads behind it.
  */
 
 const { test } = require('node:test')
@@ -757,4 +759,211 @@ test('stays silent: a project with no checkout is not offered for an idea', () =
   const m = waitingModel()
   m.projects.push({ name: 'remote', repo: null, rows: [] })
   assert.doesNotMatch(sheetOf(renderHubPage(m, { view: 'waiting', panel: { kind: 'idea' }, now: NOW })), /remote/)
+})
+
+// ---- Day (phase 6) ----------------------------------------------------------
+
+const MORNING = new Date(2026, 11, 22, 9, 5)
+const EVENING = new Date(2026, 11, 22, 17, 40)
+
+/** `skitterspec todo --all-projects --json`, as `buildTodo` shapes it. */
+const TODO = {
+  kind: 'todo',
+  leftOff: { day: '2026-12-21', label: 'Mon 21 Dec' },
+  lookbackDays: 14,
+  todayLabel: 'Tue 22 Dec',
+  projects: [
+    {
+      repo: '/alpha', name: 'alpha', here: true,
+      groups: [
+        { spec: 'feat-wishlist', branch: 'spec/feat-wishlist', left: 'phase 2 done', prompt: '/spec-next', inFlight: { spec: 'feat-wishlist', detail: 'phase 3 of 4', next: '/spec-next' } },
+        { spec: 'feat-sso', branch: 'spec/feat-sso', left: null, prompt: null, inFlight: { spec: 'feat-sso', detail: 'phase 2 of 3 · parked', next: null } },
+      ],
+      finished: ['bug-cart-crash'],
+      today: { commits: 2, moves: 0 },
+      blocked: [{ spec: 'feat-sso', kind: 'parked', where: 'spec', text: 'security review', until: '2026-12-29' }],
+    },
+    { repo: '/mobile', name: 'mobile', here: false, groups: [{ spec: 'feat-offline', branch: 'spec/feat-offline', left: 'a1b2c3d feat(sync): queue writes', prompt: null, inFlight: { spec: 'feat-offline', detail: 'phase 1 of 2', next: '/spec-next' } }], finished: [], today: { commits: 0, moves: 0 }, blocked: [] },
+  ],
+  notes: [],
+}
+
+/** `skitterspec tada --all-projects --json`, as `buildDigest` shapes it. */
+const TADA = {
+  window: { since: '2026-12-22T00:00:00.000Z', until: '2026-12-22T17:40:00.000Z', label: 'Tue 22 Dec' },
+  projects: [
+    {
+      repo: '/alpha', name: 'alpha', here: true, git: true, skitterspec: true,
+      groups: [
+        { spec: 'bug-cart-crash', branch: 'spec/bug-cart-crash', sessions: [], commits: [{ sha: 'aaa1111', subject: 'fix(cart): empty cart', at: '2026-12-22T10:00:00Z' }], events: [{ kind: 'completed', spec: 'bug-cart-crash', at: '2026-12-22T10:05:00Z' }], wins: [{ kind: 'saved-bacon', what: 'bug-cart-crash completed' }], inFlight: null },
+        { spec: 'feat-wishlist', branch: 'spec/feat-wishlist', sessions: [{ id: 's1', start: '2026-12-22T11:00:00Z', end: '2026-12-22T12:00:00Z', prompts: [] }], commits: [{ sha: 'bbb2222', subject: 'feat(wish): list' }], events: [{ kind: 'phase-done', phase: 3, spec: 'feat-wishlist', at: '2026-12-22T12:00:00Z' }], inFlight: { spec: 'feat-wishlist', detail: 'phase 4 of 4', next: '/spec-next' } },
+        { spec: 'feat-fax-receipts', branch: null, sessions: [], commits: [], events: [{ kind: 'cancelled', spec: 'feat-fax-receipts', at: '2026-12-22T13:00:00Z' }], inFlight: null },
+        { spec: null, branch: 'try-streaming', sessions: [{ id: 's2', start: '2026-12-22T14:00:00Z', end: '2026-12-22T15:00:00Z', prompts: [{ at: '2026-12-22T14:00:00Z', text: 'try streaming the pdf' }] }], commits: [], events: [], inFlight: null },
+      ],
+    },
+  ],
+  notes: [],
+}
+
+const read = (data, at = new Date(MORNING.getTime() - 3 * MIN)) => ({ ok: true, data, at: at.toISOString(), refreshing: false })
+
+function dayModel({ todo = read(TODO), tada = read(TADA, new Date(EVENING.getTime() - 2 * MIN)), cannotTell = [] } = {}) {
+  const needs = row('alpha', 'feat-review', 'needsYou', { type: 'review', sentence: 'Phase 1 is built.' })
+  const wish = row('alpha', 'feat-wishlist', 'running')
+  const sso = row('alpha', 'feat-sso', 'parked')
+  const ready = row('alpha', 'feat-saved', 'backlog', { verb: 'start' })
+  const done = row('alpha', 'bug-cart-crash', 'done', { sentence: 'Finished today.' })
+  const rows = [needs, wish, sso, ready, done]
+  return {
+    ok: true,
+    readAt: MORNING.toISOString(),
+    groups: { needsYou: [needs], running: [wish], inProgress: [], parked: [sso], done: [done], backlog: [ready] },
+    projects: [{ name: 'alpha', repo: '/alpha', rows }],
+    cannotTell,
+    agents: [],
+    day: { todo, tada },
+  }
+}
+
+const dayMain = (html) => wmain(html)
+const standupOf = (html) => /<section class="stack g8 stand" aria-label="Standup">(.*?)<\/section>/s.exec(html)[1]
+
+test('day: morning shows the last working day, what to pick up first, each project where it was left, and its standup', () => {
+  const html = dayMain(renderHubPage(dayModel(), { view: 'day', tab: 'morning', now: MORNING }))
+  assert.match(html, /<h1 class="vt">Day<\/h1>/)
+  assert.match(html, /<a class="btn pri" aria-current="page" href="day\?tab=morning" data-tab="morning">Morning<\/a><a class="btn" href="day\?tab=evening" data-tab="evening">Evening<\/a>/, 'the tabs are links: they work with scripts off')
+  assert.doesNotMatch(html, /Fortnight/, 'no fortnight tab (decision 3)')
+  assert.match(html, /Tue 22 Dec, 09:05 · your last working day was Mon 21 Dec/)
+  const first = /data-day="first">(.*?)<\/div><\/div>/s.exec(html)[1]
+  assert.match(first, /Clear the one that needs you, oldest first\./)
+  assert.match(first, /<a class="btn pri" href="\.\/">Open Needs you · 1<\/a>/)
+  const card = html.slice(html.indexOf('data-day-project="alpha"'), html.indexOf('data-day-project="mobile"'))
+  assert.match(card, /<span class="chip needs">1 needs you<\/span>/, 'the board\'s count for the project')
+  assert.match(card, /feat-wishlist: left at phase 2 done\. Next: \/spec-next<br>feat-sso: phase 2 of 3 · parked\./)
+  assert.match(card, /Finished bug-cart-crash\./)
+  assert.match(card, /Blocked: feat-sso — parked: security review · until 2026-12-29 · \/spec-resume feat-sso/, 'the to-do\'s own blocker words')
+  assert.match(card, /Today so far: 2 commits\./)
+  assert.match(card, /Open: 1 in progress · 1 parked · 1 ready/)
+  assert.match(html, /<p class="cap mu rl">Read 09:02, 3m ago\.<\/p>/, 'the last answer, with its age')
+  const today = /aria-label="Today so far" data-day="today">(.*?)<\/section>/s.exec(html)[1]
+  assert.match(today, /Running now.*feat-wishlist.*Done today.*bug-cart-crash/s, 'the old Day\'s rows are kept here')
+  assert.match(standupOf(html), /<pre>Mon 21 Dec: finished bug-cart-crash; worked on feat-wishlist and feat-offline\.\nToday: clear the 1 that needs me, then carry on feat-wishlist, feat-sso and feat-offline\.\nBlocked: feat-sso on security review\.<\/pre>/)
+  assert.ok(html.lastIndexOf('aria-label="Standup"') > html.lastIndexOf('aria-label="Today so far"'), 'the tab ends in its standup')
+})
+
+test('day: evening shows what landed, what was explored and not kept, and what is in flight, then its standup', () => {
+  const html = dayMain(renderHubPage(dayModel(), { view: 'day', tab: 'evening', now: EVENING }))
+  assert.match(html, /<a class="btn" href="day\?tab=morning" data-tab="morning">Morning<\/a><a class="btn pri" aria-current="page" href="day\?tab=evening" data-tab="evening">Evening<\/a>/)
+  assert.match(html, /<div class="hd">Evening · what Tue 22 Dec came to<\/div>/)
+  const card = (k) => new RegExp(`data-day="${k}">(.*?)</div>`, 's').exec(html)[1]
+  assert.match(card('landed'), /alpha · bug-cart-crash completed · 1 commit · feat-wishlist phase 3 done · 1 commit/)
+  assert.match(card('explored'), /alpha · feat-fax-receipts cancelled · try-streaming: 1 session, nothing committed/)
+  assert.match(card('flight'), /1 spec in flight across 1 project\..*feat-wishlist <span class="mu">phase 4 of 4<\/span> <span class="mu">· next: \/spec-next<\/span>/s)
+  assert.match(html, /Read 17:38, 2m ago\./)
+  assert.match(standupOf(html), /<pre>Done: bug-cart-crash completed and feat-wishlist phase 3 done\.\nIn flight: feat-wishlist\.\nNext: feat-wishlist, \/spec-next\.<\/pre>/)
+})
+
+test('day: with no tab asked for, the hour picks it, and ?only=today is Day', () => {
+  const tabIs = (html) => /<section class="pane dv" data-tab="(\w+)"/.exec(html)[1]
+  assert.strictEqual(tabIs(renderHubPage(dayModel(), { view: 'day', now: MORNING })), 'morning')
+  assert.strictEqual(tabIs(renderHubPage(dayModel(), { view: 'day', now: EVENING })), 'evening')
+  assert.strictEqual(tabIs(renderHubPage(dayModel(), { only: 'today', now: MORNING })), 'morning', 'the old Today address still opens Day')
+  assert.strictEqual(tabIs(renderHubPage(dayModel(), { view: 'day', tab: 'nonsense', now: EVENING })), 'evening', 'an unknown tab is the hour\'s')
+  assert.match(renderHubPage(dayModel(), { view: 'day', tab: 'morning', project: 'alpha', now: MORNING }), /href="day\?tab=evening&amp;project=alpha"/, 'a tab keeps the project filter')
+})
+
+test('day: a project that could not be read is listed as unreadable, as last read, never dropped', () => {
+  const m = dayModel({ cannotTell: [{ project: 'mobile', reason: 'win-vm has not been seen since 07:55' }, { project: 'docs', reason: 'its board read timed out' }] })
+  const html = dayMain(renderHubPage(m, { view: 'day', tab: 'morning', now: MORNING }))
+  const mobile = html.slice(html.indexOf('data-day-project="mobile"'), html.indexOf('data-day-project="docs"'))
+  assert.match(mobile, /^data-day-project="mobile" data-unreadable>/, 'drawn dashed')
+  assert.match(mobile, /<span class="chip unk">cannot tell<\/span>/)
+  assert.match(mobile, /feat-offline: left at a1b2c3d feat\(sync\): queue writes\./, 'what the last read had is still shown')
+  assert.match(mobile, /Cannot tell: win-vm has not been seen since 07:55\. This is what was last read, not what is true now\./)
+  assert.match(html, /<div class="card unk" data-day-project="docs" data-unreadable><div class="f"><span class="kh grow">docs<\/span><span class="chip unk">cannot tell<\/span><\/div><span class="sm mu">Cannot tell: its board read timed out\. Nothing is shown for it rather than a guess\.<\/span><\/div>/, 'a project the digest has nothing for still has its card')
+  // The digest's own cannot-tell (an unreadable config) is listed the same way.
+  const tada = read({ ...TADA, unscoped: [{ repo: '/ledger', name: 'ledger', reason: 'env.config.json is not JSON' }] }, EVENING)
+  const evening = dayMain(renderHubPage(dayModel({ tada }), { view: 'day', tab: 'evening', now: EVENING }))
+  assert.match(evening, /data-day-project="ledger" data-unreadable>.*?Cannot tell: env\.config\.json is not JSON\./s)
+})
+
+test('day stays silent: every project read draws no cannot tell', () => {
+  for (const tab of ['morning', 'evening']) {
+    const html = dayMain(renderHubPage(dayModel(), { view: 'day', tab, now: tab === 'morning' ? MORNING : EVENING }))
+    assert.doesNotMatch(html, /data-unreadable|Cannot tell|cannot tell/, tab)
+  }
+})
+
+test('day: a tada read that failed is cannot tell for the evening, never an empty day; the morning still draws', () => {
+  const m = dayModel({ tada: { ok: false, reason: 'skitterspec tada --all-projects --json gave no answer in 600s', at: EVENING.toISOString() } })
+  const html = dayMain(renderHubPage(m, { view: 'day', tab: 'evening', now: EVENING }))
+  assert.match(html, /data-day-read="failed"><span class="sm mu">Cannot tell: skitterspec tada --all-projects --json gave no answer in 600s\. This says nothing about what today came to\./)
+  assert.doesNotMatch(html, /Nothing landed|Nothing in flight|data-day="landed"/, 'not drawn as an empty day')
+  assert.match(standupOf(html), /<h3>Standup<\/h3><p class="sm mu">Cannot tell: the evening was not read\.<\/p>/)
+  assert.doesNotMatch(standupOf(html), /<pre>|data-copy/, 'nothing to copy')
+  assert.match(html, /aria-label="Today so far" data-day="today">.*bug-cart-crash/s, 'the board\'s half still draws')
+  assert.match(dayMain(renderHubPage(m, { view: 'day', tab: 'morning', now: MORNING })), /your last working day was Mon 21 Dec/, 'the other half is untouched')
+  // Still being read on first open, and a page that reads no day at all (the relay).
+  assert.match(dayMain(renderHubPage(dayModel({ tada: { pending: true } }), { view: 'day', tab: 'evening', now: EVENING })), /aria-label="Evening" data-pending>.*Cannot tell: the evening is being read now/s)
+  const none = dayModel()
+  delete none.day
+  assert.match(dayMain(renderHubPage(none, { view: 'day', tab: 'morning', now: MORNING })), /Cannot tell: the morning is not read on this page\./)
+  // An unreadable board says so in its block; the digest still draws.
+  const blind = { ...dayModel(), ok: false, reason: 'the board could not be read' }
+  const b = dayMain(renderHubPage(blind, { view: 'day', tab: 'morning', now: MORNING }))
+  assert.match(b, /aria-label="Today so far"><h3>Today so far<\/h3><span class="sm mu">Cannot tell: the board could not be read\./)
+  assert.match(b, /data-day-project="alpha"/)
+})
+
+test('day: each standup is a <pre> with the existing Copy button, hidden until the copy script shows it', () => {
+  const page = renderHubPage(dayModel(), { view: 'day', tab: 'morning', now: MORNING })
+  const box = standupOf(dayMain(page))
+  assert.match(box, /<div class="sx"><div class="t">Standup<button class="b gh" type="button" data-copy hidden style="margin-left:auto;color:var\(--accent\)">Copy<\/button><\/div><pre>[^<]+<\/pre><\/div>/)
+  assert.strictEqual(/<pre>([^<]*)<\/pre>/.exec(box)[1].split('\n').length, 3, 'three lines')
+  assert.ok(page.includes(require('../src/hub/page.js').COPY_JS), 'the page carries the copy script that wires it')
+})
+
+test('day: the renderer reads todo for Morning and tada for Evening, each once, kept, and says when a first read is slow', async () => {
+  const { hubRenderer } = require('../src/hub/server.js')
+  const asked = []
+  const board = { ok: true, data: { groups: { done: [{ project: 'alpha', repo: '/alpha', spec: 'bug-cart-crash', text: 'done today' }] }, cannotTell: [] } }
+  const run = async (args, opts = {}) => {
+    asked.push([args.join(' '), opts.timeoutMs || null])
+    if (args[0] === 'status') return board
+    if (args[0] === 'idea') return { ok: true, data: { ideas: [] } }
+    if (args[0] === 'todo') return { ok: true, data: TODO }
+    if (args[0] === 'tada') return { ok: false, reason: 'skitterspec tada --all-projects --json exited 1' }
+    throw new Error(`unexpected ${args.join(' ')}`)
+  }
+  const render = hubRenderer({ run })
+  const morning = await render({ view: 'day', tab: 'morning' })
+  assert.match(morning, /your last working day was Mon 21 Dec/)
+  await render({ view: 'day', tab: 'morning' })
+  assert.deepStrictEqual(asked.filter((x) => x[0].startsWith('todo')), [['todo --all-projects --json', 600_000]], 'read once, then kept')
+  assert.ok(!asked.some((x) => x[0].startsWith('tada')), 'Evening is not read for Morning')
+  const evening = await render({ view: 'day', tab: 'evening' })
+  assert.match(evening, /Cannot tell: skitterspec tada --all-projects --json exited 1\./)
+  await render({ view: 'needs' })
+  assert.strictEqual(asked.filter((x) => /^t[oa]d[oa] /.test(x[0])).length, 2, 'no other view reads the day')
+  // A first read slower than the grace: the page says it is under way.
+  let release
+  const slow = hubRenderer({ run: async (args) => (args[0] === 'todo' ? new Promise((r) => (release = r)) : run(args)), dayGraceMs: 10 })
+  assert.match(await slow({ view: 'day', tab: 'morning' }), /Cannot tell: the morning is being read now/)
+  release({ ok: true, data: TODO })
+  await new Promise((r) => setImmediate(r))
+  assert.match(await slow({ view: 'day', tab: 'morning' }), /your last working day was Mon 21 Dec/, 'the next page has it')
+})
+
+test('day route: ?tab= reaches the renderer, and /day, /?only=today and /_day keep working', async () => {
+  const asked = []
+  const server = createHubServer({ render: async (x) => (asked.push([x.view, x.only || null, x.tab || null]), '<p>day</p>'), addressOf: () => '127.0.0.1' })
+  const addr = await startHubServer(server, { port: 0, host: '127.0.0.1' })
+  try {
+    const base = `http://127.0.0.1:${addr.port}`
+    for (const p of ['/day?tab=evening', '/day?tab=morning', '/day', '/day?tab=fortnight', '/?only=today']) assert.strictEqual((await fetch(`${base}${p}`)).status, 200, p)
+    assert.strictEqual((await fetch(`${base}/_day`, { redirect: 'manual' })).headers.get('location'), './?only=today')
+    assert.deepStrictEqual(asked, [['day', null, 'evening'], ['day', null, 'morning'], ['day', null, null], ['day', null, null], ['home', 'today', null]])
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
 })

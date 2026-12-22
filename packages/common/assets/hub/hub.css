@@ -595,3 +595,25 @@ body.ch-open .newmsg { left:20vw }
   .sheet-in { width:100%;border-left:0 }
 }
 .g16 { gap:16px }
+
+/* Day (feat-hub-control-surface phase 6, Day.dc.html): Morning or Evening
+   as linked tabs, each a column of cards ending in its standup. */
+.day .pane { padding:16px;min-width:0;display:flex;flex-direction:column;gap:16px }
+.dgrid { display:grid;grid-template-columns:minmax(0, 720px);gap:16px;align-items:start }
+.dgrid .col .hd { display:flex;align-items:center;gap:8px;font:600 12px/18px var(--sans);color:var(--muted);padding:4px 0 }
+.day .sm { font-size:13px;line-height:20px }
+.day .card h3 { font:600 14px/20px var(--sans);margin:0 }
+.day .card p { margin:0 }
+.day .card ul { list-style:none;margin:0;padding:0 }
+.day .card.sunk { background:var(--sunken) }
+.day .g12 { gap:12px }
+.day .seg { gap:0 }
+.day .seg .btn { border-radius:0 }
+.day .seg .btn:first-child { border-radius:6px 0 0 6px }
+.day .seg .btn:last-child { border-radius:0 6px 6px 0 }
+.day .stand pre { white-space:pre-wrap }
+.day h2.hd { margin:0 }
+@media (max-width: 760px) {
+  .day .seg { width:100% }
+  .day .seg .btn { flex:1 }
+}

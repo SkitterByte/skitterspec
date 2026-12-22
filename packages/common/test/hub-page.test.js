@@ -265,7 +265,7 @@ test('the board is the CLI\'s own answer, for every project', async () => {
   }
   await readBoard(run)
   assert.deepStrictEqual(asked, [['status --board --all-projects --json', 60_000]])
-  assert.strictEqual(require('../src/hub/data.js').readDay, undefined, 'the day digest is a terminal command, not a hub read')
+  // The day digest is read only by the Day view (readTodo, readTada), never with the board.
 })
 
 test('an engine that fails, stalls or prints something else is a named cannot-tell', async () => {

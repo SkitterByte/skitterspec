@@ -4,8 +4,9 @@
  * What the hub page shows (feat-hub-page, phase 3), as one model.
  *
  * THE DATA IS THE CLI'S OWN ANSWER. The board is `skitterspec status --board
- * --all-projects --json` and the day is `skitterspec todo --all-projects
- * --json`, run as child processes exactly as `tada/serve.js` runs the digest.
+ * --all-projects --json`, and Day's two halves are `skitterspec todo` and
+ * `skitterspec tada` (`--all-projects --json`), run as child processes
+ * exactly as `tada/serve.js` runs the digest.
  * One implementation, so the page and the terminal cannot disagree about what
  * is in flight. Nothing here reads a spec, a worktree or a tracker itself.
  *
@@ -27,9 +28,13 @@ const BIN = path.join(__dirname, '..', '..', 'bin', 'skitterspec.js')
 // The board read is not quick. Measured on the machine this was written on,
 // with four projects and one of them on a mounted VM disk, it took 26s. So it
 // gets a generous timeout, and the server keeps the last answer (`cached`)
-// instead of making a reader wait for a new one. The day digest's read went
-// with the Today place (feat-hub-agents-home): `todo` is a terminal command.
+// instead of making a reader wait for a new one.
 const BOARD_TIMEOUT_MS = 60_000
+// The day's two digests came back with Day (feat-hub-control-surface phase
+// 6). They were measured at four minutes across four projects, so each read
+// gets ten, is read only when Day asks for it, and is kept and served stale
+// for ten minutes (`server.js`) rather than read per request.
+const DAY_TIMEOUT_MS = 600_000
 
 /**
  * Run the engine and parse its JSON. Resolves, never rejects:
@@ -53,6 +58,9 @@ function runCli(args, { cwd, timeoutMs = BOARD_TIMEOUT_MS, execFileImpl = execFi
 }
 
 const readBoard = (run) => run(['status', '--board', '--all-projects', '--json'], { timeoutMs: BOARD_TIMEOUT_MS })
+// Morning is the to-do, Evening the ta-da list, both for every project.
+const readTodo = (run) => run(['todo', '--all-projects', '--json'], { timeoutMs: DAY_TIMEOUT_MS })
+const readTada = (run) => run(['tada', '--all-projects', '--json'], { timeoutMs: DAY_TIMEOUT_MS })
 
 /**
  * The running review server of one project, or null.
@@ -326,4 +334,4 @@ function cached(read, { ttlMs, stale = false, now = () => Date.now() }) {
   }
 }
 
-module.exports = { turnOf, runCli, readBoard, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS }
+module.exports = { turnOf, runCli, readBoard, readTodo, readTada, reviewServerFor, buildModel, cached, GROUP_ORDER, BOARD_TIMEOUT_MS, DAY_TIMEOUT_MS }

@@ -1117,7 +1117,8 @@ const POLL_JS = `(function () {
  * - Needs you is the home as it was: what needs you, then each project.
  * - Running is what is in flight (running, in progress with nobody on it)
  *   and every agent; Waiting is what is parked, with each project's ideas;
- *   Day is what moved today, the old Today filter.
+ *   Day is the morning and evening digests (`views/day.js`, phase 6), with
+ *   the old Today filter's rows as its Today so far block.
  * - System is the strip's long form: the limits, the self-test, the read,
  *   each machine and the projects that could not be read.
  * - A spec is its own page (`views/spec.js`, phase 4).
@@ -1126,7 +1127,7 @@ const POLL_JS = `(function () {
  * `?only=parked` Waiting (`server.js` keeps routing them as the home), and
  * `?row=` opens that item in Needs you, or its spec when it needs nothing.
  */
-const VIEW_ONLY = Object.freeze({ running: 'running', waiting: 'waiting', day: 'today' })
+const VIEW_ONLY = Object.freeze({ running: 'running', waiting: 'waiting' })
 const VIEW_TITLE = Object.freeze({ needs: 'Needs you', running: 'Running', waiting: 'Waiting', day: 'Day', system: 'System' })
 
 /** Which view a request draws. Unknown names (an old `view`) are Needs you. Pure. */
@@ -1219,8 +1220,9 @@ function fragmentBase(view, row) {
  *   - `refreshing` a newer read is under way; the strip says so
  *   - `cssHref`  where the design's stylesheet is served (`hubCss().href`)
  *   - `jsHref`   where the keyboard script is served (`hubJs().href`)
+ *   - `tab`      Day's tab, `morning` or `evening`; null picks by the hour
  */
-function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [], sentMessage = false, panel = null } = {}) {
+function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [], sentMessage = false, panel = null, tab = null } = {}) {
   const frame = require('./views/frame.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
@@ -1241,6 +1243,9 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
   let shape
   // System is where an unreadable board is looked into, so it is drawn anyway.
   if (v === 'system') shape = systemPlace(seen, { readLine, now, phone })
+  // Day is the digests' first, the board's second (phase 6): it draws with
+  // an unreadable board, and says so in its Today so far block.
+  else if (v === 'day') shape = require('./views/day.js').dayPlace(seen, { tab, now, project: filter })
   // Running draws an agent's panel even when the board could not be read:
   // the panel reads the agent, not the board, and says so itself.
   else if (v === 'running' && (model.ok || agentPanel)) shape = require('./views/running.js').runningPlace(seen, { readLine, now, panel: agentPanel ? agentPanel.html : null, selected: agentPanel ? agentPanel.key : null })

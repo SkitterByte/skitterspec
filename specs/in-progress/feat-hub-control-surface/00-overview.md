@@ -152,7 +152,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 3 | Running: three groups, agent panel, stop cause | ✅ | [03-running.md](03-running.md) |
 | 4 | One spec: phases, mode, steer | ✅ | [04-one-spec.md](04-one-spec.md) |
 | 5 | Waiting, and Start work / New idea | ✅ | [05-waiting-start.md](05-waiting-start.md) |
-| 6 | Day: morning and evening | ⬜ | [06-day.md](06-day.md) |
+| 6 | Day: morning and evening | ✅ | [06-day.md](06-day.md) |
 | 7 | System and every state | ⬜ | [07-system-states.md](07-system-states.md) |
 | 8 | Phase review page | ⬜ | [08-review.md](08-review.md) |
 | 9 | Phone pass and docs | ⬜ | [09-phone-docs.md](09-phone-docs.md) |
@@ -201,3 +201,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   Waiting are read with `epic status --json`, cached for five minutes. The
   agent page and the relay don't draw the panels yet; a refusal redraws over
   Waiting rather than the view the panel was opened from.
+- 2026-12-22 — Phase 6: the hub reads the day again (`readTodo`,
+  `readTada`, 600s timeout), which `9f89f2b6` had dropped as unused. It
+  reads only on Day, only the tab shown, cached for ten minutes and served
+  stale. Evening is the default tab from 16:00. Standups are built from the
+  digest's facts, not prose. The old Today content is a "Today so far"
+  block on both tabs. The `readDay` assertion in `hub-page.test.js` was
+  replaced with a comment, since its premise no longer holds.

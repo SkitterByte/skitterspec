@@ -162,9 +162,11 @@ test('Today and Parked are filters on every project\'s specs, each link keeping 
   assert.doesNotMatch(col(parked, 'Parked') + col(parked, 'Not started'), /bug-fixed/)
   assert.match(parked, /<h1 class="vt">Waiting<\/h1>/)
   assert.match(parked, /Needs you <span class="n">2<\/span>/, 'a filter never hides what needs you: the nav carries its count')
-  const today = renderHubPage(m, { only: 'today', now: NOW })
-  assert.match(/<section class="proj" id="p-alpha">(.*?)<\/section>/s.exec(today)[1], /bug-fixed/)
-  assert.match(/<section class="proj" id="p-beta">(.*?)<\/section>/s.exec(today)[1], /feat-build/)
+  // `?only=today` draws Day (phase 6): what the Today filter showed, running
+  // now and done today, is its Today so far block, across projects.
+  const today = /<section class="card" aria-label="Today so far"[^>]*>(.*?)<\/section>/s.exec(renderHubPage(m, { only: 'today', now: NOW }))[1]
+  assert.match(today, /bug-fixed/)
+  assert.match(today, /feat-build/)
   assert.match(col(parked, 'Parked'), /feat-held/)
   const odd = renderHubPage(m, { only: 'nonsense', now: NOW })
   assert.match(odd, /<main class="app nv"/, 'an unknown filter is Needs you, unfiltered')

@@ -813,6 +813,8 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
         ...(/^\d{1,3}$/.test(q.get('step') || '') ? { step: Number(q.get('step')) } : {}),
         // Start work or New idea, open over the view (phase 5).
         ...(panelOf(req) ? { panel: panelOf(req) } : {}),
+        // Day's tab (phase 6); anything else is the hour's.
+        ...(q.get('tab') === 'morning' || q.get('tab') === 'evening' ? { tab: q.get('tab') } : {}),
       })
     if (route.kind === 'fragment') {
       try {
@@ -1046,8 +1048,8 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false, names = n
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.css', jsHref = hubJs().href, stateDir = null, phoneLink = null } = {}) {
-  const { runCli, readBoard, reviewServerFor, buildModel, cached } = require('./data.js')
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, dayGraceMs = 2_000, cssHref = './_hub.css', jsHref = hubJs().href, stateDir = null, phoneLink = null } = {}) {
+  const { runCli, readBoard, readTodo, readTada, reviewServerFor, buildModel, cached } = require('./data.js')
   const { createForwarder, createVerdictSender, createAnswerSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
   const { renderHubPage } = require('./page.js')
@@ -1060,6 +1062,29 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     if (!ideaReads.has(repo)) ideaReads.set(repo, cached(() => exec(['idea', 'list', '--json'], { cwd: repo }), { ttlMs: 5 * 60_000, stale: true }))
     return ideaReads.get(repo).get()
   }
+  // DAY'S TWO HALVES (feat-hub-control-surface phase 6): the to-do for
+  // Morning and the ta-da list for Evening, each read only when its tab is
+  // drawn, kept for ten minutes and served stale while a new read runs. The
+  // first read can take minutes, so a page waits `dayGraceMs` for it and no
+  // longer: past that it says the read is under way, and the next page has it.
+  const dayReads = { todo: cached(() => readTodo(exec), { ttlMs: dayTtlMs, stale: true }), tada: cached(() => readTada(exec), { ttlMs: dayTtlMs, stale: true }) }
+  const dayOf = (which) =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => resolve({ pending: true }), dayGraceMs)
+      if (timer.unref) timer.unref()
+      const done = (x) => {
+        clearTimeout(timer)
+        resolve(x)
+      }
+      dayReads[which].get().then(
+        (read) => {
+          const v = read && read.value
+          if (v && v.ok) return done({ ok: true, data: v.data, at: new Date(read.at).toISOString(), refreshing: Boolean(read.refreshing) })
+          return done({ ok: false, reason: (v && v.reason) || 'it could not be read', at: new Date(read.at).toISOString() })
+        },
+        (error) => done({ ok: false, reason: error.message }),
+      )
+    })
   const epicReads = new Map()
   const epicOf = (repo, epic) => {
     const k = `${repo}\u0000${epic}`
@@ -1137,7 +1162,7 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
     }
     return model
   }
-  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false, sentMessage = false, panel = null } = {}) => {
+  const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false, sentMessage = false, panel = null, tab = null } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
     const b = await board.get()
@@ -1191,7 +1216,12 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, cssHref = './_hub.c
         }),
       )
     }
-    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone, sentMessage, panel })
+    // DAY (phase 6): only the half its tab draws is read.
+    if (require('./page.js').viewOf({ view, only, row }, model) === 'day') {
+      const which = require('./views/day.js').tabOf(tab, new Date()) === 'evening' ? 'tada' : 'todo'
+      model.day = { [which]: await dayOf(which) }
+    }
+    return renderHubPage(model, { view, row, project, flow, from, step, only, refreshing: b.refreshing, cssHref, jsHref, started, phone, sentMessage, panel, tab })
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()
