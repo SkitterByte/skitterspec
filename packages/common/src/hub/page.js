@@ -329,13 +329,8 @@ function foldHtml(key, rows, { open = true, card = (r) => cardHtml(r, { href: ca
 
 /** A project that could not be read: a state of its own, never an empty group. */
 function cannotTellHtml(list) {
-  return list
-    .map(
-      (c) =>
-        `<section class="state" style="max-width:560px"><h2>${esc(c.project)} could not be read</h2>` +
-        `<p class="mu">${esc(cap(c.reason))}. There is no telling what is in flight there.</p></section>`,
-    )
-    .join('')
+  // One dashed row per project, shared by every view (phase 7, states.js).
+  return require('./views/states.js').cannotTellHtml(list)
 }
 
 /* ----------------------------------------------------------------- shell */
@@ -615,7 +610,10 @@ function sentHtml(r) {
   const to = r.agent && r.agent.name ? `${esc(r.agent.name)}` : `${esc(r.project)}'s review server`
   // Queued on a relay (feat-hosted-hub-relay-reach-the): taken by the relay,
   // not yet by the machine, so it says where it is and nothing more.
-  if (s.queued) return `<section class="state"><h2>${esc(word)} is queued</h2><p class="mu">It delivers when ${esc(s.machine || 'the machine')} is back, and what its review server says is shown here.</p></section>`
+  if (s.queued) {
+    const at = s.at && !Number.isNaN(Date.parse(s.at)) ? ` at ${timeOf(s.at)}` : ''
+    return `<section class="state" data-queued><h2>${esc(word)} is queued</h2><p class="mu">Queued${esc(at)}. It delivers when ${esc(s.machine || 'the machine')} is back, and what its review server says is shown here.</p></section>`
+  }
   if (s.ok) {
     if (s.state === 'spent') return `<section class="state"><h2>${esc(word)} was already taken</h2><p class="mu">That press reached ${to} earlier and has been picked up.</p></section>`
     const code = s.code ? ` Its code is <strong class="mono">${esc(s.code)}</strong>.` : ''
@@ -1166,33 +1164,6 @@ function filterModel(model, project) {
   }
 }
 
-/** Each machine, as the strip names it, in a list. */
-function machinesHtml(model, now) {
-  const { machinesOf, whenWords } = require('./views/frame.js')
-  const rows = machinesOf(model).map((m) => {
-    const state = m.seen ? (m.here ? 'this machine, drawing this page' : 'an agent there is beating') : `not seen${m.at ? ` since ${whenWords(m.at, now)}` : ''}; shown as last read, not as empty`
-    return `<li class="f fw"><span class="dot ${m.seen ? 'ok' : 'unk'}"></span><span>${esc(m.label)}</span><span class="mu sm13">${esc(state)}</span></li>`
-  })
-  return `<section class="sec"><h2>Machines</h2><ul class="stack g8">${rows.join('')}</ul></section>`
-}
-
-/** System: the strip's long form (phase 7 gives it the canvas's layout). */
-function systemPlace(model, { readLine = '', now = new Date(), phone = null } = {}) {
-  const limits = model.limits ? limitsHtml(model.limits, now) : '<p class="mu sm13">Plan limits: cannot tell — no usage reading was joined to this page.</p>'
-  const { canaryLine } = require('./canary.js')
-  const canary = model.canary ? canaryHtml(model.canary) : `<p class="mu sm13">${esc(cap(canaryLine(null)))}.</p>`
-  const unreadAgents = model.agentsUnreadable ? `<p class="mu sm13">The agents' heartbeats could not be read (${esc(model.agentsUnreadable)}).</p>` : ''
-  const body =
-    `<section class="pg stack" style="gap:20px;max-width:720px"><h1 class="vt">System</h1>` +
-    `<section class="sec"><h2>Plan limits</h2>${limits}</section>` +
-    `<section class="sec"><h2>Self-test</h2>${canary}</section>` +
-    `<section class="sec"><h2>The board</h2><p class="mu sm13 rl">${esc(readLine)}</p>${cannotTellHtml(model.cannotTell || [])}${unreadAgents}</section>` +
-    machinesHtml(model, now) +
-    `<section class="sec"><h2>Access</h2><p class="mu sm13"><a href="_relay-pair">Pair a device with the relay</a></p>${phoneHtml(phone)}</section>` +
-    `</section>`
-  return { cls: 'app list', cols: 'minmax(0,1fr)', body }
-}
-
 /** Where a row's spec page is, relative to the page's base. Pure. */
 const specHref = (r) => `spec/${encodeURIComponent(r.project)}/${encodeURIComponent(r.spec)}`
 
@@ -1224,6 +1195,7 @@ function fragmentBase(view, row) {
  */
 function renderHubPage(model, { view = null, row = null, project = null, flow = false, from = null, step = null, only = null, refreshing = false, cssHref = './_hub.css', jsHref = './_hub.js', now = new Date(), started = false, phone = null, agentPanel = null, extraCss = '', extraJs = [], sentMessage = false, panel = null, tab = null } = {}) {
   const frame = require('./views/frame.js')
+  const S = require('./views/states.js')
   const c = counts(model)
   const unread = model.cannotTell.map((x) => x.project)
   const readLine = [
@@ -1242,27 +1214,31 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
   const here = v === 'spec' && row ? specHref({ project: String(row).split('/')[0], spec: String(row).split('/')[1] || '' }) : frame.viewHref(v === 'spec' ? 'needs' : v, filter)
   let shape
   // System is where an unreadable board is looked into, so it is drawn anyway.
-  if (v === 'system') shape = systemPlace(seen, { readLine, now, phone })
+  if (v === 'system') shape = require('./views/system.js').systemPlace(seen, { readLine, now, phone, refreshing })
   // Day is the digests' first, the board's second (phase 6): it draws with
   // an unreadable board, and says so in its Today so far block.
   else if (v === 'day') shape = require('./views/day.js').dayPlace(seen, { tab, now, project: filter })
   // Running draws an agent's panel even when the board could not be read:
   // the panel reads the agent, not the board, and says so itself.
   else if (v === 'running' && (model.ok || agentPanel)) shape = require('./views/running.js').runningPlace(seen, { readLine, now, panel: agentPanel ? agentPanel.html : null, selected: agentPanel ? agentPanel.key : null })
+  // THE BOARD NOT READ (phase 7): one banner in place of every group, still
+  // reading for the first time or failed, and never an empty group under it.
   else if (!model.ok) {
     shape = {
       cls: 'app list',
       cols: 'minmax(0,1fr)',
-      body: `<section class="pg"><section class="state" style="max-width:560px"><h2>The board could not be read</h2><p class="mu">${esc(cap(model.reason || ''))}. This says nothing about what is in flight.</p><div><a class="b" href="${esc(frame.viewHref(v === 'spec' ? 'needs' : v, filter))}">Try again</a></div></section></section>`,
+      body: `<section class="pg">${S.boardUnreadHtml(model, { href: frame.viewHref(v === 'spec' ? 'needs' : v, filter), projects: model.reading || null })}</section>`,
     }
   } else if (v === 'spec') shape = require('./views/spec.js').specPlace(seen, { row, now, sentMessage })
   else if (v === 'needs') shape = require('./views/needs.js').needsPlace(seen, { row, flow, from, step, readLine, now, started })
   else if (v === 'waiting') shape = require('./views/waiting.js').waitingPlace(seen, { readLine, now, here })
   else shape = homePlace(seen, { readLine, now, only: VIEW_ONLY[v], title: VIEW_TITLE[v], needs: false, item: false })
-  const title = `${c.needs ? `(${c.needs}) ` : ''}Hub`
+  // The count (phase 7): `N+` where a project could not be read, `?` where
+  // the board was not, never a 0 the read did not prove.
+  const title = S.countOf(model, c.needs).title
   const icon = faviconHref(c.needs)
   const navView = v === 'spec' || v === 'system' ? null : v
-  const navCount = filter ? counts(seen).needs : c.needs
+  const navCount = S.countOf(seen, filter ? counts(seen).needs : c.needs).text
   const header = frame.headerHtml(seen, { view: navView, count: navCount, project: filter, title, icon, now, refreshing, here })
   // Start work or New idea, over the view and outside `<main>`, so a live
   // swap of the view never takes a half-typed idea with it.
@@ -1275,6 +1251,9 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
   // live client re-reads this page's own address for them.
   const liveMain = agentPanel ? '' : ' data-live="main"'
   const live = agentPanel ? liveScript({ events: './_events' }) : liveScript({ events: './_events', fragment: fragmentBase(v, row) })
+  // What every view can be in (phase 7): the relay's machines away, the
+  // lost-feed banner the live client shows, and the scripts-off line.
+  const banners = S.bannersHtml(model, { now }) + S.feedBannerHtml(model, { now }) + S.noscriptHtml(model, { here })
   const css = extraCss ? `\n<style>${extraCss}</style>` : ''
   const js = (extraJs || []).map((t) => `\n<script>${t}</script>`).join('')
   return `<!doctype html>
@@ -1295,7 +1274,7 @@ function renderHubPage(model, { view = null, row = null, project = null, flow = 
 <script src="${esc(jsHref)}" defer></script>${css}
 </head>
 <body class="hub c"${answersInFlight(model) ? ' data-inflight' : ''}>
-${header}${pf}
+${header}${pf}${banners}
 <main class="${shape.cls}" style="grid-template-columns:${shape.cols}"${liveMain}${opened}>${shape.body}</main>${sheet}
 ${frame.tabbarHtml({ view: navView, count: navCount, project: filter })}
 <script>${COPY_JS}</script>\n<script>${BADGE_JS}</script>${shape.body.includes('data-flow') ? `\n<script>${NEXT_JS}</script>` : ''}${shape.body.includes('data-one-tap') ? `\n<script>${ONE_TAP_JS}</script>` : ''}\n<script>${FIT_JS}</script>${answersInFlight(model) ? `\n<script>${POLL_JS}</script>` : ''}${js}

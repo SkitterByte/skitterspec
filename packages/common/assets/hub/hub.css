@@ -617,3 +617,32 @@ body.ch-open .newmsg { left:20vw }
   .day .seg { width:100% }
   .day .seg .btn { flex:1 }
 }
+
+/* System and every state (feat-hub-control-surface phase 7, System.dc.html,
+   States.dc.html). A dashed edge means cannot tell: a limit nobody read is a
+   dashed, empty bar, never one at 0%. While the live feed is down and no
+   re-read has come in, the rows are greyed with their ages as last read. */
+.sys .pane { padding:16px;min-width:0;display:flex;flex-direction:column;gap:16px }
+.sgrid { display:grid;grid-template-columns:repeat(auto-fit, minmax(min(360px, 100%), 1fr));gap:16px;align-items:start }
+.sys .card h2 { font:600 15px/22px var(--sans);margin:0 }
+.sys .sm { font-size:13px;line-height:20px;margin:0 }
+.sys .step { font-size:15px;line-height:22px;font-weight:600;margin:0 }
+.sys hr.sep { border:0;border-top:1px solid var(--line);margin:0;width:100% }
+.sys .kv.wide { grid-template-columns:150px minmax(0,1fr) }
+.sys .kv dd { margin:0 }
+.sys .chip { display:inline-flex;align-items:center;background:var(--chip);color:var(--chip-ink);font-size:12px;line-height:18px;padding:0 6px;border-radius:6px;white-space:nowrap }
+.sys .chip.wait { background:var(--wait-tint);color:var(--wait-ink) }
+.sys .scroll { overflow-x:auto }
+.t { width:100%;border-collapse:collapse;font-size:13px;line-height:19px }
+.t th, .t td { text-align:left;font-weight:400;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere }
+.t thead th { font-weight:600;font-size:12px;color:var(--muted) }
+.bar.wide { width:100%;height:8px;border-radius:4px }
+.bar.unk { background:none;border:1px dashed var(--edge);box-sizing:border-box }
+.bar.unk > i { display:none }
+.say.unk { border:1px dashed var(--edge);color:var(--muted) }
+.banners, .feed { padding:8px 16px 0 }
+.feed[hidden], .feed [hidden] { display:none }
+body[data-feed="off"] main .row, body[data-feed="off"] main .cd, body[data-feed="off"] main tbody tr { opacity:.55 }
+@media (max-width: 760px) {
+  .sys .kv.wide { grid-template-columns:minmax(0,1fr) }
+}

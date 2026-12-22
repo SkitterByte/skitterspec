@@ -91,7 +91,7 @@ test('a project that cannot be read is named as such, in the sidebar and on its 
   assert.match(html, /<h2>gamma could not be read<\/h2>/)
   assert.match(html, /There is no telling what is in flight there/)
   // The sidebar went with feat-hub-control-surface; System lists it.
-  assert.match(renderHubPage(m, { view: 'system', now: NOW }), /<h2>gamma could not be read<\/h2>/)
+  assert.match(renderHubPage(m, { view: 'system', now: NOW }), /<tr data-feed-project="gamma" data-cannot-tell><th scope="row">gamma<\/th><td class="mu">Cannot tell · its checkout could not be read<\/td>/)
   assert.match(html, /Read 10:42\. gamma did not answer\./)
   assert.doesNotMatch(html, /id="p-gamma"/, 'no section of guesses for it')
 })

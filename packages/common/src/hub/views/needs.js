@@ -167,17 +167,19 @@ function rowHtml(e, { shown, model, now }) {
 }
 
 /**
- * The queue's heading, and the empty state. "Nothing needs you" is said only
- * when every project was read: a project that could not be read may hold a
- * need, so then the count is "at least" (phase 7 gives that state its own
- * screen).
+ * The queue's heading, and the empty state (the States board, phase 7).
+ * "Nothing needs you" is said only when every project was read, and then
+ * with what was read and when, and that the page can be closed. A project
+ * that could not be read may hold a need, so then the heading says what was
+ * found and that there may be more, and the project is a dashed row.
  */
 function queueHtml(model, entries, { shown, now, readLine }) {
+  const S = require('./states.js')
   const unread = (model.cannotTell || []).length
   const n = entries.length
   const read = (model.projects || []).length
-  const count = unread ? `At least ${n} need you` : `${n} need${n === 1 ? 's' : ''} you`
-  const head = `<div class="hd"><span class="dot needs"></span>${esc(count)}${n > 1 ? ' · longest wait first' : ''}${n > 1 ? '<span class="end"><span class="kbd">j</span> <span class="kbd">k</span></span>' : ''}</div>`
+  const count = unread ? S.partialWords(n, model.cannotTell) : `${n} need${n === 1 ? 's' : ''} you`
+  const head = `<div class="hd"><span class="dot ${unread ? 'unk' : 'needs'}"></span>${esc(count)}${n > 1 ? ' · longest wait first' : ''}${n > 1 ? '<span class="end"><span class="kbd">j</span> <span class="kbd">k</span></span>' : ''}</div>`
   let body
   if (n) body = `<div class="stack g2">${entries.map((e) => rowHtml(e, { shown, model, now })).join('')}</div>`
   else if (unread) {
@@ -185,7 +187,7 @@ function queueHtml(model, entries, { shown, now, readLine }) {
   } else if (!read) body = '<section class="state"><h2>Nothing needs you.</h2><p class="mu">No project has been seen on this machine yet.</p></section>'
   else {
     body =
-      `<section class="state"><h2>Nothing needs you.</h2><p class="mu">${read === 1 ? '1 project' : `${read} projects`} read at ${esc(frame().whenWords(model.readAt, now))}.</p></section>`
+      `<section class="state" data-proven-empty><h2>Nothing needs you.</h2><p class="mu">${read === 1 ? '1 project' : `${read} projects`} read at ${esc(frame().whenWords(model.readAt, now))}.</p>${S.provenHtml(model, { now })}</section>`
   }
   const unreadAgents = model.agentsUnreadable ? `<p class="mu sm13">The agents' heartbeats could not be read (${esc(model.agentsUnreadable)}). This says nothing about which agents are waiting.</p>` : ''
   return (

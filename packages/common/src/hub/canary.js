@@ -127,6 +127,16 @@ function canaryLine(view, { version = null } = {}) {
  */
 function createCanaryScheduler({ every, last, run, now = () => Date.now(), log = () => {} }) {
   let running = null
+  const start = (what) => {
+    log(`canary: starting the ${what} run`)
+    running = Promise.resolve()
+      .then(run)
+      .catch((e) => log(`canary: the ${what} run could not start: ${e.message}`))
+      .finally(() => {
+        running = null
+      })
+    return { ran: true, why: null }
+  }
   const tick = () => {
     if (running) return { ran: false, why: 'a canary is already running' }
     const ms = every()
@@ -134,16 +144,46 @@ function createCanaryScheduler({ every, last, run, now = () => Date.now(), log =
     const view = last()
     const t = view && view.at ? new Date(view.at).getTime() : NaN
     if (!Number.isNaN(t) && now() - t < ms) return { ran: false, why: 'the last canary is recent' }
-    log('canary: starting the scheduled run')
-    running = Promise.resolve()
-      .then(run)
-      .catch((e) => log(`canary: the scheduled run could not start: ${e.message}`))
-      .finally(() => {
-        running = null
-      })
-    return { ran: true, why: null }
+    return start('scheduled')
   }
-  return { tick, running: () => Boolean(running), settled: () => running || Promise.resolve() }
+  // Run the self-test again, from System (feat-hub-control-surface phase 7):
+  // a person asked, so the age of the last one does not matter, but it is
+  // still offered only where a project schedules the canary, and still one
+  // at a time.
+  const runNow = () => {
+    if (running) return { ran: false, why: 'a canary is already running' }
+    if (!every()) return { ran: false, why: 'no project sets hub.canary.every, so this hub runs no canary' }
+    return start('asked-for')
+  }
+  return { tick, runNow, every, running: () => Boolean(running), settled: () => running || Promise.resolve() }
+}
+
+/**
+ * The kept results, newest first, as `{ ok, at }`, at most `limit` of them;
+ * null when the store cannot be listed. A file that cannot be read is
+ * skipped, never counted as a pass or a failure.
+ */
+function canaryHistory(hubDir, { limit = 5, list = require('../canary.js').listResults, readFile = (f) => JSON.parse(fs.readFileSync(f, 'utf-8')) } = {}) {
+  if (!hubDir) return null
+  let names
+  try {
+    names = list(hubDir)
+  } catch {
+    return null
+  }
+  const out = []
+  for (const name of [...names].reverse()) {
+    if (out.length >= limit) break
+    let r
+    try {
+      r = readFile(path.join(hubDir, 'canary', name))
+    } catch {
+      continue
+    }
+    if (!r || typeof r !== 'object') continue
+    out.push({ ok: r.ok === true, at: r.endedAt || r.startedAt || null })
+  }
+  return out
 }
 
 /**
@@ -159,4 +199,4 @@ function spawnCanary(engine, { env = process.env } = {}) {
   })
 }
 
-module.exports = { parseEvery, canaryEvery, canaryView, canaryLine, ageWords, createCanaryScheduler, spawnCanary, MIN_EVERY_MS }
+module.exports = { parseEvery, canaryEvery, canaryView, canaryHistory, canaryLine, ageWords, createCanaryScheduler, spawnCanary, MIN_EVERY_MS }

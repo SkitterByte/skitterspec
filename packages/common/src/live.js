@@ -36,11 +36,24 @@
  *   "Reconnecting" and when the page last heard anything, and the sections
  *   are re-read every 10s until the stream is back. Without script the page
  *   is what it always was: drawn once, current at the moment it was read.
+ * - THE HUB'S LOST FEED (feat-hub-control-surface phase 7). The hub draws
+ *   its own banner hidden (`[data-feed-banner]`, `views/states.js`); this
+ *   shows it,
+ *   says how long ago the feed dropped and when the page last read anything,
+ *   greys the rows while no re-read has come in since (`data-feed="off"`
+ *   on the body; `polling` once one has), adds the restart command once the
+ *   feed has been gone two minutes, and the start command instead once the
+ *   hub stops answering at all, each built with its Copy button from the
+ *   banner's `data-restart` and `data-start`. The tab reads "? Hub · no
+ *   feed" meanwhile.
  *
  * Configuration rides on the script tag: `data-events` (the stream's URL, or
  * `data-spec`, from which the spec page's stream is found on its own path) and
  * `data-fragment`.
  */
+
+// After this long without a feed the hub's banner adds the restart command.
+const FEED_RESTART_MS = 2 * 60 * 1000
 
 const LIVE_JS = `(function () {
   var me = document.currentScript
@@ -57,6 +70,10 @@ const LIVE_JS = `(function () {
   var POLL_MS = 10000
   var heard = Date.now()
   var es = null, poll = null, soon = null, banner = null
+  var feed = document.querySelector('[data-feed-banner]')
+  var dropped = null, readAt = Date.now(), reread = false, since = false, failing = false, ticker = null, title0 = null
+  function answered(html) { failing = false; if (html) { readAt = Date.now(); reread = true; since = true }; return html }
+  function unanswered() { failing = true }
 
   function fieldChanged(f) {
     if (f.type === 'radio' || f.type === 'checkbox') return f.checked !== f.defaultChecked
@@ -185,13 +202,13 @@ const LIVE_JS = `(function () {
     if (cfg.fragment) {
       Array.prototype.forEach.call(parts, function (cur) {
         var key = cur.getAttribute('data-live')
-        get(cfg.fragment + encodeURIComponent(key) + location.search).then(function (html) {
+        get(cfg.fragment + encodeURIComponent(key) + location.search).then(answered, function () { unanswered(); return null }).then(function (html) {
           if (html) swap(cur, parse(html).querySelector('[data-live]'))
         }).catch(function () {})
       })
       return
     }
-    get(location.href).then(function (html) {
+    get(location.href).then(answered, function () { unanswered(); return null }).then(function (html) {
       if (!html) return
       var doc = parse(html)
       Array.prototype.forEach.call(parts, function (cur) {
@@ -204,8 +221,59 @@ const LIVE_JS = `(function () {
     if (soon) return
     soon = setTimeout(function () { soon = null; refresh() }, 250)
   }
-  function clock(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) }
+  function clock(t, secs) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + (secs ? ':' + ('0' + d.getSeconds()).slice(-2) : '') }
+  function part(sel) { return feed.querySelector(sel) }
+  // A command with its Copy button, as the hub draws one, built once and
+  // announced so the page's Copy script wires it.
+  function command(box, text) {
+    if (!box || !text || box.querySelector('pre')) return
+    var sx = document.createElement('div'); sx.className = 'sx'
+    var t = document.createElement('div'); t.className = 't'; t.textContent = 'sh'
+    var b = document.createElement('button'); b.className = 'b gh'; b.setAttribute('type', 'button'); b.setAttribute('data-copy', ''); b.hidden = true; b.textContent = 'Copy'
+    var pre = document.createElement('pre'); pre.textContent = text
+    t.appendChild(b); sx.appendChild(t); sx.appendChild(pre); box.appendChild(sx)
+    swapped(sx)
+  }
+  function tick() {
+    if (dropped === null) return
+    var s = Math.max(0, Math.round((Date.now() - dropped) / 1000))
+    var say = part('[data-feed-say]')
+    if (say) say.textContent = 'The live feed dropped ' + (s < 60 ? s + 's' : Math.floor(s / 60) + 'm') + ' ago.'
+    var at = part('[data-feed-at]')
+    if (at && reread) at.textContent = clock(readAt, true)
+    var r = part('[data-feed-restart]'), d = part('[data-feed-down]')
+    if (r) r.hidden = failing || Date.now() - dropped < ${FEED_RESTART_MS}
+    if (d) d.hidden = !failing
+    if (r && !r.hidden) command(r, feed.getAttribute('data-restart'))
+    if (d && !d.hidden) command(d, feed.getAttribute('data-start'))
+    document.body.setAttribute('data-feed', failing || !since ? 'off' : 'polling')
+    var t = String(document.title || '').replace(/ · no feed$/, '').replace(/^\\(\\S+\\) |^\\? /, '')
+    document.title = '? ' + t + ' · no feed'
+  }
+  function feedDown() {
+    if (dropped === null) { dropped = Date.now(); since = false; title0 = document.title }
+    feed.hidden = false
+    tick()
+    if (!ticker) ticker = setInterval(tick, 1000)
+  }
+  function feedUp() {
+    if (dropped === null) return
+    dropped = null
+    feed.hidden = true
+    var r = part('[data-feed-restart]'), d = part('[data-feed-down]')
+    if (r) r.hidden = true
+    if (d) d.hidden = true
+    document.body.removeAttribute('data-feed')
+    if (ticker) { clearInterval(ticker); ticker = null }
+    var sb = document.querySelector('[data-live="sb"]')
+    document.title = (sb && sb.getAttribute('data-title')) || title0 || document.title
+  }
   function down() {
+    if (feed) {
+      feedDown()
+      if (!poll) poll = setInterval(refresh, POLL_MS)
+      return
+    }
     if (!banner) {
       banner = document.createElement('p')
       banner.className = 'live-off'
@@ -218,6 +286,7 @@ const LIVE_JS = `(function () {
   }
   function up() {
     heard = Date.now()
+    if (feed) feedUp()
     if (banner) { banner.parentNode.removeChild(banner); banner = null }
     if (poll) { clearInterval(poll); poll = null; refresh() }
   }
@@ -240,4 +309,4 @@ function liveScript({ events = null, spec = null, fragment = null } = {}) {
   return `<script${attr('events', events)}${attr('spec', spec)}${attr('fragment', fragment)}>${LIVE_JS}</script>`
 }
 
-module.exports = { LIVE_JS, liveScript }
+module.exports = { LIVE_JS, liveScript, FEED_RESTART_MS }

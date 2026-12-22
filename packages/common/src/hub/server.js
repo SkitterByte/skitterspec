@@ -61,6 +61,9 @@ const RELAY_PAIR_ROUTE = '_relay-pair'
 // A new idea (feat-hub-control-surface phase 5): `_idea/<project>`, a POST
 // only, forwarded to that project's host `idea` verb. The hub writes nothing.
 const IDEA_ROUTE = '_idea'
+// Run the self-test again (phase 7): a POST only, and only on a hub that runs
+// the canary on a schedule, since that is the runner it starts.
+const CANARY_ROUTE = '_canary'
 // The two panels that open over any view (phase 5), `?panel=start|idea`.
 const PANELS = new Set(['start', 'idea'])
 const EVENTS_ROUTE = '_events'
@@ -76,7 +79,7 @@ const UNASSIGN_ROUTE = 'unassign'
 const MANIFEST_ROUTE = 'manifest.webmanifest'
 const ICON_ROUTE = /^_icon-(\d+)\.png$/
 // Every first path segment the hub answers to, the icons aside.
-const KNOWN_FIRST = new Set([...VIEW_ROUTES, SPEC_ROUTE, JS_ROUTE, DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, IDEA_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
+const KNOWN_FIRST = new Set([...VIEW_ROUTES, SPEC_ROUTE, JS_ROUTE, DAY_ROUTE, CSS_ROUTE, PROXY_ROUTE, CHECK_ROUTE, FORWARD_ROUTE, LOGIN_ROUTE, DRIVE_ROUTE, IDEA_ROUTE, CANARY_ROUTE, RELAY_PAIR_ROUTE, EVENTS_ROUTE, FRAGMENT_ROUTE, AGENT_ROUTE, ASSIGN_ROUTE, MANIFEST_ROUTE])
 const CSS_DIR = path.join(__dirname, '..', '..', 'assets', 'hub')
 const { MAX_FORWARD_BYTES } = require('./forward.js')
 
@@ -225,6 +228,7 @@ function routeFor(url, { method = 'GET' } = {}) {
   if (segments[0] === IDEA_ROUTE && segments.length === 2) {
     return verb === 'POST' ? { kind: 'idea', project: segments[1] } : { kind: 'method' }
   }
+  if (segments.length === 1 && segments[0] === CANARY_ROUTE) return verb === 'POST' ? { kind: 'canary' } : { kind: 'method' }
   // A verdict pressed on a hub row (feat-hub-verdicts): a POST, and only a
   // POST, for the same reason as a Check's.
   if (segments[0] === FORWARD_ROUTE && segments.length === 3) {
@@ -533,6 +537,17 @@ function createHubServer({ render = renderPlaceholder, css = '', js = hubJs().te
       } catch (error) {
         return send(500, `drive failed: ${error.message}\n`, 'text/plain; charset=utf-8')
       }
+    }
+    if (route.kind === 'canary') return canaryIt()
+    // Run the self-test again (phase 7): same origin, no body, and only where
+    // this hub has its scheduled runner. One at a time; back to System.
+    async function canaryIt() {
+      const c = render && render.canary
+      if (!c || !c.runNow) return send(405, 'this hub runs no canary: on this machine, run skitterspec canary run\n', 'text/plain; charset=utf-8', { Allow: 'GET, HEAD' })
+      if (!sameOrigin(req)) return send(403, 'the request must come from the hub\'s own page\n', 'text/plain; charset=utf-8')
+      const out = c.runNow()
+      if (!out.ran) return send(409, `${out.why}\n`, 'text/plain; charset=utf-8')
+      return send(303, '', 'text/plain; charset=utf-8', { Location: '/system' })
     }
     if (route.kind === 'idea') return ideaIt(route)
     // A new idea (phase 5): same origin, its text and nothing else, sent to
@@ -1048,7 +1063,7 @@ function hubTiers({ settings, addresses = [], isTailnet = () => false, names = n
  * request, because a link that was right a minute ago is the one thing here
  * that fails loudly when it is stale.
  */
-function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_000, dayGraceMs = 2_000, cssHref = './_hub.css', jsHref = hubJs().href, stateDir = null, phoneLink = null } = {}) {
+function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, boardGraceMs = 3_000, dayTtlMs = 10 * 60_000, dayGraceMs = 2_000, cssHref = './_hub.css', jsHref = hubJs().href, stateDir = null, phoneLink = null } = {}) {
   const { runCli, readBoard, readTodo, readTada, reviewServerFor, buildModel, cached } = require('./data.js')
   const { createForwarder, createVerdictSender, createAnswerSender } = require('./forward.js')
   const { readChecks, writeCheck } = require('./state.js')
@@ -1162,11 +1177,45 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
     }
     return model
   }
+  // THE FIRST READ AFTER A RESTART (phase 7): the board is one read of every
+  // project and can take a minute, so a page waits `boardGraceMs` for it and
+  // no longer. Past that it is drawn as reading, nothing counted, and once
+  // the read is in the live pages are told, so its rows arrive by themselves.
+  let told = false
+  const boardOrPending = () =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), boardGraceMs)
+      if (timer.unref) timer.unref()
+      board.get().then(
+        (b) => {
+          clearTimeout(timer)
+          resolve(b)
+        },
+        () => {
+          clearTimeout(timer)
+          resolve(null)
+        },
+      )
+    }).then((b) => {
+      if (b) return b
+      if (!told) {
+        told = true
+        board.get().then(() => render.onBoard && render.onBoard(), () => {})
+      }
+      return { value: { ok: false, reason: 'the first read since the hub started is under way' }, at: Date.now(), refreshing: false, pending: true }
+    })
   const render = async ({ host = '127.0.0.1', view = null, row = null, project = null, flow = false, from = null, step = null, only = null, started = false, sentMessage = false, panel = null, tab = null } = {}) => {
     // The QR panel, on this machine's own screen only (feat-hub-address).
     const phone = phoneLink && isLoopbackHost(host) ? await phoneFor(phoneLink) : null
-    const b = await board.get()
+    const b = await boardOrPending()
     const model = await modelFor({ host, drive: true, read: b })
+    if (b.pending) {
+      model.pending = true
+      // The projects being read, where this machine's registry names them.
+      model.reading = readingProjects()
+    }
+    // SYSTEM (phase 7): what only System draws, read for it alone.
+    if (require('./page.js').viewOf({ view, only, row }, model) === 'system') model.system = systemFacts({ stateDir, canary: render.canary || null })
     // EVERY PROJECT'S IDEAS (feat-hub-agents-home), each in its own section,
     // read in parallel from its own checkout and kept for five minutes. One
     // that cannot be read says so in its section, never "none".
@@ -1225,6 +1274,16 @@ function hubRenderer({ cwd, run = null, boardTtlMs = 20_000, dayTtlMs = 10 * 60_
   }
   // What the relay client sends: the model as a loopback reader would see it.
   render.model = () => modelFor()
+  // The projects a first read is reading: the registry's, by folder name.
+  // A registry that cannot be read names none, and the page lists none.
+  const readingProjects = () => {
+    if (!stateDir) return null
+    try {
+      return require('../projects.js').list().map((repo) => path.basename(repo))
+    } catch {
+      return null
+    }
+  }
   render.warm = () => {
     board.warm()
   }
@@ -1610,6 +1669,8 @@ if (require.main === module) {
       log: (line) => process.stderr.write(`hub: ${line}\n`),
     })
     setInterval(() => scheduler.tick(), 60_000).unref()
+    // System's Run again (phase 7) starts this same runner.
+    render.canary = scheduler
   }
   if (relay.client) events.retain()
   if (render.hostChanged) {
@@ -1650,6 +1711,43 @@ if (require.main === module) {
 }
 
 /**
+ * What System draws that no other view does (phase 7), each read where it
+ * lives, each absent where its source is:
+ *
+ *   schedule      the interval the canary runs at, from the hub's scheduler
+ *   canRun        a Run again button is offered: the hub has its runner
+ *   canaryRunning a run is under way
+ *   history       the kept results, newest first
+ *   access        whether a LAN password is set
+ *   relay         relay.json, and the status its client last wrote
+ */
+function systemFacts({ stateDir = null, canary = null, fsImpl = fs } = {}) {
+  const out = {}
+  if (canary) {
+    let everyMs = null
+    try {
+      everyMs = canary.every ? canary.every() : null
+    } catch {
+      everyMs = null
+    }
+    out.schedule = { everyMs }
+    out.canRun = Boolean(everyMs && canary.runNow)
+    out.canaryRunning = Boolean(canary.running && canary.running())
+  }
+  if (!stateDir) return out
+  out.history = require('./canary.js').canaryHistory(stateDir)
+  try {
+    out.access = { password: require('./access.js').readPassword(stateDir, { fsImpl }) !== null }
+  } catch {
+    // Cannot tell: the row is left out rather than said either way.
+  }
+  const cfg = require('./relay-config.js').readRelayConfig(stateDir, { fsImpl })
+  const st = require('./relay-client.js').readRelayStatus(stateDir, { fsImpl })
+  out.relay = cfg.corrupt ? { corrupt: true, why: `relay.json cannot be read (${cfg.why})` } : { url: cfg.config ? cfg.config.url : null, status: st.status || null }
+  return out
+}
+
+/**
  * The running hub's engine line, or null: read from what it recorded at
  * start, only when that record is for the pid running now.
  */
@@ -1682,6 +1780,8 @@ function commandLineOf(pid) {
 }
 
 module.exports = {
+  systemFacts,
+  CANARY_ROUTE,
   hubEngineLine,
   ENGINE_FILE,
   DEFAULT_PORT,

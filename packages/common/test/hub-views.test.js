@@ -10,7 +10,9 @@
  * Waiting (parked, not started, ideas, done today, epics, and cannot tell)
  * and the Start work and New idea panels over any view. Phase 6: Day's
  * Morning and Evening, an unreadable project, a digest that failed, the
- * standup's copy markup, and the renderer's reads behind it.
+ * standup's copy markup, and the renderer's reads behind it. Phase 7: System
+ * (self-test, limits, live feed, machines, access, Run again) and every state
+ * the States board defines, each with its stays-silent case.
  */
 
 const { test } = require('node:test')
@@ -966,4 +968,326 @@ test('day route: ?tab= reaches the renderer, and /day, /?only=today and /_day ke
   } finally {
     await new Promise((r) => server.close(r))
   }
+})
+
+// ── phase 7: System and every state ─────────────────────────────────────────
+//
+// Each state the States board defines, drawn from a fixture, each asserting
+// the thing that is absent is never drawn as empty or zero; each accusing
+// state is paired with a stays-silent case (negative-checks.md, rule 3).
+
+const states = require('../src/hub/views/states.js')
+const H = 60 * MIN
+const at = (h, m) => new Date(2026, 11, 21, h, m).toISOString()
+const LIMITS7 = { state: 'ok', at: ago(2 * MIN), fiveHour: { state: 'ok', pct: 38, resetsAt: at(13, 40) }, sevenDay: { state: 'ok', pct: 61, resetsAt: at(15, 0) } }
+const FAILED = { ok: false, at: at(10, 40), ageMs: 20 * MIN, version: '5.9.0', drill: null, stub: false, scheduled: true, need: true, failure: { expected: 'working', why: 'not within 60s' } }
+const PASSED7 = { ok: true, at: at(8, 12), ageMs: 3 * H, version: '5.9.0', drill: null, stub: false, scheduled: true, need: false, failure: null }
+
+/** A read board with two projects and nothing needing anyone. */
+function quietModel(extra = {}) {
+  return {
+    ok: true,
+    readAt: ago(2000),
+    groups: { needsYou: [], running: [], inProgress: [], parked: [], done: [], backlog: [] },
+    projects: [{ name: 'alpha', repo: '/alpha', rows: [] }, { name: 'docs', repo: '/docs', rows: [] }],
+    cannotTell: [],
+    agents: [],
+    hosts: { alpha: { running: true, maxSessions: 3, sessions: {} }, docs: { running: false, maxSessions: null, sessions: {} } },
+    limits: LIMITS7,
+    canary: PASSED7,
+    machine: { id: 'm-here', label: 'studio-mac' },
+    ...extra,
+  }
+}
+const sys = (m, opts = {}) => renderHubPage(m, { view: 'system', now: NOW, ...opts })
+const card = (html, name) => {
+  const at0 = html.indexOf(`data-sys="${name}"`)
+  assert.ok(at0 > 0, `the ${name} card is drawn`)
+  return html.slice(at0, html.indexOf('</section>', at0))
+}
+
+test('system, self-test failed: what it waited for, the steps it reached, the status line, and Run again where the hub runs it', () => {
+  const m = quietModel({ canary: FAILED, system: { canRun: true, schedule: { everyMs: 2 * H }, history: [{ ok: false, at: at(10, 40) }, { ok: true, at: at(8, 12) }] } })
+  const t = card(sys(m), 'test')
+  assert.match(t, /<span class="chip wait">failed 10:40<\/span>/)
+  assert.match(t, /The last self-test failed on 5\.9\.0\./)
+  assert.match(t, /It waited for “working”: not within 60s\./)
+  assert.match(t, /✓ queued\n✖ working\n {4}not within 60s\n– phase 1 committed {3}\(not reached\)/, 'each step before it passed, the rest not reached')
+  assert.match(t, /<pre>skitterspec canary status<\/pre>/)
+  assert.match(t, /<form method="post" action="_canary"[^>]*><button class="btn pri" type="submit">Run the self-test again<\/button>/)
+  assert.match(t, /<dt>Last passed<\/dt><dd>08:12<\/dd><dt>Runs<\/dt><dd>Every 2h, as hub\.canary\.every asks<\/dd><dt>History<\/dt><dd>10:40 failed · 08:12 passed<\/dd>/)
+})
+
+test('system, self-test: no runner means the command to copy, never a button; none run is not run, never passed or failed', () => {
+  const noRunner = card(sys(quietModel({ canary: FAILED, system: { canRun: false, schedule: { everyMs: null } } })), 'test')
+  assert.doesNotMatch(noRunner, /action="_canary"/)
+  assert.match(noRunner, /<pre>skitterspec canary run<\/pre>/)
+  assert.match(noRunner, /Only when asked: no project sets hub\.canary\.every/)
+  const none = card(sys(quietModel({ canary: null })), 'test')
+  assert.match(none, /<span class="chip unk">not run<\/span>/)
+  assert.doesNotMatch(none, /passed|failed/)
+  assert.match(none, /<pre>skitterspec canary run<\/pre>/)
+  // A drill's failure is its own, so no step list is guessed for it.
+  assert.doesNotMatch(card(sys(quietModel({ canary: { ...FAILED, drill: 'stall' } })), 'test'), /data-canary-steps/)
+})
+
+test('stays silent: a passed self-test draws no failure, no steps and no status command', () => {
+  const t = card(sys(quietModel()), 'test')
+  assert.match(t, /<span class="chip done">passed 08:12<\/span>/)
+  assert.doesNotMatch(t, /failed|data-canary-steps|canary status/)
+})
+
+test('system, limits: each window with its reset; one nobody can read is a dashed, empty bar and cannot tell, never 0%', () => {
+  const ok = card(sys(quietModel()), 'limits')
+  assert.match(ok, /5h window<\/span><span class="sm"><strong>38%<\/strong> used · resets 13:40<\/span><\/div><span class="bar wide"><i style="width:38%"><\/i><\/span>/)
+  assert.match(ok, /7d window<\/span><span class="sm"><strong>61%<\/strong> used · resets 15:00<\/span><\/div><span class="bar wide hot">/)
+  assert.doesNotMatch(ok, /cannot tell/i, 'read limits say nothing is missing')
+  const stale = card(sys(quietModel({ limits: { state: 'stale', at: at(9, 50), why: 'the last reading is over 2 hours old' } })), 'limits')
+  assert.match(stale, /5h window<\/span><span class="sm">Cannot tell · last read 09:50<\/span>/)
+  assert.match(stale, /<span class="bar wide unk" role="img" aria-label="5h: cannot tell"><i><\/i><\/span>/)
+  assert.doesNotMatch(stale, /width:0%|>0%|0% used/, 'never drawn as nothing used')
+  const never = card(sys(quietModel({ limits: { state: 'none', why: 'no session in agent mode has reported its limits yet' } })), 'limits')
+  assert.match(never, /Cannot tell · never read/)
+  assert.doesNotMatch(never, /width:0%|0% used/)
+  // A window that reset since the reading is cannot tell for that window alone.
+  const reset = card(sys(quietModel({ limits: { ...LIMITS7, fiveHour: { state: 'reset', resetsAt: at(10, 30) } } })), 'limits')
+  assert.match(reset, /data-usage="5h" data-cannot-tell/)
+  assert.match(reset, /<strong>61%<\/strong> used/)
+})
+
+test('system, live feed: each project read and its runner, a project not read as cannot tell, and the real restart command', () => {
+  const m = quietModel({ cannotTell: [{ project: 'mobile', reason: 'the VM is off or unreachable' }], hosts: { alpha: { running: true, sessions: {} }, docs: { running: false, sessions: {} } } })
+  m.projects.push({ name: 'blind', repo: '/blind', rows: [] })
+  const f = card(sys(m, { refreshing: true }), 'feed')
+  assert.match(f, /<span class="chip done">live<\/span>/)
+  assert.match(f, /<tr data-feed-project="alpha"><th scope="row">alpha<\/th><td>2s ago · reading again<\/td><td>Up<\/td><\/tr>/)
+  assert.match(f, /data-feed-project="docs">[^]*?<td><span class="mu">Not started · normal<\/span><\/td>/)
+  assert.match(f, /data-feed-project="blind">[^]*?<td><span class="mu">Cannot tell<\/span><\/td>/, 'a project with no host record is not drawn as down')
+  assert.match(f, /<tr data-feed-project="mobile" data-cannot-tell><th scope="row">mobile<\/th><td class="mu">Cannot tell · the VM is off or unreachable<\/td><td class="mu">Cannot tell<\/td><\/tr>/)
+  assert.match(f, /<pre>skitterspec restart<\/pre>/)
+  assert.doesNotMatch(sys(m), /\[YOUR|RESTART COMMAND|START COMMAND/, 'never a placeholder')
+})
+
+test('system, machines and access: this machine, one not seen as last read, the LAN password, the relay, the pairing link and the QR code', () => {
+  const other = { session: 'v1', state: 'gone', at: at(7, 55), machine: { id: 'm-vm', label: 'win-vm' } }
+  const m = quietModel({ agents: [{ session: 's1', state: 'working', at: ago(2000), machine: { id: 'm-here' } }, other], system: { access: { password: false }, relay: { url: 'https://relay.example', status: { state: 'ok', lastPushAt: at(10, 58) } } } })
+  const phone = { url: 'http://h:7790/', svg: '<svg x></svg>' }
+  const html = sys(m, { phone })
+  const mc = card(html, 'machines')
+  assert.match(mc, /studio-mac<\/span><span class="sm">This machine · drawing this page<\/span><\/div><span class="sm mu">2 projects · 1 agent working<\/span>/)
+  assert.match(mc, /<div class="card unk" data-machine="m-vm">[^]*win-vm<\/span><span class="sm">Not seen since 07:55<\/span>[^]*Shown as last read, not as empty\.[^]*cannot tell which\. Look, do not act\./)
+  const ac = card(html, 'access')
+  assert.match(ac, /<dt>This machine<\/dt><dd>No login<\/dd><dt>Your private network<\/dt><dd>No login, over the tailnet<\/dd>/)
+  assert.match(ac, /<dt>Local network<\/dt><dd>No password set, so no other device on it can log in \(skitterspec hub password sets one\)<\/dd>/)
+  assert.match(ac, /<dt>Relay for your phone<\/dt><dd>On · reads state and queues answers · last sent 10:58<\/dd>/)
+  assert.match(ac, /<a href="_relay-pair">Pair a device with the relay<\/a>/)
+  assert.match(html, /Open on your phone/)
+  assert.match(card(sys(quietModel({ system: { access: { password: true }, relay: { url: null, status: null } } })), 'access'), /Password, once per device[^]*Off: no relay is set \(relay\.url\)/)
+  assert.match(card(sys(quietModel({ system: { relay: { corrupt: true, why: 'relay.json cannot be read (not JSON)' } } })), 'access'), /Cannot tell: relay\.json cannot be read \(not JSON\)/)
+})
+
+test('stays silent: where System was not joined to a source, it draws no row for it rather than a guess', () => {
+  const ac = card(sys(quietModel()), 'access')
+  assert.doesNotMatch(ac, /Local network|Relay for your phone/, 'no password or relay reading, no row')
+  assert.doesNotMatch(card(sys(quietModel()), 'test'), /Last passed|Runs|History/)
+  // The relay has no self-test, limits or access of its own: no card at all.
+  const relayed = quietModel({ relayMachines: [{ id: 'm1', label: 'Laptop', seenAt: ago(10_000), stale: false }] })
+  delete relayed.canary
+  delete relayed.limits
+  delete relayed.machine
+  const html = sys(relayed)
+  assert.doesNotMatch(html, /data-sys="test"|data-sys="limits"|data-sys="access"/)
+  assert.match(card(html, 'machines'), /<div class="card" data-machine="m1">/)
+})
+
+test('systemFacts: the schedule and Run again from the hub\'s own runner, the LAN password, and a relay.json that will not parse as cannot tell', () => {
+  const fs = require('node:fs')
+  const os = require('node:os')
+  const path = require('node:path')
+  const { systemFacts } = require('../src/hub/server.js')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-sys-'))
+  try {
+    const runner = { every: () => 2 * H, runNow: () => ({ ran: true }), running: () => false }
+    const f = systemFacts({ stateDir: dir, canary: runner })
+    assert.deepStrictEqual(f.schedule, { everyMs: 2 * H })
+    assert.strictEqual(f.canRun, true)
+    assert.deepStrictEqual(f.history, [])
+    assert.deepStrictEqual(f.access, { password: false })
+    assert.deepStrictEqual(f.relay, { url: null, status: null })
+    assert.strictEqual(systemFacts({ stateDir: dir, canary: { ...runner, every: () => null } }).canRun, false, 'no schedule, no button')
+    assert.deepStrictEqual(Object.keys(systemFacts({})), [], 'no state, nothing claimed')
+    fs.writeFileSync(path.join(dir, 'relay.json'), '{ nope')
+    assert.strictEqual(systemFacts({ stateDir: dir }).relay.corrupt, true)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('run the self-test again: a same-origin POST starts the hub\'s runner and goes back to System; no runner is 405, another origin 403', async () => {
+  const http = require('node:http')
+  const { createCanaryScheduler } = require('../src/hub/canary.js')
+  let runs = 0
+  const scheduler = createCanaryScheduler({ every: () => 2 * H, last: () => ({ at: new Date().toISOString() }), run: async () => runs++ })
+  const render = async () => '<p>x</p>'
+  render.canary = scheduler
+  const post = (port, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: '/_canary', method: 'POST', headers }, (res) => {
+        res.resume()
+        res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  const server = createHubServer({ render, addressOf: () => '127.0.0.1' })
+  const bare = createHubServer({ render: async () => '<p>x</p>', addressOf: () => '127.0.0.1' })
+  const a = await startHubServer(server, { port: 0, host: '127.0.0.1' })
+  const b = await startHubServer(bare, { port: 0, host: '127.0.0.1' })
+  try {
+    assert.strictEqual((await post(a.port, { origin: 'http://evil.example' })).status, 403)
+    assert.strictEqual(runs, 0)
+    assert.deepStrictEqual(await post(a.port), { status: 303, location: '/system' })
+    await scheduler.settled()
+    assert.strictEqual(runs, 1, 'it ran though the last result is recent: a person asked')
+    assert.strictEqual((await post(b.port)).status, 405)
+    assert.strictEqual(require('../src/hub/server.js').routeFor('/_canary').kind, 'method', 'a GET never runs it')
+    const off = createCanaryScheduler({ every: () => null, last: () => null, run: async () => runs++ })
+    assert.strictEqual(off.runNow().ran, false, 'no schedule, nothing runs unasked by config')
+  } finally {
+    await new Promise((r) => server.close(r))
+    await new Promise((r) => bare.close(r))
+  }
+})
+
+test('state, proven empty: nothing needs you, what was read and when, who is working, and that you can close it', () => {
+  const m = quietModel({ agents: [{ session: 's1', state: 'working', at: ago(2000) }], hosts: { alpha: { running: true, sessions: { x: { state: 'queued' } } } } })
+  const q = mainOf(renderHubPage(m, { now: NOW }))
+  assert.match(q, /<section class="state" data-proven-empty><h2>Nothing needs you\.<\/h2><p class="mu">2 projects read at 10:59\.<\/p><p class="mu" data-proven>1 agent is working and 1 is queued\. Self-test passed 08:12\. You can close this\.<\/p>/)
+  const html = renderHubPage(m, { now: NOW })
+  assert.match(html, /<title>Hub<\/title>/, 'no count, and no 0')
+  assert.doesNotMatch(html, /<span class="n">0/)
+})
+
+test('stays silent: an empty queue with the heartbeats unread is not proven, so it never says you can close it', () => {
+  const q = mainOf(renderHubPage(quietModel({ agentsUnreadable: 'EACCES' }), { now: NOW }))
+  assert.match(q, /Nothing needs you\./)
+  assert.doesNotMatch(q, /You can close this|agents? (is|are) working/)
+})
+
+test('state, Running proven empty: no agent working and nothing queued, proven for the projects read; stays silent with one unread', () => {
+  const html = mainOf(running(quietModel()))
+  assert.match(html, /<section class="state" data-proven-empty><h2>No agents are working, and nothing is queued\.<\/h2><p class="mu">Proven for 2 projects, read 2s ago\./)
+  assert.match(html, /<a class="btn" href="waiting">See what is ready to start<\/a>/)
+  assert.doesNotMatch(html, /Nothing is working\./, 'one answer, not three empty groups')
+  const unread = mainOf(running(quietModel({ cannotTell: [{ project: 'mobile', reason: 'off' }] })))
+  assert.doesNotMatch(unread, /data-proven-empty/, 'a project not read may hold a running agent')
+})
+
+test('state, first read after a restart: the page says it is reading, counts nothing, and its rows arrive once the read is in', async () => {
+  const { hubRenderer } = require('../src/hub/server.js')
+  let release
+  const board = new Promise((r) => (release = r))
+  const run = async (args) => (args[0] === 'status' ? board : { ok: true, data: { ideas: [] } })
+  const render = hubRenderer({ run, boardGraceMs: 10 })
+  let told = 0
+  render.onBoard = () => told++
+  const first = await render({ view: 'needs' })
+  assert.match(first, /data-board="reading"><h2>Reading every project<\/h2>/)
+  assert.match(first, /Nothing is counted yet, so nothing here says 0\./)
+  assert.match(first, /<title>\? Hub<\/title>/, 'the count is not known')
+  assert.match(first, /Needs you <span class="n">\?<\/span>/)
+  assert.match(first, /Reading every project<\/a>|<span class="dot unk"><\/span>Reading every project/, 'the strip says so too')
+  assert.doesNotMatch(first, /Nothing needs you|Board not read|could not be read|<span class="n">0/, 'reading is neither empty nor failed')
+  assert.match(await render({ view: 'running' }), /data-board="reading"/)
+  assert.doesNotMatch(await render({ view: 'running' }), /Nothing is working\./, 'no empty group under it')
+  release({ ok: true, data: { groups: { needsYou: [{ project: 'alpha', repo: '/alpha', spec: 'feat-x', verb: 'verdict', type: 'review', sentence: 's' }] }, cannotTell: [] } })
+  await new Promise((r) => setImmediate(r))
+  assert.strictEqual(told, 1, 'the live pages are told once the read is in')
+  const next = await render({ view: 'needs' })
+  assert.doesNotMatch(next, /data-board="reading"/)
+  assert.match(next, /<title>\(1\) Hub<\/title>/)
+})
+
+test('state, lost feed: every hub page carries the banner hidden, with the real restart and start commands, and says its read time with scripts off', () => {
+  const html = renderHubPage(quietModel({ readAt: new Date(2026, 11, 21, 10, 58, 12).toISOString() }), { now: NOW })
+  assert.match(html, /<div class="feed stack g8" data-feed-banner data-restart="skitterspec restart" data-start="skitterspec up" role="status" hidden>/)
+  assert.match(html, /What you see was last read at <span data-feed-at>10:58:12<\/span>\. Reconnecting…/)
+  assert.match(html, /<div class="stack g4" data-feed-restart hidden><p class="sm13">Still no feed\. Restart the services:<\/p><\/div>/)
+  assert.match(html, /<noscript><p class="say unk" data-noscript>This page does not update itself here\. It was read at 10:58:12\. <a href="\.\/">Read again<\/a><\/p><\/noscript>/)
+  // Outside the live sections, so a swap never hides it again.
+  assert.ok(html.indexOf('data-feed-banner') < html.indexOf('<main '))
+  assert.ok(html.indexOf('data-feed-banner') > html.indexOf('</header>'))
+})
+
+test('state, one project unreadable: what was found and that there may be more, a dashed row, and N+ on the tab', () => {
+  const m = quietModel({ cannotTell: [{ project: 'mobile', reason: 'the VM is off or unreachable' }] })
+  const r = row('alpha', 'feat-x', 'needsYou', { type: 'review', verb: 'verdict' })
+  m.groups.needsYou = [r]
+  m.projects[0].rows = [r]
+  const html = renderHubPage(m, { now: NOW })
+  assert.match(html, /1 needs you, and mobile cannot be read, so there may be more/)
+  assert.match(html, /<section class="state unk" style="max-width:560px" data-cannot-tell="mobile"><h2>mobile could not be read<\/h2>[^]*<span class="chip unk">cannot tell<\/span> Nothing from it is counted, and none of it is drawn as empty\./)
+  assert.match(html, /<title>\(1\+\) Hub<\/title>/)
+  assert.match(html, /data-key="1">Needs you <span class="n">1\+<\/span>/)
+  // Nothing found is still not nothing: 0+ on the tab, never a bare 0 or no count.
+  m.groups.needsYou = []
+  const none = renderHubPage(m, { now: NOW })
+  assert.match(none, /<title>\(0\+\) Hub<\/title>/)
+  assert.doesNotMatch(none, /Nothing needs you|You can close this/)
+})
+
+test('stays silent: every project read draws no plus, no dashed row and no "may be more"', () => {
+  const m = quietModel()
+  const r = row('alpha', 'feat-x', 'needsYou', { type: 'review', verb: 'verdict' })
+  m.groups.needsYou = [r]
+  const html = renderHubPage(m, { now: NOW })
+  assert.match(html, /<title>\(1\) Hub<\/title>/)
+  assert.doesNotMatch(html, /\d\+\)? Hub|may be more|data-cannot-tell/)
+})
+
+test('state, board unreadable: one banner on every view, no empty groups, and ? for the count', () => {
+  const m = { ok: false, reason: 'skitterspec status --board --all-projects --json exited 1', readAt: NOW.toISOString(), groups: { needsYou: [], running: [], inProgress: [], parked: [], done: [], backlog: [] }, projects: [], cannotTell: [], agents: [] }
+  for (const view of ['needs', 'running', 'waiting']) {
+    const html = renderHubPage(m, { view, now: NOW })
+    const main = mainOf(html)
+    assert.strictEqual((main.match(/data-board="unread"/g) || []).length, 1, `${view}: one banner`)
+    assert.match(main, /<h2>The board could not be read<\/h2><p class="mu">Skitterspec status --board --all-projects --json exited 1\. This says nothing about what is in flight\.<\/p>/)
+    assert.match(main, /<pre>skitterspec restart<\/pre>/)
+    assert.doesNotMatch(main, /Nothing needs you|Nothing is working|Nothing is parked|No agents are working/, `${view}: no empty group`)
+    assert.match(html, /<title>\? Hub<\/title>/)
+    assert.match(html, /<span class="n">\?<\/span>/)
+  }
+  // Running drawn beside an agent's panel keeps the panel, and still one banner.
+  const panel = mainOf(renderHubPage(m, { view: 'running', now: NOW, agentPanel: { html: '<aside>p</aside>', key: 'a/b' } }))
+  assert.strictEqual((panel.match(/data-board="unread"/g) || []).length, 1)
+  assert.doesNotMatch(panel, /Nothing is working/)
+})
+
+test('stays silent: a read board draws no board banner on any view', () => {
+  for (const view of ['needs', 'running', 'waiting', 'system']) assert.doesNotMatch(renderHubPage(quietModel(), { view, now: NOW }), /data-board=/, view)
+})
+
+test('state, through the relay with the laptop asleep: its rows greyed as last read, and an answer queued until it is back', () => {
+  const { renderRelayPage } = require('../../relay/src/render.js')
+  const seen = new Date(NOW.getTime() - 20 * MIN).toISOString()
+  const snap = {
+    machine: { id: 'm-mac', label: 'studio-mac' },
+    receivedAt: seen,
+    model: { ok: true, readAt: seen, groups: { needsYou: [{ project: 'docs', spec: 'chore-ci-cache', type: 'review', verb: 'verdict', sentence: 's', text: '', verdicts: ['commit'] }] }, cannotTell: [] },
+  }
+  const write = { machine: 'm-mac', project: 'docs', spec: 'chore-ci-cache', kind: 'verdict', payload: { verdict: 'commit' }, at: new Date(2026, 11, 21, 10, 50).toISOString(), outcome: null }
+  const html = renderRelayPage({ snapshots: [snap], writes: [write], now: NOW, view: 'needs', row: 'docs/chore-ci-cache' })
+  assert.match(html, /<p class="say wait" data-away="m-mac">studio-mac has not been seen since 10:40: off, asleep or unreachable, the relay cannot tell which\. Its rows are shown greyed, as last read\. Answers you give now are queued and deliver when it is back\. 1 answer is queued for it\.<\/p>/)
+  assert.match(html, /class="row[^"]*\bstale\b/)
+  assert.match(html, /<section class="state" data-queued><h2>Commit is queued<\/h2><p class="mu">Queued at 10:50\. It delivers when studio-mac is back/)
+  assert.match(card(renderRelayPage({ snapshots: [snap], writes: [write], now: NOW, view: 'system' }), 'machines'), /studio-mac[^]*Not seen since 10:40[^]*1 answer is queued for it and deliver when it is back\./)
+})
+
+test('stays silent: a relay machine within its heartbeats draws no away banner and no queued count', () => {
+  const { renderRelayPage } = require('../../relay/src/render.js')
+  const seen = new Date(NOW.getTime() - 10_000).toISOString()
+  const snap = { machine: { id: 'm-mac', label: 'studio-mac' }, receivedAt: seen, model: { ok: true, readAt: seen, groups: { needsYou: [] }, cannotTell: [] } }
+  const html = renderRelayPage({ snapshots: [snap], now: NOW, view: 'needs' })
+  assert.doesNotMatch(html, /data-away|is queued|not been seen/)
+  assert.strictEqual(states.awayHtml({ relayMachines: [] }), '')
 })

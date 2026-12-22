@@ -153,7 +153,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 4 | One spec: phases, mode, steer | ✅ | [04-one-spec.md](04-one-spec.md) |
 | 5 | Waiting, and Start work / New idea | ✅ | [05-waiting-start.md](05-waiting-start.md) |
 | 6 | Day: morning and evening | ✅ | [06-day.md](06-day.md) |
-| 7 | System and every state | ⬜ | [07-system-states.md](07-system-states.md) |
+| 7 | System and every state | ✅ | [07-system-states.md](07-system-states.md) |
 | 8 | Phase review page | ⬜ | [08-review.md](08-review.md) |
 | 9 | Phone pass and docs | ⬜ | [09-phone-docs.md](09-phone-docs.md) |
 
@@ -208,3 +208,11 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   digest's facts, not prose. The old Today content is a "Today so far"
   block on both tabs. The `readDay` assertion in `hub-page.test.js` was
   replaced with a comment, since its premise no longer holds.
+- 2026-12-22 — Phase 7: a new write, `POST /_canary`, behind the access
+  rule and same-origin. It runs the hub's existing canary scheduler once,
+  and is offered only where a project sets `hub.canary.every`; elsewhere
+  System shows `skitterspec canary run`. The board is one read of every
+  project, so the first read shows all of them as reading rather than
+  "2 of 5". The lost feed is noticed by the live client, with a
+  `<noscript>` read time for pages without scripts. The relay's render
+  changed too (its machines, and queued times).

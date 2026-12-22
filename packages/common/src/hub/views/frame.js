@@ -62,6 +62,9 @@ const { AMBER_AT } = require('../usage.js')
  * dot's: `ok`, `wait`, `needs`, `unk` (cannot tell). Pure.
  */
 function dataPart(model, { now, refreshing }) {
+  // The first read since the hub started (phase 7): nothing is read yet, which
+  // is not a read that failed.
+  if (model && model.pending) return { key: 'data', level: 'unk', text: 'Reading every project', title: 'The first read since the hub started is under way' }
   if (!model || !model.ok) return { key: 'data', level: 'needs', text: 'Board not read', title: model && model.reason ? `The board could not be read: ${model.reason}` : 'The board could not be read' }
   const ago = agoWords(model.readAt, now)
   if (!ago) return { key: 'data', level: 'unk', text: 'Data age: cannot tell', title: 'The board read carries no time' }

@@ -144,7 +144,7 @@ function documentOf(body) {
 }
 
 /** Runs the client in a sandbox. `pages` maps a fetched URL to the body it answers with. */
-function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions', also = [] }) {
+function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions', also = [], clock = Date, net = { down: false } }) {
   const document = documentOf(body)
   // Enough of an event target for a page's own script to hear the client.
   const heard = []
@@ -179,6 +179,7 @@ function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions', 
   const fetched = []
   const fetch = (url) => {
     fetched.push(url)
+    if (net.down) return Promise.reject(new Error('the hub is not answering'))
     const b = pages[url]
     return Promise.resolve({ ok: Boolean(b), text: () => Promise.resolve(b ? url : null) })
   }
@@ -200,7 +201,7 @@ function run({ body, script, pages, href = 'http://h/tok/feat-x?tab=questions', 
     CustomEvent,
     navigator: {},
     encodeURIComponent,
-    Date,
+    Date: clock,
     Array,
     setTimeout: (f) => (f(), 0),
     setInterval: (f, ms) => (timers.push({ f, ms }), timers.length),
@@ -311,6 +312,74 @@ test('a dropped stream shows the banner and polls every 10s, until it is back', 
   es.onopen()
   assert.strictEqual(body.querySelector('[data-live-banner]'), null)
   assert.deepStrictEqual(r.timers.filter(Boolean), [], 'the poll stops')
+})
+
+// feat-hub-control-surface phase 7: the hub's own lost-feed banner, drawn
+// hidden by the server and shown by the client.
+test('the hub\'s lost feed: the banner, the age, greyed rows until a re-read, the restart command after two minutes, the start command once the hub stops answering', async () => {
+  let t = new Date(2026, 11, 21, 11, 0, 0).getTime()
+  class Clock extends Date {
+    constructor(...a) {
+      super(...(a.length ? a : [t]))
+    }
+    static now() {
+      return t
+    }
+  }
+  const net = { down: false }
+  const restart = el('div', { 'data-feed-restart': '', hidden: '' })
+  const startBox = el('div', { 'data-feed-down': '', hidden: '' })
+  const say = el('span', { 'data-feed-say': '' })
+  const readAt = el('span', { 'data-feed-at': '' })
+  const banner = el('div', { 'data-feed-banner': '', 'data-restart': 'skitterspec restart', 'data-start': 'skitterspec up', hidden: '' }, el('p', {}, say, readAt), restart, startBox)
+  const body = el('body', {}, el('header', { 'data-live': 'sb', 'data-title': '(2) Hub' }), banner, el('main', { 'data-live': 'main' }))
+  const script = el('script', { 'data-events': './_events', 'data-fragment': './_fragment/' })
+  const r = run({ body, script, href: 'http://h/', clock: Clock, net, pages: { './_fragment/main': el('body', {}, el('main', { 'data-live': 'main' })) } })
+  r.document.title = '(2) Hub'
+  const es = r.streams[0]
+  es.onopen()
+  assert.strictEqual(banner.hidden, true, 'a live feed shows nothing')
+  es.onerror()
+  assert.strictEqual(banner.hidden, false)
+  assert.strictEqual(body.querySelector('[data-live-banner]'), null, 'the hub\'s own banner, not the generic one')
+  assert.strictEqual(body.getAttribute('data-feed'), 'off', 'rows greyed: nothing read since the drop')
+  assert.strictEqual(r.document.title, '? Hub · no feed')
+  assert.strictEqual(restart.hidden, true, 'no restart command in the first two minutes')
+  const tick = r.timers.find((x) => x && x.ms === 1000)
+  const poll = r.timers.find((x) => x && x.ms === 10000)
+  assert.ok(tick && poll, 'a 1s age and the 10s re-read')
+  t += 40_000
+  tick.f()
+  assert.strictEqual(say.textContent, 'The live feed dropped 40s ago.')
+  // A re-read that answers: the rows are current again, so not greyed.
+  poll.f()
+  await flush()
+  await flush()
+  tick.f()
+  assert.strictEqual(body.getAttribute('data-feed'), 'polling')
+  assert.strictEqual(readAt.textContent, '11:00:40')
+  t += 2 * 60_000
+  tick.f()
+  assert.strictEqual(restart.hidden, false, 'after two minutes, the restart command')
+  assert.strictEqual(restart.querySelector('pre').textContent, 'skitterspec restart')
+  assert.ok(restart.querySelector('[data-copy]'), 'with its Copy button')
+  // The hub stops answering: the start command, not the restart one.
+  net.down = true
+  poll.f()
+  await flush()
+  await flush()
+  tick.f()
+  assert.strictEqual(startBox.hidden, false)
+  assert.strictEqual(startBox.querySelector('pre').textContent, 'skitterspec up')
+  assert.strictEqual(restart.hidden, true)
+  assert.strictEqual(body.getAttribute('data-feed'), 'off')
+  net.down = false
+  es.onopen()
+  assert.strictEqual(banner.hidden, true)
+  assert.strictEqual(startBox.hidden, true)
+  assert.strictEqual(body.hasAttribute('data-feed'), false)
+  assert.strictEqual(r.document.title, '(2) Hub', 'the tab takes its count back')
+  assert.strictEqual(r.timers.filter(Boolean).length, 0, 'the age and the re-read stop')
 })
 
 test('the hub asks for each section as a fragment, with the page query', async () => {

@@ -219,7 +219,7 @@ test('each placeholder view draws its title and its group\'s content from the ho
   assert.match(day, /bug-fixed/)
   const system = main(renderHubPage(model(), { view: 'system', now: NOW }))
   assert.match(system, /<h1 class="vt">System<\/h1>/)
-  assert.match(system, /5h <strong>38%<\/strong>/)
+  assert.match(system, /5h window<\/span><span class="sm"><strong>38%<\/strong> used · resets 13:40/)
   assert.match(system, /Canary: canary passed 2h ago on 5\.9\.0/)
   const spec = main(renderHubPage(model(), { view: 'spec', row: 'beta/feat-build', now: NOW }))
   assert.match(spec, /<h1>feat-build<\/h1>/)

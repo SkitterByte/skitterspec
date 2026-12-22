@@ -269,7 +269,7 @@ test('the rail: in progress with nobody on it, and a project that could not be r
   const html = renderHubPage(m, { now: NOW })
   assert.match(rail(html), /In progress with nobody on it: feat-audit/)
   assert.match(rail(html), /<span class="kh sm13">mobile<\/span><span class="chip unk end">cannot tell<\/span><\/div><div class="card unk">/)
-  assert.match(queue(html), /At least 11 need you/, 'a project not read may hold a need')
+  assert.match(queue(html), /11 need you, and mobile cannot be read, so there may be more/, 'a project not read may hold a need')
 })
 
 // ── empty and partial reads ──────────────────────────────────────────────────
@@ -287,7 +287,7 @@ test('stays silent: with a project unread, an empty queue never says Nothing nee
   board.data.cannotTell = [{ project: 'gamma', reason: 'its checkout could not be read' }]
   const html = renderHubPage(buildModel({ board, now: NOW }), { now: NOW })
   assert.doesNotMatch(html, /Nothing needs you/)
-  assert.match(queue(html), /At least 0 need you[^]*Nothing found that needs you[^]*1 project could not be read, so this is not the whole list\./)
+  assert.match(queue(html), /None found, and gamma cannot be read, so there may be more[^]*Nothing found that needs you[^]*1 project could not be read, so this is not the whole list\./)
   assert.match(queue(html), /<h2>gamma could not be read<\/h2>/)
 })
 

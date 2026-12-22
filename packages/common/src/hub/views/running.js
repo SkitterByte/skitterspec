@@ -395,6 +395,13 @@ function tableHtml(entries, opts) {
 
 /* ------------------------------------------------------------------ place */
 
+/** `3 projects, read 2s ago`. Pure. */
+function provenFor(model, now) {
+  const n = (model.projects || []).length
+  const ago = require('./frame.js').agoWords(model.readAt, now)
+  return `${n === 1 ? '1 project' : `${n} projects`}${ago ? `, read ${ago} ago` : ''}`
+}
+
 /**
  * Running, as the page's main: `{ cls, cols, body }`, the shape every view
  * hands `renderHubPage`. `panel` is the selected agent's panel, drawn by
@@ -416,14 +423,21 @@ function runningPlace(model, { readLine = '', now = new Date(), panel = null, se
     ? `<p class="cap mu" data-quiet>${esc(quiet.join(', '))} ${quiet.length === 1 ? 'is' : 'are'} idle: ${quiet.length === 1 ? 'its runner has' : 'their runners have'} not been started yet. That is normal until work is asked for; any action starts it.</p>`
     : ''
   const none = !(model.projects || []).length && !(model.cannotTell || []).length ? '<p class="mu">No project has been seen on this machine yet.</p>' : ''
-  const unread = model.ok === false ? `<section class="state"><h2>The board could not be read</h2><p class="mu">${esc(page().cap(model.reason || ''))}. This says nothing about what is in flight.</p></section>` : ''
+  // THE BOARD NOT READ (phase 7): one banner, and no group drawn empty under
+  // it, since an empty group would say nothing is there.
+  const unread = model.ok === false ? require('./states.js').boardUnreadHtml(model, { href: 'running' }) : ''
+  // PROVEN EMPTY (phase 7): every project read, no agent working, nothing
+  // queued, nothing worth a look and nobody missing from a spec in flight.
+  const proven = model.ok !== false && !model.agentsUnreadable && !(model.cannotTell || []).length && (model.projects || []).length && !working.length && !look.length && !nobody.length
+  const groups = proven
+    ? `<section class="state" data-proven-empty><h2>No agents are working, and nothing is queued.</h2><p class="mu">Proven for ${esc(provenFor(model, now))}. Nothing is in progress with nobody on it.</p><div class="f fw"><a class="btn" href="waiting">See what is ready to start</a></div></section>`
+    : group('run', 'Working. Nothing to do.', working, model.agentsUnreadable ? 'None can be shown.' : 'Nothing is working.') +
+      group('wait', 'Worth a look. Read first, then decide.', look, 'Nothing looks off.') +
+      group('', 'In progress with nobody on it. Each keeps all its work.', nobody, 'Nothing is in progress with nobody on it.')
   const main =
-    `<section class="pane main stack" aria-label="Agents" data-live="${panel ? 'run-tables' : 'run'}"><div class="f fw"><h1 class="vt">Running</h1><span class="sm13 mu">${esc(counts)}</span></div>` +
-    unread +
-    group('run', 'Working. Nothing to do.', working, model.agentsUnreadable ? 'None can be shown.' : 'Nothing is working.') +
-    group('wait', 'Worth a look. Read first, then decide.', look, 'Nothing looks off.') +
-    group('', 'In progress with nobody on it. Each keeps all its work.', nobody, 'Nothing is in progress with nobody on it.') +
-    `${beats}${quietLine}${none}<p class="sm13 mu rl">${esc(readLine)}</p></section>`
+    `<section class="pane main stack" aria-label="Agents" data-live="${panel ? 'run-tables' : 'run'}"><div class="f fw"><h1 class="vt">Running</h1>${model.ok === false ? '' : `<span class="sm13 mu">${esc(counts)}</span>`}</div>` +
+    (unread || `${groups}${beats}${quietLine}${none}`) +
+    `<p class="sm13 mu rl">${esc(readLine)}</p></section>`
   const aside = panel || `<aside class="pane rail" aria-label="Selected agent"><p class="sm13 mu">Choose an agent to read its last step, steer it, or pause or stop it.</p><p class="cap mu">There is no delete, reset or cancel here.</p></aside>`
   return { cls: `app run${panel ? ' open' : ''}`, cols: 'minmax(0,1fr) minmax(0,400px)', body: `${main}${aside}` }
 }

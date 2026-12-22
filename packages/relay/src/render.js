@@ -59,7 +59,7 @@ function sentOf(write, label) {
   if (!write) return null
   const p = write.payload || {}
   const what = write.kind === 'answer' ? { answer: { id: p.id || null, label: p.option || null, typed: Boolean(p.text && String(p.text).trim()) } } : { verdict: p.verdict }
-  if (!write.outcome) return { queued: true, ok: true, machine: label, ...what }
+  if (!write.outcome) return { queued: true, ok: true, machine: label, at: write.at || null, ...what }
   return { ...write.outcome, ...what }
 }
 
@@ -75,6 +75,7 @@ function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, 
     cannotTell: [],
     checksUnreadable: null,
     agents: [],
+    relayMachines: [],
   }
   const reasons = []
   for (const s of machines) {
@@ -83,6 +84,9 @@ function mergeModels(snapshots, { now = new Date(), heartbeatMs = HEARTBEAT_MS, 
     const stale = isStale(s, now, heartbeatMs)
     const name = (p) => (multi ? `${label} · ${p}` : p)
     if (stale) model.cannotTell.push({ project: label, reason: `last seen ${utcWords(s.receivedAt)} — cannot tell` })
+    // Each machine as System and the away banner draw it (feat-hub-control-surface
+    // phase 7): when the relay last heard from it, and whether that is too long.
+    model.relayMachines.push({ id: s.machine.id, label, seenAt: Number.isFinite(Date.parse(s.receivedAt)) ? s.receivedAt : null, stale })
     if (!m.ok) {
       reasons.push(`${label}: ${m.reason || 'the board could not be read'}`)
       continue
