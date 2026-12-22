@@ -5,6 +5,21 @@ What's new for users of skitterspec-azure-boards. For the full technical log see
 
 Generated from `Release-Note:` commit footers.
 
+## 5.10.0 — 22 Dec 2026
+
+### Hub
+- **New** — The new hub works one-handed on a phone: the queue, then the item full screen, agents as cards, and manual steps one at a time.
+- **New** — The hub's System page says whether you can trust what the other screens show, and every view now says plainly when data is old, still being read, or cannot be read, instead of looking empty.
+- **New** — The hub's Day view shows where each project was left and what to pick up first in the morning, and what landed in the evening, each with a standup you can copy.
+- **New** — You can start a spec, choosing how much to review and how the run ends, and capture a new idea straight from the hub; the Waiting view shows what is parked, ready and blocked.
+- **New** — Each spec has its own page on the hub showing its phases, what comes next, how it runs, and the controls to steer, pause, stop or resume its agent.
+- **New** — Running now sorts every agent into working, worth a look, and stopped, says why a run stopped in plain words, and tells you to wait for the plan's reset when it was the usage limit.
+- **New** — The hub opens on one list of everything waiting on you, oldest first, with the top item already open and the next one opening as soon as you act.
+- **New** — The hub has a new frame: a status strip on every screen showing how fresh the data is, the self-test and plan limits, and four views you can switch with the number keys.
+
+### Review
+- **New** — The phase review page is easier to read on a desktop: files, tests and reviewer findings sit beside the change, and the verdict bar says plainly why a phase can't be committed yet.
+
 ## 5.9.1 — 21 Dec 2026
 
 ### Canary
