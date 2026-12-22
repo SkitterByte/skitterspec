@@ -60,12 +60,24 @@ test('both dark blocks say the same thing', () => {
 })
 
 // The review page's palette, by theme. Its light values are on bare :root and
-// its dark ones in the `:root[data-theme="dark"]` block.
+// its dark ones in the `:root[data-theme="dark"]` block. Since phase 8 of
+// feat-hub-control-surface its own names (`--bg`, `--fg`, …) are aliases of
+// the hub tokens it carries, redefined only in the light block, so a name is
+// resolved the way the browser does: the theme's value, else the light one,
+// with any `var(--x)` followed to the end.
 function reviewPalette() {
   const all = blocks(REVIEW)
-  const light = vars(all.find((b) => b.selector.replace(/\/\*[\s\S]*?\*\//g, '').trim().endsWith(':root') && /--bg\s*:/.test(b.body)).body)
-  const dark = vars(all.find((b) => /:root\[data-theme="dark"\]/.test(b.selector) && /--bg\s*:/.test(b.body)).body)
-  return { light, dark }
+  const base = vars(all.find((b) => b.selector.replace(/\/\*[\s\S]*?\*\//g, '').trim().endsWith(':root') && /--bg\s*:/.test(b.body)).body)
+  const darkOwn = vars(all.find((b) => /:root\[data-theme="dark"\]/.test(b.selector) && /--ground\s*:/.test(b.body)).body)
+  const resolve = (own) => {
+    const get = (name, depth = 0) => {
+      const v = name in own ? own[name] : base[name]
+      const alias = v && /^var\((--[a-z0-9-]+)\)$/.exec(v)
+      return alias && depth < 8 ? get(alias[1], depth + 1) : v
+    }
+    return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(own)])].map((k) => [k, get(k)]))
+  }
+  return { light: resolve({}), dark: resolve(darkOwn) }
 }
 
 test('the neutrals and the blue equal the review page\'s in both themes', () => {

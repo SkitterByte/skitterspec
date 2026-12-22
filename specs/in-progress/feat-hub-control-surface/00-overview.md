@@ -154,7 +154,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 5 | Waiting, and Start work / New idea | ✅ | [05-waiting-start.md](05-waiting-start.md) |
 | 6 | Day: morning and evening | ✅ | [06-day.md](06-day.md) |
 | 7 | System and every state | ✅ | [07-system-states.md](07-system-states.md) |
-| 8 | Phase review page | ⬜ | [08-review.md](08-review.md) |
+| 8 | Phase review page | ✅ | [08-review.md](08-review.md) |
 | 9 | Phone pass and docs | ⬜ | [09-phone-docs.md](09-phone-docs.md) |
 
 ## Open questions
@@ -216,3 +216,10 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   "2 of 5". The lost feed is noticed by the live client, with a
   `<noscript>` read time for pages without scripts. The relay's render
   changed too (its machines, and queued times).
+- 2026-12-22 — Phase 8: no finding dispositions are drawn on the review
+  page, because it supports none (they live in `/spec-pr`); an inline
+  finding offers "Answer it" only. `flag` shows as "blocking" and `confirm`
+  as "advisory", but a supervised commit is still never gated on a finding.
+  The page copies the hub's tokens into its own `:root` (it loads nothing
+  external), and a test keeps the copy in step. Inside the hub's frame it
+  drops its full-height floor and fixed bar (`html.framed`).

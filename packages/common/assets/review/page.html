@@ -11,98 +11,126 @@
  * two blocks below only REDEFINE. A colour whose sole definition sits inside a
  * media query or a [data-theme] block is the classic unreadable-in-one-theme
  * bug, and a test asserts against it.
+ *
+ * THE HUB'S TOKENS, VALUE FOR VALUE (feat-hub-control-surface phase 8). The
+ * first group is `assets/hub/tokens.css` copied in, because this page loads
+ * nothing (it opens from `file://` and offline), and
+ * `assets-review-layout.test.js` holds the copy to the original in all three
+ * blocks. The second group is the page's own vocabulary, each an alias of a
+ * hub token, so the dark blocks redefine the hub tokens and the aliases follow.
  */
 :root {
-  --bg: #ffffff;
-  --fg: #1b1b1f;
-  --muted: #5c6070;
+  color-scheme: light;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ground: #ffffff;
+  --sunken: #f6f7f9;
   --line: #e1e3e8;
-  --panel: #f6f7f9;
-  --panel-2: #eceef2;
+  --edge: #858b9b;
+  --ink: #1b1b1f;
+  --muted: #5c6070;
+  --chip: #eceef2;
+  --chip-ink: #46506a;
   --accent: #0b5fd0;
-  --focus: #0b5fd0;
-  --add-bg: #e8fbee;
-  --add-fg: #04441c;
-  --add-mark: #1a7f37;
-  --del-bg: #fdecea;
-  --del-fg: #4c0a12;
-  --del-mark: #b8262f;
-  --band-bg: #f0f3f8;
-  --band-fg: #46506a;
-  --ln-fg: #9aa0ae;
-  --chip-bg: #eceef2;
-  --chip-fg: #46506a;
-  --flag-fg: #a3400b;
-  --flag-bg: #fdf0e6;
-  --confirm-fg: #6a4c05;
-  --confirm-bg: #fdf7e3;
-  --good-fg: #1a7f37;
-  --good-bg: #eaf8ee;
-  --note-bg: #eef4ff;
-  --note-fg: #1b2b4d;
+  --on-accent: #ffffff;
+  --accent-tint: #eef4ff;
+  --needs: #b8430a;
+  --on-needs: #ffffff;
+  --needs-tint: #fdf0e6;
+  --needs-ink: #9a3b08;
+  --wait: #c08a12;
+  --wait-tint: #fdf4d8;
+  --wait-ink: #6a4c05;
+  --done: #1f7a38;
+  --on-done: #ffffff;
+  --done-tint: #eaf8ee;
+  --done-ink: #1a6b30;
+  --fail-tint: #fdecea;
+  --fail-ink: #a32018;
+  /* The page's own names, on the hub's colours. */
+  --bg: var(--ground);
+  --fg: var(--ink);
+  --panel: var(--sunken);
+  --panel-2: var(--chip);
+  --focus: var(--accent);
+  --add-bg: var(--done-tint);
+  --add-fg: var(--ink);
+  --add-mark: var(--done-ink);
+  --del-bg: var(--fail-tint);
+  --del-fg: var(--ink);
+  --del-mark: var(--fail-ink);
+  --band-bg: var(--sunken);
+  --band-fg: var(--muted);
+  --ln-fg: var(--muted);
+  --chip-bg: var(--chip);
+  --chip-fg: var(--chip-ink);
+  --flag-fg: var(--needs-ink);
+  --flag-bg: var(--needs-tint);
+  --confirm-fg: var(--wait-ink);
+  --confirm-bg: var(--wait-tint);
+  --good-fg: var(--done-ink);
+  --good-bg: var(--done-tint);
+  --note-bg: var(--accent-tint);
+  --note-fg: var(--ink);
   --note-line: #b9cdf2;
   --ln-w: 4.5ch;
 }
 :root:not([data-theme="light"]) {
   @media (prefers-color-scheme: dark) {
-    --bg: #121316;
-    --fg: #e4e6ea;
-    --muted: #969bab;
+    color-scheme: dark;
+    --ground: #121316;
+    --sunken: #1a1c21;
     --line: #2a2c34;
-    --panel: #1a1c21;
-    --panel-2: #23262d;
+    --edge: #7b8395;
+    --ink: #e4e6ea;
+    --muted: #969bab;
+    --chip: #23262d;
+    --chip-ink: #a3aabd;
     --accent: #7fb0ff;
-    --focus: #7fb0ff;
-    --add-bg: #0e2a18;
-    --add-fg: #b7f0c4;
-    --add-mark: #4ac26b;
-    --del-bg: #2e1215;
-    --del-fg: #ffc9c4;
-    --del-mark: #f2685f;
-    --band-bg: #1e2128;
-    --band-fg: #a3aabd;
-    --ln-fg: #6b7183;
-    --chip-bg: #23262d;
-    --chip-fg: #a3aabd;
-    --flag-fg: #ffb083;
-    --flag-bg: #2e1a0d;
-    --confirm-fg: #f2d88a;
-    --confirm-bg: #2a2412;
-    --good-fg: #7ee08a;
-    --good-bg: #12261a;
-    --note-bg: #16202e;
-    --note-fg: #cfe0fa;
+    --on-accent: #0a1a33;
+    --accent-tint: #1a2640;
+    --needs: #ff9a52;
+    --on-needs: #2a1200;
+    --needs-tint: #3a2414;
+    --needs-ink: #ffb27a;
+    --wait: #d9ac3a;
+    --wait-tint: #332b10;
+    --wait-ink: #f0cf6b;
+    --done: #6fd08c;
+    --on-done: #08210f;
+    --done-tint: #14301d;
+    --done-ink: #85dba0;
+    --fail-tint: #3c1c1b;
+    --fail-ink: #ffa39b;
     --note-line: #35486a;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #121316;
-  --fg: #e4e6ea;
-  --muted: #969bab;
+  color-scheme: dark;
+  --ground: #121316;
+  --sunken: #1a1c21;
   --line: #2a2c34;
-  --panel: #1a1c21;
-  --panel-2: #23262d;
+  --edge: #7b8395;
+  --ink: #e4e6ea;
+  --muted: #969bab;
+  --chip: #23262d;
+  --chip-ink: #a3aabd;
   --accent: #7fb0ff;
-  --focus: #7fb0ff;
-  --add-bg: #0e2a18;
-  --add-fg: #b7f0c4;
-  --add-mark: #4ac26b;
-  --del-bg: #2e1215;
-  --del-fg: #ffc9c4;
-  --del-mark: #f2685f;
-  --band-bg: #1e2128;
-  --band-fg: #a3aabd;
-  --ln-fg: #6b7183;
-  --chip-bg: #23262d;
-  --chip-fg: #a3aabd;
-  --flag-fg: #ffb083;
-  --flag-bg: #2e1a0d;
-  --confirm-fg: #f2d88a;
-  --confirm-bg: #2a2412;
-  --good-fg: #7ee08a;
-  --good-bg: #12261a;
-  --note-bg: #16202e;
-  --note-fg: #cfe0fa;
+  --on-accent: #0a1a33;
+  --accent-tint: #1a2640;
+  --needs: #ff9a52;
+  --on-needs: #2a1200;
+  --needs-tint: #3a2414;
+  --needs-ink: #ffb27a;
+  --wait: #d9ac3a;
+  --wait-tint: #332b10;
+  --wait-ink: #f0cf6b;
+  --done: #6fd08c;
+  --on-done: #08210f;
+  --done-tint: #14301d;
+  --done-ink: #85dba0;
+  --fail-tint: #3c1c1b;
+  --fail-ink: #ffa39b;
   --note-line: #35486a;
 }
 
@@ -113,7 +141,7 @@ body {
   /* Explicit, from a token: a transparent body borrows the host's ground. */
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 400 14px/1.5 var(--sans);
 }
 
 .wrap { max-width: 1400px; margin: 0 auto; padding: 1.25rem 1rem 5rem; }
@@ -150,10 +178,16 @@ input:focus-visible,
 .toggle { display: inline-flex; align-items: center; gap: .4rem; user-select: none; }
 .toggle input { accent-color: var(--accent); margin: 0; }
 
-.layout { display: grid; grid-template-columns: 1fr; gap: 1rem; align-items: start; }
-@media (min-width: 60rem) {
-  .layout { grid-template-columns: 17rem minmax(0, 1fr); }
-  .tree-wrap { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; flex: 1 0 auto; }
+/* Two columns from 760px, the left one held in the window while the change
+   scrolls (it is the scrollport `followCurrent` nudges). Below, one column. */
+@media (min-width: 760px) {
+  .layout { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+  .side {
+    position: sticky; top: 0; align-self: start;
+    max-height: calc(100vh - var(--foot-h, 4.5rem)); overflow: auto;
+    border-right: 1px solid var(--line);
+  }
 }
 /* min-width:0 is what stops a wide table forcing the PAGE to scroll sideways. */
 .main { min-width: 0; }
@@ -884,18 +918,154 @@ a.ticket:hover { border-color: var(--accent); }
 .copy-hint { user-select: text; }
 /* The changes panel (feat-hub-thread phase 6): the verdict is the thread's. */
 .panel #verdict, .panel .verdict, .panel .spec-tabs, .panel .usage, .panel .back2 { display: none !important; }
+.panel .verdict-end { display: none !important; }
 .panel body { padding-top: 0; }
 details.ch-fold > summary { cursor: pointer; font-size: .9rem; margin: .6rem 0 0; }
+
+/* --- the Review board (feat-hub-control-surface phase 8) -----------------
+   The canvas's layout over the controls above, none of which change: a
+   header row of facts, a left column (Summary, Files, Tests, Reviewers), the
+   change in context in the middle with notes and findings under their
+   lines, and the verdict bar at the foot. The hub's tokens throughout, so
+   the page reads the same inside the hub and out. */
+.wrap { max-width: none; margin: 0; padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+.wrap > .spec-tabs { margin: 0; padding: 0 12px; }
+.wrap > .spec-agent { padding: 4px 16px; }
+
+.rv-head {
+  margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+}
+.rv-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.rv-head h1 { font-size: 17px; line-height: 24px; margin: 0; }
+.rv-head .eyebrow {
+  margin: 0; font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 6px;
+  background: var(--chip); color: var(--chip-ink);
+}
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.facts .progress { margin: 0; min-width: 9rem; max-width: 16rem; }
+.facts .progress-text { font-size: 12px; line-height: 18px; }
+.fact-list { display: contents; }
+.fact { font-size: 12px; line-height: 18px; white-space: nowrap; }
+.fact.name { font-size: 14px; font-weight: 600; white-space: normal; }
+.fact.chip-t { padding: 0 6px; border-radius: 6px; background: var(--chip); color: var(--chip-ink); }
+.fact.chip-t.done { background: var(--done-tint); color: var(--done-ink); }
+.fact.chip-t.fail { background: var(--fail-tint); color: var(--fail-ink); }
+.fact.plain { color: var(--muted); }
+.rv-head .sub { flex: 1 1 24rem; font-size: 12px; }
+.rv-head .controls { margin: 0 0 0 auto; }
+
+/* The left column: plain sections on the page ground, headed like the hub. */
+.side { padding: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.side-hd, .tree-wrap > summary { margin: 0 0 6px; padding: 0; font: 600 12px/18px var(--sans); color: var(--muted); }
+.side-sec { display: flex; flex-direction: column; gap: 4px; }
+.side-sec[hidden] { display: none; }
+.side-tests { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.side .context { margin: 0; padding: 0; border: 0; background: none; }
+.side .context p, .side .context li { font-size: 13px; line-height: 1.55; }
+.side .context h3 { margin-top: .4rem; }
+.side .context table { font-size: 12px; }
+.side .tree-wrap { border: 0; border-radius: 0; background: none; }
+.side .tree { padding: 0; }
+.side .tree-file { background: var(--bg); border-radius: 6px; }
+.side .tree-file:hover { background: var(--panel-2); }
+.tree-file .tick { display: inline-block; min-width: 1.1em; color: var(--done-ink); font-weight: 700; font-family: var(--sans); }
+.keys { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.keys kbd {
+  font: 400 11px/16px var(--mono); padding: 0 4px; border-radius: 4px;
+  border: 1px solid var(--line); border-bottom-width: 2px; background: var(--bg); color: var(--muted);
+}
+.side .review { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.side .review-summary { font-size: 13px; margin: 0 0 .6rem; }
+.side .checks { margin: .4rem 0 0; }
+
+/* The change in context. */
+.main { padding: 16px; }
+.file > summary { background: var(--panel); }
+tr.finding-row td { white-space: normal; padding: .45rem .75rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+tr.finding-row.flag td { background: var(--fail-tint); color: var(--fg); }
+tr.finding-row.confirm td { background: var(--wait-tint); color: var(--fg); }
+tr.finding-row.good td { background: var(--done-tint); color: var(--fg); }
+tr.finding-row td.gutter { font-weight: 700; }
+.finding-level { font-weight: 700; margin-right: .3rem; }
+tr.finding-row.flag .finding-level { color: var(--fail-ink); }
+tr.finding-row.confirm .finding-level { color: var(--wait-ink); }
+tr.finding-row.good .finding-level { color: var(--done-ink); }
+tr.note-row td.src .note-meta { font-weight: 600; }
+/* Notes and findings are prose: the page's sans, not the diff's mono. */
+tr.note-row td.src, tr.finding-row td.src { font-family: var(--sans); font-size: 13px; }
+
+/* The verdict bar: the foot of the page across both columns, held at the
+   bottom of the window while the change scrolls under it. */
+.verdict-end {
+  margin: 0; position: sticky; bottom: 0; z-index: 5;
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+.verdict-end .verdict { margin: 0; padding: 12px 16px; gap: 8px 12px; border: 0; border-radius: 0; background: none; }
+.verdict-say { order: -2; display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.verdict-end .verdict-title { font-size: 14px; font-weight: 600; color: var(--fg); }
+.verdict-why { font-size: 13px; color: var(--wait-ink); }
+.verdict-why[hidden] { display: none; }
+/* The count says a clean read commits, which is not true while a note is
+   open; the sentence above it is the one that is, so the count steps aside. */
+.verdict-why:not([hidden]) ~ .verdict-count { display: none; }
+.verdict button {
+  min-height: 32px; padding: 0 12px; border-radius: 6px; font-size: 13px;
+  border: 1px solid var(--edge); white-space: nowrap;
+}
+/* Still dashed when closed: the rule above re-sets the border, and the dash is
+   what carries the block on a greyscale screen. */
+.verdict button:disabled { border-style: dashed; border-color: var(--edge); }
+.verdict button.pri { order: -1; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.verdict button.pri:hover { color: var(--on-accent); }
+.verdict-end .verdict-warn { margin: 0 16px 10px; }
+.verdict-end .copy-hint { margin: 0 16px 10px; }
+.verdict-after { padding: 0 16px 16px; }
+.verdict-after .cmd-list { margin-top: 12px; }
+
+/* In a frame sized to the page, the page is the window: no floor, and nothing
+   held to an edge that is the end of the page anyway. */
+.framed .wrap { min-height: 0; }
+.framed .side { position: static; max-height: none; overflow: visible; }
+.framed .verdict-end { position: static; }
+
+/* A phone: one column, the file list folded above the change, the bar fixed
+   at the foot with the page keeping room for it (P-Review). */
+@media (max-width: 759px) {
+  body { padding-bottom: var(--foot-h, 10rem); }
+  .verdict-end { position: fixed; left: 0; right: 0; bottom: 0; }
+  .framed body { padding-bottom: 0; }
+  .framed .verdict-end { position: static; }
+  .verdict-end .verdict { padding: 10px 16px; }
+  .verdict-say { flex-basis: 100%; }
+  .verdict-end .verdict { gap: 8px; }
+  .verdict-end .verdict-title { font-size: 13px; }
+  .verdict button { flex: 1 1 40%; min-height: 44px; font-size: 14px; white-space: normal; line-height: 1.25; padding: 4px 10px; }
+  .verdict button.pri { flex-basis: 100%; font-size: 15px; }
+  .side { padding: 12px 16px 0; gap: 12px; }
+  .main { padding: 12px 16px; }
+  .keys { display: none; }
+  .rv-head .controls { margin: 0; }
+}
 </style>
 </head>
 <body>
 <div class="wrap" id="wrap">
 __REVIEW_TABS__
-<header>
-  <p class="eyebrow" id="project" hidden></p>
-  <h1 id="title"></h1>
+<!-- THE HEADER ROW (feat-hub-control-surface phase 8): which spec, where in it,
+     and the facts a verdict is weighed on, in one band above both columns.
+     Every fact is drawn only from what the render carries; one it cannot read
+     is left out, never shown as 0. -->
+<header class="rv-head">
+  <div class="rv-name">
+    <p class="eyebrow" id="project" hidden></p>
+    <h1 id="title"></h1>
+  </div>
+  <div class="facts">
+    <div class="progress" id="progress" hidden></div>
+    <span class="fact-list" id="facts"></span>
+  </div>
   <p class="sub" id="sub"></p>
-  <div class="progress" id="progress" hidden></div>
   <div class="controls">
     <button id="expand-all" type="button">Show all context</button>
     <button id="collapse-all" type="button">Collapse context</button>
@@ -905,15 +1075,38 @@ __REVIEW_TABS__
 </header>
 
 <div class="layout">
-  <details class="tree-wrap" id="tree-wrap" open>
-    <summary id="tree-summary">Files</summary>
-    <nav class="tree" id="tree"></nav>
-  </details>
-  <main class="main">
+  <!-- THE LEFT COLUMN: what the phase is, the files with their read ticks,
+       the tests and the reviewers. Under 760px it is one column above the
+       change, the file list folded. The tests and reviewers sections are
+       filled from the spliced review block, so a render without them shows
+       neither. -->
+  <aside class="side" id="side" aria-label="Summary, files, tests and reviewers">
     <!-- WHAT THE CHANGE IS FOR, above the first filename. Composed by the
          engine from the spec's own files — nothing here passed through the
          model, so it is free however large the diff. Absent entirely for a spec
          whose overview cannot be read: the page worked without it before. -->
+    <section class="context reviewable" id="context" hidden>
+      <h2 class="side-hd">Summary</h2>
+      <div class="context-why" id="context-why"></div>
+      <details class="context-more" id="context-more" hidden>
+        <summary id="context-more-summary">More</summary>
+        <div id="context-rest"></div>
+      </details>
+    </section>
+    <details class="tree-wrap" id="tree-wrap" open>
+      <summary id="tree-summary">Files</summary>
+      <p class="keys" aria-hidden="true"><kbd>[</kbd> <kbd>]</kbd> move · <kbd>r</kbd> read · <kbd>n</kbd> note</p>
+      <nav class="tree" id="tree"></nav>
+    </details>
+    <section class="side-sec" id="side-tests" hidden>
+      <h2 class="side-hd">Tests</h2>
+      <p class="side-tests" id="side-tests-text"></p>
+    </section>
+    <section class="side-sec reviewable" id="side-reviewers" hidden>
+      <h2 class="side-hd">Reviewers</h2>
+    </section>
+  </aside>
+  <main class="main">
     <!-- A SEND THAT DID NOT LAND. Same shape as the panel below, delete palette,
          and deliberately NOT the same section: this one leaves the page
          undecided, because nothing was delivered and the reader still has a
@@ -962,13 +1155,9 @@ __REVIEW_TABS__
       </p>
       <button type="button" class="decided-toggle" id="decided-toggle">Show the diff anyway</button>
     </section>
-    <section class="context reviewable" id="context" hidden>
-      <div class="context-why" id="context-why"></div>
-      <details class="context-more" id="context-more" hidden>
-        <summary id="context-more-summary">More</summary>
-        <div id="context-rest"></div>
-      </details>
-    </section>
+    <!-- THE CHANGE IN CONTEXT: the phase's report and steps, then every file
+         with its notes and the reviewers' findings under the lines they are
+         about. -->
     <div id="review-block" class="reviewable">__REVIEW_BLOCK__</div>
     <div id="files" class="reviewable"></div>
     <!-- THE SURFACES STRIP. Built by the script from `data.surfaces`, and
@@ -978,70 +1167,78 @@ __REVIEW_TABS__
       <span class="surfaces-title">Where this runs</span>
       <div id="surface-rows"></div>
     </section>
-    <!-- THE VERDICT SITS AT THE END, where reading finishes. It began in the
-         header and the first person to use it could not find it: you read a
-         350-line diff downward, and the control asking for your conclusion was
-         off-screen above you. A conclusion belongs after the thing it is about.
-         Not sticky, deliberately — a permanent bar costs vertical space on the
-         phone this page is read on, on a page whose whole job is showing code. -->
-    <footer class="verdict-end">
-      <div class="verdict" id="verdict">
-        <span class="verdict-title">Your verdict</span>
-        <button id="verdict-commit" class="v-commit" type="button" aria-live="polite">✓ Commit</button>
-        <button id="verdict-commit-continue" class="v-commit" type="button" aria-live="polite">✓ Commit &amp; Continue</button>
-        <!-- THE MID-RUN VERDICT, hidden unless the render asked for it. "Commit"
-             is the wrong verb for unfinished work, so a page rendered part-way
-             through a run offers this instead of the committing pair: I have
-             read it, carry on. It is not the removed `none` verdict — that
-             recorded itself and did nothing, while this one resumes the run. -->
-        <button id="verdict-continue" class="v-continue" type="button" hidden>→ Continue</button>
-        <!-- THE AUTHORING VERDICT, hidden unless the render asked for it. A spec
-             that has just been written has no phase in flight to continue, so
-             "Commit & Continue" is the wrong verb for it: this one commits the
-             spec and puts it IN FLIGHT, which is the `commit && /spec-start`
-             that was typed by hand until now. -->
-        <button id="verdict-commit-start" class="v-commit" type="button" hidden>&#10003; Commit &amp; Start</button>
-        <!-- THE /no-spec VERDICT, hidden unless the render asked for it. Work with
-             no spec has no next phase and nothing to put in flight, so neither
-             committing verb above fits: this one commits, fast-forwards the base
-             branch, and tears the worktree down. Its own word rather than a
-             context-dependent reading of "Commit", because one of those two
-             readings destroys a worktree. -->
-        <button id="verdict-commit-land" class="v-commit" type="button" hidden>&#10003; Commit &amp; Land</button>
-        <!-- THE FINAL PAGE'S ENDINGS (feat-autonomous-run), hidden unless the
-             render asked for the `final` set. Every phase is already committed,
-             so each names what happens to the finished branch. -->
-        <button id="verdict-complete" class="v-commit" type="button" hidden>&#10003; Complete</button>
-        <button id="verdict-push" class="v-commit" type="button" hidden>&#8593; Push branch</button>
-        <button id="verdict-pr" class="v-commit" type="button" hidden>&#8593; Open PR</button>
-        <button id="verdict-changes" class="v-changes" type="button">↺ Request changes</button>
-        <button id="verdict-discuss" type="button">… Discuss first</button>
-        <span class="verdict-count" id="verdict-count" aria-live="polite"></span>
-      </div>
-      <!-- UNSENT TEXT, named at the moment it would have been destroyed. It sits
-           directly under the bar rather than beside the editor, because the
-           press that raises it happens here and the editor may be a screen
-           away. `assertive`: the reader is mid-decision and a polite region
-           would be read out after they have pressed again. -->
-      <p class="verdict-warn" id="verdict-warn" hidden aria-live="assertive"></p>
-      <!-- WHERE THE BUTTONS CANNOT DELIVER, the commands stand in their place.
-           A `file://` page has no server to POST to and no store to write to,
-           so a verdict button there only ever built a blob for the reader to
-           paste — a wall of JSON standing in for one word. Each row is named
-           with the BUTTON'S own label, because that is the word the reader
-           chose everywhere else; `commit-continue` is the wire spelling, and
-           nobody should have to learn a second vocabulary to recognise their
-           own decision. Built by the script, so there is exactly one list of
-           verdicts and it is the one the bar already uses. -->
-      <div class="cmd-list" id="cmd-list" hidden>
-        <p class="cmd-lead" id="cmd-lead"></p>
-      </div>
-      <p class="verdict-log" id="verdict-log" hidden></p>
-      <p class="copy-hint" id="copy-hint" hidden></p>
-      <textarea class="copy-out" id="copy-out" readonly hidden aria-label="Review blob to copy"></textarea>
-      <p class="drawn-by" id="drawn-by"></p>
-    </footer>
   </main>
+</div>
+<!-- THE VERDICT SITS AT THE END, where reading finishes. It began in the
+     header and the first person to use it could not find it: you read a
+     350-line diff downward, and the control asking for your conclusion was
+     off-screen above you. A conclusion belongs after the thing it is about.
+     It is the foot of the page across both columns, held at the bottom of the
+     window while you read; under 760px it is fixed there. -->
+<footer class="verdict-end" id="verdict-end">
+  <div class="verdict" id="verdict">
+    <div class="verdict-say">
+      <span class="verdict-title">Your verdict</span>
+      <!-- WHY COMMITTING IS CLOSED, in one sentence, while a note is open.
+           The same reason rides on each committing button's label; this is
+           the sentence a reader reads first. -->
+      <span class="verdict-why" id="verdict-why" hidden></span>
+      <span class="verdict-count" id="verdict-count" aria-live="polite"></span>
+    </div>
+    <button id="verdict-commit" class="v-commit" type="button" aria-live="polite">✓ Commit</button>
+    <button id="verdict-commit-continue" class="v-commit" type="button" aria-live="polite">✓ Commit &amp; Continue</button>
+    <!-- THE MID-RUN VERDICT, hidden unless the render asked for it. "Commit"
+         is the wrong verb for unfinished work, so a page rendered part-way
+         through a run offers this instead of the committing pair: I have
+         read it, carry on. It is not the removed `none` verdict — that
+         recorded itself and did nothing, while this one resumes the run. -->
+    <button id="verdict-continue" class="v-continue" type="button" hidden>→ Continue</button>
+    <!-- THE AUTHORING VERDICT, hidden unless the render asked for it. A spec
+         that has just been written has no phase in flight to continue, so
+         "Commit & Continue" is the wrong verb for it: this one commits the
+         spec and puts it IN FLIGHT, which is the `commit && /spec-start`
+         that was typed by hand until now. -->
+    <button id="verdict-commit-start" class="v-commit" type="button" hidden>&#10003; Commit &amp; Start</button>
+    <!-- THE /no-spec VERDICT, hidden unless the render asked for it. Work with
+         no spec has no next phase and nothing to put in flight, so neither
+         committing verb above fits: this one commits, fast-forwards the base
+         branch, and tears the worktree down. Its own word rather than a
+         context-dependent reading of "Commit", because one of those two
+         readings destroys a worktree. -->
+    <button id="verdict-commit-land" class="v-commit" type="button" hidden>&#10003; Commit &amp; Land</button>
+    <!-- THE FINAL PAGE'S ENDINGS (feat-autonomous-run), hidden unless the
+         render asked for the `final` set. Every phase is already committed,
+         so each names what happens to the finished branch. -->
+    <button id="verdict-complete" class="v-commit" type="button" hidden>&#10003; Complete</button>
+    <button id="verdict-push" class="v-commit" type="button" hidden>&#8593; Push branch</button>
+    <button id="verdict-pr" class="v-commit" type="button" hidden>&#8593; Open PR</button>
+    <button id="verdict-changes" class="v-changes" type="button">↺ Request changes</button>
+    <button id="verdict-discuss" type="button">… Discuss first</button>
+  </div>
+  <!-- UNSENT TEXT, named at the moment it would have been destroyed. It sits
+       directly under the bar rather than beside the editor, because the
+       press that raises it happens here and the editor may be a screen
+       away. `assertive`: the reader is mid-decision and a polite region
+       would be read out after they have pressed again. -->
+  <p class="verdict-warn" id="verdict-warn" hidden aria-live="assertive"></p>
+  <p class="copy-hint" id="copy-hint" hidden></p>
+</footer>
+<div class="verdict-after">
+  <!-- WHERE THE BUTTONS CANNOT DELIVER, the commands stand in their place.
+       A `file://` page has no server to POST to and no store to write to,
+       so a verdict button there only ever built a blob for the reader to
+       paste — a wall of JSON standing in for one word. Each row is named
+       with the BUTTON'S own label, because that is the word the reader
+       chose everywhere else; `commit-continue` is the wire spelling, and
+       nobody should have to learn a second vocabulary to recognise their
+       own decision. Built by the script, so there is exactly one list of
+       verdicts and it is the one the bar already uses. -->
+  <div class="cmd-list" id="cmd-list" hidden>
+    <p class="cmd-lead" id="cmd-lead"></p>
+  </div>
+  <p class="verdict-log" id="verdict-log" hidden></p>
+  <textarea class="copy-out" id="copy-out" readonly hidden aria-label="Review blob to copy"></textarea>
+  <p class="drawn-by" id="drawn-by"></p>
 </div>
 </div>
 
@@ -1332,6 +1529,9 @@ __REVIEW_TABS__
       // have to go and look for is a note nobody reads.
       var here = notesAt(st, row.n)
       if (here.length) tr.className += ' has-note'
+      // A reviewer's finding about this line sits under it too, before your
+      // notes: it is what the notes are most often answering.
+      findingsAt(st, row.n).forEach(function (f) { body.appendChild(findingRow(f)) })
       here.forEach(function (c) { body.appendChild(noteRow(st, c)) })
       if (st.draftAt === i) body.appendChild(draftRow(st, row))
       i++
@@ -1508,7 +1708,7 @@ __REVIEW_TABS__
       if (c.resolved) row.appendChild(el('span', 'note-resolution', '↳ ' + (c.resolved.note || 'resolved')))
       strip.appendChild(row)
     })
-    var add = el('button', null, 'Note on this file')
+    var add = el('button', 'note-file', 'Note on this file')
     add.type = 'button'
     add.addEventListener('click', function () {
       add.hidden = true
@@ -1526,6 +1726,78 @@ __REVIEW_TABS__
     var next = fileStrip(st)
     st.stripEl.parentNode.replaceChild(next, st.stripEl)
     st.stripEl = next
+  }
+
+  // One accept, from the file's button or the `r` key: the same mark either way.
+  function toggleAccept(st) {
+    st.accept = !st.accept
+    if (st.acceptBtn) st.acceptBtn.setAttribute('aria-pressed', String(st.accept))
+    refresh()
+  }
+
+  // --- the reviewers' findings, under the lines they are about -------------
+  // Read off the review block's own check items, which the engine renders
+  // from the same list the island carries — so the inline copy and the
+  // Reviewers list can never name different findings. Only a check with a
+  // file AND a line is drawn inline: one without a line is about the file or
+  // the review, and stays in the list where it is. A line that is not in the
+  // file's patch draws nothing inline, the same rule `gotoLine` follows.
+  var LEVEL_WORD = { flag: 'blocking', confirm: 'advisory', good: 'good' }
+  var findingsCache = null
+  function levelOf(node) {
+    var cls = String(node.className || '').split(/\s+/)
+    return cls.indexOf('flag') !== -1 ? 'flag' : cls.indexOf('good') !== -1 ? 'good' : 'confirm'
+  }
+  function findings() {
+    if (findingsCache) return findingsCache
+    findingsCache = []
+    Array.prototype.forEach.call(document.querySelectorAll('.check[data-check]'), function (li) {
+      var line = parseInt(li.getAttribute('data-line'), 10)
+      var src = li.querySelector('.check-src')
+      var note = li.querySelector('.check-note')
+      findingsCache.push({
+        id: li.getAttribute('data-check'),
+        file: li.getAttribute('data-file'),
+        line: isNaN(line) ? null : line,
+        level: levelOf(li),
+        source: src ? src.textContent : '',
+        note: note ? note.textContent : '',
+        li: li,
+      })
+    })
+    return findingsCache
+  }
+  function findingsAt(st, line) {
+    if (line == null) return []
+    return findings().filter(function (f) { return f.file === st.file.path && f.line === line })
+  }
+  // A finding as a row in the diff: what it says and who said it. The only
+  // thing it offers is the answer box its check already has — the page takes
+  // no fix, spin-off or dismissal, so none is drawn.
+  function findingRow(f) {
+    var tr = el('tr', 'finding-row ' + f.level)
+    tr.appendChild(el('td', 'gutter', f.level === 'flag' ? '!' : '·'))
+    var td = el('td', 'src')
+    var body = el('div', 'note-body finding-body')
+    var head = el('span', 'note-meta')
+    head.appendChild(el('span', 'finding-level', LEVEL_WORD[f.level] + (f.source ? ' · ' + f.source : '')))
+    head.appendChild(document.createTextNode(' line ' + f.line))
+    body.appendChild(head)
+    if (f.note) body.appendChild(el('span', 'note-text', f.note))
+    var answer = el('button', 'finding-answer', 'Answer it')
+    answer.type = 'button'
+    answer.addEventListener('click', function () {
+      if (f.li.scrollIntoView) f.li.scrollIntoView({ block: 'nearest' })
+      var box = f.li.querySelector('.reply')
+      var btn = box && box.childNodes && box.childNodes[0]
+      if (btn && typeof btn.click === 'function') btn.click()
+    })
+    var actions = el('div', 'note-actions')
+    actions.appendChild(answer)
+    body.appendChild(actions)
+    td.appendChild(body)
+    tr.appendChild(td)
+    return tr
   }
 
   // --- file list -----------------------------------------------------------
@@ -1561,10 +1833,10 @@ __REVIEW_TABS__
     accept.addEventListener('click', function (ev) {
       ev.preventDefault()
       ev.stopPropagation()
-      st.accept = !st.accept
-      accept.setAttribute('aria-pressed', String(st.accept))
-      refresh()
+      toggleAccept(st)
     })
+    accept.title = 'Mark this file read (r)'
+    st.acceptBtn = accept
     s.appendChild(accept)
 
     var c = el('span', 'counts')
@@ -1629,6 +1901,8 @@ __REVIEW_TABS__
   // per event would walk the whole sidebar to find something the build already
   // had in its hand.
   var rowByPath = {}
+  // Each tree row's read tick, by path, filled as the tree is built.
+  var tickByPath = {}
   var currentPath = null
 
   /**
@@ -1677,7 +1951,9 @@ __REVIEW_TABS__
    * somewhere arbitrary.
    */
   function followCurrent(row) {
-    var box = document.getElementById('tree-wrap')
+    // The left column is the scrollport now that the tree shares it with the
+    // summary, tests and reviewers; a template without one keeps the tree's.
+    var box = document.getElementById('side') || document.getElementById('tree-wrap')
     if (!box || !row.getBoundingClientRect || !box.getBoundingClientRect) return
     var r = row.getBoundingClientRect()
     var b = box.getBoundingClientRect()
@@ -1843,6 +2119,13 @@ __REVIEW_TABS__
         // row must reach the scrollport edge — see `.tree-file` padding.
         b.appendChild(indent(el('span', 'nm', entry.name), depth, 0.6))
         var ct = el('span', 'ct')
+        // THE READ TICK rides on the pinned counts, so it is on screen however
+        // far the names are scrolled. Drawn by `drawTicks` from the accept
+        // state, which is the one record of a file being read.
+        var tick = el('span', 'tick', '')
+        tick.setAttribute('aria-hidden', 'true')
+        ct.appendChild(tick)
+        tickByPath[entry.file.path] = tick
         ct.appendChild(el('span', 'a', '+' + entry.file.additions))
         ct.appendChild(document.createTextNode(' '))
         ct.appendChild(el('span', 'd', '-' + entry.file.deletions))
@@ -1862,7 +2145,8 @@ __REVIEW_TABS__
   tree.appendChild(renderTree(buildTree(files)))
   document.getElementById('tree-summary').textContent =
     'Files (' + files.length + ')'
-  if (window.matchMedia && !window.matchMedia('(min-width: 60rem)').matches) {
+  // Folded under 760px, the one-column layout, so the change is a tap away.
+  if (window.matchMedia && !window.matchMedia('(min-width: 760px)').matches) {
     document.getElementById('tree-wrap').open = false
   }
 
@@ -2214,6 +2498,10 @@ __REVIEW_TABS__
   // the moment the last note goes and a phone tab switch mid-review costs
   // nothing.
   function refresh() {
+    // The read ticks and the header's read count follow every accept, decided
+    // or not: they describe what was read, not what can still be sent.
+    drawTicks()
+    drawFacts()
     // A decided page is finished. `refresh` runs on every mark and re-enables
     // the two committing buttons unconditionally, so without this it would undo
     // the ending every time anything redrew.
@@ -2268,11 +2556,46 @@ __REVIEW_TABS__
     verdictBtns.continue.disabled = false
     verdictBtns.changes.disabled = false
     verdictBtns.discuss.disabled = false
+    drawBlocked(blocked, open)
     // Adding the note is the ordinary way out of a warning, and every mark comes
     // through here — so the line goes when the situation it described does,
     // rather than standing over a page where nothing is unsent any more.
     clearWarn()
     save()
+  }
+
+  /**
+   * While a note is open, say in one sentence why committing is closed, and
+   * make sending it back the primary press (feat-hub-control-surface phase 8).
+   *
+   * PRESENTATION ONLY. The block itself is the COMMITTERS loop above, which
+   * this never touches: the button stays `changes` and sends exactly what it
+   * sent, it only reads as what it does here. A page that offers no committing
+   * verdict (mid-run, a kept phase) has nothing closed to explain, so it says
+   * nothing and keeps its labels.
+   */
+  var verdictWhy = document.getElementById('verdict-why')
+  function drawBlocked(blocked, open) {
+    var offersCommit = COMMITTERS.some(function (k) { return OFFERED.indexOf(k) !== -1 })
+    var say = blocked && offersCommit
+    var btn = verdictBtns.changes
+    btn.className = btn.className.replace(/\s*\bpri\b/g, '') + (say ? ' pri' : '')
+    btn.textContent = say
+      ? '↺ Send back with ' + open + (open === 1 ? ' note' : ' notes')
+      : LABELS.changes
+    if (!verdictWhy) return
+    verdictWhy.hidden = !say
+    if (!say) { verdictWhy.textContent = ''; return }
+    // Yours to remove only if every open note is one you have not sent yet;
+    // a note already with the agent closes when the agent answers it.
+    var unsent = buildBlob().comments.length
+    var one = open === 1
+    verdictWhy.textContent =
+      (one ? 'You have 1 open note' : 'You have ' + open + ' open notes') +
+      ', so this cannot be committed as it is: send ' + (one ? 'it' : 'them') + ' back, or ' +
+      (unsent >= open
+        ? 'remove ' + (one ? 'it' : 'them') + '.'
+        : 'commit once the agent has answered ' + (one ? 'it' : 'them') + '.')
   }
 
   /**
@@ -3386,7 +3709,7 @@ __REVIEW_TABS__
       verdictWarn.textContent =
         open.length + (open.length === 1 ? ' note is' : ' notes are') +
         ' still in the box and not added. Press “Add note” to keep ' +
-        (open.length === 1 ? 'it' : 'them') + ', or press “' + (LABELS[verdict] || verdict) +
+        (open.length === 1 ? 'it' : 'them') + ', or press “' + ((verdictBtns[verdict] && verdictBtns[verdict].textContent) || LABELS[verdict] || verdict) +
         '” again to send without ' + (open.length === 1 ? 'it' : 'them') + '.'
     }
     // Take the reader to the first one. The bar is at the foot of the page and
@@ -3422,6 +3745,159 @@ __REVIEW_TABS__
     document.getElementById('drawn-by').textContent =
       'rendered by skitterspec ' + (data.engine === '0.0.0' ? '(unreleased build)' : data.engine)
   }
+
+  // --- the left column and the header facts (feat-hub-control-surface 8) ---
+  // Everything below is LAYOUT over what the page already has: it moves the
+  // spliced review section into the left column, reads the phase report's
+  // Tests row, and counts what is on the page. It sends nothing and decides
+  // nothing, and every part of it is absent where its source is.
+  var reviewBlock = document.getElementById('review-block')
+  var sideReviewers = document.getElementById('side-reviewers')
+  var sideTests = document.getElementById('side-tests')
+  var sideTestsText = document.getElementById('side-tests-text')
+  var factsEl = document.getElementById('facts')
+
+  // The written review and the reviewers' strip, moved into the column. The
+  // same nodes, so the answer boxes `wireChecks` adds and the jumps
+  // `wireGotos` wires work wherever they sit.
+  ;(function () {
+    if (!reviewBlock || !sideReviewers || !reviewBlock.querySelector) return
+    var sec = reviewBlock.querySelector('.review')
+    if (!sec) return
+    sideReviewers.appendChild(sec)
+    sideReviewers.hidden = false
+  })()
+
+  // The phase report's Tests row, as the report wrote it. CANNOT TELL is no
+  // line: a page with no report, or a report with no Tests row, shows no
+  // Tests section and no test fact, rather than one saying nothing ran.
+  var testsText = (function () {
+    if (!reviewBlock || !reviewBlock.querySelectorAll) return ''
+    var found = ''
+    Array.prototype.forEach.call(reviewBlock.querySelectorAll('tr'), function (tr) {
+      var th = tr.querySelector('th')
+      var td = tr.querySelector('td')
+      if (th && td && String(th.textContent).trim() === 'Tests') found = String(td.textContent).trim()
+    })
+    return found
+  })()
+  if (testsText && sideTests && sideTestsText) {
+    sideTestsText.textContent = testsText
+    sideTests.hidden = false
+  }
+
+  // A report's words are not a verdict, so the colour is read only where the
+  // words say it outright: a failure count above zero, or a pass with none.
+  function testsTone(text) {
+    var failed = /(\d+)\s+fail/i.exec(text)
+    if (failed && +failed[1] > 0) return 'fail'
+    if (/\bfail(ed|ing|s)?\b/i.test(text) && !failed) return 'fail'
+    return /\bpass(ed|es|ing)?\b/i.test(text) ? 'done' : ''
+  }
+
+  function drawTicks() {
+    state.forEach(function (st) {
+      var tick = tickByPath[st.file.path]
+      if (tick) tick.textContent = st.accept ? '✓' : ''
+      var row = rowByPath[st.file.path]
+      if (row) row.className = row.className.replace(/\s*\bis-read\b/g, '') + (st.accept ? ' is-read' : '')
+    })
+  }
+
+  // How long the gate has waited, from when it was armed. Only an armed gate
+  // with a readable time says it; anything else is left out.
+  function waited() {
+    var g = data.gate
+    if (!g || !g.armed || !g.armedAt) return ''
+    var at = new Date(g.armedAt).getTime()
+    if (isNaN(at)) return ''
+    var mins = Math.floor((Date.now() - at) / 60000)
+    if (mins < 0) return ''
+    if (mins < 1) return 'waiting under a minute'
+    if (mins < 60) return 'waiting ' + mins + 'm'
+    var h = Math.floor(mins / 60)
+    if (h < 24) return 'waiting ' + h + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '')
+    return 'waiting ' + Math.floor(h / 24) + 'd'
+  }
+
+  function drawFacts() {
+    if (!factsEl) return
+    factsEl.textContent = ''
+    function fact(text, cls) { factsEl.appendChild(el('span', 'fact' + (cls ? ' ' + cls : ''), text)) }
+    var ph = data.context && data.context.phase
+    if (ph && ph.title) fact(ph.title, 'name')
+    if (testsText) fact(testsText, 'chip-t ' + testsTone(testsText))
+    var blocking = 0
+    var advisory = 0
+    findings().forEach(function (f) {
+      if (f.level === 'flag') blocking++
+      else if (f.level === 'confirm') advisory++
+    })
+    if (blocking) fact(blocking + ' blocking finding' + (blocking === 1 ? '' : 's'), 'chip-t fail')
+    if (advisory) fact(advisory + ' advisory', 'chip-t')
+    if (state.length) {
+      var read = state.filter(function (st) { return st.accept }).length
+      fact(read + ' of ' + state.length + ' read', 'plain')
+    }
+    var w = waited()
+    if (w) fact(w, 'plain')
+  }
+
+  // --- keys: [ and ] move between files, r marks the current one read, n
+  // opens a note on it. Shortcuts over buttons already on the page, so a
+  // page without them loses nothing. Not while typing, and not on a decided
+  // page, whose diff is put away.
+  function visibleFiles() {
+    return state.filter(function (st) { return st.details && !st.details.hidden })
+  }
+  function currentFile(list) {
+    for (var i = 0; i < list.length; i++) if (list[i].file.path === currentPath) return i
+    return -1
+  }
+  if (document.addEventListener) {
+    document.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || decided) return
+      var t = e.target
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return
+      if (e.key !== '[' && e.key !== ']' && e.key !== 'r' && e.key !== 'n') return
+      var list = visibleFiles()
+      if (!list.length) return
+      var at = currentFile(list)
+      if (e.key === '[' || e.key === ']') {
+        var next = e.key === ']' ? Math.min(list.length - 1, at + 1) : Math.max(0, at - 1)
+        reveal(list[next].file)
+      } else {
+        var st = list[at < 0 ? 0 : at]
+        if (e.key === 'r') toggleAccept(st)
+        else {
+          var add = st.stripEl && st.stripEl.querySelector('.note-file')
+          if (!add || add.hidden || typeof add.click !== 'function') return
+          reveal(st.file)
+          add.click()
+        }
+      }
+      if (e.preventDefault) e.preventDefault()
+    })
+  }
+
+  // --- framed (the hub's item view, the thread's changes panel) the frame is
+  // sized to the page, so nothing is held to a window that is as tall as the
+  // page itself: a full-height floor there would stop the frame ever shrinking.
+  try {
+    if (window.top && window.top !== window && document.documentElement.classList) {
+      document.documentElement.classList.add('framed')
+    }
+  } catch (e) { /* a cross-origin parent may refuse even the comparison */ }
+
+  // --- under 760px the verdict bar is fixed at the foot, so the page keeps
+  // room for it: its own measured height, re-read when it changes size.
+  ;(function () {
+    var foot = document.getElementById('verdict-end')
+    if (!foot || !document.body || typeof ResizeObserver !== 'function') return
+    new ResizeObserver(function () {
+      document.body.style.setProperty('--foot-h', foot.offsetHeight + 'px')
+    }).observe(foot)
+  })()
 
   restore()
   buildCmdRows()
