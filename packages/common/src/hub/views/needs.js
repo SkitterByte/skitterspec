@@ -339,7 +339,7 @@ function handsHtml(r, { step = null, now = new Date() } = {}) {
     }
     if (s !== cur) {
       const sent = mine.some((e) => e.kind === 'result') ? ' · a result sent' : ''
-      return `<li class="stp"><a class="num" href="${esc(`${P.openHref(r)}&step=${s.n}`)}" aria-label="Open step ${esc(s.n)}">${esc(s.n)}</a><span class="grow sm13"><a href="${esc(`${P.openHref(r)}&step=${s.n}`)}">${esc(s.text)}</a><span class="mu">${esc(sent)}</span></span></li>`
+      return `<li class="stp later"><a class="num" href="${esc(`${P.openHref(r)}&step=${s.n}`)}" aria-label="Open step ${esc(s.n)}">${esc(s.n)}</a><span class="grow sm13"><a href="${esc(`${P.openHref(r)}&step=${s.n}`)}">${esc(s.text)}</a><span class="mu">${esc(sent)}</span></span></li>`
     }
     const parts = [`<h3>${esc(s.text)}</h3>`]
     if (s.where) parts.push(`<p class="sm13 mu">Where: ${esc(s.where)}</p>`)
@@ -375,11 +375,16 @@ function handsHtml(r, { step = null, now = new Date() } = {}) {
     parts.push(problemFormHtml(action, g.phase.n, s.n, asks && live.length ? s.scripts.findIndex((x) => !x.replaced && x.result !== null) + 1 || 0 : 0, Boolean(s.waitingOn)))
     return `<li class="stp"><span class="num cur">${esc(s.n)}</span><div class="card grow cur">${parts.join('')}</div></li>`
   })
+  // ONE STEP PER SCREEN ON A PHONE (phase 9): the steps still to open fold
+  // away under 760px, and this one line says how many follow. The step route
+  // brings the next open step up once this one is done.
+  const later = open.filter((s) => s !== cur).length
+  const laterHtml = later ? `<p class="sm13 mu only-narrow" data-later>${later === 1 ? '1 more step after this one.' : `${later} more steps after this one.`}</p>` : ''
   const title = g.phase.title ? `Phase ${g.phase.n}, ${g.phase.title}` : `Phase ${g.phase.n}`
   const unread = g.entries === null ? '<p class="say wait">The steps store could not be read, so what was sent before is not shown here.</p>' : ''
   return (
     `<section class="sec hands" aria-label="Manual steps"><h3>Manual steps · ${esc(title)}</h3>` +
-    `<p class="sm13">Only you can do these.${done ? ` ${done} of ${g.steps.length} marked done.` : ''}</p>${unread}<ol class="stack g8">${items.join('')}</ol></section>`
+    `<p class="sm13">Only you can do these.${done ? ` ${done} of ${g.steps.length} marked done.` : ''}</p>${unread}<ol class="stack g8">${items.join('')}</ol>${laterHtml}</section>`
   )
 }
 
@@ -481,7 +486,7 @@ function openItemHtml(r, ordered, model, { now = new Date(), flow = false, from 
     `${fromHtml(model, from)}<p class="kh t-${k.tone}">${icon(k.key, k.tone)} ${esc(k.headline)}</p><h2 class="step">${esc(said.sentence)}</h2>` +
     `${factsHtml(r, k, now)}${gone}${P.sentHtml(r)}${order.map((x) => blocks[x]).join('')}${flowing ? P.nextHtml(r, ordered) : ''}${r.served ? '' : P.segsHtml(r)}${down}${nextLine}${start}`
   return (
-    `<div class="rh"><a class="b gh bk only-narrow" href="./">${P.svg('back', 'ic')}Needs you</a>` +
+    `<div class="rh"><a class="b gh bk only-narrow" href="./">${P.svg('back', 'ic')}Needs you${at >= 0 ? ` · ${at + 1} of ${ordered.length}` : ''}</a>` +
     `<div class="a"><span class="tag">${esc(P.badgeOf(r))}</span><h1>${esc(r.spec)}</h1>${P.arrowsHtml(r, ordered)}</div>` +
     `<div class="mu sm13">${[esc(where), `<a href="${esc(P.specHref(r))}" data-spec-page>Spec page</a>`].filter(Boolean).join(' · ')}${agentLink}${P.remoteHtml(a)}</div></div>` +
     `<div class="bd">${withNext(body, next)}</div>${frameHtml}`

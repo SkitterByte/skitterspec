@@ -260,6 +260,18 @@ function startButtonsHtml({ project = null, here = null } = {}) {
   )
 }
 
+/**
+ * New idea and Start work on a phone (phase 9): the header's buttons fold
+ * away with the strip under 760px, so the same two links sit on their own
+ * line under it, each a 44px target. They carry no `data-key`: the keys
+ * follow the wide buttons, which are always drawn first.
+ */
+function phoneStartHtml({ project = null, here = null } = {}) {
+  const at = here || viewHref('needs', project)
+  const href = (kind) => `${at}${at.includes('?') ? '&' : '?'}panel=${kind}`
+  return `<nav class="qk f only-narrow" aria-label="New work"><a class="qa" href="${esc(href('start'))}">Start work</a><a class="qa" href="${esc(href('idea'))}">New idea</a></nav>`
+}
+
 /** The same four views as a bar at the foot of a phone's screen. */
 function tabbarHtml({ view = 'needs', count = 0, project = null } = {}) {
   const links = VIEWS.map((v) => {
@@ -298,6 +310,7 @@ function headerHtml(model, { view = 'needs', count = 0, project = null, title = 
     `<header class="top" data-live="sb" data-title="${esc(title)}" data-icon="${esc(icon)}">` +
     `<a class="brand" href="./">Hub</a>${navHtml({ view, count, project })}` +
     `<div class="f fw end hdr">${stripHtml(model, { now, refreshing })}${startButtonsHtml({ project, here })}</div>` +
+    phoneStartHtml({ project, here }) +
     `</header>`
   )
 }
@@ -383,6 +396,7 @@ module.exports = {
   navHtml,
   tabbarHtml,
   startButtonsHtml,
+  phoneStartHtml,
   projectFilterHtml,
   headerHtml,
   viewHref,

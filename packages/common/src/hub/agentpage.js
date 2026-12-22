@@ -448,7 +448,7 @@ function agentPanelHtml({ project, name, agent = null, needs = null, phase = nul
     if (assigned) parts.push(assigned)
   }
   parts.push('<p class="cap mu">There is no delete, reset or cancel here.</p>')
-  return `<aside class="pane rail agent stack g16" aria-label="Selected agent" data-agent="${esc(`${project}/${name}`)}"><p class="sm13"><a href="running">\u2190 Running</a></p>${parts.join('\n')}</aside>`
+  return `<aside class="pane rail agent stack g16" aria-label="Selected agent" data-agent="${esc(`${project}/${name}`)}"><p class="sm13"><a class="back" href="running">\u2190 Running</a></p>${parts.join('\n')}</aside>`
 }
 
 /**

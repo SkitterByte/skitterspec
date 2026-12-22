@@ -84,7 +84,7 @@ function headerHtml(r, d, now) {
   const branch = d && d.branch ? `<span class="end mu sm13">branch <span class="mono">${esc(d.branch)}</span></span>` : ''
   const summary = d && d.summary ? `<p data-summary>${esc(d.summary)}</p>` : ''
   return (
-    `<div class="f fw sm13"><a href="${esc(backHref)}">${esc(backWord)}</a><span class="mu">›</span>${chips.join('')}</div>` +
+    `<div class="f fw sm13"><a class="back" href="${esc(backHref)}">${esc(backWord)}</a><span class="mu">›</span>${chips.join('')}</div>` +
     `<div class="f fw"><h1>${esc(r.spec)}</h1><span class="chip acc" data-state="${esc(r.group)}"><span class="dot ${st.dot}"></span>${esc(st.text)}</span>${branch}</div>` +
     summary
   )

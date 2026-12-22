@@ -12,7 +12,8 @@
  * Morning and Evening, an unreadable project, a digest that failed, the
  * standup's copy markup, and the renderer's reads behind it. Phase 7: System
  * (self-test, limits, live feed, machines, access, Run again) and every state
- * the States board defines, each with its stays-silent case.
+ * the States board defines, each with its stays-silent case. Phase 9: the
+ * phone at 375px, each view's phone markup and the stylesheet's phone rules.
  */
 
 const { test } = require('node:test')
@@ -408,7 +409,7 @@ test('spec, waiting on you: Next is you, and it opens in Needs you', () => {
   const html = mainOf(specPage(m, 'alpha/feat-review'))
   assert.match(html, /data-state="needsYou"><span class="dot needs"><\/span>Waiting on you<\/span>/)
   assert.match(html, /<span class="kh">Next: you\.<\/span><span>Phase 2 of 4 is built and waits for your verdict\.<\/span> <a href="\.\/\?row=alpha%2Ffeat-review">Open it in Needs you<\/a>/)
-  assert.match(html, /<a href="\.\/">Needs you<\/a>/, 'the way back is the view it is listed in')
+  assert.match(html, /<a class="back" href="\.\/">Needs you<\/a>/, 'the way back is the view it is listed in')
 })
 
 test('spec, not started: the hosted Start verb, and the mode it would build in', () => {
@@ -432,7 +433,7 @@ test('spec, complete: no mode, no controls, and its page is not served', () => {
   m.groups.done.push(r)
   const html = mainOf(specPage(m, 'alpha/bug-fixed'))
   assert.match(html, /<span class="dot done"><\/span>Complete<\/span>/)
-  assert.match(html, /<a href="day">Day<\/a>/)
+  assert.match(html, /<a class="back" href="day">Day<\/a>/)
   assert.doesNotMatch(html, /data-mode=/)
   assert.match(html, /4 of 4 done/)
   assert.doesNotMatch(html, /Read the snapshot/, 'a finished spec\'s page is not served, so no snapshot link')
@@ -1290,4 +1291,120 @@ test('stays silent: a relay machine within its heartbeats draws no away banner a
   const html = renderRelayPage({ snapshots: [snap], now: NOW, view: 'needs' })
   assert.doesNotMatch(html, /data-away|is queued|not been seen/)
   assert.strictEqual(states.awayHtml({ relayMachines: [] }), '')
+})
+
+// ---- the phone (phase 9, the P-* boards) ------------------------------------
+
+const fsP = require('node:fs')
+const CSS = fsP.readFileSync(require('node:path').join(__dirname, '..', 'assets', 'hub', 'hub.css'), 'utf8')
+
+/** The body of every `@media (max-width: 760px)` block, matched by braces. */
+function phoneRules(css) {
+  const out = []
+  const re = /@media \(max-width: 760px\)\s*\{/g
+  let m
+  while ((m = re.exec(css))) {
+    let depth = 1
+    let i = re.lastIndex
+    for (; i < css.length && depth; i++) depth += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0
+    out.push(css.slice(re.lastIndex, i - 1))
+  }
+  return out.join('\n')
+}
+const PHONE = phoneRules(CSS)
+/** The largest `min-height` any rule naming `selector` gives it. */
+const minHeight = (selector) => {
+  const all = [...PHONE.matchAll(/([^{}]+)\{([^{}]*)\}/g), ...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((b) => b[1].split(',').map((x) => x.trim()).includes(selector))
+    .map((b) => Number((b[2].match(/min-height\s*:\s*(\d+)px/) || [])[1] || 0))
+  return Math.max(0, ...all)
+}
+/** No inline width a 375px screen with its 16px gutters could not hold. */
+const fitsPhone = (html, where) => {
+  for (const m of html.matchAll(/style="([^"]*)"/g)) {
+    for (const w of m[1].matchAll(/(?:^|;)\s*(?:min-)?width\s*:\s*(\d+)px/g)) assert.ok(Number(w[1]) <= 343, `${where}: an inline width of ${w[1]}px fits a 375px screen`)
+  }
+}
+
+test('phone, stylesheet: one column, the open item alone, cards for Running, one step a screen, and no fixed width over 375px', () => {
+  assert.ok(PHONE.length > 0)
+  for (const m of PHONE.matchAll(/(?:^|[;{\s])((?:min-|max-)?width|flex-basis)\s*:\s*(\d+)px/g)) assert.ok(Number(m[2]) <= 375, `a phone rule's ${m[1]} of ${m[2]}px fits a 375px screen`)
+  for (const m of PHONE.matchAll(/grid-template-columns\s*:\s*([^;}]+)/g)) for (const px of m[1].matchAll(/(\d+)px/g)) assert.ok(Number(px[1]) <= 375, `a phone grid column of ${px[1]}px fits`)
+  assert.match(PHONE, /\.app \{ grid-template-columns:minmax\(0,1fr\)!important \}/, 'one column')
+  assert.match(PHONE, /\.app\.open \.nl, \.app:not\(\.open\) \.rd \{ display:none \}/, 'the queue, or the item opened from it, never both')
+  assert.match(PHONE, /\.app\.nv > \.rail \{ display:none \}/, 'Needs you is the queue: Running is its own tab')
+  assert.match(PHONE, /\.rt tbody tr \{ display:flex;flex-direction:column;[^}]*border:1px solid var\(--line\);border-radius:8px/, 'Running: one card per agent, not a wide table')
+  assert.match(PHONE, /\.rt thead \{ display:none \}/)
+  assert.match(PHONE, /\.hands \.stp\.later \{ display:none \}/, 'manual steps: one per screen')
+  assert.match(PHONE, /\.sys \.scroll, \.day \.scroll \{ overflow-x:auto;max-width:100% \}/, 'a wide table scrolls in its own box')
+  for (const target of ['.hub .btn', '.hub a.btn', '.hub .top a.qa', '.hub a.back', '.hub .b', '.hub .tabbar a', '.hub .pf .chip', '.sheet .opt.sm', '.top .strip1']) {
+    assert.ok(minHeight(target) >= 44, `${target} is at least 44px tall on a phone`)
+  }
+})
+
+test('phone stays silent: the wide screen keeps its columns, the rail and every step, and hides the phone-only links', () => {
+  const wide = CSS.split(/@media not all and \(max-width: 760px\)/).slice(1).join('\n')
+  assert.match(wide, /\.only-narrow \{ display:none!important \}/)
+  const outside = CSS.replace(/@media \(max-width: 760px\)\s*\{[\s\S]*?\n\}/g, '')
+  assert.doesNotMatch(outside, /\.hands \.stp\.later \{ display:none/, 'a desk sees every step')
+  assert.doesNotMatch(outside, /\.app\.nv > \.rail \{ display:none/, 'a desk keeps the running rail')
+})
+
+test('phone, every view: the tab bar, Start work and New idea on their own line, and no inline width a phone cannot hold', () => {
+  const pages = {
+    needs: renderHubPage(model(), { now: NOW }),
+    running: running(),
+    waiting: renderHubPage(waitingModel(), { view: 'waiting', now: NOW }),
+    day: renderHubPage(dayModel(), { view: 'day', tab: 'morning', now: MORNING }),
+    system: sys(quietModel()),
+    spec: specPage(model(), 'alpha/feat-wishlist'),
+  }
+  for (const [view, html] of Object.entries(pages)) {
+    assert.match(html, /<nav class="tabbar" aria-label="Views" data-live="tabs">/, `${view}: the four views at the foot`)
+    const qk = (/<nav class="qk f only-narrow" aria-label="New work">(.*?)<\/nav>/.exec(html) || [])[1]
+    assert.ok(qk, `${view}: Start work and New idea are reachable on a phone`)
+    assert.match(qk, /<a class="qa" href="[^"]*panel=start">Start work<\/a><a class="qa" href="[^"]*panel=idea">New idea<\/a>/, view)
+    assert.doesNotMatch(qk, /data-key/, `${view}: the keys stay on the wide buttons`)
+    assert.ok(html.indexOf('data-key="s"') < html.indexOf('class="qk'), `${view}: the wide buttons come first, so s and i find them`)
+    fitsPhone(html, view)
+  }
+})
+
+test('phone, Needs you: the open item says where it is in the queue on its way back', () => {
+  const m = model()
+  const r = row('alpha', 'feat-ask', 'needsYou', { verb: 'answer', type: 'question', sentence: 'A question waits.' })
+  const r2 = row('alpha', 'feat-two', 'needsYou', { verb: 'answer', type: 'question', sentence: 'Another.' })
+  m.groups.needsYou = [r, r2]
+  const html = renderHubPage(m, { row: 'alpha/feat-two', now: NOW })
+  assert.match(html, /<main class="app nv open"/, 'opened from the queue, the item takes the screen')
+  assert.match(html, /<a class="b gh bk only-narrow" href="\.\/">.*?Needs you · 2 of 2<\/a>/)
+})
+
+test('phone, Running: each agent is a row of a table in its own scroll box, and its panel has a 44px way back', () => {
+  const html = running()
+  assert.ok((html.match(/<div class="scroll"><table class="rt">/g) || []).length >= 3, 'each group is a table the phone draws as cards')
+  const m = model()
+  const a = m.agents[0]
+  const panel = ap.renderAgentPage({ project: 'alpha', name: 'SKS 1', agent: a, model: m, now: NOW })
+  assert.match(panel, /<a class="back" href="running">← Running<\/a>/)
+  assert.match(panel, /<main class="app run open"/)
+})
+
+test('phone, manual steps: the open step in full with its result box, the rest folded with a count', () => {
+  const { handsHtml } = require('../src/hub/views/needs.js')
+  const step = (n, extra = {}) => ({ n, text: `Step ${n}`, where: null, scripts: [], wantsResult: false, result: null, message: null, waitingOn: null, ...extra })
+  const r = row('alpha', 'feat-steps', 'needsYou', { url: 'http://x/', stepGuide: { phase: { n: 2, title: 'Hooks' }, spec: 'feat-steps', steps: [step(1), step(2, { wantsResult: true, result: 'a 200' }), step(3), step(4)], entries: [{ phase: 2, step: 1, script: 0, kind: 'done', at: ago(MIN) }] } })
+  const html = handsHtml(r, { now: NOW })
+  assert.match(html, /<li class="stp"><span class="num ok"/, 'a done step stays, one line')
+  assert.match(html, /<li class="stp"><span class="num cur">2<\/span><div class="card grow cur">.*?<textarea class="ta mono"/s, 'the open one, with its result box')
+  assert.strictEqual((html.match(/<li class="stp later">/g) || []).length, 2, 'the two after it fold on a phone')
+  assert.match(html, /<p class="sm13 mu only-narrow" data-later>2 more steps after this one\.<\/p>/)
+})
+
+test('phone stays silent: the last open step folds nothing and counts nothing after it', () => {
+  const { handsHtml } = require('../src/hub/views/needs.js')
+  const step = (n) => ({ n, text: `Step ${n}`, where: null, scripts: [], wantsResult: false, result: null, message: null, waitingOn: null })
+  const r = row('alpha', 'feat-steps', 'needsYou', { stepGuide: { phase: { n: 2 }, spec: 'feat-steps', steps: [step(1), step(2)], entries: [{ phase: 2, step: 1, script: 0, kind: 'done', at: ago(MIN) }] } })
+  const html = handsHtml(r, { now: NOW })
+  assert.doesNotMatch(html, /stp later|data-later/)
 })

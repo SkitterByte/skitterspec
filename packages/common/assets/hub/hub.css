@@ -646,3 +646,30 @@ body[data-feed="off"] main .row, body[data-feed="off"] main .cd, body[data-feed=
 @media (max-width: 760px) {
   .sys .kv.wide { grid-template-columns:minmax(0,1fr) }
 }
+
+/* The phone pass (feat-hub-control-surface phase 9, the P-* boards). At 375px
+   every view is one column under the tab bar: Needs you is the queue, and the
+   item opened from it takes the screen with its way back; Running is one card
+   per agent; a spec's manual steps are one per screen. Every tap target is at
+   least 44px, and nothing scrolls sideways but a wide table in its own
+   .scroll box. Server-rendered: none of it needs a script. */
+.top .qk { gap:8px;flex-basis:100% }
+.hub .top a.qa { flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);color:var(--ink);font-size:14px }
+@media (max-width: 760px) {
+  .hub .btn, .hub a.btn { height:auto;min-height:44px;font-size:14px;white-space:normal;text-align:center }
+  .hub a.back { display:inline-flex;align-items:center;min-height:44px }
+  .app.nv > .rail { display:none }
+  .app, .app > *, .pane, .rd .bd { min-width:0;max-width:100% }
+  .run .scroll { overflow-x:visible }
+  .rt tbody tr { display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 8px;background:var(--ground) }
+  .rt tbody tr.sel { border-color:var(--accent) }
+  .rt td:empty { display:none }
+  .run form.ia { display:block;margin:4px 0 }
+  .run form.ia .b, .run form.ia .btn { width:100% }
+  .hands .stp.later { display:none }
+  .hands .card.cur { padding:12px }
+  .hands textarea { width:100% }
+  .sheet .opt.sm { min-height:44px }
+  .sys .scroll, .day .scroll { overflow-x:auto;max-width:100% }
+  .wgrid, .sgrid, .dgrid { grid-template-columns:minmax(0,1fr) }
+}

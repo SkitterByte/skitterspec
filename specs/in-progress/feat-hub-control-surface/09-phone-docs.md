@@ -2,9 +2,9 @@
 github_issue_id: "#667"
 ---
 
-# Phase 9 — Phone pass and docs ⬜
+# Phase 9 — Phone pass and docs ✅
 
-> Spec: [00-overview.md](00-overview.md) · **Status:** Not started
+> Spec: [00-overview.md](00-overview.md) · **Status:** Done · steps open
 
 **Goal:** every view works at 375px as the `P-*` boards show, and the docs
 describe the new hub. Proven by the phone cases in `hub-views.test.js` and
@@ -15,22 +15,22 @@ Reference: `design/P-Needs.dc.html`, `P-Item`, `P-Steps`, `P-Review`,
 
 ## Tasks
 
-- [ ] Phone layouts: Needs you is the queue, then the open item full screen
+- [x] Phone layouts: Needs you is the queue, then the open item full screen
       with a way back; Running is one card per agent; steps are one per
       screen with their result box; tap targets at least 44px; no sideways
       scroll except wide tables in their own scroll box.
-- [ ] Phone cases in `hub-views.test.js`: each view's markup carries the
+- [x] Phone cases in `hub-views.test.js`: each view's markup carries the
       phone classes and no fixed width over 375px.
-- [ ] Update `docs/hub.html` (the page, views, strip, keyboard, idea
+- [x] Update `docs/hub.html` (the page, views, strip, keyboard, idea
       capture, stop cause; remove what no longer exists), `docs/review.html`
       (the new layout), and the hub wording in `docs/runbook.html` (the five
       groups, rings, cards) to the new names. Run
       `node scripts/docs-freshness.js verify hub review runbook`.
-- [ ] `pnpm build && pnpm test` green.
+- [x] `pnpm build && pnpm test` green.
 
 ## Self-checks
 
-- [ ] The docs-freshness impact report names no page for this branch.
+- [x] The docs-freshness impact report names no page for this branch.
 
   ```sh
   node scripts/docs-freshness.js impact

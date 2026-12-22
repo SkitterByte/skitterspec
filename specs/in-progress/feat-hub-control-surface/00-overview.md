@@ -155,7 +155,7 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
 | 6 | Day: morning and evening | ✅ | [06-day.md](06-day.md) |
 | 7 | System and every state | ✅ | [07-system-states.md](07-system-states.md) |
 | 8 | Phase review page | ✅ | [08-review.md](08-review.md) |
-| 9 | Phone pass and docs | ⬜ | [09-phone-docs.md](09-phone-docs.md) |
+| 9 | Phone pass and docs | ✅ | [09-phone-docs.md](09-phone-docs.md) |
 
 ## Open questions
 
@@ -223,3 +223,9 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   The page copies the hub's tokens into its own `:root` (it loads nothing
   external), and a test keeps the copy in step. Inside the hub's frame it
   drops its full-height floor and fixed bar (`html.framed`).
+- 2026-12-22 — Phase 9: on a phone the running rail is hidden from Needs
+  you (Running has its own tab), Running's rows become cards, and only the
+  current manual step shows. Start work and New idea get their own phone
+  links. `docs/reference.html` was re-read and stamped as well: this branch
+  touched `env/manual.js` and `env/serve.js`, which it covers, and nothing
+  it says changed.

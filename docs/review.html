@@ -18,7 +18,7 @@ covers:
   - packages/common/src/env/runpage.js
   - packages/common/assets/skills/spec-next/autonomous.md
   - packages/common/assets/hooks/run-compact.cjs
-verified: 527a0685ce2d
+verified: 66d9575b233e
 -->
 <html lang="en">
 <head>
@@ -607,18 +607,21 @@ verified: 527a0685ce2d
       <div class="eyebrow">What a phase hands you</div>
       <h2>Tick what you accept. Note what you don't. Press once.</h2>
       <p class="lede">Accepts, line notes and answers all travel back as one <b>pass</b> with your verdict already on it — nothing is retyped from memory into the conversation.</p>
-      <p class="lede">Under the title the page shows where the spec stands: <b>Phase 2 of 3 · 5/7 tasks</b>, with a thin bar for the phases done. It also shows the ticket and, where one tracker project holds several products, the spec's product. A spec with no phase files shows no progress line.</p>
+      <p class="lede">Under the title the page shows where the spec stands: <b>Phase 2 of 3 · 5/7 tasks</b>, with a thin bar for the phases done. It also shows the ticket and, where one tracker project holds several products, the spec's product. A spec with no phase files shows no progress line. Beside it, one row of facts: the phase's name, the test result (a failure count above zero reads as a failure), how many findings are <b>blocking</b> and how many <b>advisory</b>, how many files you have read (<i>1 of 3 read</i>, moving as you accept them), and how long the page has waited. A fact the render did not carry is left out, never drawn as a 0.</p>
+      <p class="lede">Below that the page is two columns. On the left: <b>Summary</b>, the spec's context; <b>Files</b>, the tree with a tick on each file you have read, <kbd>[</kbd> and <kbd>]</kbd> to move between files and <kbd>r</kbd> to mark the current one read; <b>Tests</b>; and <b>Reviewers</b>, each finding with its answer box. A section with nothing to show is not drawn. In the middle, the change in context, with your notes and the reviewers' findings sitting under the line they are about; a finding inline offers only what the page can take, <b>Answer it</b>, which takes you to its answer box. A reviewer's <span class="mono" style="font-size:.9em">flag</span> reads as blocking and its <span class="mono" style="font-size:.9em">confirm</span> as advisory, but a supervised commit is never gated on a finding. The verdict bar is the foot of the page across both columns, held at the bottom of the window while you read. Under 760 pixels it is one column, the file list folded above the change, and the bar fixed at the foot. The page uses the hub's colours, dark mode included, so it reads the same on its own and inside the hub.</p>
     </div>
 
     <div class="rv reveal" role="img" aria-label="Mock-up of a skitterspec review page">
-      <div class="rv-bar"><span>feat-orders · phase 2</span><span class="counts">7 files · +212 −18</span></div>
+      <div class="rv-bar"><span>feat-orders · phase 2 of 3 · Validation</span><span class="counts">142 passed · 1 blocking · 2 advisory · 1 of 3 read</span></div>
       <div class="rv-body">
         <div class="rv-tree">
+          <div class="dir">Summary · Files</div>
           <div class="dir">src/orders/</div>
           <div class="f sel">handler.ts</div>
           <div class="f">schema.sql<span class="tick">✓</span></div>
           <div class="dir">tests/</div>
           <div class="f">orders.test.ts<span class="tick">✓</span></div>
+          <div class="dir">Tests · Reviewers</div>
         </div>
         <div>
           <div class="rv-diff">
@@ -633,17 +636,17 @@ verified: 527a0685ce2d
         </div>
       </div>
       <div class="rv-verdicts">
-        <div class="rv-live">▶ Put it live — commit, check it out under your dev server, come back to this page</div>
+        <div class="rv-live">You have 1 open note, so this cannot be committed as it is: send it back, or remove it.</div>
         <div class="rv-btns">
-          <span class="rv-btn commit">✓ Commit</span>
-          <span class="rv-btn commit2">✓ Commit &amp; Continue</span>
-          <span class="rv-btn">↺ Request changes</span>
+          <span class="rv-btn">✓ Commit</span>
+          <span class="rv-btn">✓ Commit &amp; Continue</span>
+          <span class="rv-btn commit">↺ Send back with 1 note</span>
           <span class="rv-btn">… Discuss first</span>
         </div>
       </div>
     </div>
 
-    <p class="cmp-note reveal" style="margin-top:18px;"><b>Every button is an action, not a record.</b> <b>Commit</b> commits the phase with your own commit skill; <b>Commit &amp; Continue</b> commits and builds the next phase — pressed from a phone, that is a whole phase built while you are away from the terminal; <b>Request changes</b> sends your notes straight back to be worked, and each fix returns as a resolution struck through on the next render; <b>Discuss first</b> reports and talks. While a note of yours is open, committing is unavailable — you asked for something, so it cannot also be fine. The thread and the hub offer the same verdicts, Commit included, so you can answer wherever you finish reading; whichever screen sends it, the agent takes one pass.</p>
+    <p class="cmp-note reveal" style="margin-top:18px;"><b>Every button is an action, not a record.</b> <b>Commit</b> commits the phase with your own commit skill; <b>Commit &amp; Continue</b> commits and builds the next phase — pressed from a phone, that is a whole phase built while you are away from the terminal; <b>Request changes</b> sends your notes straight back to be worked, and each fix returns as a resolution struck through on the next render; <b>Discuss first</b> reports and talks. While a note of yours is open, committing is unavailable — you asked for something, so it cannot also be fine. The bar says so in one sentence, and <b>Request changes</b> becomes the primary press, <b>Send back with 1 note</b>; it sends exactly what Request changes always sent. A note already with the agent waits for its answer instead: you commit once the agent has answered it. The thread and the hub offer the same verdicts, Commit included, so you can answer wherever you finish reading; whichever screen sends it, the agent takes one pass.</p>
   </div>
 </section>
 
