@@ -229,3 +229,6 @@ Each phase lives in its own file in this folder. Status: ⬜ not started ·
   links. `docs/reference.html` was re-read and stamped as well: this branch
   touched `env/manual.js` and `env/serve.js`, which it covers, and nothing
   it says changed.
+- 2026-12-22 — Autonomous run: phases 1–9 built and committed, each
+  through the independent reviewer with nothing blocking, no compactions;
+  ended on pause with phase 9's phone check open.
